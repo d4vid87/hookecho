@@ -1467,7 +1467,7 @@ pub fn run_mrms(out_path: &str) -> anyhow::Result<()> {
     let (wx1, wy1) = lonlat_to_world(field.lon_east, field.lat_south);
     let upload = MrmsUpload {
         rgba: false,
-        data,
+        data: data.into(),
         nx: field.nx as u32,
         ny: field.ny as u32,
         world_min: [wx0 as f32, wy0 as f32],
@@ -2422,7 +2422,7 @@ pub fn run_hrrr_layer(
         let (wx1, wy1) = lonlat_to_world(f.lon_east, f.lat_south);
         let upload = MrmsUpload {
             rgba: false,
-            data,
+            data: data.into(),
             nx: f.nx as u32,
             ny: f.ny as u32,
             world_min: [wx0 as f32, wy0 as f32],
@@ -2477,7 +2477,7 @@ pub fn run_hrrr_layer(
     let (wx1, wy1) = lonlat_to_world(f.lon_east, f.lat_south);
     let upload = MrmsUpload {
         rgba: false,
-        data,
+        data: data.into(),
         nx: f.nx as u32,
         ny: f.ny as u32,
         world_min: [wx0 as f32, wy0 as f32],
@@ -3641,7 +3641,7 @@ mod golden_tests {
                     let radar = read_target(&device, &queue, &target, GOLDEN_SIZE);
                     cb.radar_upload = None; cb.draw_radar = false;
                     cb.field_uploads = vec![(crate::render::FieldLayer::Mrms, crate::render::MrmsUpload {
-                        data: vec![0,0,0,255, 255,255,255,255], rgba: true, nx: 2, ny: 1,
+                        data: vec![0,0,0,255, 255,255,255,255].into(), rgba: true, nx: 2, ny: 1,
                         world_min: [0.0; 2], world_max: [1.0; 2],
                         uniform: [139.25,36.68,140.25,34.68,2.0,1.0,1.0,1.0,0.0,0.0,0.0,0.0], lut: vec![0; 1024],
                     })];
@@ -3699,7 +3699,7 @@ mod golden_tests {
             let mut cb = performance_callback(&sweep, &table, camera, false);
             cb.draw_radar = false; cb.radar_upload = None;
             cb.field_uploads = vec![(crate::render::FieldLayer::Mrms, crate::render::MrmsUpload {
-                data: palette.concat(), rgba: true, nx: 2, ny: 4,
+                data: palette.concat().into(), rgba: true, nx: 2, ny: 4,
                 world_min: [0.0; 2], world_max: [1.0; 2],
                 uniform: [bounds[0],bounds[1],bounds[2],bounds[3],2.0,4.0,1.0,1.0,0.0,0.0,0.0,0.0],
                 lut: vec![0; 1024],
@@ -3861,12 +3861,13 @@ mod golden_tests {
         let center = ((GOLDEN_SIZE / 2 * GOLDEN_SIZE + GOLDEN_SIZE / 2) * 4) as usize;
         for (pane, color, upload, drop) in [
             (0, [255, 0, 0, 255], true, false), (1, [0, 0, 255, 255], true, false),
+            (0, [255, 255, 0, 255], true, false), (1, [0, 0, 255, 255], false, false),
             (0, [0, 255, 0, 255], true, true), (1, [0, 0, 255, 255], false, false),
         ] {
             cb.pane = pane;
             cb.drop_fields = if drop { vec![layer] } else { vec![] };
             cb.field_uploads = if upload { vec![(layer, crate::render::MrmsUpload {
-                data: color.repeat(4), rgba: true, nx: 2, ny: 2,
+                data: color.repeat(4).into(), rgba: true, nx: 2, ny: 2,
                 world_min: [0.0; 2], world_max: [1.0; 2],
                 uniform: [-180.0,85.0,180.0,-85.0,2.0,2.0,1.0,1.0,0.0,0.0,0.0,0.0], lut: vec![0; 1024],
             })] } else { vec![] };
@@ -4292,7 +4293,7 @@ mod golden_tests {
             drop_vector_tiles: Vec::new(), wind_upload: None, wind: None,
         };
         cb.field_uploads.push((crate::render::FieldLayer::Mrms, crate::render::MrmsUpload {
-            data: vec![255,0,0,255, 0,255,0,255, 0,0,255,255, 255,255,0,255],
+            data: vec![255,0,0,255, 0,255,0,255, 0,0,255,255, 255,255,0,255].into(),
             rgba: true, nx: 2, ny: 2, world_min: [0.0,0.0], world_max: [1.0,1.0],
             uniform: [-180.0,85.0,180.0,-85.0,2.0,2.0,1.0,1.0,0.0,0.0,0.0,0.0],
             lut: vec![0; 1024],
@@ -4768,7 +4769,7 @@ mod golden_tests {
         cb.radar_upload=None;cb.draw_radar=false;
         // All four field quadrants cover the viewport, including near-plane-clipped vertices.
         cb.field_uploads.push((crate::render::FieldLayer::Mrms,crate::render::MrmsUpload {
-            data:palette.concat(),rgba:true,nx:2,ny:2,world_min:[0.0,0.0],world_max:[1.0,1.0],
+            data:palette.concat().into(),rgba:true,nx:2,ny:2,world_min:[0.0,0.0],world_max:[1.0,1.0],
             uniform:[-180.0,85.0,180.0,-85.0,2.0,2.0,1.0,1.0,0.0,0.0,0.0,0.0],lut:vec![0;1024],
         }));
         for pitch in [0.0,30.0,60.0] { for bearing in [0.0,45.0,90.0,210.0] {

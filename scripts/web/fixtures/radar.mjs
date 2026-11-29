@@ -69,16 +69,21 @@ export async function fixtureRadar(page, options = {}) {
     counts.list++;
     const prefix=url.searchParams.get('prefix');
     const parts=prefix.split('/');
-    const times=options.loopFrames ? Array.from({length: options.frameCount ?? 6}, (_, i) => `17${String(i).padStart(2, '0')}00`) : ['170000'];
-    const site=options.loopFrames ? parts[3] : 'KDMX';
-    const contents=times.map(time=>`<Contents><Key>${prefix}/${site}${parts.slice(0,3).join('')}_${time}_V06</Key><LastModified>${parts.slice(0,3).join('-')}T17:00:00Z</LastModified><Size>${fixture.length}</Size></Contents>`).join('');
+    const times=options.recordedVolumes ? Object.keys(options.recordedVolumes)
+      .filter(time => !options.recordedDates || options.recordedDates[time] === parts.slice(0,3).join('-'))
+      : options.loopFrames ? Array.from({length: options.frameCount ?? 6}, (_, i) => `17${String(i).padStart(2, '0')}00`) : ['170000'];
+    const site=options.loopFrames || options.recordedVolumes ? parts[3] : 'KDMX';
+    const contents=times.map(time=>`<Contents><Key>${prefix}/${site}${parts.slice(0,3).join('')}_${time}_V06</Key><LastModified>${parts.slice(0,3).join('-')}T17:00:00Z</LastModified><Size>${options.recordedVolumes?.[time]?.length ?? fixture.length}</Size></Contents>`).join('');
     await request.respond({status:200,contentType:'application/xml',body:`<ListBucketResult><IsTruncated>false</IsTruncated>${contents}</ListBucketResult>`});
     counts.radarResponses.push(url.href);
    } else {
     if(options.networkState?.failFrame && url.href.includes(`_${options.networkState.failFrame}_`)) { counts.aborted.push(url.href); await request.abort('failed'); return; }
     if(options.networkState?.delayMs) await new Promise(resolve=>setTimeout(resolve,options.networkState.delayMs));
     counts.volume++;
-    await request.respond({status:200,contentType:'application/octet-stream',body:fixture});
+    const time = /_(\d{6})_V\d{2}$/.exec(url.pathname)?.[1];
+    const volume = options.recordedVolumes?.[time];
+    await request.respond({status: options.recordedVolumes && !volume ? 404 : 200,
+      contentType:'application/octet-stream',body:volume ?? fixture});
     counts.radarResponses.push(url.href);
    }
   } else await request.continue();

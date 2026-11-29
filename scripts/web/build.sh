@@ -230,7 +230,8 @@ gz_bytes="$(gzip -9 -c "web/dist/hookecho_bg-$wasm_hash.wasm" | wc -c)"
 # 5,150,459 gzip bytes. Allow 14,541 bytes of headroom for build variation.
 # The pane-local warnings and ODIM fixes bring the Binaryen 130 build to 5,170,193 gzip bytes.
 # Keep 2,807 bytes of headroom; the Lite and startup limits stay unchanged.
-budget="${HOOKECHO_WASM_BUDGET:-5173000}"
+# North American scan lookahead, composite pacing, and cache reuse measure about 5.184 MB gzipped.
+budget="${HOOKECHO_WASM_BUDGET:-5195000}"
 printf 'wasm: %s raw, %s gzipped (budget %s)\n' \
   "$(stat -c%s "web/dist/hookecho_bg-$wasm_hash.wasm")" "$gz_bytes" "$budget"
 if [ "$gz_bytes" -gt "$budget" ]; then

@@ -108,6 +108,9 @@ pub struct Catalog {
     /// Pane-local imagery playback, separate from the radar-volume transport.
     pub playing: bool,
     pub last_advance: Option<wxdata::clock::Instant>,
+    /// Last fully uploaded ECCC frame. Keep its time coupled to its tiles while loading.
+    pub canada_displayed: Option<DateTime<Utc>>,
+    pub canada_skipped_at: Option<wxdata::clock::Instant>,
 }
 
 impl Catalog {
@@ -126,6 +129,46 @@ pub fn next_loop_frame(frames: &[DateTime<Utc>], current: Option<DateTime<Utc>>)
     if frames.len() < 2 { return None; }
     let i = current.and_then(|time| frames.iter().position(|frame| *frame == time));
     Some(frames[i.map_or(0, |i| (i + 1) % frames.len())])
+}
+
+/// Return the next frame to present and the one exact time worth fetching ahead.
+pub fn canada_playback(
+    frames: &[DateTime<Utc>],
+    displayed: Option<DateTime<Utc>>,
+    initial: Option<DateTime<Utc>>,
+    elapsed: std::time::Duration,
+    interval: std::time::Duration,
+    ready: impl Fn(DateTime<Utc>) -> bool,
+    failed: impl Fn(DateTime<Utc>) -> bool,
+) -> (Option<DateTime<Utc>>, Option<DateTime<Utc>>) {
+    use std::time::Duration;
+    let next = if displayed.is_some() {
+        next_loop_frame(frames, displayed)
+    } else {
+        initial.filter(|time| frames.contains(time)).or_else(|| frames.first().copied())
+    };
+    let Some(next) = next else { return (None, None); };
+    if elapsed < interval {
+        return (None, Some(next));
+    }
+    if ready(next) {
+        return (Some(next), next_loop_frame(frames, Some(next)));
+    }
+    let extra = interval.min(Duration::from_millis(500));
+    let deadline = interval + extra;
+    if elapsed < deadline {
+        return (None, Some(next));
+    }
+    let start = frames.iter().position(|time| *time == next).unwrap();
+    if let Some(time) = frames.iter().cycle().skip(start + 1).take(frames.len() - 1)
+        .copied().find(|time| Some(*time) != displayed && ready(*time))
+    {
+        return (Some(time), next_loop_frame(frames, Some(time)));
+    }
+    // Probe the first time still fetching or eligible for a retry if none is ready.
+    let candidate = frames.iter().cycle().skip(start).take(frames.len()).copied()
+        .find(|time| Some(*time) != displayed && !failed(*time)).unwrap_or(next);
+    (None, Some(candidate))
 }
 
 /// Keep automatic playback inside the current catalog window. A live catalog may contain 48
@@ -152,6 +195,40 @@ pub fn loop_window(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn canada_plays_the_ready_successor_or_holds_for_one_capped_interval() {
+        use std::time::Duration;
+        let frames = [0, 360, 720].map(|s| DateTime::from_timestamp(1_700_000_000 + s, 0).unwrap());
+        let [shown, missing, ready] = frames;
+        let interval = Duration::from_secs(1);
+        let decision = |elapsed, next_ready| {
+            canada_playback(&frames, Some(shown), None, Duration::from_millis(elapsed), interval,
+                |time| time == ready || (next_ready && time == missing), |time| time == missing)
+        };
+        assert_eq!(decision(999, true), (None, Some(missing)));
+        assert_eq!(decision(1000, true), (Some(missing), Some(ready)));
+        assert_eq!(decision(1499, false), (None, Some(missing)));
+        assert_eq!(decision(1500, false), (Some(ready), Some(shown)));
+        assert_eq!(
+            canada_playback(&frames, Some(shown), None, Duration::from_millis(1500), interval, |_| false, |time| time == missing),
+            (None, Some(ready))
+        );
+    }
+
+    #[test]
+    fn canada_cold_playback_can_skip_a_failed_first_frame() {
+        use std::time::Duration;
+        let frames = [0, 360].map(|s| DateTime::from_timestamp(1_700_000_000 + s, 0).unwrap());
+        let [bad, good] = frames;
+        let decision = |elapsed, good_ready| canada_playback(
+            &frames, None, Some(bad), Duration::from_millis(elapsed), Duration::from_millis(200),
+            |time| time == good && good_ready, |time| time == bad,
+        );
+        assert_eq!(decision(399, false), (None, Some(bad)));
+        assert_eq!(decision(400, false), (None, Some(good)));
+        assert_eq!(decision(400, true), (Some(good), Some(bad)));
+    }
 
     #[cfg(not(target_arch = "wasm32"))]
     #[tokio::test]

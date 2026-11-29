@@ -31,18 +31,23 @@ pub fn upload_acknowledged(pane: usize, token: u64) -> bool {
     token != 0 && uploads().get(pane) == Some(&token)
 }
 
-static PAINTED: Mutex<[u64; 4]> = Mutex::new([0; 4]);
+static PAINTED: Mutex<[(u64, Option<wxdata::clock::Instant>); 4]> = Mutex::new([(0, None); 4]);
 /// A map callback recorded this sweep into a render pass (not merely uploaded it).
 pub fn mark_painted(pane: usize, token: u64) {
     if let Some(slot) = PAINTED.lock().unwrap().get_mut(pane) {
-        if token != 0 && *slot != token {
+        if slot.0 == token { return; }
+        *slot = (token, (token != 0).then(wxdata::clock::Instant::now));
+        if token != 0 {
             wxdata::stats::radar_event("paint_recorded", "", serde_json::json!({"pane":pane, "token":token,
                 "actual_presentation_utc_ms":null, "scope":"draw recorded; compositor presentation not observable"}));
         }
-        *slot = token;
     }
 }
-pub fn painted_tokens() -> [u64; 4] { *PAINTED.lock().unwrap() }
+pub fn painted_tokens() -> [u64; 4] { PAINTED.lock().unwrap().map(|(token, _)| token) }
+pub fn paint_recorded_at(pane: usize) -> Option<(u64, wxdata::clock::Instant)> {
+    let &(token, at) = PAINTED.lock().unwrap().get(pane)?;
+    Some((token, at?))
+}
 pub fn next_upload_token() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     NEXT.fetch_add(1, Ordering::Relaxed)

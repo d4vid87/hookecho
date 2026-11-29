@@ -196,6 +196,10 @@ pub enum BasemapStyle {
 }
 
 impl BasemapStyle {
+    pub fn is_canada_radar(self) -> bool {
+        matches!(self, Self::EcccRadarRain | Self::EcccRadarSnow)
+    }
+
     /// Cycle order for the `z` hotkey; provider styles trail the built-ins.
     pub const ALL: [BasemapStyle; 82] = [
         BasemapStyle::Dark,
@@ -1680,6 +1684,8 @@ pub struct TileManager {
     evicted: Vec<crate::render::TileKey>,
     /// Current covers and frame keys across all panes, including their world copies.
     frame_visible: Vec<(u64, VisibleTile)>,
+    /// Exact lookaheads may be uploaded, but draw coverage gets first claim on GPU memory.
+    frame_prefetch: HashSet<crate::render::TileKey>,
     /// Earlier pane callbacks may still draw fallbacks replaced by this frame's uploads.
     frame_protected: HashSet<crate::render::TileKey>,
     cache_root: Option<std::path::PathBuf>,
@@ -1724,6 +1730,7 @@ impl TileManager {
             uploaded: LruCache::new(NonZeroUsize::new(RASTER_TILE_CACHE).unwrap()),
             evicted: Vec::new(),
             frame_visible: Vec::new(),
+            frame_prefetch: HashSet::new(),
             frame_protected: HashSet::new(),
             custom_template: String::new(),
             custom_max_z: 19,
@@ -1752,7 +1759,11 @@ impl TileManager {
 
     /// Style and exact frame form one texture identity; switching panes does not flush peers.
     pub fn frame_key(&self, style: BasemapStyle) -> u64 {
-        let time = if style.timed() { self.goes_time.map_or(0, |t| t.timestamp() as u64) } else { 0 };
+        Self::key_at(style, self.goes_time)
+    }
+
+    fn key_at(style: BasemapStyle, time: Option<chrono::DateTime<chrono::Utc>>) -> u64 {
+        let time = if style.timed() { time.map_or(0, |t| t.timestamp() as u64) } else { 0 };
         (time << 8) | u64::from(style.key())
     }
 
@@ -1789,6 +1800,7 @@ impl TileManager {
         self.deferred_ready = None;
         self.thumbs.clear();
         self.frame_visible.clear();
+        self.frame_prefetch.clear();
         self.frame_protected.clear();
     }
 
@@ -1919,6 +1931,19 @@ impl TileManager {
 
     /// Kick off fetches for any visible tiles not yet requested.
     pub fn request_missing(&mut self, style: BasemapStyle, visible: &[VisibleTile]) {
+        self.request_tiles(style, visible, MAX_INFLIGHT);
+    }
+
+    /// Use the same transfer, upload, and eviction budgets for one lookahead time.
+    pub fn prefetch_exact_frame(&mut self, style: BasemapStyle, time: chrono::DateTime<chrono::Utc>, visible: &[VisibleTile]) {
+        let previous = self.goes_time.replace(time);
+        self.request_tiles(style, visible, MAX_INFLIGHT - 1);
+        let key = self.frame_key(style);
+        self.frame_prefetch.extend(visible.iter().map(|tile| (key, tile.id)));
+        self.goes_time = previous;
+    }
+
+    fn request_tiles(&mut self, style: BasemapStyle, visible: &[VisibleTile], limit: usize) {
         use std::sync::atomic::Ordering;
         if style.ndfd_layer().is_some() { self.refresh_ndfd_at(chrono::Utc::now()); }
         let skey = self.frame_key(style);
@@ -1935,7 +1960,7 @@ impl TileManager {
                 continue;
             }
             // Queue the rest for a later pass rather than dumping a whole screenful on the radio.
-            if self.inflight.load(Ordering::Relaxed) >= MAX_INFLIGHT {
+            if self.inflight.load(Ordering::Relaxed) >= limit {
                 break;
             }
             let (z, x, y) = v.id;
@@ -2112,14 +2137,6 @@ impl TileManager {
             examined += 1;
             let Some((generation, t)) = self.deferred_ready.take().or_else(|| self.rx.try_recv().ok()) else { break };
             if generation != self.generation { continue; }
-            let key = match &t { Ok(tile) => (tile.style, tile.id), Err(key) => *key };
-            if current_frame && !self.frame_visible.iter().any(|(style, visible)| {
-                *style == key.0 && crate::render::raster_tile_quads(*style, visible,
-                    |id| *id == key || self.uploaded.contains(id)).iter().any(|quad| quad.0 == key)
-            }) {
-                self.requested.remove(&key);
-                continue;
-            }
             let t = match t {
                 Ok(t) => t,
                 Err(id) => {
@@ -2127,10 +2144,18 @@ impl TileManager {
                     // `failed` so that pass isn't the very next frame.
                     self.requested.remove(&id);
                     self.failed.insert(id, wxdata::clock::Instant::now());
+                    if let Some(ctx) = &self.ctx { ctx.request_repaint_after(RETRY_AFTER); }
                     continue;
                 }
             };
             let key = (t.style, t.id);
+            if current_frame && !self.frame_prefetch.contains(&key) && !self.frame_visible.iter().any(|(style, visible)| {
+                *style == key.0 && crate::render::raster_tile_quads(*style, visible,
+                    |id| *id == key || self.uploaded.contains(id)).iter().any(|quad| quad.0 == key)
+            }) {
+                self.requested.remove(&key);
+                continue;
+            }
             if !budget.take(t.width as usize * t.height as usize * 4) {
                 self.deferred_ready = Some((generation, Ok(t)));
                 break;
@@ -2181,12 +2206,20 @@ impl TileManager {
     }
 
     pub fn visible_failed(&self, style: BasemapStyle, visible: &[VisibleTile]) -> bool {
-        let key = self.frame_key(style);
-        visible.iter().any(|tile| self.failed.contains_key(&(key, tile.id)))
+        self.visible_failed_at(style, self.goes_time, visible)
+    }
+
+    pub fn visible_failed_at(&self, style: BasemapStyle, time: Option<chrono::DateTime<chrono::Utc>>, visible: &[VisibleTile]) -> bool {
+        let key = Self::key_at(style, time);
+        visible.iter().any(|tile| self.failed.get(&(key, tile.id)).is_some_and(|time| time.elapsed() < RETRY_AFTER))
     }
 
     pub fn visible_ready(&self, style: BasemapStyle, visible: &[VisibleTile]) -> bool {
-        let key = self.frame_key(style);
+        self.visible_ready_at(style, self.goes_time, visible)
+    }
+
+    pub fn visible_ready_at(&self, style: BasemapStyle, time: Option<chrono::DateTime<chrono::Utc>>, visible: &[VisibleTile]) -> bool {
+        let key = Self::key_at(style, time);
         !visible.is_empty() && visible.iter().all(|tile| self.uploaded.contains(&(key, tile.id)))
     }
 
@@ -2198,6 +2231,7 @@ impl TileManager {
                 .into_iter().map(|quad| quad.0)
         }));
         let protected = std::mem::take(&mut self.frame_protected);
+        for key in self.frame_prefetch.drain() { self.uploaded.promote(&key); }
         for id in &protected { self.uploaded.promote(id); }
         // Grow to fit a wide (or multi-pane) frame: the cap is a resting size, not a per-frame
         // limit. An evicted tile also drops out of `requested`, so revisiting that area re-fetches
@@ -2917,6 +2951,42 @@ mod tests {
         assert!(!manager.uploaded.contains(&(manager.frame_key(style), id)));
         manager.set_goes_time(Some(first));
         assert_eq!(manager.frame_key(style), key);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn canada_lookahead_uploads_and_backs_off_the_exact_time() {
+        let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let mut tiles = TileManager::new(crate::rt::Spawner::new(rt.handle().clone()));
+        let style = BasemapStyle::EcccRadarRain;
+        let first = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+        let next = first + chrono::Duration::minutes(6);
+        let visible = [VisibleTile { id: (6, 12, 20), world_min: [0.0; 2], world_max: [1.0; 2] }];
+        let id = visible[0].id;
+        let next_key = {
+            tiles.set_goes_time(Some(next));
+            tiles.frame_key(style)
+        };
+        tiles.set_goes_time(Some(first));
+        let first_key = tiles.frame_key(style);
+        tiles.uploaded.put((first_key, id), 4);
+        tiles.requested.insert((next_key, id));
+        tiles.tx.send((tiles.generation, Err((next_key, id)))).unwrap();
+        tiles.promote_visible(style, &visible);
+        tiles.drain_ready_for_frame(&mut crate::map_work::UploadBudget::legacy_batch());
+        tiles.evict_excess();
+        tiles.prefetch_exact_frame(style, next, &visible);
+        assert_eq!(tiles.frame_key(style), first_key);
+        assert!(tiles.visible_ready(style, &visible));
+        assert!(!tiles.requested.contains(&(next_key, id)), "a failed lookahead must back off");
+        tiles.tx.send((tiles.generation, Ok(FetchedTile {
+            id, style: next_key, rgba: vec![0; 4], width: 1, height: 1,
+        }))).unwrap();
+        assert_eq!(tiles.drain_ready_for_frame(&mut crate::map_work::UploadBudget::legacy_batch()).len(), 1);
+        tiles.evict_excess();
+        tiles.set_goes_time(Some(next));
+        assert!(tiles.visible_ready(style, &visible));
+        assert!(!tiles.visible_failed(style, &visible));
     }
 
     #[cfg(not(target_arch = "wasm32"))]

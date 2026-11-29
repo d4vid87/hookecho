@@ -7,7 +7,6 @@ pub struct Motion {
     velocity: (f32, f32),
     dragging: bool,
     fresh_input: bool,
-    last_scroll: Option<(f64, bool)>,
     last_drag_move: Option<f64>,
     expected: Option<Camera>,
     viewport: Option<(f32, f32)>,
@@ -48,29 +47,20 @@ impl Motion {
         self.expected = Some(*cam);
     }
 
-    /// Wheel units identify discrete input; pixel input uses size and cadence as a fallback.
-    pub fn scroll_delta(&mut self, unit: egui::MouseWheelUnit, delta: f64, now: f64) -> f64 {
-        if !delta.is_finite() || !now.is_finite() || delta == 0.0 {
+    /// Normalize a raw event without using the frame arrival time as device information.
+    pub fn scroll_delta(unit: egui::MouseWheelUnit, delta: f64) -> f64 {
+        if !delta.is_finite() || delta == 0.0 {
             return 0.0;
         }
-        let wheel = match unit {
-            egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => true,
-            egui::MouseWheelUnit::Point if delta.abs() < 4.0 => false,
-            egui::MouseWheelUnit::Point => match self.last_scroll {
-                Some((last, previous)) if now >= last && now - last < 0.4 => {
-                    if now == last { previous } else { (now - last) * 1000.0 * delta.abs() >= 200.0 }
-                }
-                _ => true,
-            },
+        let magnitude = delta.abs();
+        let points = match unit {
+            // Pixel units serve both wheels and touchpads. Boost small movements continuously
+            // while keeping a 120-point event equivalent to one discrete notch.
+            egui::MouseWheelUnit::Point => 120.0 * (magnitude / 10.0).ln_1p() / 13.0f64.ln(),
+            egui::MouseWheelUnit::Line => magnitude * 40.0,
+            egui::MouseWheelUnit::Page => magnitude * 120.0,
         };
-        self.last_scroll = Some((now, wheel));
-        let points = delta * match unit {
-            egui::MouseWheelUnit::Point => 1.0,
-            egui::MouseWheelUnit::Line => 40.0,
-            egui::MouseWheelUnit::Page => 120.0,
-        };
-        let rate = if wheel { 0.004444 } else { 0.02 };
-        (2.0 / (1.0 + (-points.abs() * rate).exp())).log2() * points.signum()
+        (2.0 / (1.0 + (-points * 0.004444).exp())).log2() * delta.signum()
     }
 
     pub fn wheel(
@@ -94,26 +84,38 @@ impl Motion {
             self.zoom_impulses.clear();
             cam.zoom_at(delta, anchor, vp);
             self.expected = Some(*cam);
-        } else {
+            return;
+        }
+        let queued: f64 = self.zoom_impulses.iter().map(|impulse| impulse.remaining).sum();
+        let mut remaining = (cam.zoom + queued + delta).clamp(-2.0, MAX_ZOOM) - cam.zoom - queued;
+        while let Some(last) = self.zoom_impulses.last_mut() {
+            // Opposing events cancel unfinished zoom before introducing movement at a new anchor.
+            if remaining * last.remaining < 0.0 {
+                if remaining.abs() >= last.remaining.abs() {
+                    remaining += last.remaining;
+                    self.zoom_impulses.pop();
+                    continue;
+                }
+                last.remaining += remaining;
+                let limit = 30.0 * last.remaining.abs();
+                last.velocity = last.velocity.clamp(-limit, limit);
+                return;
+            }
+            if last.anchor == anchor {
+                last.remaining += remaining;
+                return;
+            }
+            break;
+        }
+        if remaining.abs() > 1e-5 {
+            // Same-direction events keep their own cursor anchors as the pointer moves.
             self.fresh_input |= self.zoom_impulses.is_empty();
-            // A new wheel event can arrive before the previous ease has settled. Keep each
-            // unfinished part at its own cursor anchor; reanchoring the old part to the latest
-            // cursor makes the geography slide sideways during an otherwise smooth zoom.
             if self.zoom_impulses.len() >= 32 {
                 let oldest = self.zoom_impulses.remove(0);
                 cam.zoom_at(oldest.remaining, oldest.anchor, vp);
                 self.expected = Some(*cam);
             }
-            let queued: f64 = self.zoom_impulses.iter().map(|impulse| impulse.remaining).sum();
-            let accepted = (cam.zoom + queued + delta).clamp(-2.0, MAX_ZOOM) - cam.zoom - queued;
-            if let Some(last) = self.zoom_impulses.last_mut().filter(|last| last.anchor == anchor) {
-                last.remaining += accepted;
-                // Reversals must not carry momentum past the new target.
-                let limit = 30.0 * last.remaining.abs();
-                last.velocity = if last.velocity * last.remaining < 0.0 { 0.0 } else { last.velocity.clamp(-limit, limit) };
-            } else if accepted.abs() > 1e-5 {
-                self.zoom_impulses.push(ZoomImpulse { remaining: accepted, velocity: 0.0, anchor });
-            }
+            self.zoom_impulses.push(ZoomImpulse { remaining, velocity: 0.0, anchor });
         }
     }
 
@@ -192,8 +194,8 @@ impl Motion {
             return false;
         }
         // A new ease must not consume the reactive idle interval preceding its input.
-        let dt = if self.fresh_input {
-            dt.clamp(0.0, 1.0 / 60.0)
+        let dt = if self.fresh_input && dt > 0.05 {
+            1.0 / 60.0
         } else {
             dt.max(0.0)
         } as f64;
@@ -359,7 +361,9 @@ mod tests {
             }
             c.zoom
         };
-        assert!((sample(1.0 / 60.0, 12) - sample(1.0 / 120.0, 24)).abs() < 1e-7);
+        let zoom_60_hz = sample(1.0 / 60.0, 12);
+        assert!((sample(1.0 / 30.0, 6) - zoom_60_hz).abs() < 1e-7);
+        assert!((sample(1.0 / 120.0, 24) - zoom_60_hz).abs() < 1e-7);
         let mut c = Camera::at_lonlat(-97.0, 35.0, 19.8);
         let mut m = Motion::default();
         m.wheel(&mut c, 100.0, (500.0, 400.0), VP, false);
@@ -440,21 +444,19 @@ mod tests {
     #[test]
     fn scroll_curve_distinguishes_wheel_and_precision_input_and_bounds_large_deltas() {
         use egui::MouseWheelUnit::{Line, Page, Point};
-        let mut motion = Motion::default();
-        let wheel = motion.scroll_delta(Point, 120.0, 1.0);
+        let wheel = Motion::scroll_delta(Point, 120.0);
         assert!((wheel - 0.333991).abs() < 1e-6);
-        assert!((motion.scroll_delta(Point, -120.0, 2.0) + wheel).abs() < 1e-9);
-        assert!((motion.scroll_delta(Line, 3.0, 3.0) - wheel).abs() < 1e-9);
-        assert!((motion.scroll_delta(Page, 1.0, 4.0) - wheel).abs() < 1e-9);
-        let precision = motion.scroll_delta(Point, 2.0, 5.0);
+        assert!((Motion::scroll_delta(Point, -120.0) + wheel).abs() < 1e-9);
+        assert!((Motion::scroll_delta(Line, 3.0) - wheel).abs() < 1e-9);
+        assert!((Motion::scroll_delta(Page, 1.0) - wheel).abs() < 1e-9);
+        let precision = Motion::scroll_delta(Point, 2.0);
         assert!(precision > 0.02 && precision < 0.04);
-        let rapid = motion.scroll_delta(Point, 12.0, 5.008);
-        let discrete = motion.scroll_delta(Point, 12.0, 6.0);
-        assert!(rapid > discrete * 3.0, "precision scroll must not feel like tiny wheel ticks");
-        assert!(motion.scroll_delta(Page, f64::MAX, 7.0) <= 1.0);
-        assert!(motion.scroll_delta(Page, -f64::MAX, 8.0) >= -1.0);
-        assert_eq!(motion.scroll_delta(Point, f64::NAN, 9.0), 0.0);
-        assert_eq!(motion.scroll_delta(Point, 120.0, f64::INFINITY), 0.0);
+        let gain = Motion::scroll_delta(Point, 12.0);
+        assert!(gain > 0.08 && gain < 0.2, "precision scroll must remain responsive");
+        assert!(Motion::scroll_delta(Page, f64::MAX) <= 1.0);
+        assert!(Motion::scroll_delta(Page, -f64::MAX) >= -1.0);
+        assert_eq!(Motion::scroll_delta(Point, f64::NAN), 0.0);
+        assert_eq!(Motion::scroll_delta(Point, f64::INFINITY), 0.0);
     }
 
     #[test]
@@ -482,6 +484,25 @@ mod tests {
     }
 
     #[test]
+    fn wheel_reversal_uses_the_new_cursor_without_drifting() {
+        let mut cam = Camera::at_lonlat(-97.0, 35.0, 7.0);
+        let mut motion = Motion::default();
+        motion.wheel(&mut cam, 1.0, (250.0, 400.0), VP, false);
+        motion.advance(&mut cam, 1.0 / 60.0, VP, false);
+        let cursor = (750.0, 450.0);
+        let world = cam.screen_to_world(cursor, VP);
+        motion.wheel(&mut cam, -1.0, cursor, VP, false);
+        for _ in 0..60 {
+            let previous = cam.zoom;
+            motion.advance(&mut cam, 1.0 / 60.0, VP, false);
+            assert!(cam.zoom <= previous && cam.zoom >= 7.0 - 1e-9);
+            let at = cam.world_to_screen(world, VP);
+            assert!((at.0 - cursor.0).abs() < 0.01 && (at.1 - cursor.1).abs() < 0.01);
+        }
+        assert!((cam.zoom - 7.0).abs() < 1e-5);
+    }
+
+    #[test]
     fn slow_zoom_frames_use_elapsed_time_instead_of_stretching_the_animation() {
         let sample = |dt, frames| {
             let mut cam = Camera::at_lonlat(-97.0, 35.0, 7.0);
@@ -504,15 +525,16 @@ mod tests {
         let mut reduced = Motion::default();
         let mut a = Camera::at_lonlat(-97.0, 35.0, 7.0);
         let mut b = a;
-        for (now, delta) in [(1.0, 2.0), (1.008, 12.0)] {
-            let eased = normal.scroll_delta(egui::MouseWheelUnit::Point, delta, now);
-            let immediate = reduced.scroll_delta(egui::MouseWheelUnit::Point, delta, now);
-            assert_eq!(eased, immediate);
-            normal.wheel(&mut a, eased, (500.0, 400.0), VP, false);
-            reduced.wheel(&mut b, immediate, (500.0, 400.0), VP, true);
-            normal.advance(&mut a, 0.008, VP, false);
-            reduced.advance(&mut b, 0.008, VP, true);
+        for delta in [2.0, 12.0] {
+            let zoom = Motion::scroll_delta(egui::MouseWheelUnit::Point, delta);
+            normal.wheel(&mut a, zoom, (500.0, 400.0), VP, false);
+            reduced.wheel(&mut b, zoom, (500.0, 400.0), VP, true);
         }
+        assert_eq!(a.zoom, 7.0);
+        assert!(b.zoom > a.zoom && !reduced.active());
+        assert!(normal.advance(&mut a, 0.5, VP, false));
+        assert!(!normal.advance(&mut a, 0.5, VP, false));
+        assert!((a.zoom - b.zoom).abs() < 1e-9);
     }
 
 }

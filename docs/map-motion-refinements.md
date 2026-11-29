@@ -1,6 +1,6 @@
 # Map motion refinements
 
-Mouse-wheel input drives a time-based camera target instead of applying egui's smoothed scroll tail directly. Line and page units identify discrete input; pixel input uses magnitude and cadence to estimate wheel versus precision scrolling. Each original event uses a bounded nonlinear zoom curve before events are summed: a 120-point wheel event requests about 0.334 zoom levels. Horizontal scrolling retains its pan units. Ctrl/cmd wheel and touch pinch remain direct.
+Mouse-wheel input drives a time-based camera target. Line and page units identify discrete input. Pixel input uses a continuous curve based on event magnitude, independent of render cadence. The safety limit applies to each original event. A 120-point wheel event requests about 0.334 zoom levels. Horizontal scrolling retains its pan units. Ctrl/cmd wheel and touch pinch remain direct.
 
 Zoom uses an analytic critically damped spring, reaching about 99% of a single request in 220 ms. Repeated input at the same anchor retains its velocity; reversals discard momentum that would pass the new target. Zoom advances by elapsed time through slow frames rather than stretching the animation; stalls longer than 250 ms finish the requested zoom and cancel pan inertia. Wheel zoom keeps its cursor anchor, including when a second wheel input arrives at a different cursor position before the first ease settles; each unfinished impulse retains its original anchor. Released drags coast with exponential deceleration. Touch pinch remains direct. Reduced motion applies wheel changes immediately and disables coasting. Focus loss, pane resizing, projection changes, externally placed cameras, and a new pointer press cancel pending motion. A fresh wheel event after reactive sleep still starts normally; holding a drag still before release does not throw the map. Diagonal scrolling retains both its pan and zoom components.
 
@@ -49,3 +49,28 @@ Optional multipass smoothing caches the existing filter's float bits in an R32Ui
 With smoothing and precision enabled, RTX 4080 browser traces remained near the 60 Hz presentation limit: moving-frame p95 was approximately 17.1 ms in both single and four-pane scenes before and after. This does not establish a universal FPS gain. The final browser bundle adds about 8 KB gzip for the worker paths and cache; the explicit main budget is 4,700,000 bytes, with Lite/startup budgets unchanged.
 
 A hosted processed-sweep cache was assessed but is not part of this change: the existing edge Worker caches raw upstream responses, and the snapshot server exposes metadata/images rather than a bounded sweep-data API. It needs a separate decoder/storage deployment and operating limits.
+## North American scan playback and wheel zoom
+
+`scripts/web/radar-motion-playback.mjs` replays six distinct KTLX volumes from the
+May 20, 2013 Moore storm with a fixed warning polygon. The report records source
+object hashes, scan draw times, direction reversals, and warm-loop downloads.
+Set `RADAR_FRAME_DIR` to share the archive fixture across baseline and candidate.
+Use `HEADFUL=1` in a hardware-backed browser session, optionally with
+`COMPOSITOR_TRACE=1` to save the separate Chromium compositor trace.
+
+```sh
+HEADFUL=1 HOOKECHO_URL=http://127.0.0.1:8765/ ENFORCE_GATES=1 node scripts/web/radar-motion-playback.mjs
+HEADFUL=1 HOOKECHO_URL=http://127.0.0.1:8765/ MISSING_SCAN=1 node scripts/web/radar-motion-playback.mjs
+bash scripts/perf/radar-motion.sh /absolute/path/to/HookEcho.AppImage 4
+bash scripts/perf/radar-motion.sh /absolute/path/to/HookEcho.AppImage 8
+```
+
+The warm browser checks require ordered laps, no scan downloads, at least 95%
+of scan transitions within one 60 Hz refresh interval, and a moving frame p95
+of 20 ms or less. App traces measure camera updates and recorded draws.
+Use compositor traces to study actual presentation. The native capture runs
+the public historical archive with a temporary profile and an isolated X11
+display by default. Set `DISPLAY` to a hardware-backed X11 or XWayland test
+session for meaningful frame timing. The archive range can be wider than the
+browser fixture. Set `HOOKECHO_MOTION_GOTO=KTLX,-97.28,35.33,8` to measure the
+warm six-frame live loop.

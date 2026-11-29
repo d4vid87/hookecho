@@ -85,6 +85,7 @@ pub struct Volume {
     pub moments: [bool; Moment::ALL.len()],
     binned: LruCache<BinnedKey, Arc<BinnedSweep>>,
     pending_display: LruCache<BinnedKey, PendingDisplay>,
+    next_display_retry: Option<(BinnedKey, Instant)>,
     /// Set once a live chunk has been merged in. Such a volume is still being written — half its
     /// tilts may not have arrived — so it must never be kept and shown again later in place of
     /// the complete archived volume of the same name.
@@ -94,11 +95,28 @@ pub struct Volume {
 }
 
 impl Volume {
+    fn low_cut(&self) -> Option<usize> {
+        self.elevations.iter().position(|angle| (*angle - 0.5).abs() < 0.15)
+    }
+
+    fn tilt_for_moment(&self, moment: Moment, tilt: usize) -> usize {
+        if self.elevations.get(tilt).is_some_and(|angle| self.moment_at_elevation(moment, *angle)) {
+            return tilt;
+        }
+        let previous = self.elevations.get(tilt).copied().unwrap_or(0.5);
+        self.available_tilts(moment).into_iter().min_by(|&a, &b| {
+            (self.elevations[a] - previous).abs().total_cmp(&(self.elevations[b] - previous).abs())
+        }).unwrap_or(tilt)
+    }
+
+    fn moment_at_elevation(&self, moment: Moment, angle: f32) -> bool {
+        self.cuts.iter().any(|cut| (angle - cut.elevation_deg).abs() < 0.15
+            && level2::cut_has_moment(&self.scan, *cut, moment))
+    }
+
     pub fn available_tilts(&self, moment: Moment) -> Vec<usize> {
         self.elevations.iter().enumerate()
-            .filter(|(_, angle)| self.cuts.iter().any(|cut|
-                (*angle - cut.elevation_deg).abs() < 0.15
-                    && level2::cut_has_moment(&self.scan, *cut, moment)))
+            .filter(|(_, angle)| self.moment_at_elevation(moment, **angle))
             .map(|(index, _)| index)
             .collect()
     }
@@ -122,6 +140,7 @@ impl Volume {
             moments,
             binned: LruCache::new(NonZeroUsize::new(BINNED_CACHE).unwrap()),
             pending_display: LruCache::new(NonZeroUsize::new(8).unwrap()),
+            next_display_retry: None,
             live: false,
             live_status: None,
             observation_times: Default::default(),
@@ -148,6 +167,7 @@ impl Volume {
             return;
         }
         self.pending_display.clear(); // Late results belong to the previous scan revision.
+        self.next_display_retry = None;
         self.observation_times.borrow_mut().clear();
         self.scan = scan;
         if !tilts_only_grew(&self.elevations, &new_elev) {
@@ -419,6 +439,7 @@ pub struct MapView {
     pub load_phase: Option<level2::LoadPhase>,
     pub buffering: bool,
     pub failed_frame: Option<String>,
+    pub frame_retry: Option<(String, Instant)>,
     pub frame_history: std::collections::VecDeque<(String, crate::timeline::FrameStatus)>,
     pub skipped_frames: u64,
     pub last_skipped_at: Option<wxdata::clock::Instant>,
@@ -433,6 +454,7 @@ pub struct MapView {
     /// Volumes the playhead has moved off, with their binned sweeps intact. See
     /// [`RECENT_VOLUMES`]; use [`MapView::show_volume`] rather than touching this.
     recent: LruCache<String, Volume>,
+    next_display: Option<(String, BinnedKey)>,
     /// The site the current volume/fetch belongs to; drives site-change detection.
     pub loaded_site: Option<String>,
     /// Source of the previous scan kept visible while the selected station loads.
@@ -750,6 +772,7 @@ impl MapView {
             load_phase: None,
             buffering: false,
             failed_frame: None,
+            frame_retry: None,
             frame_history: Default::default(),
             skipped_frames: 0,
             last_skipped_at: None,
@@ -761,6 +784,7 @@ impl MapView {
             pending_frame_details: None,
             presented_frame_details: None,
             recent: LruCache::new(NonZeroUsize::new(RECENT_VOLUMES).unwrap()),
+            next_display: None,
             loaded_site: None,
             retained_station: None,
             recenter_on_ready: false,
@@ -847,17 +871,85 @@ impl MapView {
         self.timeline.tick_cut();
         if self.timeline.playhead != previous {
             if let Some(name) = unavailable {
-                self.note_frame_status(name.clone(), crate::timeline::FrameStatus::Skipped);
-                self.skipped_frames += 1;
-                self.last_skipped_at = Some(wxdata::clock::Instant::now());
-                if self.failed_frame.as_deref() == Some(name.as_str()) { self.failed_frame = None; }
+                self.note_playback_gap(name);
             }
         }
     }
 
+    pub(crate) fn note_playback_gap(&mut self, name: String) {
+        if self.failed_frame.as_deref() == Some(name.as_str()) { self.failed_frame = None; }
+        self.note_frame_status(name, crate::timeline::FrameStatus::Skipped);
+        self.skipped_frames += 1;
+        self.last_skipped_at = Some(Instant::now());
+    }
+
     pub fn has_decoded_frame(&self, name: &str) -> bool {
-        self.live_head_id().as_ref().is_some_and(|id| id.name() == name)
-            || self.volume.as_ref().is_some_and(|volume| volume.name == name) || self.recent.contains(&name.to_owned())
+        (name.ends_with("_LIVE") && self.live_head_id().as_ref().is_some_and(|id| id.name() == name))
+            || self.volume.as_ref().is_some_and(|volume| volume.name == name) || self.recent.contains(name)
+    }
+
+    pub(crate) fn recent_scan(&self, name: &str) -> Option<Arc<Scan>> {
+        self.recent.peek(name).map(|volume| Arc::clone(&volume.scan))
+    }
+
+    pub(crate) fn cancel_next_display(&mut self) {
+        if let Some((name, key)) = self.next_display.take() {
+            if let Some(volume) = self.recent.peek_mut(&name) { volume.pending_display.pop(&key); }
+        }
+    }
+
+    pub(crate) fn next_display_frame(&self) -> Option<&str> {
+        self.next_display.as_ref().map(|(name, _)| name.as_str())
+    }
+
+    pub(crate) fn recent_can_prepare_display(&self, name: &str, now: Instant) -> bool {
+        self.recent.peek(name).is_none_or(|volume| {
+            !volume.elevations.is_empty() && volume.moments[self.moment.index()]
+                && !volume.next_display_retry.is_some_and(|(key, at)| {
+                    key.0 == self.moment && key.4 == self.appearance.precision && now < at
+                })
+        })
+    }
+
+    /// Prepare one selected sweep inside the same pane cache used by regular presentation.
+    pub(crate) fn prepare_next_display(
+        &mut self, id: &level2::Identifier, scan: Arc<Scan>, dealias: bool, pin_low_cut: bool,
+        spawner: &crate::rt::Spawner, ctx: &egui::Context,
+    ) -> Option<bool> {
+        let name = id.name();
+        if self.recent.peek(name).is_none_or(|volume| !Arc::ptr_eq(&volume.scan, &scan)) {
+            let time = id.date_time().unwrap_or_else(Utc::now);
+            self.recent.put(name.to_owned(), Volume::new(scan, name.to_owned(), time));
+        }
+        let volume = self.recent.peek(name).expect("next volume was cached");
+        let Some(last) = volume.elevations.len().checked_sub(1) else {
+            self.cancel_next_display();
+            return None;
+        };
+        if !volume.moments[self.moment.index()] {
+            self.cancel_next_display();
+            return None;
+        }
+        let tilt = pin_low_cut.then(|| volume.low_cut()).flatten().unwrap_or(self.tilt.min(last));
+        let tilt = volume.tilt_for_moment(self.moment, tilt);
+        let key = (self.moment, tilt, dealias, None, self.appearance.precision);
+        if self.next_display.as_ref().is_none_or(|(old, previous)| old != name || *previous != key) {
+            self.cancel_next_display();
+            self.next_display = Some((name.to_owned(), key));
+        }
+        let volume = self.recent.get_mut(name).expect("next volume was cached");
+        let now = Instant::now();
+        if volume.next_display_retry.is_some_and(|(failed, at)| failed == key && now < at) {
+            return None;
+        }
+        match volume.prepare_display(key, spawner, ctx) {
+            Ok(prepared) => Some(prepared.is_some()),
+            Err(error) => {
+                log::debug!("display preparation failed for {name}: {error}");
+                volume.next_display_retry = Some((key, now + crate::app::FRAME_RETRY_BACKOFF));
+                None
+            }
+        }
     }
 
     /// A live timeline slot refers to the currently buffered revision, not an archive filename.
@@ -959,6 +1051,7 @@ impl MapView {
         self.frame_request.cancel();
         self.load_phase = None;
         self.failed_frame = None;
+        self.frame_retry = None;
         self.buffering = false;
     }
 
@@ -1008,6 +1101,7 @@ impl MapView {
         self.last_list_failure = None;
         self.load_phase = None;
         self.failed_frame = None;
+        self.frame_retry = None;
         self.buffering = false;
         self.error = None;
         self.fetch_failures = 0;
@@ -1038,8 +1132,10 @@ impl MapView {
         self.frame_request.cancel();
         self.load_phase = None;
         self.failed_frame = None;
+        if self.frame_retry.as_ref().is_some_and(|(frame, _)| frame == &name) { self.frame_retry = None; }
         let restored_cut = self.recovery_cut.take();
         self.cut_selection = None;
+        if self.next_display.as_ref().is_some_and(|(frame, _)| frame == &name) { self.next_display = None; }
         let vol = match self.recent.pop(&name) {
             Some(cached) if Arc::ptr_eq(&cached.scan, &scan) => cached,
             _ => Volume::new(scan, name, time),
@@ -1067,6 +1163,7 @@ impl MapView {
     /// binned allocation so the next loop lap uses the newly decoded scan from the shared cache.
     pub fn forget_recent_frame(&mut self, name: &str) {
         self.recent.pop(name);
+        if self.next_display.as_ref().is_some_and(|(frame, _)| frame == name) { self.next_display = None; }
     }
 
     /// Follow the lowest standard NEXRAD cut while live. Repeated cuts share the same tilt
@@ -1075,9 +1172,7 @@ impl MapView {
         if !self.follow_low_cut || !self.timeline.following {
             return;
         }
-        if let Some(index) = self.volume.as_ref().and_then(|volume| {
-            volume.elevations.iter().position(|angle| (*angle - 0.5).abs() < 0.15)
-        }) {
+        if let Some(index) = self.volume.as_ref().and_then(Volume::low_cut) {
             self.tilt = index;
         }
     }
@@ -1139,6 +1234,7 @@ impl MapView {
     /// Forget every kept volume. The site changed, so none of them is of anywhere being looked at.
     pub fn forget_recent(&mut self) {
         self.recent.clear();
+        self.next_display = None;
     }
 
     pub fn live_stream_ended(&mut self) {
@@ -1161,13 +1257,7 @@ impl MapView {
     /// elevation sets (for example Dublin's separate reflectivity and velocity scans).
     pub fn clamp_tilt_to_moment(&mut self) {
         let Some(volume) = &self.volume else { return };
-        let available = volume.available_tilts(self.moment);
-        if available.is_empty() || available.contains(&self.tilt) { return; }
-        let previous = volume.elevations.get(self.tilt).copied().unwrap_or(0.5);
-        self.tilt = *available.iter().min_by(|a, b| {
-            (volume.elevations[**a] - previous).abs()
-                .total_cmp(&(volume.elevations[**b] - previous).abs())
-        }).unwrap();
+        self.tilt = volume.tilt_for_moment(self.moment, self.tilt);
     }
 
     /// What this site's radar sends: the union over every volume seen since the site was
@@ -1379,6 +1469,29 @@ mod tests {
         assert_eq!(volume.pending_display.len(), 0);
         let again = volume.prepare_display(key, &spawner, &ctx).unwrap().unwrap();
         assert!(Arc::ptr_eq(&prepared, &again));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[tokio::test]
+    async fn station_playback_preserves_the_prepared_sweep_when_it_reaches_the_pane() {
+        let scan = scan_at(&[0.5]);
+        let mut view = MapView::new(Some("KTLX".into()), Camera::at_lonlat(-97.0, 35.0, 8.0));
+        let spawner = crate::rt::Spawner::new(tokio::runtime::Handle::current());
+        let ctx = egui::Context::default();
+        let time = Utc::now();
+        let key = (Moment::Reflectivity, 0, false, None, view.appearance.precision);
+        let name = "KTLX-next";
+        let id = level2::Identifier::new(name.to_owned());
+        assert_eq!(view.prepare_next_display(&id, scan.clone(), false, false, &spawner, &ctx), Some(false));
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while view.prepare_next_display(&id, scan.clone(), false, false, &spawner, &ctx) == Some(false) {
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
+        }).await.unwrap();
+        let ready = view.recent.peek(name).unwrap().binned.peek(&key).unwrap().clone();
+        view.show_volume(view.recent_scan(name).unwrap(), name.into(), time);
+        assert!(Arc::ptr_eq(&ready, view.volume.as_ref().unwrap().binned.peek(&key).unwrap()));
+        assert!(view.next_display_frame().is_none());
     }
 
     #[test]

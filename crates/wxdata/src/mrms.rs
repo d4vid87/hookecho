@@ -1215,7 +1215,8 @@ fn listed_keys(xml: &str) -> Vec<String> {
         .collect()
 }
 
-fn key_time(key: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+/// Read the advertised UTC timestamp from a public MRMS object key.
+pub fn key_time(key: &str) -> Option<chrono::DateTime<chrono::Utc>> {
     let suffix = key.rsplit_once('_')?.1.strip_suffix(".grib2.gz")?;
     chrono::NaiveDateTime::parse_from_str(suffix, "%Y%m%d-%H%M%S")
         .ok()

@@ -53,7 +53,7 @@ impl HookEchoApp {
                 && !loop_state.loading && loop_state.error.is_none()
                 && loop_state.last_step.elapsed() >= mrms_interval
         });
-        if advance_mrms { if let Some(layer) = active_mrms {
+        if advance_mrms && !self.pause_radar_for_map_input() { if let Some(layer) = active_mrms {
             let direction = self.mrms_loops.iter().find(|state| state.layer == layer)
                 .map_or(1, |state| if state.reverse_playback { -1 } else { 1 });
             let next_window = self.mrms_loops.iter().find(|state| state.layer == layer)
@@ -93,10 +93,10 @@ impl HookEchoApp {
             .is_some_and(|loop_state| loop_state.reverse_playback);
         let mrms_last_time = self.mrms_loops.iter()
             .find(|loop_state| !radar_visible && Some(loop_state.layer) == field)
-            .and_then(|loop_state| loop_state.frames.last().map(|frame| frame.stamp.valid_time));
+            .and_then(|loop_state| loop_state.frames.last().map(|frame| frame.frame.stamp.valid_time));
         let mrms_first_time = self.mrms_loops.iter()
             .find(|loop_state| !radar_visible && Some(loop_state.layer) == field)
-            .and_then(|loop_state| loop_state.frames.first().map(|frame| frame.stamp.valid_time));
+            .and_then(|loop_state| loop_state.frames.first().map(|frame| frame.frame.stamp.valid_time));
         let mrms_error = self.mrms_loops.iter()
             .find(|loop_state| !radar_visible && Some(loop_state.layer) == field)
             .and_then(|loop_state| loop_state.error.clone());
@@ -173,7 +173,7 @@ impl HookEchoApp {
             }
         };
         let status = if !radar_visible {
-            if mrms_loading { "Loading selected history · previous mosaic remains visible".into() }
+            if mrms_loading { "Loading selected history".into() }
             else if let Some(error) = &mrms_error { format!("Archive: {error}") }
             else { field_time.map_or_else(String::new, |(valid, _, _, aligned)|
                 format!("{}{}", crate::timefmt::fmt_date_clock(valid, tz),
@@ -436,7 +436,7 @@ impl HookEchoApp {
                         let t = &mut self.views[idx].timeline;
                         if !radar_visible {
                             ui.weak(if mrms_loading {
-                                "Loading selected history · previous mosaic remains visible".to_owned()
+                                "Loading selected history".to_owned()
                             } else if let Some(at) = mrms_archive_at {
                                 format!("Public MRMS archive · window ending {} UTC", at.format("%Y-%m-%d %H:%M"))
                             } else if field.is_some() {
@@ -610,6 +610,7 @@ impl HookEchoApp {
         if let (Some(layer), Some(index)) = (active_mrms, mrms_seek) {
             if let Some(loop_state) = self.mrms_loops.iter_mut().find(|loop_state| loop_state.layer == layer) {
                 loop_state.index = index;
+                loop_state.follow_newest_history = false;
                 loop_state.playing = false;
             }
             self.show_mrms_loop_frame(layer);
@@ -647,7 +648,6 @@ impl HookEchoApp {
                 loop_state.follow_from = None;
                 loop_state.backward_from = None;
                 if at.is_none() { loop_state.follow_through_archive = false; }
-                loop_state.index = loop_state.frames.len().saturating_sub(1);
                 loop_state.playing = false;
                 loop_state.error = None;
                 loop_state.loading = true;

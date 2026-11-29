@@ -1,4 +1,5 @@
-//! Opt-in browser measurement. The harness sets `__hookechoMapTraceEnabled` before boot.
+//! Opt-in map measurement. The browser harness enables it before boot, and the native
+//! harness selects only the `hookecho::map_trace` log target.
 //! No data leaves the page. Camera coordinates are retained only in this bounded test buffer,
 //! never included in the user-facing diagnostic report.
 
@@ -51,13 +52,12 @@ pub fn enabled() -> bool {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        false
+        log::log_enabled!(log::Level::Debug)
     }
 }
 
 pub fn record(frame: Frame) {
-    #[cfg(target_arch = "wasm32")]
-    trace_record(&[
+    let values = [
         frame.pane as f64,
         frame.frame as f64,
         frame.camera.zoom,
@@ -73,9 +73,17 @@ pub fn record(frame: Frame) {
         frame.raster_uploads as f64,
         frame.labels as f64,
         frame.prepare_ms as f64,
-    ]);
+    ];
+    #[cfg(target_arch = "wasm32")]
+    trace_record(&values);
     #[cfg(not(target_arch = "wasm32"))]
-    let _ = frame;
+    log::debug!("map_frame {} {values:?}", monotonic_ms());
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn monotonic_ms() -> f64 {
+    static EPOCH: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    EPOCH.get_or_init(std::time::Instant::now).elapsed().as_secs_f64() * 1000.0
 }
 
 /// Full pane UI cost includes label layout and painter overlays; it excludes GPU completion.
@@ -83,5 +91,5 @@ pub fn finish(pane: usize, frame: u64, labels: usize, total_ms: f32) {
     #[cfg(target_arch = "wasm32")]
     trace_finish(&[pane as f64, frame as f64, labels as f64, total_ms as f64]);
     #[cfg(not(target_arch = "wasm32"))]
-    let _ = (pane, frame, labels, total_ms);
+    log::debug!("map_finish {} {pane} {frame} {labels} {total_ms}", monotonic_ms());
 }

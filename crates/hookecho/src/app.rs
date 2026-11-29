@@ -240,12 +240,28 @@ struct Prefetch {
     started: Instant,
     site: String,
     request: crate::frame_request::Request,
+    retry_after: Option<Instant>,
 }
+impl Prefetch {
+    fn retained_at(&self, now: Instant) -> bool {
+        match self.retry_after {
+            Some(at) => now < at,
+            None => now.saturating_duration_since(self.started) < VOLUME_TIMEOUT + Duration::from_secs(15),
+        }
+    }
+}
+
 type PrefetchBook = std::collections::HashMap<String, Prefetch>;
+pub(crate) const FRAME_RETRY_BACKOFF: Duration = Duration::from_secs(5);
 
 fn retain_prefetch_sites<'a>(book: &mut PrefetchBook, sites: impl Iterator<Item = &'a str> + Clone) {
-    book.retain(|_, job| job.started.elapsed() < VOLUME_TIMEOUT + Duration::from_secs(15)
-        && sites.clone().any(|site| site == job.site));
+    let now = Instant::now();
+    book.retain(|_, job| job.retained_at(now) && sites.clone().any(|site| site == job.site));
+}
+
+fn prefetch_slots(book: &mut PrefetchBook, now: Instant) -> usize {
+    book.retain(|_, job| job.retained_at(now));
+    book.values().filter(|job| job.retry_after.is_none()).count()
 }
 
 /// Take the prefetch book, recovering from poisoning.
@@ -476,7 +492,7 @@ enum OverlayMsg {
         wxdata::field::FieldFrame,
         Option<wxdata::mrms::MrmsField>,
     ),
-    MrmsHistory(crate::render::FieldLayer, Option<DateTime<Utc>>, Vec<wxdata::field::FieldFrame>),
+    MrmsHistory(crate::render::FieldLayer, Option<DateTime<Utc>>, DateTime<Utc>),
     /// A registry-backed grid owned by one pane (satellite or single-site radar).
     PaneField(usize, crate::render::FieldLayer, wxdata::field::FieldFrame, Option<wxdata::mrms::MrmsField>),
     PaneRgb(usize, crate::render::FieldLayer, wxdata::abi::RgbImage),
@@ -1100,6 +1116,12 @@ impl AlertCoverage {
 enum OverlayDelivery {
     /// Work that is inline or already carries enough identity to reject itself at the receiver.
     Immediate(OverlayMsg),
+    MrmsFrame {
+        layer: crate::render::FieldLayer,
+        at: Option<DateTime<Utc>>,
+        generation: u64,
+        frame: Box<MrmsLoopFrame>,
+    },
     Fetched {
         lane: RequestLane,
         generation: u64,
@@ -1124,6 +1146,37 @@ fn registered_display_field(
         }
         _ => frame.field().clone().decimated(max_dim),
     })
+}
+
+#[derive(Clone, Copy)]
+enum MrmsWindowEdge {
+    After(DateTime<Utc>),
+    Before(DateTime<Utc>),
+}
+
+fn mrms_history_frames<T, F: std::future::Future<Output = T>>(
+    mut keys: Vec<String>,
+    selected: Option<&str>,
+    edge: Option<MrmsWindowEdge>,
+    fetch: impl FnMut(String) -> F,
+) -> impl futures_util::Stream<Item = T> {
+    use futures_util::StreamExt;
+    if let Some(edge) = edge {
+        keys.retain(|key| wxdata::mrms::key_time(key).is_some_and(|time| match edge {
+            MrmsWindowEdge::After(from) => time > from,
+            MrmsWindowEdge::Before(from) => time < from,
+        }));
+        if matches!(edge, MrmsWindowEdge::Before(_)) {
+            keys.reverse();
+        }
+        // Crossing an archive boundary must present the nearest scan in that direction first.
+        return futures_util::stream::iter(keys).map(fetch).buffered(3).left_stream();
+    }
+    keys.reverse();
+    if let Some(index) = selected.and_then(|selected| keys.iter().position(|key| key == selected)) {
+        keys[..=index].rotate_right(1);
+    }
+    futures_util::stream::iter(keys).map(fetch).buffer_unordered(3).right_stream()
 }
 
 impl OverlaySource {
@@ -1298,23 +1351,7 @@ impl OverlaySource {
                     OverlayMsg::Field(layer, wxdata::mrms::fetch_latest(http, &product).await?)
                 }
             }
-            OverlaySource::MrmsHistory(layer, product, at) => {
-                let keys = if let Some(at) = at {
-                    wxdata::mrms::history_keys_before(http, &product, at, 6).await?
-                } else {
-                    wxdata::mrms::recent_keys(http, &product, 6).await?
-                };
-                let mut frames = Vec::with_capacity(keys.len());
-                for key in keys {
-                    let (frame, display) = wxdata::mrms::fetch_frame_key_display(http, &product, &key, 2_048).await?;
-                    // Pool on the decoder worker before retaining six history frames.
-                    let display = display.unwrap_or_else(|| frame.field().clone());
-                    frames.push(wxdata::field::FieldFrame::new(
-                        frame.descriptor, display, frame.stamp.clone(),
-                    ));
-                }
-                OverlayMsg::MrmsHistory(layer, at, frames)
-            }
+            OverlaySource::MrmsHistory(..) => unreachable!("regional history streams through spawn_overlay"),
             OverlaySource::GoesAbi(pane, layer, band, scene, at) => {
                 let received = Utc::now();
                 let image = wxdata::abi::fetch_at(
@@ -2918,7 +2955,9 @@ pub(crate) struct FieldState {
 
 struct MrmsLoop {
     layer: crate::render::FieldLayer,
-    frames: Vec<wxdata::field::FieldFrame>,
+    frames: Vec<MrmsLoopFrame>,
+    history_generation: u64,
+    follow_newest_history: bool,
     index: usize,
     playing: bool,
     last_step: Instant,
@@ -2929,6 +2968,13 @@ struct MrmsLoop {
     backward_from: Option<DateTime<Utc>>,
     error: Option<String>,
     loading: bool,
+}
+
+#[derive(Clone)]
+struct MrmsLoopFrame {
+    frame: wxdata::field::FieldFrame,
+    upload: crate::render::MrmsUpload,
+    palette_gen: u64,
 }
 
 impl FieldState {
@@ -4863,6 +4909,7 @@ pub struct HookEchoApp {
     /// A drag, touch, scroll or pinch is active this frame. Read at the top of `ui`, because the overlay
     /// tessellation asks it before any pane has drawn.
     gesture_live: bool,
+    map_input_active: bool,
     map_upload_budget: crate::map_work::UploadBudget,
     /// Perf readout state: whether `HOOKECHO_PERF=1` asked for the window, the frame count and
     /// mark the frames-per-minute number is derived from, and the last idle interval requested.
@@ -5803,6 +5850,7 @@ impl HookEchoApp {
             embed_live: false,
             last_input: Instant::now(),
             gesture_live: false,
+            map_input_active: false,
             map_upload_budget: crate::map_work::UploadBudget::frame(false),
             #[cfg(not(target_arch = "wasm32"))]
             perf: PerfReadout::new(),
@@ -6348,7 +6396,84 @@ impl HookEchoApp {
         let ctx = ctx.clone();
         let cap = self.field_texture_cap();
         let delivery_lane = lane.clone();
+        let history = if let OverlaySource::MrmsHistory(layer, ..) = &source {
+            let prior = self.mrms_loops.iter().find(|state| state.layer == *layer);
+            Some((
+                prior.filter(|state| !state.loading).and_then(|state| state.frames.get(state.index))
+                    .map(|frame| frame.frame.stamp.source_identity.clone()),
+                prior.map_or_else(Vec::new, |state| state.frames.clone()),
+                (self.palettes.gen, self.palettes.table(Moment::Reflectivity).clone()),
+                prior.and_then(|state| state.follow_from.map(MrmsWindowEdge::After)
+                    .or_else(|| state.backward_from.map(MrmsWindowEdge::Before))),
+            ))
+        } else {
+            None
+        };
         let handle = self.spawner.spawn_abortable(async move {
+            if let (OverlaySource::MrmsHistory(layer, product, at), Some((selected, cached, (palette_gen, palette), edge))) =
+                (&source, history)
+            {
+                use futures_util::StreamExt;
+                let (layer, at) = (*layer, *at);
+                let mut newest = None;
+                let result = wxdata::task::timeout(OVERLAY_TIMEOUT, async {
+                    let keys = retry_once(Duration::from_millis(750), || async {
+                        if let Some(at) = at {
+                            wxdata::mrms::history_keys_before(&http, product, at, 6).await
+                        } else {
+                            wxdata::mrms::recent_keys(&http, product, 6).await
+                        }
+                    }).await?;
+                    let mut frames = std::pin::pin!(mrms_history_frames(keys, selected.as_deref(), edge, |key| {
+                        let cached = cached.iter().find(|item| item.frame.stamp.source_identity == key).cloned();
+                        let http = &http;
+                        let palette = &palette;
+                        async move {
+                            if let Some(frame) = cached {
+                                return Ok(frame);
+                            }
+                            let (frame, display) = wxdata::mrms::fetch_frame_key_display(http, product, &key, cap.min(2_048)).await?;
+                            let frame = if let Some(display) = display {
+                                wxdata::field::FieldFrame::new(frame.descriptor, display, frame.stamp.clone())
+                            } else {
+                                frame
+                            };
+                            let upload = if frame.descriptor.palette_key == "reflectivity" {
+                                mrms_upload(frame.field(), palette)
+                            } else {
+                                field_upload_indexed(layer, frame.field())
+                            };
+                            Ok(MrmsLoopFrame { frame, upload, palette_gen })
+                        }
+                    }));
+                    let mut last_error = None;
+                    while let Some(result) = frames.next().await {
+                        match result {
+                            Ok(frame) => {
+                                newest = newest.max(Some(frame.frame.stamp.valid_time));
+                                if tx.send(OverlayDelivery::MrmsFrame { layer, at, generation, frame: Box::new(frame) }).is_err() {
+                                    break;
+                                }
+                                ctx.request_repaint();
+                            }
+                            Err(error) => last_error = Some(error),
+                        }
+                    }
+                    newest.ok_or_else(|| last_error.unwrap_or_else(|| {
+                        match edge {
+                            Some(MrmsWindowEdge::After(_)) => anyhow::anyhow!("No newer mosaic in this window. Choose a later time or return to latest."),
+                            Some(MrmsWindowEdge::Before(_)) => anyhow::anyhow!("No earlier mosaic in this window. Choose another time."),
+                            None => anyhow::anyhow!("no MRMS history frames"),
+                        }
+                    }))
+                }).await.unwrap_or_else(Err);
+                let result = newest.map_or(result, Ok).map(|time| OverlayMsg::MrmsHistory(layer, at, time));
+                let _ = tx.send(OverlayDelivery::Fetched {
+                    lane: delivery_lane, generation, result: result.map_err(|error| error.to_string()),
+                });
+                ctx.request_repaint();
+                return;
+            }
             // Deliberately shorter than the 120 s refresh that drives this: a fetch that cannot
             // outlive its own cadence cannot stack. Before, a feed the network swallowed left a
             // task alive forever and the next tick started another one on top of it.
@@ -7995,7 +8120,9 @@ impl HookEchoApp {
             return;
         }
         let times = self.goes[idx].times.clone();
-        let forecast = self.views[idx].basemap.ndfd_layer().is_some();
+        let style = self.views[idx].basemap;
+        let canada = style.is_canada_radar();
+        let forecast = style.ndfd_layer().is_some();
         let forecast_now = forecast.then(Utc::now);
         let linked = self.settings.link_satellite_times;
         let composite = self.worldwide_view();
@@ -8010,10 +8137,10 @@ impl HookEchoApp {
         let frame_interval = Duration::from_secs_f32(
             1.0 / self.settings.source_animation_speeds.get(if forecast {
                 crate::settings::AnimationSource::Forecasts
-            } else if composite { crate::settings::AnimationSource::Radar }
+            } else if composite || canada { crate::settings::AnimationSource::Radar }
             else { crate::settings::AnimationSource::Satellite })
         );
-        if self.goes[idx].playing {
+        if self.goes[idx].playing && !canada {
             if loop_times.len() < 2 || self.goes[idx].imagery_incomplete {
                 self.goes[idx].playing = false;
             } else {
@@ -8030,6 +8157,7 @@ impl HookEchoApp {
             }
         }
         let selected = self.views[idx].satellite.selected_for_pane(&times, radar, forecast_now, linked);
+        let displayed = if canada { self.goes[idx].canada_displayed } else { selected };
         let tz = self.active_tz();
         let workspace = self.settings.radar_workspace && !chrome::compact(ctx);
         let forecast_only = forecast && !self.views[idx].show_radar && self.views[idx].fields_on.is_empty();
@@ -8049,7 +8177,15 @@ impl HookEchoApp {
                     if workspace {
                         ui.set_max_width((self.chrome_rect.width() - 32.0).clamp(240.0, 480.0));
                     }
-                    let state = if selected.is_none() && self.goes[idx].rx.is_none() {
+                    let state = if canada && displayed.is_some() {
+                        if self.goes[idx].canada_skipped_at.is_some_and(|at| at.elapsed() < Duration::from_secs(5)) {
+                            "displayed · skipped incomplete frame"
+                        } else if self.goes[idx].imagery_incomplete {
+                            "displayed · retrying incomplete tiles"
+                        } else {
+                            "displayed"
+                        }
+                    } else if selected.is_none() && self.goes[idx].rx.is_none() {
                         "frame unavailable"
                     } else if self.goes[idx].imagery_ready {
                         "displayed"
@@ -8084,13 +8220,15 @@ impl HookEchoApp {
                             catalog.last_advance = Some(Instant::now());
                             if catalog.playing {
                                 selection.follow_radar = false;
-                                selection.time = Some(if selected == loop_times.last().copied()
+                                selection.time = if canada {
+                                    displayed.or(selected)
+                                } else { Some(if selected == loop_times.last().copied()
                                     || !selected.is_some_and(|time| loop_times.contains(&time))
                                 {
                                     loop_times[0]
                                 } else {
                                     selected.unwrap()
-                                });
+                                }) };
                                 ctx.request_repaint_after(frame_interval);
                             }
                         }
@@ -8102,7 +8240,7 @@ impl HookEchoApp {
                             selection.follow_radar = false;
                             selection.time = cur.map(|i| times[i - 1]);
                         }
-                        if let Some(time) = selected {
+                        if let Some(time) = displayed {
                             let timestamp = if forecast { time.format("%a %b %-d %HZ").to_string() }
                                 else if composite { time.format("%b %-d %H:%M UTC").to_string() }
                                 else { crate::timefmt::fmt_clock(time, tz, false) };
@@ -8119,7 +8257,9 @@ impl HookEchoApp {
                                 ));
                             }
                         } else {
-                            ui.label(if self.goes[idx].rx.is_some() {
+                            ui.label(if selected.is_some() && canada {
+                                "Loading frame"
+                            } else if self.goes[idx].rx.is_some() {
                                 "Loading frame catalog"
                             } else {
                                 "Frame unavailable"
@@ -8176,6 +8316,8 @@ impl HookEchoApp {
             if let Some(catalog) = self.goes.get_mut(idx) {
                 catalog.cancel_request();
                 catalog.style = None;
+                catalog.canada_displayed = None;
+                catalog.canada_skipped_at = None;
             }
             return None;
         }
@@ -8206,6 +8348,10 @@ impl HookEchoApp {
                 .is_none_or(|time| time.elapsed() >= std::time::Duration::from_secs(60));
         if changed || refresh {
             catalog.cancel_request();
+            if catalog.style != Some(style) {
+                catalog.canada_displayed = None;
+                catalog.canada_skipped_at = None;
+            }
             catalog.style = Some(style);
             catalog.hour = hour;
             if changed {
@@ -8231,6 +8377,73 @@ impl HookEchoApp {
             &catalog.times, selection_clock, style.ndfd_layer().is_some().then(Utc::now),
             self.settings.link_satellite_times,
         )
+    }
+
+    fn prepare_canada_radar(
+        &mut self, ctx: &egui::Context, idx: usize, style: crate::tiles::BasemapStyle,
+        selected: Option<DateTime<Utc>>, visible: &[crate::render::VisibleTile],
+    ) -> (Option<DateTime<Utc>>, Option<DateTime<Utc>>) {
+        let paused = self.pause_radar_for_map_input();
+        let linked = self.settings.link_satellite_times;
+        let can_advance = !linked || idx == self.active;
+        let interval = Duration::from_secs_f32(
+            1.0 / self.settings.source_animation_speeds.get(crate::settings::AnimationSource::Radar),
+        );
+        let catalog = &mut self.goes[idx];
+        let now = Instant::now();
+        let was_displayed = catalog.canada_displayed;
+        let ready = |time| self.tiles.visible_ready_at(style, Some(time), visible);
+        if let Some(time) = selected.filter(|time| ready(*time)) {
+            catalog.canada_displayed = Some(time);
+            if Some(time) != was_displayed {
+                catalog.last_advance = Some(now);
+            }
+        }
+        let displayed = catalog.canada_displayed;
+        let pending = selected.filter(|time| Some(*time) != displayed);
+        if !catalog.playing || !can_advance {
+            return (displayed, pending);
+        }
+        let times = crate::satellite_time::loop_window(&catalog.times, Utc::now(), catalog.hour);
+        if times.len() < 2 {
+            catalog.playing = false;
+            return (displayed, pending);
+        }
+        let elapsed = if paused { Duration::ZERO } else {
+            catalog.last_advance.map_or(Duration::ZERO, |at| now.saturating_duration_since(at))
+        };
+        let (next, lookahead) = crate::satellite_time::canada_playback(times, displayed, pending,
+            elapsed, interval, ready, |time| self.tiles.visible_failed_at(style, Some(time), visible));
+        // Tile completions repaint immediately. Wake on each pacing boundary even if the feed stalls.
+        let extra = interval.min(Duration::from_millis(500));
+        let wake = if next.is_some() || elapsed < interval {
+            interval.saturating_sub(if next.is_some() { Duration::ZERO } else { elapsed })
+        } else if elapsed < interval + extra {
+            (interval + extra).saturating_sub(elapsed)
+        } else {
+            extra
+        };
+        ctx.request_repaint_after(wake);
+        if let Some(time) = next {
+            let expected = if displayed.is_some() {
+                crate::satellite_time::next_loop_frame(times, displayed)
+            } else {
+                pending.filter(|time| times.contains(time)).or_else(|| times.first().copied())
+            };
+            if expected != Some(time) {
+                catalog.canada_skipped_at = Some(now);
+                ctx.request_repaint_after(Duration::from_secs(5));
+            }
+            catalog.canada_displayed = Some(time);
+            catalog.last_advance = Some(now);
+            self.views[idx].satellite.follow_radar = false;
+            self.views[idx].satellite.time = Some(time);
+            if linked && self.views.len() > 1 {
+                // The active pane can render after a follower. Reapply the linked clock next paint.
+                ctx.request_repaint();
+            }
+        }
+        (catalog.canada_displayed, lookahead)
     }
 
     /// Open the gpsd stream and enter chase mode. Shared by the Chase tab's connect button,
@@ -11294,6 +11507,14 @@ impl HookEchoApp {
                     }
                     msg
                 }
+                OverlayDelivery::MrmsFrame { layer, at, generation, frame } => {
+                    if self.overlay_requests.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .is_current(&RequestLane::Field(layer), generation)
+                    {
+                        self.apply_mrms_history_frame(layer, at, generation, *frame);
+                    }
+                    continue;
+                }
                 OverlayDelivery::Fetched {
                     lane,
                     generation,
@@ -11303,7 +11524,7 @@ impl HookEchoApp {
                         Ok(OverlayMsg::RegisteredField(_, frame, _)) | Ok(OverlayMsg::PaneField(_, _, frame, _)) => {
                             Some(frame.stamp.valid_time)
                         }
-                        Ok(OverlayMsg::MrmsHistory(_, _, frames)) => frames.last().map(|frame| frame.stamp.valid_time),
+                        Ok(OverlayMsg::MrmsHistory(_, _, time)) => Some(*time),
                         Ok(OverlayMsg::FreezingLevels(_, levels)) => Some(levels.valid_time),
                         _ => None,
                     };
@@ -11532,40 +11753,23 @@ impl HookEchoApp {
                         s.frame = Some(frame);
                     }
                 }
-                OverlayMsg::MrmsHistory(layer, at, frames) => {
-                    if frames.is_empty() || !self.views.iter().any(|view|
-                        !view.show_radar && view.fields_on.contains(&layer)) { continue; }
-                    let prior = self.mrms_loops.iter().find(|old| old.layer == layer);
-                    if prior.is_some_and(|old| old.requested_at != at) { continue; }
-                    let prior_time = prior.and_then(|old| old.frames.get(old.index)).map(|frame| frame.stamp.valid_time);
-                    let was_live = prior.is_none_or(|old| old.index + 1 == old.frames.len());
-                    let playing = prior.is_some_and(|old| old.playing);
-                    let follow_from = prior.and_then(|old| old.follow_from);
-                    let backward_from = prior.and_then(|old| old.backward_from);
-                    let first_newer = follow_from.and_then(|time| frames.iter().position(|frame| frame.stamp.valid_time > time));
-                    let last_older = backward_from.and_then(|time| frames.iter().rposition(|frame| frame.stamp.valid_time < time));
-                    let exhausted = (follow_from.is_some() && first_newer.is_none())
-                        || (backward_from.is_some() && last_older.is_none());
-                    let index = if let Some(index) = first_newer.or(last_older) { index } else if was_live { frames.len() - 1 } else {
-                        prior_time.and_then(|time| frames.iter().position(|frame| frame.stamp.valid_time == time))
-                            .unwrap_or(0)
-                    };
-                    let loop_state = MrmsLoop { layer, frames, index, playing: playing && !exhausted,
-                        last_step: Instant::now(), requested_at: at,
-                        follow_through_archive: prior.is_some_and(|old| old.follow_through_archive),
-                        reverse_playback: prior.is_some_and(|old| old.reverse_playback),
-                        follow_from: None,
-                        backward_from: None,
-                        error: exhausted.then(|| if backward_from.is_some() {
-                            "No earlier mosaic in this window. Choose another time."
-                        } else { "No newer mosaic in this window. Choose a later time or return to latest." }.to_owned()),
-                        loading: false };
-                    if let Some(slot) = self.mrms_loops.iter_mut().find(|old| old.layer == layer) {
-                        *slot = loop_state;
-                    } else {
-                        self.mrms_loops.push(loop_state);
+                OverlayMsg::MrmsHistory(layer, at, _) => {
+                    if let Some(state) = self.mrms_loops.iter_mut()
+                        .find(|state| state.layer == layer && state.requested_at == at)
+                    {
+                        let selected = state.frames.get(state.index).map(|item| item.frame.stamp.valid_time);
+                        let backward = state.backward_from.take().is_some_and(|from| selected.is_none_or(|time| time >= from));
+                        let forward = state.follow_from.take().is_some_and(|from| selected.is_none_or(|time| time <= from));
+                        state.loading = false;
+                        if backward || forward {
+                            state.playing = false;
+                            state.error = Some(if backward {
+                                "No earlier mosaic in this window. Choose another time."
+                            } else {
+                                "No newer mosaic in this window. Choose a later time or return to latest."
+                            }.to_owned());
+                        }
                     }
-                    self.show_mrms_loop_frame(layer);
                 }
                 OverlayMsg::PaneField(pane, layer, frame, display) => {
                     if pane >= self.views.len() || !self.views[pane].fields_on.contains(&layer) { continue; }
@@ -13155,6 +13359,12 @@ impl HookEchoApp {
         }
         let bucket = (zoom * 2.0).round() as i32;
         let key = (overlay.revision, bucket, self.settings.theme);
+        let retained = self.pane_warning_meshes[pane].as_ref().filter(|((revision, previous_bucket, theme), _)| {
+            !should_retess(self.gesture_live, (*revision, *theme) != (overlay.revision, self.settings.theme), *previous_bucket != bucket)
+        });
+        if let Some((_, mesh)) = retained {
+            return Some(Arc::clone(mesh));
+        }
         let mesh = self.pane_warning_meshes.iter().flatten().find(|(cached, _)| *cached == key)
             .map(|(_, mesh)| mesh.clone()).unwrap_or_else(|| {
                 let geom = overlay_build::build_map_with_theme(&overlay.alerts, f64::from(bucket) / 2.0,
@@ -13707,6 +13917,9 @@ impl HookEchoApp {
                         self.views[view].load_phase = None;
                         self.views[view].frame_request.cancel();
                         self.views[view].note_frame_status(name.clone(), crate::timeline::FrameStatus::Unavailable);
+                        if self.views[view].site.as_deref().is_some_and(|site| wxdata::sites::is_nexrad(site) || wxdata::tdwr::is_tdwr(site)) {
+                            self.views[view].frame_retry = Some((name.clone(), Instant::now() + FRAME_RETRY_BACKOFF));
+                        }
                         self.views[view].failed_frame = Some(name);
                         self.views[view].error = Some(err);
                     }
@@ -13848,7 +14061,9 @@ impl HookEchoApp {
                     self.views[view].fetch_failures = 0;
                 }
                 DataMsg::Prefetched { name, scan, .. } => {
-                    self.scan_cache.put(name, Arc::new(scan));
+                    if !self.scan_cache.contains(&name) {
+                        self.scan_cache.put(name, Arc::new(scan));
+                    }
                 }
                 DataMsg::Error { view, err, site } => {
                     let v = &mut self.views[view];
@@ -14236,16 +14451,16 @@ impl HookEchoApp {
         } else {
             self.settings.live_loop_frames.max(1)
         };
-        // A browser can only replay the consecutive frames it has decoded. Grow the rolling
-        // window as backfill lands; a missing middle frame must never make the playhead skip.
+        let station_playback = self.views.len() == 1 && !self.views[idx].timeline.cut_playback
+            && self.views[idx].site.as_deref().is_some_and(|site| wxdata::sites::is_nexrad(site) || wxdata::tdwr::is_tdwr(site));
         let ready = if cfg!(target_arch = "wasm32") && self.views[idx].timeline.playing {
             cached_loop_tail(&self.views[idx].timeline.frames, wanted_window, |name| {
-                self.views[idx].has_decoded_frame(name) || self.scan_cache.contains(&name.to_string())
+                self.views[idx].has_decoded_frame(name) || self.scan_cache.contains(name)
             }).max(1)
         } else {
             wanted_window
         };
-        self.views[idx].timeline.live_window = ready;
+        self.views[idx].timeline.live_window = if station_playback { wanted_window } else { ready };
 
         // The browser demo opens playing. A single frozen frame is indistinguishable from a broken
         // map to someone who has never seen this app, and the last fifteen minutes is what makes
@@ -14257,7 +14472,7 @@ impl HookEchoApp {
             let tl = &self.views[idx].timeline;
             if tl.following && !tl.playing {
                 let ready = cached_loop_tail(&tl.frames, wanted_window, |name| {
-                    self.views[idx].has_decoded_frame(name) || self.scan_cache.contains(&name.to_string())
+                    self.views[idx].has_decoded_frame(name) || self.scan_cache.contains(name)
                 });
                 if ready >= 2 {
                     log::info!("loop: playing {ready}/{wanted_window} frames");
@@ -14269,53 +14484,45 @@ impl HookEchoApp {
                 }
             }
         }
-        if cfg!(target_arch = "wasm32") && self.views[idx].timeline.playing
-            && self.views[idx].timeline.live_window < wanted_window
-        {
-            self.backfill_loop_frames(idx, ctx);
-        }
         self.views[idx].sync_cut_playback();
-        // Hold the playhead while the next frame is still downloading. Advancing on the wall clock
-        // regardless meant playback skipped frames it hadn't got yet and the loop read as juddery;
-        // waiting reads as buffering, which is what it is. Only while there's a fetch to wait for,
-        // so a permanently-failed frame can't stall the loop.
-        let next_pending = {
-            let tl = &self.views[idx].timeline;
-            tl.playing
-                && (!tl.cut_playback || tl.cut_index + 1 >= tl.cut_count)
-                && tl
-                    .frames
-                    .get(tl.playhead + 1)
-                    .map(|id| id.name().to_string())
-                    .is_some_and(|n| {
-                        !self.scan_cache.contains(&n)
-                            && !self.views[idx].has_decoded_frame(&n)
-                            && book(&self.prefetching).get(&n).is_some_and(|job| {
-                                // Bounded: a fetch that never answers must not park the loop.
-                                job.started.elapsed() < std::time::Duration::from_secs(8)
-                            })
-                    })
+        let station_deadline = if station_playback && self.views[idx].timeline.playing {
+            self.advance_station_playback(idx, ctx)
+        } else {
+            self.views[idx].timeline.clear_station_pacing();
+            self.views[idx].cancel_next_display();
+            let pane = &self.views[idx];
+            let tl = &pane.timeline;
+            let next_pending = tl.playing && (!tl.cut_playback || tl.cut_index + 1 >= tl.cut_count)
+                && tl.next_volume_from(tl.playhead).and_then(|next| tl.frames.get(next))
+                    .map(Identifier::name)
+                    .is_some_and(|name| !self.scan_cache.contains(name) && !pane.has_decoded_frame(name)
+                        && book(&self.prefetching).get(name).is_some_and(|job|
+                            job.retry_after.is_none() && job.started.elapsed() < Duration::from_secs(8)));
+            let preparing = pane.show_radar && pane.volume.as_ref().is_some_and(Volume::display_pending);
+            let linked_pending = idx == self.active && self.linked_playback_pending(ctx);
+            let waiting = next_pending || preparing || linked_pending;
+            self.views[idx].buffering = waiting;
+            if (!self.link_times || idx == self.active) && should_advance_timeline(waiting, self.pause_radar_for_map_input()) {
+                self.views[idx].advance_playback();
+            }
+            None
         };
-        // A frame switch bins and uploads a full sweep. Holding animation while the map is under
-        // the pointer keeps that unavoidable work out of the gesture; playback resumes on release.
-        let next_pending = next_pending || (self.views[idx].show_radar && self.views[idx].volume.as_ref().is_some_and(Volume::display_pending));
-        let linked_pending = idx == self.active && self.linked_playback_pending(ctx);
-        let next_pending = next_pending || linked_pending;
-        self.views[idx].buffering = next_pending;
-        if (!self.link_times || idx == self.active) && should_advance_timeline(next_pending, self.settings.pause_while_panning && self.gesture_live) {
-            self.views[idx].advance_playback();
-        }
         if self.views[idx].timeline.following {
             self.views[idx].cut_selection = None;
         }
         self.sync_timeline(idx, ctx, site_changed);
         self.views[idx].sync_cut_playback();
+        if cfg!(target_arch = "wasm32") && self.views[idx].timeline.playing && ready < wanted_window {
+            self.backfill_loop_frames(idx, ctx);
+        }
         // A cached volume can become ready during sync_timeline, so schedule after its cuts
         // are known instead of waiting for the idle heartbeat to resume playback.
-        if let Some(dt) = self.views[idx].timeline.time_to_next_frame()
-            .filter(|_| !self.link_times || idx == self.active) {
+        if let Some(dt) = station_deadline.or_else(|| {
+            if station_playback || (self.link_times && idx != self.active) { return None; }
+            self.views[idx].timeline.time_to_next_frame()
+        }) {
             // A due playhead must not busy-loop while background preparation is still pending.
-            let dt = if next_pending { dt.max(std::time::Duration::from_millis(50)) } else { dt };
+            let dt = if self.views[idx].buffering { dt.max(Duration::from_millis(50)) } else { dt };
             ctx.request_repaint_after(dt);
         }
 
@@ -14323,6 +14530,105 @@ impl HookEchoApp {
         if idx == self.active {
             self.manage_stream(ctx);
         }
+    }
+
+    fn pause_radar_for_map_input(&self) -> bool {
+        self.settings.pause_while_panning && self.map_input_active
+    }
+
+    fn advance_station_playback(&mut self, idx: usize, ctx: &egui::Context) -> Option<Duration> {
+        let now = Instant::now();
+        let pane = &self.views[idx];
+        let token = self.pane_upload_tokens.get(&idx).copied().unwrap_or(0);
+        let drawn = if pane.show_radar {
+            crate::gpu_metrics::paint_recorded_at(idx)
+                .filter(|&(painted, _)| radar_frame_painted(pane, self.pane_shown.get(&idx), token, painted))
+        } else {
+            Some((0, now))
+        };
+        let next = pane.timeline.next_volume_from(pane.timeline.playhead);
+        let (due, gap_due) = self.views[idx].timeline.station_playback_deadlines(now, drawn)?;
+        let paused = self.pause_radar_for_map_input();
+        self.views[idx].buffering = drawn.is_none();
+        let pane = &self.views[idx];
+        let Some(first) = next else {
+            if due.is_zero() && !paused { self.views[idx].timeline.advance_volume(None); }
+            return (!due.is_zero()).then_some(due);
+        };
+        if first == pane.timeline.playhead {
+            self.views[idx].cancel_next_display();
+            return None;
+        }
+        let mut destination = if gap_due.is_zero() {
+            pane.timeline.next_ready_volume(|id| pane.next_display_frame() == Some(id.name())).unwrap_or(first)
+        } else { first };
+        let mut ready = self.prepare_station_display(idx, destination, ctx);
+        if !due.is_zero() { return Some(due); }
+        if paused { return None; }
+        if !gap_due.is_zero() && ready != Some(true) {
+            self.views[idx].buffering = true;
+            return Some(gap_due);
+        }
+        if ready != Some(true) && (destination == first || ready.is_none()) {
+            let pane = &self.views[idx];
+            let unavailable = &pane.timeline.frames[destination];
+            let fallback = pane.timeline.next_ready_volume(|id| {
+                let name = id.name();
+                id != unavailable
+                    && (pane.has_decoded_frame(name) || self.scan_cache.contains(name))
+                    && (!pane.show_radar || pane.custom_product.is_some() || pane.recent_can_prepare_display(name, now))
+            });
+            if let Some(fallback) = fallback {
+                destination = fallback;
+                ready = self.prepare_station_display(idx, destination, ctx);
+            }
+        }
+        if ready != Some(true) {
+            self.views[idx].buffering = true;
+            return Some(Duration::from_millis(500));
+        }
+        let pane = &mut self.views[idx];
+        pane.buffering = false;
+        if drawn.is_none() {
+            if let Some(id) = pane.timeline.current() {
+                pane.note_playback_gap(id.name().to_owned());
+            }
+        }
+        let mut skipped = next;
+        while let Some(index) = skipped.filter(|&index| index != destination) {
+            let name = pane.timeline.frames[index].name().to_owned();
+            pane.note_playback_gap(name);
+            skipped = pane.timeline.next_volume_from(index);
+        }
+        pane.timeline.advance_volume(Some(destination));
+        Some(Duration::ZERO)
+    }
+
+    fn prepare_station_display(&mut self, idx: usize, next: usize, ctx: &egui::Context) -> Option<bool> {
+        let pane = &self.views[idx];
+        let id = &pane.timeline.frames[next];
+        let name = id.name();
+        if name.ends_with("_LIVE") {
+            let ready = pane.has_decoded_frame(name);
+            self.views[idx].cancel_next_display();
+            return ready.then_some(true);
+        }
+        let scan = self.scan_cache.peek(name).cloned().or_else(|| pane.recent_scan(name));
+        let Some(scan) = scan else {
+            self.views[idx].cancel_next_display();
+            return None;
+        };
+        if !pane.show_radar || pane.custom_product.is_some() {
+            self.views[idx].cancel_next_display();
+            return Some(true);
+        }
+        let dealias = pane.effective_dealias(self.settings.dealias_velocity) && pane.moment == Moment::Velocity
+            && !pane.site.as_deref().is_some_and(wxdata::tdwr::is_tdwr);
+        let pin_low_cut = pane.follow_low_cut && (pane.timeline.following
+            || (pane.timeline.replay.is_none() && pane.timeline.date >= Utc::now().date_naive()
+                && next + 1 == pane.timeline.frames.len()));
+        let id = id.clone();
+        self.views[idx].prepare_next_display(&id, scan, dealias, pin_low_cut, &self.spawner, ctx)
     }
 
     fn linked_playback_pending(&mut self, ctx: &egui::Context) -> bool {
@@ -14469,7 +14775,7 @@ impl HookEchoApp {
                 }
                 let shown = self.views[idx].volume.as_ref().map(|v| v.name.clone());
                 if shown.as_deref() != Some(name.as_str()) {
-                    if let Some(scan) = self.scan_cache.get(&name).map(Arc::clone) {
+                    if let Some(scan) = self.scan_cache.get(&name).cloned().or_else(|| self.views[idx].recent_scan(&name)) {
                         wxdata::stats::bump(wxdata::stats::Counter::ScanCacheHits);
                         let v = &mut self.views[idx];
                         if v.retained_station.is_some() { self.pane_shown.remove(&idx); }
@@ -14480,10 +14786,16 @@ impl HookEchoApp {
                         v.refresh_moments();
                         self.pane_upload_tokens.insert(idx, 0);
                     } else if !self.views[idx].loading || self.views[idx].frame_request.pending_name() != Some(name.as_str()) {
-                        wxdata::stats::bump(wxdata::stats::Counter::ScanCacheMisses);
-                        let s = self.views[idx].site.clone().unwrap_or_default();
-                        self.views[idx].loading = true;
-                        self.spawn_frame_fetch(idx, s, id, ctx.clone());
+                        let now = Instant::now();
+                        if let Some((_, retry_at)) = self.views[idx].frame_retry.as_ref()
+                            .filter(|(failed, at)| failed == &name && now < *at) {
+                            ctx.request_repaint_after(retry_at.saturating_duration_since(now));
+                        } else {
+                            wxdata::stats::bump(wxdata::stats::Counter::ScanCacheMisses);
+                            let s = self.views[idx].site.clone().unwrap_or_default();
+                            self.views[idx].loading = true;
+                            self.spawn_frame_fetch(idx, s, id, ctx.clone());
+                        }
                     }
                 } else if let Some((_, retry_at)) = self.views[idx].tdwr_archive_retry {
                     if self.views[idx].frame_request.pending_name() != Some(name.as_str()) {
@@ -14539,47 +14851,52 @@ impl HookEchoApp {
     /// download-per-frame. At most two are in flight; each task gives its slot back when it ends,
     /// and anything still booked well past the fetch deadline is aged out.
     fn prefetch_frames(&mut self, idx: usize, ctx: &egui::Context) {
-        // Gesture frames own the browser's main thread and its small same-origin connection pool.
-        // The displayed frame is already cached or fetched on the foreground path; neighbours can
-        // wait until the hand lifts without changing what the user sees.
-        if self.gesture_live {
-            return;
-        }
-        // Longer than a volume fetch is allowed to take, so this only ever reaps entries whose
-        // task is genuinely gone. At 15 s it reaped entries whose download was still running,
-        // and every tick after that started the same download again.
-        book(&self.prefetching)
-            .retain(|_, job| job.started.elapsed() < VOLUME_TIMEOUT + std::time::Duration::from_secs(15));
-        if book(&self.prefetching).len() >= MAX_PREFETCH_INFLIGHT {
-            return;
-        }
         let Some(site) = self.views[idx].site.clone() else {
             return;
         };
         let tl = &self.views[idx].timeline;
-        let wanted: Vec<Identifier> = prefetch_offsets(tl.playing)
-            .iter()
-            .filter_map(|d| tl.frames.get(tl.playhead.checked_add_signed(*d)?))
-            .cloned()
-            .collect();
+        // Prioritize the active playing station over speculative work during camera motion.
+        if self.gesture_live && !(idx == self.active && tl.playing
+            && (wxdata::sites::is_nexrad(&site) || wxdata::tdwr::is_tdwr(&site))) {
+            return;
+        }
+        if prefetch_slots(&mut book(&self.prefetching), Instant::now()) >= MAX_PREFETCH_INFLIGHT {
+            return;
+        }
+        let wanted: Vec<Identifier> = if tl.playing {
+            std::iter::successors(tl.next_volume_from(tl.playhead), |&index| tl.next_volume_from(index))
+                .take_while(|&index| index != tl.playhead)
+                .take(prefetch_offsets(true).len())
+                .map(|index| tl.frames[index].clone()).collect()
+        } else {
+            prefetch_offsets(false).iter()
+                .filter_map(|d| tl.frames.get(tl.playhead.checked_add_signed(*d)?))
+                .cloned().collect()
+        };
         for id in wanted {
-            if book(&self.prefetching).len() >= MAX_PREFETCH_INFLIGHT {
-                break;
-            }
-            self.spawn_prefetch(idx, id, &site, ctx);
+            if !self.spawn_prefetch(idx, id, &site, ctx) { break; }
         }
     }
 
     /// Start one frame download into the scan cache, unless it is already cached or in flight.
-    fn spawn_prefetch(&mut self, idx: usize, id: Identifier, site: &str, ctx: &egui::Context) {
+    fn spawn_prefetch(&mut self, idx: usize, id: Identifier, site: &str, ctx: &egui::Context) -> bool {
         let name = id.name().to_string();
-        if name.ends_with("_LIVE") || self.scan_cache.contains(&name) || book(&self.prefetching).contains_key(&name) {
-            return;
+        let mut jobs = book(&self.prefetching);
+        let now = Instant::now();
+        if prefetch_slots(&mut jobs, now) >= MAX_PREFETCH_INFLIGHT { return false; }
+        if name.ends_with("_LIVE") || self.scan_cache.contains(&name) || self.views[idx].has_decoded_frame(&name)
+            || jobs.contains_key(&name) || self.views.iter().any(|pane| {
+                pane.frame_request.pending_name() == Some(name.as_str()) || pane.frame_retry.as_ref()
+                    .is_some_and(|(failed, at)| failed == &name && now < *at)
+            }) {
+            return true;
         }
         let mut request = crate::frame_request::Request::default();
         let generation = request.start(name.clone());
-        book(&self.prefetching).insert(name.clone(), Prefetch { started: Instant::now(), site: site.to_string(), request });
+        jobs.insert(name.clone(), Prefetch { started: now, site: site.to_string(), request, retry_after: None });
+        drop(jobs);
         let tx = self.msg_tx.clone();
+        let backoff = wxdata::sites::is_nexrad(site) || wxdata::tdwr::is_tdwr(site);
         let (site, ctx) = (site.to_string(), ctx.clone());
         let http = self.http.clone();
         let view = idx;
@@ -14599,6 +14916,7 @@ impl HookEchoApp {
             )
             .await
             .unwrap_or_else(Err);
+            let failed = fetched.is_err();
             match fetched {
                 Ok(scan) => {
                     let _ = tx.send(DataMsg::Prefetched {
@@ -14610,19 +14928,23 @@ impl HookEchoApp {
                 }
                 Err(e) => log::debug!("prefetch failed: {e}"),
             }
-            // Whatever happened, this slot is free: the message above may be dropped as stale
-            // (the site changed under it) and the book must not depend on it arriving.
+            // Failures release the slot immediately and leave a timestamp to bound retries.
             let mut jobs = book(&slot);
-            if jobs.get(&name).is_some_and(|job| job.request.matches(&name, generation)) {
-                jobs.remove(&name);
+            if let Some(job) = jobs.get_mut(&name).filter(|job| job.request.matches(&name, generation)) {
+                if failed && backoff {
+                    job.retry_after = Some(Instant::now() + FRAME_RETRY_BACKOFF);
+                } else {
+                    jobs.remove(&name);
+                }
             }
             drop(jobs);
             ctx.request_repaint();
         });
         let mut jobs = book(&self.prefetching);
-        if let Some(job) = jobs.get_mut(&name).filter(|job| job.request.matches(&name, generation)) {
+        if let Some(job) = jobs.get_mut(&name).filter(|job| job.retry_after.is_none() && job.request.matches(&name, generation)) {
             job.request.attach(generation, handle);
         } else { handle.abort(); }
+        true
     }
 
     /// Fill the loop window *backwards* from the head, for browser auto-play and its growing tail.
@@ -14636,9 +14958,7 @@ impl HookEchoApp {
         if self.gesture_live || self.views[idx].volume.is_none() || self.views[idx].retained_station.is_some() {
             return;
         }
-        book(&self.prefetching)
-            .retain(|_, job| job.started.elapsed() < VOLUME_TIMEOUT + std::time::Duration::from_secs(15));
-        if book(&self.prefetching).len() >= MAX_PREFETCH_INFLIGHT {
+        if prefetch_slots(&mut book(&self.prefetching), Instant::now()) >= MAX_PREFETCH_INFLIGHT {
             return;
         }
         let Some(site) = self.views[idx].site.clone() else {
@@ -14654,10 +14974,7 @@ impl HookEchoApp {
         let start = tl.frames.len().saturating_sub(window);
         let tail: Vec<Identifier> = tl.frames[start..].iter().rev().cloned().collect();
         for id in tail {
-            if book(&self.prefetching).len() >= MAX_PREFETCH_INFLIGHT {
-                break;
-            }
-            self.spawn_prefetch(idx, id, &site, ctx);
+            if !self.spawn_prefetch(idx, id, &site, ctx) { break; }
         }
     }
 
@@ -15707,7 +16024,6 @@ impl HookEchoApp {
         let line_speed = ctx.options(|o| o.input_options.line_scroll_speed);
         if let Some(pos) = response.hover_pos().filter(|pos| self.views[idx].camera.pick_world((pos.x - prect.left(), pos.y - prect.top()), vp).is_some()).filter(|p| prect.contains(*p) && map_input) {
             let cursor = (pos.x - prect.left(), pos.y - prect.top());
-            let scroll = ui.input(|i| raw_map_scroll(i, line_speed, vp.1, &mut self.views[idx].camera_motion));
             // `zoom_delta()` reports a live touchscreen pinch too, which the gesture block below
             // already owns (and it is the one that knows about the mobile chrome) — skip it here
             // or a phone pinch zooms twice.
@@ -15716,15 +16032,13 @@ impl HookEchoApp {
                 self.views[idx].camera_motion.cancel();
                 self.views[idx].camera.zoom_at((zoom as f64).log2(), cursor, vp);
             }
-            if scroll.y.abs() > 0.0 {
+            let (wheel_zoom, wheel_pan) = ui.input(|i| {
+                apply_map_scroll(i, line_speed, &mut self.views[idx], cursor, vp, reduced)
+            });
+            if wheel_zoom || wheel_pan {
                 self.active = idx;
-                let view = &mut self.views[idx];
-                view.camera_motion.wheel(&mut view.camera, scroll.y as f64, cursor, vp, reduced);
             }
-            if scroll.x.abs() > 0.0 {
-                self.active = idx;
-                let view = &mut self.views[idx];
-                view.camera_motion.pan_input(&mut view.camera, (scroll.x, 0.0), vp);
+            if wheel_pan {
                 self.follow_cell = None; // a manual pan takes over the camera
             }
         }
@@ -16366,7 +16680,19 @@ impl HookEchoApp {
                 .round()
                 .clamp(0.0, bias_cap) as f64
         };
-        let satellite_time = self.prepare_satellite_pane(idx, pane_style);
+        let selected_time = self.prepare_satellite_pane(idx, pane_style);
+        let canada = pane_style.is_canada_radar();
+        let visible = if is_raster && (!pane_style.timed() || selected_time.is_some()
+            || (canada && self.goes[idx].canada_displayed.is_some())) {
+            self.views[idx].tile_detail.cover(&cam, vp, self.tiles.max_z(pane_style), raster_bias)
+        } else {
+            Vec::new()
+        };
+        let (satellite_time, lookahead) = if canada && !visible.is_empty() {
+            self.prepare_canada_radar(ctx, idx, pane_style, selected_time, &visible)
+        } else {
+            (selected_time, None)
+        };
         if self.views[idx].show_legend {
             if let Some(valid) = satellite_time.filter(|_| pane_style.ndfd_layer().is_some()) {
                 self.ndfd_legends.update(ctx, &self.spawner, &self.http, pane_style, valid);
@@ -16374,18 +16700,18 @@ impl HookEchoApp {
         }
         self.tiles.set_goes_time(satellite_time);
         let is_raster = is_raster && (!pane_style.timed() || satellite_time.is_some());
-        let visible = if is_raster {
-            let vis = self.views[idx].tile_detail.cover(&cam, vp, self.tiles.max_z(pane_style), raster_bias);
-            self.tiles.request_missing(pane_style, &vis);
-            self.tiles.promote_visible(pane_style, &vis);
-            vis
-        } else {
-            Vec::new()
-        };
+        if is_raster {
+            self.tiles.request_missing(pane_style, &visible);
+            self.tiles.promote_visible(pane_style, &visible);
+        }
+        if let Some(time) = lookahead {
+            self.tiles.prefetch_exact_frame(pane_style, time, &visible);
+        }
         let satellite_status = if pane_style.timed() {
             let ready = self.tiles.visible_ready(pane_style, &visible);
             self.goes[idx].imagery_ready = ready;
-            self.goes[idx].imagery_incomplete = self.tiles.visible_failed(pane_style, &visible);
+            self.goes[idx].imagery_incomplete = self.tiles.visible_failed(pane_style, &visible)
+                || lookahead.is_some_and(|time| self.tiles.visible_failed_at(pane_style, Some(time), &visible));
             let status = if let Some(time) = satellite_time {
                 let state = if ready { "Displayed" } else if self.goes[idx].imagery_incomplete { "Incomplete / retrying" } else { "Loading" };
                 if pane_style.ndfd_layer().is_some() {
@@ -16394,6 +16720,9 @@ impl HookEchoApp {
                     let offset = self.views[idx].presented_time().map_or_else(String::new, |radar| format!(" · Δ radar {:+.0}s", (time - radar).num_milliseconds() as f64 / 1000.0));
                     format!("{} · {state} {}{offset}", pane_style.label(), crate::timefmt::fmt_clock(time, self.active_tz(), false))
                 }
+            } else if lookahead.is_some() {
+                let state = if self.goes[idx].imagery_incomplete { "Incomplete / retrying" } else { "Loading frame" };
+                format!("{} · {state}", pane_style.label())
             } else { format!("{} · frame unavailable", pane_style.label()) };
             Some(status)
         } else { None };
@@ -19676,14 +20005,65 @@ impl HookEchoApp {
             .is_none_or(|(_, _, _, aligned)| aligned)
     }
 
+    fn apply_mrms_history_frame(&mut self, layer: crate::render::FieldLayer, at: Option<DateTime<Utc>>,
+        generation: u64, frame: MrmsLoopFrame) {
+        if !self.views.iter().any(|view| !view.show_radar && view.fields_on.contains(&layer)) {
+            return;
+        }
+        let state = if let Some(index) = self.mrms_loops.iter().position(|state| state.layer == layer) {
+            &mut self.mrms_loops[index]
+        } else {
+            self.mrms_loops.push(MrmsLoop {
+                layer, frames: Vec::new(), history_generation: generation, follow_newest_history: true,
+                index: 0, playing: false,
+                last_step: Instant::now(), requested_at: at, follow_through_archive: false,
+                reverse_playback: false, follow_from: None, backward_from: None, error: None,
+                loading: false,
+            });
+            self.mrms_loops.last_mut().unwrap()
+        };
+        let time = frame.frame.stamp.valid_time;
+        if state.requested_at != at || state.follow_from.is_some_and(|from| time <= from)
+            || state.backward_from.is_some_and(|from| time >= from)
+        {
+            return;
+        }
+        let selected = state.frames.get(state.index).map(|item| item.frame.stamp.valid_time);
+        if state.history_generation != generation {
+            state.follow_newest_history = state.index + 1 == state.frames.len() || state.loading;
+            state.frames.clear();
+            state.history_generation = generation;
+        }
+        let Err(index) = state.frames.binary_search_by_key(&time, |item| item.frame.stamp.valid_time) else { return; };
+        state.frames.insert(index, frame);
+        state.index = if state.follow_from.is_some() {
+            0
+        } else if state.follow_newest_history || selected.is_none() || state.backward_from.is_some() {
+            state.frames.len() - 1
+        } else {
+            selected.and_then(|time| state.frames.binary_search_by_key(&time, |item| item.frame.stamp.valid_time).ok())
+                .unwrap_or(index)
+        };
+        state.error = None;
+        if selected != Some(state.frames[state.index].frame.stamp.valid_time) {
+            state.last_step = Instant::now();
+            self.show_mrms_loop_frame(layer);
+        }
+    }
+
     fn show_mrms_loop_frame(&mut self, layer: crate::render::FieldLayer) {
-        let Some(frame) = self.mrms_loops.iter().find(|loop_state| loop_state.layer == layer)
-            .and_then(|loop_state| loop_state.frames.get(loop_state.index)).cloned() else { return; };
-        let upload = self.field_upload(layer, frame.field());
+        let Some(item) = self.mrms_loops.iter_mut().find(|state| state.layer == layer)
+            .and_then(|state| state.frames.get_mut(state.index)) else { return; };
+        if item.frame.descriptor.palette_key == "reflectivity" && item.palette_gen != self.palettes.gen {
+            item.upload.lut = crate::colormap::bake_lut(
+                self.palettes.table(Moment::Reflectivity), Moment::Reflectivity.value_range(), None,
+            ).to_vec();
+            item.palette_gen = self.palettes.gen;
+        }
         if let Some(state) = self.fields.get_mut(&layer) {
-            state.pending = Some(upload);
-            state.metadata = Some((frame.grid.clone(), frame.stamp.clone()));
-            state.frame = Some(frame);
+            state.pending = Some(item.upload.clone());
+            state.metadata = Some((item.frame.grid.clone(), item.frame.stamp.clone()));
+            state.frame = Some(item.frame.clone());
         }
     }
 
@@ -19692,6 +20072,7 @@ impl HookEchoApp {
         let len = loop_state.frames.len();
         if len == 0 { return; }
         loop_state.index = (loop_state.index as isize + delta).rem_euclid(len as isize) as usize;
+        loop_state.follow_newest_history = false;
         loop_state.last_step = Instant::now();
         self.show_mrms_loop_frame(layer);
     }
@@ -19702,7 +20083,7 @@ impl HookEchoApp {
         let Some(loop_state) = self.mrms_loops.iter_mut().find(|state| state.layer == layer) else { return false; };
         if loop_state.requested_at.is_none() || loop_state.loading || direction == 0 { return false; }
         if direction > 0 {
-            let Some(last) = loop_state.frames.last().map(|frame| frame.stamp.valid_time) else { return false; };
+            let Some(last) = loop_state.frames.last().map(|frame| frame.frame.stamp.valid_time) else { return false; };
             if last >= Utc::now() - chrono::Duration::minutes(3) {
                 loop_state.playing = false;
                 return false;
@@ -19711,7 +20092,7 @@ impl HookEchoApp {
             loop_state.follow_from = Some(last);
             loop_state.backward_from = None;
         } else {
-            let Some(first) = loop_state.frames.first().map(|frame| frame.stamp.valid_time) else { return false; };
+            let Some(first) = loop_state.frames.first().map(|frame| frame.frame.stamp.valid_time) else { return false; };
             loop_state.requested_at = Some(first - chrono::Duration::seconds(1));
             loop_state.backward_from = Some(first);
             loop_state.follow_from = None;
@@ -22541,28 +22922,49 @@ fn map_gesture_on_map(ctx: &egui::Context, occlusion: &[egui::Rect]) -> bool {
     live && pos.is_some_and(|pos| map_input_at(ctx, pos, occlusion))
 }
 
-/// Consume original events once: x is pan points and y is bounded zoom levels.
-/// Ctrl/cmd wheel is already represented by zoom_delta and remains direct.
-fn raw_map_scroll(i: &egui::InputState, line_speed: f32, height: f32, motion: &mut crate::camera_motion::Motion) -> egui::Vec2 {
-    i.raw.events.iter().filter_map(|event| {
-        let egui::Event::MouseWheel { unit, delta, modifiers, .. } = event else { return None };
-        if modifiers.ctrl || modifiers.command { return None; }
+/// Apply the limit per raw wheel event so frame batching cannot discard zoom input.
+fn apply_map_scroll(
+    i: &egui::InputState,
+    line_speed: f32,
+    view: &mut MapView,
+    cursor: (f32, f32),
+    vp: (f32, f32),
+    reduced: bool,
+) -> (bool, bool) {
+    let mut zoomed = false;
+    let mut pan = 0.0;
+    for event in &i.raw.events {
+        let egui::Event::MouseWheel { unit, delta, modifiers, .. } = event else { continue };
+        // Ctrl/cmd wheel is already represented by zoom_delta and remains direct.
+        if modifiers.ctrl || modifiers.command { continue; }
         let mut delta = *delta;
         if modifiers.shift { delta = egui::vec2(delta.x + delta.y, 0.0); }
-        let pan = delta.x * match unit {
+        pan += delta.x * match unit {
             egui::MouseWheelUnit::Point => 1.0,
             egui::MouseWheelUnit::Line => line_speed,
-            egui::MouseWheelUnit::Page => height,
+            egui::MouseWheelUnit::Page => vp.1,
         };
-        Some(egui::vec2(pan, motion.scroll_delta(*unit, delta.y as f64, i.time) as f32))
-    }).fold(egui::Vec2::ZERO, |sum, delta| sum + delta)
+        let zoom = crate::camera_motion::Motion::scroll_delta(*unit, delta.y as f64);
+        if zoom != 0.0 {
+            view.camera_motion.wheel(&mut view.camera, zoom, cursor, vp, reduced);
+            zoomed = true;
+        }
+    }
+    let panned = pan.is_finite() && pan != 0.0;
+    if panned {
+        view.camera_motion.pan_input(&mut view.camera, (pan, 0.0), vp);
+    }
+    (zoomed, panned)
 }
 
 fn map_gesture_live(i: &egui::InputState) -> bool {
     i.pointer.any_down()
         || i.any_touches()
-        || i.smooth_scroll_delta != egui::Vec2::ZERO
-        || (i.zoom_delta() - 1.0).abs() > f32::EPSILON
+        || i.raw.events.iter().any(|event| match event {
+            egui::Event::MouseWheel { delta, .. } => *delta != egui::Vec2::ZERO,
+            egui::Event::Zoom(scale) => (*scale - 1.0).abs() > f32::EPSILON,
+            _ => false,
+        })
 }
 
 /// A zoom-bucket crossing waits for the gesture to end; new geometry does not.
@@ -22781,7 +23183,7 @@ fn mrms_upload(f: &wxdata::mrms::MrmsField, table: &ColorTable) -> crate::render
     let (wx0, wy0) = lonlat_to_world(f.lon_west, f.lat_north);
     let (wx1, wy1) = lonlat_to_world(f.lon_east, f.lat_south);
     crate::render::MrmsUpload {
-        data,
+        data: data.into(),
         rgba: false,
         nx: f.nx as u32,
         ny: f.ny as u32,
@@ -22810,7 +23212,7 @@ fn rgb_upload(image: &wxdata::abi::RgbImage) -> crate::render::MrmsUpload {
     let (wx0, wy0) = lonlat_to_world(image.lon_west, image.lat_north);
     let (wx1, wy1) = lonlat_to_world(image.lon_east, image.lat_south);
     crate::render::MrmsUpload {
-        data: image.pixels.iter().flatten().copied().collect(),
+        data: Arc::new(image.pixels.iter().flatten().copied().collect()),
         rgba: true,
         nx: image.width as u32,
         ny: image.height as u32,
@@ -22850,7 +23252,7 @@ pub(crate) fn field_index_upload(
     let (wx0, wy0) = lonlat_to_world(f.lon_west, f.lat_north);
     let (wx1, wy1) = lonlat_to_world(f.lon_east, f.lat_south);
     crate::render::MrmsUpload {
-        data,
+        data: data.into(),
         rgba: false,
         nx: f.nx as u32,
         ny: f.ny as u32,
@@ -23667,8 +24069,8 @@ impl eframe::App for HookEchoApp {
             view.acknowledge_presentation(token);
         }
         wxdata::stats::bump(wxdata::stats::Counter::FramesDrawn);
-        self.gesture_live = map_gesture_on_map(ctx, &self.mobile_occlusion)
-            || self.views.iter().any(|v| v.camera_motion.active());
+        self.map_input_active = map_gesture_on_map(ctx, &self.mobile_occlusion);
+        self.gesture_live = self.map_input_active || self.views.iter().any(|v| v.camera_motion.active());
         self.map_upload_budget = crate::map_work::UploadBudget::frame(self.gesture_live);
         if crate::gpu_metrics::device_lost() {
             egui::Window::new("Graphics device lost").collapsible(false).show(ctx, |ui| {
@@ -26794,7 +27196,7 @@ mod field_lut_tests {
         };
         let upload = rgb_upload(&image);
         assert!(upload.rgba);
-        assert_eq!(upload.data, [1, 2, 3, 255, 4, 5, 6, 0]);
+        assert_eq!(upload.data.as_slice(), [1, 2, 3, 255, 4, 5, 6, 0]);
         assert_eq!(upload.uniform[7], 1.0);
     }
 }
@@ -27233,7 +27635,7 @@ mod tests {
         let mut input = egui::InputState::default();
         assert!(!super::map_gesture_live(&input));
         input.smooth_scroll_delta = egui::vec2(0.0, 0.25);
-        assert!(super::map_gesture_live(&input), "include the smoothed wheel tail");
+        assert!(!super::map_gesture_live(&input), "a smoothed wheel tail is not direct input");
         let ctx = egui::Context::default();
         let raw = egui::RawInput {
             events: vec![egui::Event::Zoom(1.1)],
@@ -27245,10 +27647,10 @@ mod tests {
     }
 
     #[test]
-    fn map_scroll_normalizes_events_before_summing_and_preserves_modifier_behavior() {
+    fn map_scroll_applies_units_and_preserves_modifier_behavior() {
+        use crate::{render::mercator::Camera, view::MapView};
         use egui::{Event, Modifiers, MouseWheelUnit};
         let mut input = egui::InputState::default();
-        input.time = 1.0;
         let wheel = |unit, delta, modifiers| Event::MouseWheel { unit, delta, modifiers, phase: egui::TouchPhase::Move };
         input.raw.events = vec![
             wheel(MouseWheelUnit::Line, egui::vec2(0.0, 3.0), Modifiers::NONE),
@@ -27256,14 +27658,59 @@ mod tests {
             wheel(MouseWheelUnit::Point, egui::vec2(0.0, 99.0), Modifiers::CTRL),
             wheel(MouseWheelUnit::Line, egui::vec2(1.0, 2.0), Modifiers::SHIFT),
         ];
-        let mut motion = crate::camera_motion::Motion::default();
-        let scroll = super::raw_map_scroll(&input, 40.0, 800.0, &mut motion);
-        assert!((scroll.y - 2.0 * 0.333991).abs() < 1e-5);
-        assert_eq!(scroll.x, 120.0, "shift wheel pans without adding zoom");
+        let vp = (1000.0, 800.0);
+        let cursor = (500.0, 400.0);
+        let mut view = MapView::new(None, Camera::at_lonlat(-97.0, 35.0, 7.0));
+        let center = view.camera.center;
+        assert_eq!(super::apply_map_scroll(&input, 40.0, &mut view, cursor, vp, true), (true, true));
+        assert!((view.camera.zoom - 7.0 - 2.0 * 0.333991).abs() < 1e-5);
+        let pan = (center.0 - view.camera.center.0) / view.camera.world_per_pixel();
+        assert!((pan - 120.0).abs() < 1e-6, "shift wheel pans without adding zoom");
+        assert_eq!(view.camera.center.1, center.1);
         input.raw.events = vec![
             wheel(MouseWheelUnit::Point, egui::vec2(0.0, 120.0), Modifiers { command: true, ..Modifiers::NONE }),
         ];
-        assert_eq!(super::raw_map_scroll(&input, 40.0, 800.0, &mut motion), egui::Vec2::ZERO);
+        assert_eq!(super::apply_map_scroll(&input, 40.0, &mut view, cursor, vp, true), (false, false));
+    }
+
+    #[test]
+    fn wheel_bursts_keep_their_full_zoom_across_frame_groupings() {
+        use crate::{render::mercator::Camera, view::MapView};
+        use egui::{Event, Modifiers, MouseWheelUnit};
+
+        let vp = (1000.0, 800.0);
+        let cursor = (675.0, 300.0);
+        let settle = |unit, delta, batch: usize, hz: f32, reduced| {
+            let mut view = MapView::new(None, Camera::at_lonlat(-97.0, 35.0, 7.0));
+            let mut input = egui::InputState::default();
+            let mut elapsed = 0.0;
+            for count in (0..12).step_by(batch) {
+                input.time = elapsed;
+                input.raw.events = vec![Event::MouseWheel {
+                    unit, delta: egui::vec2(0.0, delta), modifiers: Modifiers::NONE,
+                    phase: egui::TouchPhase::Move,
+                }; batch.min(12 - count)];
+                assert_eq!(super::apply_map_scroll(&input, 40.0, &mut view, cursor, vp, reduced), (true, false));
+                view.camera_motion.advance(&mut view.camera, 1.0 / hz, vp, reduced);
+                elapsed += 1.0 / hz as f64;
+            }
+            for _ in 0..hz as usize {
+                view.camera_motion.advance(&mut view.camera, 1.0 / hz, vp, reduced);
+            }
+            view.camera
+        };
+        for (unit, delta) in [(MouseWheelUnit::Line, 3.0), (MouseWheelUnit::Point, 12.0)] {
+            let separate = settle(unit, delta, 1, 120.0, false);
+            for (batch, hz) in [(2, 60.0), (2, 1000.0 / 17.0), (4, 30.0), (12, 30.0)] {
+                for reduced in [false, true] {
+                    let grouped = settle(unit, delta, batch, hz, reduced);
+                    assert!((grouped.zoom - separate.zoom).abs() < 1e-4,
+                        "{unit:?} {batch} events at {hz} Hz: {} vs {}", grouped.zoom, separate.zoom);
+                    assert!((grouped.center.0 - separate.center.0).abs() < 1e-8);
+                    assert!((grouped.center.1 - separate.center.1).abs() < 1e-8);
+                }
+            }
+        }
     }
 
     /// New geometry appears when it lands; a zoom-bucket crossing waits for the finger to lift,
@@ -27524,7 +27971,7 @@ mod tests {
             let (handle, _) = futures_util::future::AbortHandle::new_pair();
             request.attach(generation, handle.clone());
             handles.push(handle);
-            jobs.insert(site.into(), super::Prefetch { started: super::Instant::now(), site: site.into(), request });
+            jobs.insert(site.into(), super::Prefetch { started: super::Instant::now(), site: site.into(), request, retry_after: None });
         }
         super::retain_prefetch_sites(&mut jobs, ["KFWS", "KFWS"].into_iter());
         assert!(handles[0].is_aborted(), "leaving a station cancels its download/decode future");
@@ -27547,6 +27994,23 @@ mod tests {
             sorted.sort_by_key(|d| d.abs());
             assert_eq!(set, sorted.as_slice(), "nearest-first order");
         }
+    }
+
+    #[test]
+    fn station_playback_prefetch_backoff_releases_the_slot_until_retry() {
+        let now = super::Instant::now();
+        let retry_at = now + super::FRAME_RETRY_BACKOFF;
+        let name = "KTLX20261019_170000";
+        let mut book = super::PrefetchBook::from([(name.to_owned(), super::Prefetch {
+            started: now,
+            site: "KTLX".into(),
+            request: Default::default(),
+            retry_after: Some(retry_at),
+        })]);
+        assert_eq!(super::prefetch_slots(&mut book, now), 0);
+        assert!(book.contains_key(name), "a failed name remains booked while cooling down");
+        assert_eq!(super::prefetch_slots(&mut book, retry_at), 0);
+        assert!(!book.contains_key(name), "the object can be requested at the retry deadline");
     }
 
     #[test]
@@ -28279,6 +28743,73 @@ mod request_book_tests {
     fn abi_discovery_keeps_up_with_mesoscale_frames() {
         assert_eq!(field_refresh_secs(FieldLayer::GoesC13), 60);
         assert_eq!(field_refresh_secs(FieldLayer::GoesCatalog(0)), 60);
+    }
+
+    #[test]
+    fn regional_mrms_history_publishes_newest_before_a_blocked_older_scan() {
+        use futures_util::{FutureExt, StreamExt};
+        let keys = vec!["old".to_owned(), "bad".to_owned(), "latest".to_owned()];
+        let mut frames = std::pin::pin!(super::mrms_history_frames(keys, None, None, |key| async move {
+            match key.as_str() {
+                "old" => futures_util::future::pending().await,
+                "bad" => Err("unavailable"),
+                _ => Ok(key),
+            }
+        }));
+        assert_eq!(frames.next().now_or_never(), Some(Some(Ok("latest".to_owned()))));
+        assert_eq!(frames.next().now_or_never(), Some(Some(Err("unavailable"))));
+    }
+
+    #[test]
+    fn regional_mrms_live_refresh_prioritizes_the_selected_scan() {
+        use futures_util::{FutureExt, StreamExt};
+        let keys = vec!["old".to_owned(), "selected".to_owned(), "newest".to_owned()];
+        let mut frames = std::pin::pin!(super::mrms_history_frames(
+            keys, Some("selected"), None, futures_util::future::ready,
+        ));
+        assert_eq!(frames.next().now_or_never(), Some(Some("selected".to_owned())));
+    }
+
+    #[test]
+    fn regional_mrms_contiguous_archive_hop_waits_for_the_nearest_scan() {
+        use futures_util::{FutureExt, StreamExt};
+        let keys = ["20260101-235600", "20260101-235800", "20260102-000000", "20260102-000200", "20260102-000400"]
+            .map(|name| format!("MRMS_{name}.grib2.gz"));
+        let boundary = wxdata::mrms::key_time(&keys[2]).unwrap();
+        for (edge, first, second) in [
+            (super::MrmsWindowEdge::After(boundary), &keys[3], &keys[4]),
+            (super::MrmsWindowEdge::Before(boundary), &keys[1], &keys[0]),
+        ] {
+            let (release, slow) = tokio::sync::oneshot::channel();
+            let mut slow = Some(slow);
+            let mut frames = std::pin::pin!(super::mrms_history_frames(
+                keys.to_vec(), None, Some(edge), |key| {
+                    let wait = (key == *first).then(|| slow.take().unwrap());
+                    async move {
+                        if let Some(wait) = wait { wait.await.unwrap(); }
+                        key
+                    }
+                },
+            ));
+            assert_eq!(frames.next().now_or_never(), None);
+            release.send(()).unwrap();
+            assert_eq!(frames.next().now_or_never(), Some(Some(first.clone())));
+            assert_eq!(frames.next().now_or_never(), Some(Some(second.clone())));
+            assert_eq!(frames.next().now_or_never(), Some(None));
+        }
+    }
+
+    #[test]
+    fn regional_mrms_reuses_the_encoded_frame_bytes() {
+        let field = wxdata::mrms::MrmsField {
+            values: vec![5.0, f32::NAN],
+            nx: 2, ny: 1, lon_west: 0.0, lon_east: 2.0, lat_north: 1.0, lat_south: 0.0,
+            time: chrono::Utc::now(),
+        };
+        let upload = super::field_index_upload(&field, |value| value as u8, vec![0; 1024]);
+        let repeat = upload.clone();
+        assert_eq!(upload.data.as_slice(), [5, 0]);
+        assert!(std::sync::Arc::ptr_eq(&upload.data, &repeat.data));
     }
 
     #[test]

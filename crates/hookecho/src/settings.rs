@@ -1456,7 +1456,7 @@ impl Default for Settings {
             radar_workspace: true,
             show_tdwr_sites: true,
             map_details: crate::basemap_style::MapDetailSettings::default(),
-            pause_while_panning: true,
+            pause_while_panning: false,
             source_animation_speeds: SourceAnimationSpeeds::default(),
             density: Density::default(),
             accent: None,
@@ -2076,6 +2076,14 @@ pub(crate) fn replace_file(from: &std::path::Path, to: &std::path::Path) -> std:
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn playback_continues_during_map_input_by_default_and_preserves_saved_choice() {
+        assert!(!super::Settings::default().pause_while_panning);
+        let absent: super::Settings = serde_json::from_str("{}").unwrap();
+        let enabled: super::Settings = serde_json::from_str(r#"{"pause_while_panning":true}"#).unwrap();
+        assert!(!absent.pause_while_panning);
+        assert!(enabled.pause_while_panning);
+    }
     #[test]
     fn effective_poll_interval_reports_stacked_resource_tradeoffs() {
         let mut settings = super::Settings { poll_interval_secs: 30, ..Default::default() };

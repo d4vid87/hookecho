@@ -615,8 +615,9 @@ mod field_slug_tests {
 }
 
 /// A national MRMS mosaic to upload: an R8 index grid + LUT, warped plate-carrée→mercator.
+#[derive(Clone)]
 pub struct MrmsUpload {
-    pub data: Vec<u8>,
+    pub data: std::sync::Arc<Vec<u8>>,
     /// `data` contains RGBA bytes instead of one LUT index per cell.
     pub rgba: bool,
     pub nx: u32,
@@ -812,6 +813,9 @@ struct VectorGpu {
 struct MrmsGpu {
     _tex: wgpu::Texture,
     _lut: wgpu::Texture,
+    world_bounds: [[f32; 2]; 2],
+    data: std::sync::Weak<Vec<u8>>,
+    lut_bytes: Vec<u8>,
     /// Kept (not `_`-prefixed) so `prepare` can rewrite the opacity word each frame.
     uni: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
@@ -1771,8 +1775,10 @@ impl RenderResources {
             self.fields.remove(&(layer.is_pane_field().then_some(cb.pane), *layer));
         }
         for (layer, up) in &cb.field_uploads {
-            let gpu = self.build_field_layer(device, queue, up);
-            self.fields.insert((layer.is_pane_field().then_some(cb.pane), *layer), gpu);
+            let key = (layer.is_pane_field().then_some(cb.pane), *layer);
+            let existing = self.fields.remove(&key);
+            let gpu = self.upload_field_layer(device, queue, up, existing);
+            self.fields.insert(key, gpu);
         }
         // Draw only the requested layers that actually have GPU data. Opacity rides in the grid
         // uniform's first pad word, so it costs one 4-byte write per drawn layer — no LUT re-bake.
@@ -1949,85 +1955,84 @@ impl RenderResources {
         })
     }
 
-    /// Build a national field-layer (MRMS mosaic or lightning): R8 index texture + LUT texture +
-    /// grid uniform + full-grid quad. Shared by both layers; they differ only in data + LUT.
-    fn build_field_layer(
-        &mut self,
+    /// Keep one allocation per layer and rewrite compatible grids as the loop advances.
+    fn upload_field_layer(
+        &self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         m: &MrmsUpload,
+        existing: Option<MrmsGpu>,
     ) -> MrmsGpu {
         let size = wgpu::Extent3d {
             width: m.nx,
             height: m.ny,
             depth_or_array_layers: 1,
         };
-        let tex = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("mrms_tex"),
-            size,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: if m.rgba {
-                wgpu::TextureFormat::Rgba8Uint
-            } else {
-                wgpu::TextureFormat::R8Uint
-            },
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &tex,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            &m.data,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(m.nx * if m.rgba { 4 } else { 1 }),
-                rows_per_image: Some(m.ny),
-            },
-            size,
-        );
+        let format = if m.rgba { wgpu::TextureFormat::Rgba8Uint } else { wgpu::TextureFormat::R8Uint };
+        let bounds = [m.world_min, m.world_max];
+        let mut gpu = existing.filter(|gpu| gpu._tex.size() == size && gpu._tex.format() == format
+            && gpu.world_bounds == bounds)
+            .unwrap_or_else(|| self.build_field_layer(device, size, format, bounds));
+        let data = std::sync::Arc::downgrade(&m.data);
+        if !gpu.data.ptr_eq(&data) {
+            queue.write_texture(
+                gpu._tex.as_image_copy(),
+                &m.data,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(m.nx * if m.rgba { 4 } else { 1 }),
+                    rows_per_image: Some(m.ny),
+                },
+                size,
+            );
+            gpu.data = data;
+        }
+        if gpu.lut_bytes != m.lut {
+            queue.write_texture(
+                gpu._lut.as_image_copy(),
+                &m.lut,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(256 * 4),
+                    rows_per_image: Some(1),
+                },
+                gpu._lut.size(),
+            );
+            gpu.lut_bytes.clone_from(&m.lut);
+        }
         let mut uniform = m.uniform;
         uniform[8..12].copy_from_slice(&geographic_origin(m.uniform[0], m.uniform[1]));
-        let uni = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("mrms_uniform"),
-            contents: bytemuck::cast_slice(&uniform),
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        });
-        let lut_size = wgpu::Extent3d {
-            width: 256,
-            height: 1,
-            depth_or_array_layers: 1,
+        queue.write_buffer(&gpu.uni, 0, bytemuck::cast_slice(&uniform));
+        gpu
+    }
+
+    fn build_field_layer(
+        &self, device: &wgpu::Device, size: wgpu::Extent3d, format: wgpu::TextureFormat,
+        world_bounds: [[f32; 2]; 2],
+    ) -> MrmsGpu {
+        let texture = |label, size, format| {
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            })
         };
-        let lut_tex = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("mrms_lut"),
-            size: lut_size,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &lut_tex,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            &m.lut,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(256 * 4),
-                rows_per_image: Some(1),
-            },
-            lut_size,
+        let tex = texture("mrms_tex", size, format);
+        let lut_tex = texture("mrms_lut",
+            wgpu::Extent3d { width: 256, height: 1, depth_or_array_layers: 1 },
+            wgpu::TextureFormat::Rgba8UnormSrgb,
         );
+        let uni = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("mrms_uniform"),
+            size: std::mem::size_of::<[f32; 12]>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
         let lut_view = lut_tex.create_view(&wgpu::TextureViewDescriptor::default());
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -2048,8 +2053,7 @@ impl RenderResources {
                 },
             ],
         });
-        let [x0, y0] = m.world_min;
-        let [x1, y1] = m.world_max;
+        let [[x0, y0], [x1, y1]] = world_bounds;
         let verts = [
             RadarVertex { world: [x0, y0] },
             RadarVertex { world: [x1, y0] },
@@ -2066,6 +2070,9 @@ impl RenderResources {
         MrmsGpu {
             _tex: tex,
             _lut: lut_tex,
+            world_bounds,
+            data: std::sync::Weak::new(),
+            lut_bytes: Vec::new(),
             uni,
             bind_group,
             vbuf,

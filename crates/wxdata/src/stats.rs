@@ -153,6 +153,12 @@ pub fn radar_event(stage: &'static str, object: &str, details: serde_json::Value
         monotonic_ms: RADAR_EPOCH.get_or_init(crate::clock::Instant::now).elapsed().as_secs_f64() * 1000.0,
         details,
     };
+    #[cfg(not(target_arch = "wasm32"))]
+    if matches!(stage, "upload_requested" | "paint_recorded") && log::log_enabled!(log::Level::Debug) {
+        if let Ok(line) = serde_json::to_string(&event) {
+            log::debug!("radar_draw {line}");
+        }
+    }
     let mut events = RADAR_EVENTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if events.len() == RADAR_EVENT_LIMIT { events.pop_front(); }
     events.push_back(event);
