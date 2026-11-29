@@ -51,6 +51,20 @@ try {
     report.checks.push({width, height, geometry, dismissed: true});
   }
   await page.setViewport({width: 1280, height: 800, deviceScaleFactor: 1});
+  const openMap = async (scenario, lon, lat, zoom) => {
+    const url = new URL(process.env.HOOKECHO_BASE_URL ?? 'http://127.0.0.1:8765/');
+    // A new document avoids reloading whatever permalink the previous scene just saved.
+    url.searchParams.set('usability', scenario);
+    url.hash = `goto=KDMX,${lon},${lat},${zoom},thr:16,bm:dark,proj:merc,pitch:0,brg:0`;
+    await page.goto(url.href, {waitUntil: 'domcontentloaded'});
+    await page.waitForFunction(({lon, lat, zoom}) => {
+      const frame = globalThis.__hookechoMapTrace?.frames.at(-1);
+      const x = (lon + 180) / 360;
+      const y = (1 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / Math.PI) / 2;
+      return !document.getElementById('boot') && frame && Math.abs(frame[3] - zoom) < 0.001
+        && Math.abs(frame[4] - x) < 1e-6 && Math.abs(frame[5] - y) < 1e-6;
+    }, {timeout: 90000}, {lon, lat, zoom});
+  };
   for (const radarWorkspace of [true, false]) {
     const {identifier} = await page.evaluateOnNewDocument(value => {
       const settings = JSON.parse(localStorage.getItem('hookecho-settings'));
@@ -58,12 +72,7 @@ try {
       settings.reduce_motion = !value;
       localStorage.setItem('hookecho-settings', JSON.stringify(settings));
     }, radarWorkspace);
-    // Each layout starts regionally; the previous station test persists a maximum-zoom URL.
-    await page.goto((process.env.HOOKECHO_BASE_URL ?? 'http://127.0.0.1:8765/') +
-      '#goto=KDMX,-93.7228,41.7311,6.45,thr:16,bm:dark,proj:merc,pitch:0,brg:0',
-      {waitUntil: 'domcontentloaded'});
-    await page.reload({waitUntil: 'domcontentloaded'});
-    await page.waitForFunction(() => !document.getElementById('boot'), {timeout: 90000});
+    await openMap(`layout-${radarWorkspace}`, -93.7228, 41.7311, 6.45);
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('hookecho.recovery.v1'))?.session.panes[0]?.time,
       {timeout: 90000});
     // Let the fixture decode/upload settle before measuring camera animation.
@@ -95,11 +104,7 @@ try {
       {id: 'KTLX', lon: -97.2778, lat: 35.3331, pill: false},
       {id: 'KDMX', lon: -93.7228, lat: 41.7311, pill: true},
     ]) {
-      await page.goto((process.env.HOOKECHO_BASE_URL ?? 'http://127.0.0.1:8765/') +
-        '#goto=KDMX,' + (target.lon - 7) + ',' + target.lat + ',5.1,thr:16,bm:dark,proj:merc,pitch:0,brg:0',
-        {waitUntil: 'domcontentloaded'});
-      await page.reload({waitUntil: 'domcontentloaded'});
-      await page.waitForFunction(() => !document.getElementById('boot'), {timeout: 90000});
+      await openMap(`station-${target.id}-${radarWorkspace}`, target.lon - 7, target.lat, 5.1);
       await new Promise(resolve => setTimeout(resolve, 2000));
       const point = await page.evaluate(({lon, lat, pill}) => {
         const f = globalThis.__hookechoMapTrace.frames.at(-1);
