@@ -121,7 +121,7 @@ if (reportEnd > PILOT_START) {
       row.target === target && (!channel || row.placement === channel),
     ).reduce((sum, row) => sum + Number(row.clicks), 0));
     const prior = social.reduce((sum, channel) => sum + count(baseline, "web", channel), 0);
-    const clicks = count(pilot, "education-tip") + count(pilot, "education-replay");
+    const clicks = social.reduce((sum, channel) => sum + count(pilot, "education-tip", channel) + count(pilot, "education-replay", channel), 0);
     const winner = educationWinner(pilot);
     return [
       `• Pilot: ${clicks}/40 radar clicks. Prior 28 days: ${prior} general radar clicks from Bluesky and Mastodon.`,
