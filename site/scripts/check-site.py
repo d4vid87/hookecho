@@ -41,6 +41,7 @@ worker = (dist / "_worker.js").read_text()
 download_list = re.search(r"const DOWNLOAD_FILES = \[(.*?)\];", worker, re.S)
 assert download_list, "Missing worker download allowlist"
 download_files = set(re.findall(r'"([^"]+)"', download_list.group(1)))
+radar_cases = json.loads((dist / "radar-education.json").read_text())
 pages = {p.relative_to(dist).as_posix(): Page(p) for p in dist.rglob("*.html")}
 assert pages, "Build the site before checking it"
 checked = 0
@@ -65,6 +66,14 @@ for filename, page in pages.items():
         target = unquote(url.path).lstrip("/")
         if target.startswith("download-file/"):
             assert target.removeprefix("download-file/") in download_files, f"Unknown download on {filename}: {href}"
+            continue
+        if target.startswith("go/education-"):
+            parts = target.split("/")
+            assert len(parts) == 4, f"Malformed archive link on {filename}: {href}"
+            _, kind, placement, slug = parts
+            assert kind in {"education-tip", "education-replay"} and placement in {"bluesky", "mastodon", "lesson"}, f"Unknown education route on {filename}: {href}"
+            assert slug in radar_cases, f"Unknown archive case on {filename}: {href}"
+            assert radar_cases[slug]["link"].startswith("https://app.hookecho.io/#goto="), f"Invalid archive destination: {slug}"
             continue
         if not target or target.endswith("/"):
             target += "index.html"
