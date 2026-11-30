@@ -1,3 +1,5 @@
+import { replayCard } from "./replay-card.js";
+
 const DOWNLOAD_FILES = [
   "HookEcho-x86_64.AppImage", "HookEcho-amd64.deb", "hookecho-windows-x86_64.zip",
   "HookEcho-x86_64.msi", "HookEcho-setup-x86_64.exe", "HookEcho-macos.zip", "HookEcho-arm64-v8a.apk",
@@ -67,23 +69,56 @@ export const GO_PLACEMENTS = new Set([
   "youtube",
 ]);
 
+const DESK_ACTIONS = Object.freeze({
+  irrigation: "https://raw.githubusercontent.com/d4vid87/stormdesk/main/blueprints/automation/stormdesk/daily-rain-skip-irrigation.yaml",
+  wind: "https://raw.githubusercontent.com/d4vid87/stormdesk/main/blueprints/automation/stormdesk/wind-gust-threshold.yaml",
+  wallboard: "https://github.com/d4vid87/stormdesk/blob/main/docs/homeassistant.md#radar-card",
+  addon: "https://github.com/d4vid87/stormdesk-addons",
+  hacs: "https://github.com/d4vid87/ha-stormdesk",
+  downloads: "https://mystormdesk.com/downloads",
+});
+
+function countClick(request, env, target, placement) {
+  if (request.method !== "GET") return;
+  const purpose = [request.headers.get("purpose"), request.headers.get("sec-purpose")].join(" ");
+  const agent = request.headers.get("user-agent") ?? "";
+  if (/prefetch|preview/i.test(purpose) ||
+      /bot\b|spider|crawler|facebookexternalhit|mastodon|bluesky|linkpreview|discord|slack-imgproxy/i.test(agent)) return;
+  try {
+    env.CTA_ANALYTICS?.writeDataPoint({blobs: [target, placement], doubles: [1]});
+  } catch {
+    // Measurement must never stand between someone and the product.
+  }
+}
+
+export function deskRedirect(request, env) {
+  const [, , target, placement, topic, extra] = new URL(request.url).pathname.split("/");
+  if (extra !== undefined || !["site", "bluesky", "mastodon", "rss", "card"].includes(placement)) {
+    return new Response("Not found", {status: 404});
+  }
+  let location;
+  if (target === "desk-dashboard" && ["guide", "tour", "release"].includes(topic)) location = "https://app.mystormdesk.com/";
+  else if (target === "desk-action" && Object.hasOwn(DESK_ACTIONS, topic)) location = DESK_ACTIONS[topic];
+  if (!location) return new Response("Not found", {status: 404});
+  if (!["GET", "HEAD"].includes(request.method)) return new Response("Method not allowed", {status: 405, headers: {allow: "GET, HEAD"}});
+  countClick(request, env, `${target}-${topic}`, placement);
+  return new Response(null, {status: 302, headers: {
+    location, "cache-control": "private, no-store", "referrer-policy": "no-referrer",
+  }});
+}
+
 export function trackedRedirect(request, env) {
   const url = new URL(request.url);
   const [, route, target, placement, extra] = url.pathname.split("/");
-  if (route !== "go" || extra || !GO_TARGETS[target] || !GO_PLACEMENTS.has(placement)) {
+  if (route !== "go" || extra || !Object.hasOwn(GO_TARGETS, target) || !GO_PLACEMENTS.has(placement)) {
     return new Response("Not found", { status: 404 });
   }
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
   }
 
-  if (request.method === "GET") {
-    try {
-      env.CTA_ANALYTICS?.writeDataPoint({ blobs: [target, placement], doubles: [1] });
-    } catch {
-      // Measurement must never stand between someone and the product.
-    }
-  }
+  const edition = target === "web" && /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("slot") ?? "");
+  countClick(request, env, edition ? "editorial-release" : target, placement);
 
   return new Response(null, {
     status: 302,
@@ -99,7 +134,7 @@ async function educationRedirect(request, env) {
   const url = new URL(request.url);
   const [, , target, placement, slug, extra] = url.pathname.split("/");
   if (!["education-tip", "education-replay"].includes(target) ||
-      !["bluesky", "mastodon", "lesson"].includes(placement) ||
+      !["bluesky", "mastodon", "lesson", "card", "rss"].includes(placement) ||
       !/^[a-z0-9-]+$/.test(slug ?? "") || extra !== undefined) {
     return new Response("Not found", {status: 404});
   }
@@ -119,13 +154,7 @@ async function educationRedirect(request, env) {
   if (!link?.startsWith("https://app.hookecho.io/#goto=")) {
     return new Response("Not found", {status: 404});
   }
-  if (request.method === "GET") {
-    try {
-      env.CTA_ANALYTICS?.writeDataPoint({blobs: [target, placement], doubles: [1]});
-    } catch {
-      // Measurement must never stand between someone and the radar.
-    }
-  }
+  countClick(request, env, target, placement);
   return new Response(null, {status: 302, headers: {
     location: link, "cache-control": "private, no-store", "referrer-policy": "no-referrer",
   }});
@@ -144,6 +173,8 @@ export default {
       url.pathname = "/stormdesk/";
       return Response.redirect(url.toString(), 301);
     }
+    if (url.pathname === "/go/replay/card" || url.pathname === "/replay-card.jpg") return replayCard(request, env);
+    if (url.pathname.startsWith("/go/desk-")) return deskRedirect(request, env);
     if (url.pathname.startsWith("/go/education-")) return educationRedirect(request, env);
     if (url.pathname.startsWith("/go/")) return trackedRedirect(request, env);
     if (url.pathname.startsWith("/download-file/")) return downloadRedirect(request);
