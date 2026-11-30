@@ -52,8 +52,8 @@ test("campaign and redirects share one archive destination and measure only GET"
 });
 
 test("one slot in the second month is allocated to a measured winner", () => {
-  assert.equal(educationWinner([{target:"education-tip",clicks:25},{target:"education-replay",clicks:14}]), null);
-  assert.equal(educationWinner([{target:"education-tip",clicks:25},{target:"education-replay",clicks:15}]), "tip");
+  assert.equal(educationWinner([{target:"education-tip",placement:"bluesky",clicks:25},{target:"education-replay",placement:"mastodon",clicks:14}]), null);
+  assert.equal(educationWinner([{target:"education-tip",placement:"bluesky",clicks:25},{target:"education-replay",placement:"mastodon",clicks:15}]), "tip");
   const original = educationSlot("2027-01-02T16:00:00Z");
   const adjusted = educationSlot("2027-01-02T16:00:00Z", "tip");
   assert.equal(original.id, adjusted.id);
@@ -77,7 +77,7 @@ test("social delivery attaches accessible media and retries without writing a du
   let record;
   const send = async (url, init) => {
     if (url.includes("getRecord")) {
-      if (record) return record;
+      if (record) return {value: record.record};
       throw Object.assign(new Error("RecordNotFound"), {status: 400});
     }
     if (url.endsWith("uploadBlob")) {
@@ -105,7 +105,9 @@ test("social delivery attaches accessible media and retries without writing a du
   let published = false;
   const mastodonSend = async (url, init) => {
     calls.push(url);
-    if (url.includes("/accounts/")) return published ? [{content: mastodonLink, url: "https://example.social/post/1"}] : [];
+    const status = {id: "1", visibility: "public", content: mastodonLink, url: "https://example.social/post/1"};
+    if (url.includes("/accounts/")) return published ? [status] : [];
+    if (url.endsWith("/statuses/1")) return status;
     if (url.endsWith("/media")) {
       assert.equal(init.body.get("description"), campaign.alt);
       return {id: "1"};
@@ -113,7 +115,7 @@ test("social delivery attaches accessible media and retries without writing a du
     assert(init.headers["Idempotency-Key"]);
     assert.deepEqual(JSON.parse(init.body).media_ids, ["1"]);
     published = true;
-    return {url: "https://example.social/post/1"};
+    return status;
   };
   const receipt = await publishEducation(campaign, "mastodon", mastodonLink, media, mastodonAccount, mastodonSend);
   assert.equal(await publishEducation(campaign, "mastodon", mastodonLink, media, mastodonAccount, mastodonSend), receipt);

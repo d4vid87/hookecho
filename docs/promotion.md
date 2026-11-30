@@ -135,20 +135,45 @@ The website sitemap, RSS, press kit, glossary, comparison pages and storm archiv
 term discovery surfaces. Do not mass-generate search pages or add a newsletter. Human community
 participation stays human: read each venue's rules, identify yourself, and never automate replies.
 
-## HookEcho radar education
+## HookEcho and StormDesk editorial campaign
 
-The education calendar begins December 1, 2026, with one tip on Tuesdays and one replay on
-Saturdays at 16:00 UTC. A 19:00 UTC retry on those days covers transient failures. Each of the
-12 weeks uses a different storm from the archive and a dated HookEcho screenshot. The same
-archive frontmatter supplies the storm page, the public replay manifest, and the tracked redirects.
+| Slot (UTC) | Edition |
+|---|---|
+| Tuesday at 16:00 | HookEcho radar lesson |
+| Thursday at 16:00 | StormDesk guide, walkthrough or stable release |
+| Saturday at 16:00 | HookEcho archive replay |
+| Same days at 19:00 | Retry that day's edition if a destination failed |
 
-Education has its own repository switch, `HOOKECHO_EDUCATION_ENABLED`, and a space-separated
-`HOOKECHO_EDUCATION_CHANNELS` allowlist. The Promotion workflow's `education-accounts` mode
-checks the stored identities without publishing. Use the `education` mode with its default dry run
-and a calendar date to rehearse a slot. A production run verifies the redirect, the JPEG, and an
-actual archive scan in the browser before it can publish.
+HookEcho starts with 12 archive cases. Archive frontmatter supplies the station, time and product.
+The publisher checks the link and image, then opens the replay and waits for the requested radar scan
+to paint on a mobile viewport. Follow-up lessons can use the same archive with a different exercise.
+StormDesk selects from its published [promotion manifest](https://mystormdesk.com/promotion.json)
+and checks the browser dashboard's location-only flow. After the first four weeks, a recent stable
+release with substantive release notes can occupy the next Tuesday or Thursday slot for its product.
+A slot with no eligible material is skipped.
 
-The Monday digest reports aggregate radar redirects. The 28-day pilot begins December 1, with a
-40-click target and a comparison against the previous 28 days of social radar links. If the pilot
-reaches 40 and a format leads, one slot changes format in the second month. The 12-case calendar
-stops when it runs out of distinct lessons. The website lessons and RSS remain available.
+`HOOKECHO_EDUCATION_ENABLED` controls Tuesday and Saturday. `STORMDESK_EDITORIAL_ENABLED` controls
+Thursday. Both use `HOOKECHO_EDUCATION_CHANNELS` for the verified Bluesky and Mastodon accounts.
+Keep `PROMOTION_ENABLED=false` for this campaign. A release's usual social announcement on those
+accounts is replaced by the product's editorial slot while its switch is on. The public YouTube
+audit gate still applies. To rehearse, use Promotion → education with dry run checked and supply the
+UTC date. The `education-accounts` mode verifies the connected accounts without publishing.
+
+The `promotion-state` branch holds the reserved edition, public destination receipts, and latest
+card pointers. Promotion's editorial runs serialize writes to this branch. With the branch in place,
+the workflow reserves the date before publishing, reads back each public post, and reruns only
+missing destinations. The Bluesky record key is fixed by slot. Mastodon checks the account's recent
+public statuses and supplies a stable idempotency key. A credential or destination failure goes to
+the Monday report.
+
+[HookEcho updates](https://hookecho.io/updates/) and [StormDesk updates](https://mystormdesk.com/updates/)
+publish feeds and linked cards that work independently of social delivery. Both sites notify
+IndexNow of changed canonical pages after deployment. Directory checks compare the latest Windows
+packages with WinGet, the public AppImageHub listings and pending submission, and the HACS catalog.
+
+The Discord report separates radar and dashboard opens from installation and integration clicks.
+HookEcho's first 28 days retain the 40-click target across eight social slots. StormDesk's first
+four Thursday slots establish its baseline. The first follow-up month can give HookEcho's winning
+format one more slot. Later selection favors an eligible follow-up or guide format when aggregate
+clicks from the previous 28 days support it. Health checks use HEAD, and recognized previews do not
+count. The figures measure redirect clicks without storing user identifiers.

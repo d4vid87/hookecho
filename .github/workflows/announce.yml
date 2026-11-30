@@ -92,6 +92,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: "release-promotion-${{ github.run_id }}" }
       - id: post
+        if: github.event_name == 'workflow_dispatch' || vars.HOOKECHO_EDUCATION_ENABLED != 'true' || !contains(fromJSON('["bluesky","mastodon"]'), matrix.channel)
         continue-on-error: true
         run: node scripts/announce/post.mjs publish campaign.json "${{ matrix.channel }}" social.mp4
       - name: Save success marker

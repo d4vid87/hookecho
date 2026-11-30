@@ -40,7 +40,7 @@ export function educationCampaign(slot, record) {
 }
 
 export function educationWinner(rows) {
-  const count = target => rows.filter(row => row.target === target && row.placement !== "lesson").reduce((sum, row) => sum + Number(row.clicks), 0);
+  const count = target => rows.filter(row => row.target === target && ["bluesky", "mastodon"].includes(row.placement)).reduce((sum, row) => sum + Number(row.clicks), 0);
   const tips = count("education-tip");
   const replays = count("education-replay");
   if (tips + replays < 40 || tips === replays) return null;
@@ -67,7 +67,7 @@ export async function radarClicks(from, to) {
   const sql = `SELECT blob1 AS target, blob2 AS placement, SUM(double1 * _sample_interval) AS clicks
     FROM hookecho_cta
     WHERE timestamp >= toDateTime('${boundary(from)}') AND timestamp < toDateTime('${boundary(to)}')
-      AND blob1 IN ('web', 'education-tip', 'education-replay')
+      AND (blob1 IN ('web', 'education-tip', 'education-replay', 'editorial-release') OR blob1 LIKE 'desk-%')
     GROUP BY target, placement`;
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/analytics_engine/sql`, {
     method: "POST",

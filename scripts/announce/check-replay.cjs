@@ -2,15 +2,32 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const puppeteer = require("puppeteer-core");
 
+const APP = "https://app.mystormdesk.com/";
+
+async function checkStormDesk(page, campaign) {
+  const landing = new URL(campaign.landing);
+  assert.equal(landing.origin, "https://mystormdesk.com");
+  landing.searchParams.set("from", "bluesky");
+  if (campaign.format === "release") landing.searchParams.set("edition", "release");
+  await page.goto(landing.href, {waitUntil: "domcontentloaded", timeout: 60000});
+  const path = `https://hookecho.io/go/desk-dashboard/bluesky/${campaign.format}`;
+  await page.waitForFunction(url => Array.from(document.links).some(link =>
+    link.href === url && link.getClientRects().length), {timeout: 15000}, path);
+  const redirect = await fetch(path, {method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(15000)});
+  assert.equal(redirect.status, 302);
+  assert.equal(redirect.headers.get("location"), APP);
+  await page.goto(APP, {waitUntil: "domcontentloaded", timeout: 60000});
+  await page.waitForSelector("#btn-wiz-place-mode", {visible: true, timeout: 30000});
+  await page.click("#btn-wiz-place-mode");
+  await page.waitForSelector("#wiz-place", {visible: true, timeout: 12000});
+  assert.equal(await page.$eval("#wiz-token", el => Boolean(el.getClientRects().length)), false);
+  await page.click("#btn-wiz-close");
+  await page.waitForSelector("#wizard", {hidden: true, timeout: 12000});
+  console.log("StormDesk opened on mobile and accepted the no-hardware dashboard path");
+}
+
 async function main() {
   const campaign = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
-  const url = new URL(campaign.link);
-  assert.equal(url.origin, "https://app.hookecho.io");
-  assert(url.hash.startsWith("#goto="));
-  const [, , , , at, product] = url.hash.slice(6).split(",");
-  const moment = {REF: "Reflectivity", VEL: "Velocity", CC: "CorrelationCoefficient"}[product];
-  assert(moment, "missing explicit archive product");
-  assert(Number.isFinite(Date.parse(at)), "missing archive time");
   const browser = await puppeteer.launch({
     executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome",
     args: ["--no-sandbox", "--enable-unsafe-swiftshader", "--use-gl=angle", "--use-angle=swiftshader"],
@@ -22,6 +39,22 @@ async function main() {
       ? {width: 1440, height: 900}
       : {width: 430, height: 932, isMobile: true, hasTouch: true});
     await page.setBypassServiceWorker(true);
+    if (campaign.product === "stormdesk") {
+      await checkStormDesk(page, campaign);
+      return;
+    }
+    const url = new URL(campaign.link);
+    assert.equal(url.origin, "https://app.hookecho.io");
+    if (campaign.format === "release") {
+      await page.goto(url.href, {waitUntil: "domcontentloaded", timeout: 60000});
+      await page.waitForSelector("canvas#hookecho", {visible: true, timeout: 60000});
+      return;
+    }
+    assert(url.hash.startsWith("#goto="));
+    const [, , , , at, product] = url.hash.slice(6).split(",");
+    const moment = {REF: "Reflectivity", VEL: "Velocity", CC: "CorrelationCoefficient"}[product];
+    assert(moment, "missing explicit archive product");
+    assert(Number.isFinite(Date.parse(at)), "missing archive time");
     await page.evaluateOnNewDocument(() => {
       Object.defineProperty(navigator, "gpu", {value: undefined});
       localStorage.setItem("hookecho-settings", JSON.stringify({

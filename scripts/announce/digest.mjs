@@ -1,5 +1,7 @@
 import { appendFileSync } from "node:fs";
 import { educationWinner, PILOT_END, PILOT_START, radarClicks } from "./radar-education.mjs";
+import { collectDirectories } from "./directories.mjs";
+import { readEditorialState } from "./editorial.mjs";
 import { promotionPauses } from "./campaigns.mjs";
 
 // Weekly aggregate promotion report and the two small feedback controls used by Saturday posts.
@@ -26,7 +28,11 @@ async function section(name, fn) {
 async function fetchText(url, init = {}) {
   const response = await fetch(url, { ...init, headers: { "user-agent": UA, ...(init.headers || {}) } });
   const text = await response.text();
-  if (!response.ok) throw new Error(`${response.status}`);
+  if (!response.ok) {
+    const error = new Error(`${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
   return text;
 }
 
@@ -127,6 +133,29 @@ if (reportEnd > PILOT_START) {
   else if (education) sections.push(education);
 }
 
+await section("Campaign-to-app clicks", async () => {
+  const until = Date.now();
+  const since = until - 28 * day;
+  const rows = await radarClicks(since, until);
+  const groups = [
+    ["Radar", {tip: "education-tip", replay: "education-replay", release: "editorial-release"}],
+    ["Dashboard", {guide: "desk-dashboard-guide", tour: "desk-dashboard-tour", release: "desk-dashboard-release"}],
+    ["Install / integration", Object.fromEntries(
+      ["irrigation", "wind", "wallboard", "addon", "hacs", "downloads"].map(action => [action, `desk-action-${action}`]))],
+  ];
+  return groups.flatMap(([label, targets]) => {
+    const cells = rows.filter(row => Object.values(targets).includes(row.target) && Number(row.clicks) > 0)
+      .map(row => `${Object.keys(targets).find(key => targets[key] === row.target)}/${row.placement} ${Math.round(row.clicks)}`);
+    return [`• ${label}, last 28 days: ${cells.join(", ") || "0 clicks"}`];
+  });
+});
+
+await section("Directories", async () => {
+  const directories = await collectDirectories();
+  return Object.entries(directories).map(([product, {winget, appimagehub, hacs}]) =>
+    `• ${product}: WinGet ${winget.state} (${winget.listedVersion || "—"} / ${winget.releaseVersion || "—"}), AppImageHub ${appimagehub.state}${hacs ? `, HACS ${hacs.state}` : ""}`);
+});
+
 await section("Publishing", async () => {
   const succeeded = artifacts.filter(({ name }) => name.startsWith("promo-") && !name.includes("failure")).length;
   const counts = new Map();
@@ -134,7 +163,10 @@ await section("Publishing", async () => {
     const match = name.match(/^promo-(auth-)?failure-([a-z]+)-/);
     if (match) counts.set(`${match[2]}${match[1] ? " auth" : ""}`, (counts.get(`${match[2]}${match[1] ? " auth" : ""}`) || 0) + 1);
   }
-  return [`• ${succeeded} successful destination posts`, ...[...counts].map(([channel, count]) => `• ${channel}: ${count} failures`)];
+  const {entries} = await readEditorialState(get, github(), process.env.GITHUB_REPOSITORY || "d4vid87/hookecho");
+  const verified = Object.values(entries).filter(entry => Date.parse(entry.campaign.day) >= SINCE)
+    .reduce((sum, entry) => sum + Object.keys(entry.receipts).length, 0);
+  return [`• ${verified} verified editorial posts in seven days. ${succeeded} recent legacy receipts.`, ...[...counts].map(([channel, count]) => `• ${channel}: ${count} failures`)];
 });
 const cta = await ctaMetrics().catch((error) => {
   failures.push(`CTA analytics: ${error.message}`);

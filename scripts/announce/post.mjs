@@ -2,7 +2,8 @@
 // Public posting is disabled for scheduled/weather work until PROMOTION_ENABLED=true. Stable
 // HookEcho releases keep the behaviour they had before this system existed.
 import { createHash } from "node:crypto";
-import { educationCampaign, educationLink, educationSlot, educationText, educationWinner, PILOT_END, PILOT_START, radarClicks } from "./radar-education.mjs";
+import { educationCampaign, educationLink, educationText, educationWinner, PILOT_END, PILOT_START, radarClicks } from "./radar-education.mjs";
+import { DAY, DESK, DESK_APP, SOCIAL, deskLanding, focusFormat, nextDeskEdition, postDay, radarEdition, readEditorialState } from "./editorial.mjs";
 import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import {
   CHANNELS,
@@ -104,46 +105,181 @@ async function listArtifacts() {
   return artifacts.filter((artifact) => !artifact.expired);
 }
 
-async function prepareEducation(output, date) {
-  const now = new Date(date || Date.now());
-  let winner;
-  if (now >= PILOT_END && now < PILOT_END + 7 * 86400000) {
+function campaignLink(campaign, channel) {
+  if (campaign.product === "stormdesk") return deskLanding(campaign, channel);
+  if (campaign.format === "release") return `https://hookecho.io/go/web/${channel}?slot=${campaign.day}`;
+  return educationLink(campaign, channel);
+}
+
+function editorialText(campaign, channel) {
+  if (campaign.product === "hookecho" && campaign.format !== "release") return educationText(campaign, channel);
+  const link = campaignLink(campaign, channel);
+  const action = campaign.product === "stormdesk" ? "Explore StormDesk" : "Open HookEcho";
+  const heading = `${campaign.title}\n\n`;
+  const footer = `\n\n${action} ${link}`;
+  const limit = 300 - [...heading + footer].length;
+  if (limit < 35) throw new Error("Editorial title and link are too long");
+  const chars = [...campaign.body];
+  const body = chars.length <= limit ? campaign.body : chars.slice(0, limit - 1).join("").replace(/\s+\S*$/, "") + "…";
+  return heading + body + footer;
+}
+
+function editorialState() {
+  return readEditorialState(request, githubHeaders(), process.env.GITHUB_REPOSITORY || "d4vid87/hookecho");
+}
+
+async function newEditorialRelease(product, day, used) {
+  const release = await request(`https://api.github.com/repos/${PRODUCTS[product].repo}/releases/latest`, {
+    ...githubHeaders(), signal: AbortSignal.timeout(15000),
+  }).catch(error => {
+    if (error.status === 404) return null;
+    throw error;
+  });
+  const tag = release?.tag_name;
+  const published = Date.parse(release?.published_at);
+  if (!/^v?\d+\.\d+\.\d+$/.test(tag ?? "") || release.draft || release.prerelease ||
+      !Number.isFinite(published) || published < PILOT_START || published > Date.parse(day) + 16 * 3600000 ||
+      published < Date.parse(day) - 28 * DAY) return null;
+  const edition = `${product}-${tag}`;
+  if (used.has(edition)) return null;
+  const notes = (release.body ?? "").split("\n")
+    .map(line => line.replace(/^[-*]\s+/, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/[*`]/g, "").trim())
+    .find(line => /^[A-Z]/.test(line) && line.length >= 35 && !/^(https?|Downloads|Installation|Full Changelog)/i.test(line));
+  if (!notes) return null;
+  return {edition, id: `${edition}-${day}`, title: `${PRODUCTS[product].name} ${tag.replace(/^v/, "")}`, body: notes,
+    kind: "education", product, day, format: "release"};
+}
+
+async function selectEditorial(day, entries) {
+  const elapsed = Date.parse(day) - PILOT_START;
+  const weekday = new Date(day).getUTCDay();
+  const used = new Set(Object.values(entries).map(entry => entry.edition));
+  let rows = [];
+  if (elapsed >= 28 * DAY) {
     try {
-      winner = educationWinner(await radarClicks(PILOT_START, PILOT_END));
+      rows = await radarClicks(Date.parse(day) - 28 * DAY, Date.parse(day));
     } catch (error) {
       console.warn(error.message);
     }
   }
-  const slot = educationSlot(now, winner);
-  if (!slot) return false;
-  const manifest = await request("https://hookecho.io/radar-education.json", {
-    signal: AbortSignal.timeout(15000),
-  });
+  const releaseEligible = elapsed >= 28 * DAY && weekday !== 6;
+  if (weekday === 4) {
+    const manifest = await request(`${DESK}/promotion.json`, {signal: AbortSignal.timeout(15000)});
+    if (!Array.isArray(manifest.records)) throw new Error("StormDesk promotion manifest is invalid");
+    const favorite = focusFormat(rows, ["desk-dashboard-guide", "desk-dashboard-tour"]);
+    const guide = nextDeskEdition(day, manifest.records, used, favorite);
+    const release = releaseEligible ? await newEditorialRelease("stormdesk", day, used) : null;
+    if (release) {
+      const image = nextDeskEdition(day, manifest.records, new Set(), "tour");
+      if (image) return {...release, slug: image.slug, media: image.media, alt: image.alt, landing: `${DESK}/updates/`, link: DESK_APP};
+    }
+    return guide;
+  }
+  const pilotWinner = elapsed >= 28 * DAY && elapsed < 35 * DAY ? educationWinner(rows) : undefined;
+  const favorite = focusFormat(rows, ["education-tip", "education-replay"], 40);
+  const slot = radarEdition(day, used, pilotWinner, favorite);
+  const release = releaseEligible ? await newEditorialRelease("hookecho", day, used) : null;
+  if (!slot && !release) return null;
+  const manifest = await request("https://hookecho.io/radar-education.json", {signal: AbortSignal.timeout(15000)});
+  if (release) {
+    const record = manifest["moore-2013"];
+    if (record?.media === "/education/moore-2013.jpg") return {...release, link: "https://app.hookecho.io/",
+      slug: "moore-2013", alt: "Archived HookEcho radar capture from KTLX at Moore, Oklahoma, May 20, 2013.", media: record.media};
+  }
+  if (!slot) return null;
   const record = manifest[slot.slug];
-  if (!record?.link?.startsWith("https://app.hookecho.io/#goto=") ||
-      record.media !== `/education/${slot.slug}.jpg`) {
+  if (!record?.link?.startsWith("https://app.hookecho.io/#goto=") || record.media !== `/education/${slot.slug}.jpg`) {
     throw new Error(`Archive entry missing or invalid: ${slot.slug}`);
   }
-  const campaign = educationCampaign(slot, record);
-  for (const channel of ["bluesky", "mastodon"]) {
-    const response = await fetch(educationLink(campaign, channel), {
-      method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(15000),
-    });
-    if (response.status !== 302 || response.headers.get("location") !== campaign.link) {
-      throw new Error(`Archive redirect mismatch: ${slot.slug}`);
-    }
+  return educationCampaign(slot, record);
+}
+
+async function head(url) {
+  return fetch(url, {method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(15000)});
+}
+
+async function prepareEducation(output, value) {
+  if (value && process.env.GITHUB_ACTIONS && process.env.DRY_RUN !== "true") throw new Error("Dated editorial runs are for rehearsal only");
+  const day = postDay(value || Date.now());
+  if (!day) return false;
+  if (process.env.GITHUB_ACTIONS && process.env.DRY_RUN !== "true") {
+    const enabled = new Date(day).getUTCDay() === 4 ? process.env.STORMDESK_EDITORIAL_ENABLED : process.env.HOOKECHO_EDUCATION_ENABLED;
+    if (enabled !== "true") return false;
   }
-  const image = await fetch(new URL(record.media, "https://hookecho.io"), {
-    signal: AbortSignal.timeout(15000),
+  const {entries} = await editorialState();
+  const campaign = entries[day]?.campaign ?? await selectEditorial(day, entries);
+  if (!campaign) return false;
+  for (const channel of SOCIAL) {
+    const response = await head(campaignLink(campaign, channel));
+    if (campaign.product === "stormdesk" ? !response.ok :
+        response.status !== 302 || response.headers.get("location") !== campaign.link) {
+      throw new Error(`Public destination mismatch: ${campaign.id}`);
+    }
+    editorialText(campaign, channel);
+  }
+  const image = await fetch(new URL(campaign.media, "https://hookecho.io"), {
+    redirect: "error", signal: AbortSignal.timeout(15000),
   });
-  if (!image.ok || !image.headers.get("content-type")?.startsWith("image/jpeg")) {
-    throw new Error(`Archive image missing: ${slot.slug}`);
+  const type = image.headers.get("content-type")?.split(";")[0];
+  const size = Number(image.headers.get("content-length"));
+  if (!image.ok || !["image/jpeg", "image/png", "image/webp"].includes(type) || size > 1000000) {
+    throw new Error(`Invalid editorial image: ${campaign.id}`);
   }
   const data = Buffer.from(await image.arrayBuffer());
-  if (data.length < 1024 || data.length > 1000000) throw new Error("Invalid archive image size");
+  if (data.length < 1024 || data.length > 1000000) throw new Error("Invalid editorial image size");
   writeFileSync("education.jpg", data);
-  writeFileSync(output, JSON.stringify(campaign, null, 2));
+  writeFileSync(output, JSON.stringify({...campaign, type}, null, 2));
   return true;
+}
+
+export async function deliverEditorial(campaign, media, channels, state, deliver) {
+  const {entries, write} = state;
+  const day = campaign.day;
+  let row = entries[day];
+  if (!row) {
+    row = entries[day] = {edition: campaign.edition, campaign, receipts: {}};
+    await write("editions.json", entries);
+  }
+  if (row.campaign?.id !== campaign.id) throw new Error("Editorial slot already reserved");
+  const errors = [];
+  for (const channel of channels) {
+    if (row.receipts[channel]) continue;
+    try {
+      const receipt = await deliver(campaign, channel, editorialText(campaign, channel), media);
+      row.receipts[channel] = receipt;
+      try {
+        await write("editions.json", entries);
+      } catch (error) {
+        delete row.receipts[channel];
+        throw error;
+      }
+      console.log(`${channel}: verified ${receipt}`);
+    } catch (error) {
+      errors.push(`${channel}: ${error.message}`);
+    }
+  }
+  if (Object.keys(row.receipts).length &&
+      (campaign.product === "stormdesk" || campaign.format === "replay")) {
+    const latest = Object.values(entries).filter(entry => Object.keys(entry.receipts).length &&
+      entry.campaign.product === campaign.product &&
+      (entry.campaign.product === "stormdesk" || entry.campaign.format === "replay"))
+      .sort((a, b) => b.campaign.day.localeCompare(a.campaign.day))[0].campaign;
+    await write(`latest-${campaign.product}.json`, {slug: latest.slug, day: latest.day});
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
+async function publishEditorial(path, media, dryRun) {
+  const campaign = JSON.parse(readFileSync(path, "utf8"));
+  if (dryRun) {
+    for (const channel of SOCIAL) console.log(`[dry-run] ${channel} ${campaign.id}\n${editorialText(campaign, channel)}`);
+    return;
+  }
+  if (campaign.day !== postDay(Date.now())) throw new Error("Only the current editorial slot can be published");
+  const channels = SOCIAL.filter(channel => process.env.EDUCATION_CHANNELS?.split(/\s+/).includes(channel) &&
+    !isPaused(channel, process.env.PROMOTION_PAUSES));
+  if (!channels.length) return;
+  await deliverEditorial(campaign, media, channels, await editorialState(), publishEducation);
 }
 
 async function prepareScheduled(output, date = new Date().toISOString(), saturday) {
@@ -332,6 +468,7 @@ export async function publishEducation(campaign, channel, text, media, connect =
   const account = await connect(channel);
   const key = createHash("sha256").update(campaign.id).digest("hex");
   const bytes = readFileSync(media);
+  const type = campaign.type || "image/jpeg";
   if (channel === "bluesky") {
     const collection = "app.bsky.feed.post";
     const repo = account.id;
@@ -346,13 +483,16 @@ export async function publishEducation(campaign, channel, text, media, connect =
     const params = new URLSearchParams({repo, collection, rkey});
     const existing = await send(`${BSKY}/com.atproto.repo.getRecord?${params}`, {headers: account.headers})
       .catch(error => {
-        if (error.status === 400 && /RecordNotFound/.test(error.message)) return null;
+        if (error.status === 404 || (error.status === 400 && /RecordNotFound/.test(error.message))) return null;
         throw error;
       });
     const receipt = `${account.profile}/post/${rkey}`;
-    if (existing) return receipt;
+    if (existing) {
+      if (!existing.value?.text?.includes(campaignLink(campaign, channel))) throw new Error("Bluesky slot already holds a different post");
+      return receipt;
+    }
     const {blob} = await send(`${BSKY}/com.atproto.repo.uploadBlob`, {
-      method: "POST", headers: {...account.headers, "content-type": "image/jpeg"}, body: bytes,
+      method: "POST", headers: {...account.headers, "content-type": type}, body: bytes,
     });
     await send(`${BSKY}/com.atproto.repo.createRecord`, jsonPost({
       repo, collection, rkey, record: {
@@ -362,22 +502,32 @@ export async function publishEducation(campaign, channel, text, media, connect =
         ]},
       },
     }, account.headers));
+    {
+      const record = await send(`${BSKY}/com.atproto.repo.getRecord?${params}`, {headers: account.headers});
+      if (!record.value?.text?.includes(campaignLink(campaign, channel))) throw new Error("Bluesky post verification failed");
+    }
     return receipt;
   }
 
   const recent = await send(`${account.base}/api/v1/accounts/${encodeURIComponent(account.id)}/statuses?limit=20&exclude_replies=true&exclude_reblogs=true`, {headers: account.headers});
-  const link = educationLink(campaign, channel);
-  const existing = recent.find(status => status.content?.includes(link));
-  if (existing) return existing.url;
+  const link = campaignLink(campaign, channel);
+  const existing = recent.find(status => status.content?.replaceAll("&amp;", "&").includes(link));
+  if (existing?.visibility === "public" && existing.url) return existing.url;
 
   const form = new FormData();
-  form.append("file", new Blob([bytes], {type: "image/jpeg"}), "archive.jpg");
+  form.append("file", new Blob([bytes], {type}), `editorial.${type.split("/")[1]}`);
   form.append("description", campaign.alt);
   // The v1 upload endpoint returns after processing, so the media is immediately attachable.
   const attachment = await send(`${account.base}/api/v1/media`, {method: "POST", headers: account.headers, body: form});
   const status = await send(`${account.base}/api/v1/statuses`, jsonPost({
     status: text, visibility: "public", media_ids: [attachment.id],
   }, {...account.headers, "Idempotency-Key": key}));
+  {
+    const readback = await send(`${account.base}/api/v1/statuses/${encodeURIComponent(status.id)}`);
+    if (readback.visibility !== "public" || !readback.content?.replaceAll("&amp;", "&").includes(link)) {
+      throw new Error("Mastodon post verification failed");
+    }
+  }
   return status.url;
 }
 
@@ -496,6 +646,7 @@ async function postFacebook(campaign, text, media) {
     body: new URLSearchParams({ upload_phase: "start", access_token: token }),
   });
   const bytes = readFileSync(media);
+  const type = campaign.type || "image/jpeg";
   const upload = await retryingFetch(start.upload_url, {
     method: "POST",
     headers: { authorization: `OAuth ${token}`, offset: "0", file_size: String(bytes.length), "content-type": "application/octet-stream" },
@@ -523,6 +674,7 @@ async function postInstagram(campaign, text, media) {
     body: new URLSearchParams({ media_type: "REELS", upload_type: "resumable", caption: text, access_token: token }),
   });
   const bytes = readFileSync(media);
+  const type = campaign.type || "image/jpeg";
   const uploaded = await retryingFetch(container.uri, {
     method: "POST",
     headers: { authorization: `OAuth ${token}`, offset: "0", file_size: String(bytes.length), "content-type": "application/octet-stream" },
@@ -561,6 +713,7 @@ async function notify(text) {
 async function main(args = process.argv.slice(2)) {
   const [command, ...rest] = args;
   let made = false;
+  if (command === "publish-editorial") return publishEditorial(rest[0], rest[1], process.env.DRY_RUN === "true");
   if (command === "verify-education-account") {
     const account = await educationAccount(rest[0]);
     console.log(`${rest[0]} verified: ${account.profile}`);
