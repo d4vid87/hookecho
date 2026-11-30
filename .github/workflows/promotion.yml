@@ -3,6 +3,7 @@ name: Promotion
 on:
   schedule:
     - cron: "0 16 * * 2,4,6"
+    - cron: "0 19 * * 2,6"
     - cron: "*/30 * * * *"
     - cron: "17 * * * *"
   workflow_dispatch:
@@ -10,7 +11,7 @@ on:
       kind:
         description: Campaign to prepare
         type: choice
-        options: [scheduled, weather, stormdesk-release]
+        options: [scheduled, weather, stormdesk-release, education, education-accounts]
         default: scheduled
       date:
         description: UTC date for a scheduled-campaign rehearsal
@@ -25,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: promotion-${{ github.event.schedule || inputs.kind || github.run_id }}
+  group: promotion-${{ (github.event.schedule == '0 16 * * 2,4,6' || github.event.schedule == '0 19 * * 2,6' || inputs.kind == 'education') && 'editorial' || github.event.schedule || inputs.kind || github.run_id }}
   cancel-in-progress: false
 
 env:
@@ -56,8 +57,112 @@ env:
   META_STORMDESK_IG_TOKEN: ${{ secrets.META_STORMDESK_IG_TOKEN }}
 
 jobs:
+  education-accounts:
+    if: github.event_name == 'workflow_dispatch' && inputs.kind == 'education-accounts'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [bluesky, mastodon]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "24" }
+      - run: node scripts/announce/post.mjs verify-education-account ${{ matrix.channel }}
+
+  prepare-education:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.kind == 'education') ||
+      (vars.HOOKECHO_EDUCATION_ENABLED == 'true' &&
+       (github.event.schedule == '0 16 * * 2,4,6' || github.event.schedule == '0 19 * * 2,6'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      has_campaign: ${{ steps.prepare.outputs.has_campaign }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "24" }
+      - name: Test education campaign
+        run: node --test scripts/announce/*.test.mjs
+      - id: prepare
+        name: Verify public links and media
+        env:
+          DATE: ${{ inputs.date }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/announce/post.mjs prepare-education campaign.json "$DATE"
+      - name: Verify the real replay on a mobile viewport
+        if: steps.prepare.outputs.has_campaign == 'true'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/replay" --no-audit --no-fund puppeteer-core@24.34.0
+          NODE_PATH="$RUNNER_TEMP/replay/node_modules" node scripts/announce/check-replay.cjs campaign.json
+      - uses: actions/upload-artifact@v4
+        if: steps.prepare.outputs.has_campaign == 'true'
+        with:
+          name: radar-education-${{ github.run_id }}
+          path: |
+            campaign.json
+            education.jpg
+          retention-days: 1
+          overwrite: true
+      - name: Record archive validation failure
+        if: failure()
+        run: echo "Archive validation failed in run ${{ github.run_id }}" > education-failure.txt
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: promo-failure-education-${{ github.run_id }}-${{ github.run_attempt }}
+          path: education-failure.txt
+          retention-days: 14
+
+  publish-education:
+    needs: prepare-education
+    if: needs.prepare-education.outputs.has_campaign == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [bluesky, mastodon]
+    env:
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+      HOOKECHO_EDUCATION_ENABLED: ${{ vars.HOOKECHO_EDUCATION_ENABLED }}
+      EDUCATION_CHANNELS: ${{ vars.HOOKECHO_EDUCATION_CHANNELS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "24" }
+      - uses: actions/download-artifact@v4
+        with: { name: "radar-education-${{ github.run_id }}" }
+      - id: post
+        name: Publish to the verified project account
+        env:
+          CHANNEL: ${{ matrix.channel }}
+        run: |
+          if [ "$DRY_RUN" = "true" ] || [[ " $EDUCATION_CHANNELS " == *" $CHANNEL "* ]]; then
+            node scripts/announce/post.mjs publish campaign.json "$CHANNEL" education.jpg
+          fi
+      - name: Save publication receipt
+        if: steps.post.outputs.posted == 'true'
+        env:
+          RECEIPT: ${{ steps.post.outputs.receipt }}
+        run: printf '%s\n' "$RECEIPT" > promotion-marker.txt
+      - uses: actions/upload-artifact@v4
+        if: steps.post.outputs.posted == 'true'
+        with:
+          name: ${{ steps.post.outputs.marker }}
+          path: promotion-marker.txt
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.post.outputs.failure_marker != ''
+        with:
+          name: ${{ steps.post.outputs.failure_marker }}
+          path: promotion-failure.txt
+          retention-days: 14
+
   prepare-scheduled:
-    if: github.event.schedule == '0 16 * * 2,4,6' || (github.event_name == 'workflow_dispatch' && inputs.kind == 'scheduled')
+    if: (github.event.schedule == '0 16 * * 2,4,6' && vars.PROMOTION_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.kind == 'scheduled')
     runs-on: ubuntu-latest
     outputs:
       has_campaign: ${{ steps.prepare.outputs.has_campaign }}

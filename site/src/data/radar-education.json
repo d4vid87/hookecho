@@ -1,0 +1,79 @@
+{
+  "start": "2026-12-01",
+  "cases": [
+    {
+      "slug": "moore-2013",
+      "tip": "Reflectivity shows the strength of radar returns. Velocity shows motion toward or away from the radar. Try switching between them on the same scan.",
+      "replay": "Switch from velocity to reflectivity on the same KTLX scan. Where does the strongest change in wind sit relative to the rain?",
+      "view": "velocity from KTLX near Moore, Oklahoma"
+    },
+    {
+      "slug": "hurricane-harvey-2017",
+      "tip": "Watch a fixed point while you play a radar loop. Repeated rain bands crossing the same place are easier to see when the map stays still.",
+      "replay": "Keep Houston in view and step through the KHGX scans. Pick one location and see how often it gets crossed by another rain band.",
+      "view": "reflectivity from KHGX over the Houston area"
+    },
+    {
+      "slug": "midwest-derecho-2020",
+      "tip": "Step forward through a radar loop to trace a line of storms. Follow the same part of the line from scan to scan to see how it moves.",
+      "replay": "Follow the line of storms toward eastern Iowa. Use reflectivity to follow the line, then switch back to velocity to inspect radial winds.",
+      "view": "velocity from KDVN over eastern Iowa"
+    },
+    {
+      "slug": "joplin-2011",
+      "tip": "Radar samples a broader, higher slice of a storm farther from the station. Compare this view of Joplin with the closer radar view of Moore.",
+      "replay": "Locate Joplin and the KSGF station marker, then compare the storm detail with the Moore replay. How far was each storm from its radar?",
+      "view": "archived KSGF radar centered near Joplin, Missouri"
+    },
+    {
+      "slug": "hurricane-ian-2022",
+      "tip": "Use the coastline as a fixed reference when tracking a hurricane eye. Step through scans and watch where the eye crosses land.",
+      "replay": "Follow Ian's eye across the southwest Florida coast. Compare the eyewall with the bands farther from the center.",
+      "alternateTip": "Find the ring of stronger returns surrounding the eye. Compare it with the quieter returns inside the eye.",
+      "alternateReplay": "Start with the outer rain bands, then trace them inward toward the eyewall as you step forward.",
+      "view": "KTBW reflectivity around southwest Florida during Hurricane Ian"
+    },
+    {
+      "slug": "tuscaloosa-2011",
+      "tip": "A hook-shaped return can help you decide where to inspect the wind field. Switch to velocity and compare the pattern at the same time.",
+      "replay": "Open the KBMX reflectivity replay and follow the shape of the storm near Tuscaloosa through successive scans.",
+      "view": "KBMX reflectivity near Tuscaloosa, Alabama"
+    },
+    {
+      "slug": "mayfield-2021",
+      "tip": "Correlation coefficient describes how similar radar returns are. Compare a low-value pocket with reflectivity and velocity before interpreting it.",
+      "replay": "Open the KPAH archive and compare correlation coefficient with the location of strong returns and nearby changes in radial wind.",
+      "view": "KPAH correlation coefficient near Mayfield, Kentucky"
+    },
+    {
+      "slug": "katrina-2005",
+      "tip": "A single scan freezes the motion of an eyewall. Use the timeline to see which part of the ring crosses a landmark first.",
+      "replay": "Watch Katrina's eyewall cross the Louisiana coast in KLIX reflectivity. Step forward and track the ring against the lake and coastline.",
+      "view": "KLIX reflectivity near the Louisiana coast during Hurricane Katrina"
+    },
+    {
+      "slug": "greensburg-2007",
+      "tip": "Velocity colors show motion relative to the radar. Find the station marker before interpreting neighboring inbound and outbound returns.",
+      "replay": "Center on Greensburg in KDDC velocity and look for neighboring changes in radial wind. Then compare the same location in reflectivity.",
+      "view": "KDDC velocity near Greensburg, Kansas"
+    },
+    {
+      "slug": "el-reno-2013",
+      "tip": "Storm-relative velocity subtracts an estimate of storm motion from the wind view. Compare it with base velocity to see what changes.",
+      "replay": "Use the El Reno case to compare storm-relative and base velocity at the same station and scan time.",
+      "view": "KTLX storm-relative velocity near El Reno, Oklahoma"
+    },
+    {
+      "slug": "rolling-fork-2023",
+      "tip": "When comparing radar products, start with a matched time and elevation. That makes it easier to see which features line up.",
+      "replay": "Open the KDGX archive and compare correlation coefficient and velocity at the same elevation near Rolling Fork.",
+      "view": "KDGX correlation coefficient near Rolling Fork, Mississippi"
+    },
+    {
+      "slug": "bridge-creek-moore-1999",
+      "tip": "Use a common zoom and product when comparing archived storms from different years. Start by looking at the position and size of the strongest returns.",
+      "replay": "Step through the 1999 KTLX archive, then compare the same area in the 2013 Moore case to see how the signatures differ.",
+      "view": "KTLX velocity near Bridge Creek and Moore, Oklahoma"
+    }
+  ]
+}

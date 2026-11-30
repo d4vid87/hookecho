@@ -7,7 +7,7 @@ lon: -95.3600
 lat: 29.7600
 zoom: 8
 at: "2017-08-27T12:00:00Z"
-extras: []
+extras: ["REF"]
 ---
 
 Harvey made landfall near Rockport on 26 August 2017 and then stopped. Over the

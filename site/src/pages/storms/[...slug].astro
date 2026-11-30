@@ -1,6 +1,7 @@
 ---
 import { getCollection, render } from "astro:content";
 import Base from "../../layouts/Base.astro";
+import { archiveLink } from "../../data/archive-link.mjs";
 import Comments from "../../components/Comments.astro";
 
 export async function getStaticPaths() {
@@ -12,10 +13,7 @@ const { storm } = Astro.props;
 const { Content } = await render(storm);
 const s = storm.data;
 
-// The app's #goto vocabulary: SITE,lon,lat,zoom then order-independent extras (a timestamp, a
-// moment code, a tilt, srv). Built from frontmatter so no storm page hand-writes a URL.
-const goto = [s.site, s.lon, s.lat, s.zoom, s.at, ...s.extras].join(",");
-const appLink = `https://app.hookecho.io/#goto=${goto}`;
+const appLink = archiveLink(s);
 const when = s.date.toLocaleDateString("en-US", {
   year: "numeric",
   month: "long",

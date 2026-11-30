@@ -1,6 +1,8 @@
 // One no-dependency promotion entry point: prepare factual campaigns, then publish one channel.
 // Public posting is disabled for scheduled/weather work until PROMOTION_ENABLED=true. Stable
 // HookEcho releases keep the behaviour they had before this system existed.
+import { createHash } from "node:crypto";
+import { educationCampaign, educationLink, educationSlot, educationWinner, PILOT_END, PILOT_START, radarClicks } from "./radar-education.mjs";
 import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import {
   CHANNELS,
@@ -95,6 +97,48 @@ async function listArtifacts() {
   return artifacts.filter((artifact) => !artifact.expired);
 }
 
+async function prepareEducation(output, date) {
+  const now = new Date(date || Date.now());
+  let winner;
+  if (now >= PILOT_END && now < PILOT_END + 7 * 86400000) {
+    try {
+      winner = educationWinner(await radarClicks(PILOT_START, PILOT_END));
+    } catch (error) {
+      console.warn(error.message);
+    }
+  }
+  const slot = educationSlot(now, winner);
+  if (!slot) return false;
+  const manifest = await request("https://hookecho.io/radar-education.json", {
+    signal: AbortSignal.timeout(15000),
+  });
+  const record = manifest[slot.slug];
+  if (!record?.link?.startsWith("https://app.hookecho.io/#goto=") ||
+      record.media !== `/education/${slot.slug}.jpg`) {
+    throw new Error(`Archive entry missing or invalid: ${slot.slug}`);
+  }
+  const campaign = educationCampaign(slot, record);
+  for (const channel of ["bluesky", "mastodon"]) {
+    const response = await fetch(educationLink(campaign, channel), {
+      method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(15000),
+    });
+    if (response.status !== 302 || response.headers.get("location") !== campaign.link) {
+      throw new Error(`Archive redirect mismatch: ${slot.slug}`);
+    }
+  }
+  const image = await fetch(new URL(record.media, "https://hookecho.io"), {
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!image.ok || !image.headers.get("content-type")?.startsWith("image/jpeg")) {
+    throw new Error(`Archive image missing: ${slot.slug}`);
+  }
+  const data = Buffer.from(await image.arrayBuffer());
+  if (data.length < 1024 || data.length > 1000000) throw new Error("Invalid archive image size");
+  writeFileSync("education.jpg", data);
+  writeFileSync(output, JSON.stringify(campaign, null, 2));
+  return true;
+}
+
 async function prepareScheduled(output, date = new Date().toISOString(), saturday) {
   const artifacts = await listArtifacts();
   const selected = [saturday, latestSaturdayProduct(artifacts), process.env.SATURDAY_PRODUCT].find((value) => PRODUCTS[value]) || "hookecho";
@@ -183,23 +227,30 @@ async function publishFile(path, channel, media, dryRun = false) {
 
   if (campaign.kind === "weather" && !["bluesky", "mastodon", "facebook"].includes(channel)) return skipped(channel, "weather is text-only");
   if (["youtube", "instagram"].includes(channel) && !media) return skipped(channel, "media missing");
-  const text = composeText(campaign, channel);
+  const education = campaign.kind === "education";
+  if (education && !["bluesky", "mastodon"].includes(channel)) return skipped(channel, "education channel");
+  const text = education ? `${campaign.title}\n\n${campaign.body}\n\n${educationLink(campaign, channel)}` : composeText(campaign, channel);
+  if (education && [...text].length > 300) throw new Error("Education post exceeds 300 characters");
   if (dryRun || process.env.DRY_RUN === "true") {
     console.log(`[dry-run] ${channel} ${marker}\n${text}`);
     return false;
   }
 
   const artifacts = await listArtifacts();
-  if (isPaused(channel, process.env.PROMOTION_PAUSES) || artifactPaused(channel, artifacts)) return skipped(channel, "paused");
+  if (isPaused(channel, process.env.PROMOTION_PAUSES) || (!education && artifactPaused(channel, artifacts))) return skipped(channel, "paused");
   if (artifacts.some((artifact) => artifact.name === marker)) return skipped(channel, "already posted");
   if (!channelSecrets(channel, campaign.product)) return skipped(channel, "secrets unset");
-  if (campaign.kind !== "release" && process.env.PROMOTION_ENABLED !== "true" && process.env.MANUAL_TEST !== "true") return skipped(channel, "promotion disabled");
+  if (education && process.env.HOOKECHO_EDUCATION_ENABLED !== "true") return skipped(channel, "education disabled");
+  if (!education && campaign.kind !== "release" && process.env.PROMOTION_ENABLED !== "true" && process.env.MANUAL_TEST !== "true") return skipped(channel, "promotion disabled");
   if (channel === "youtube" && process.env.YOUTUBE_PUBLIC_UPLOADS !== "true" && process.env.YOUTUBE_TEST_UPLOADS !== "true") {
     return skipped(channel, "YouTube audit not enabled");
   }
 
   try {
-    if (channel === "bluesky") await postBluesky(text);
+    if (education) {
+      const result = await publishEducation(campaign, channel, text, media);
+      writeOutput("receipt", result);
+    } else if (channel === "bluesky") await postBluesky(text);
     else if (channel === "mastodon") await postMastodon(text);
     else if (channel === "discord") await postDiscord(text);
     else if (channel === "youtube") await postYouTube(campaign, text, media);
@@ -229,6 +280,97 @@ function artifactPaused(channel, artifacts) {
     && name.split("-").includes(channel)
     && Date.now() - new Date(created_at).valueOf() < 14 * 86_400_000,
   );
+}
+
+const BSKY = "https://bsky.social/xrpc";
+const BSKY_ACCOUNT = "d4vid87.bsky.social";
+
+function authenticated(token) {
+  return {authorization: `Bearer ${token}`};
+}
+
+function jsonPost(value, headers = {}) {
+  return {method: "POST", headers: {"content-type": "application/json", ...headers}, body: JSON.stringify(value)};
+}
+
+async function blueskySession() {
+  return request(`${BSKY}/com.atproto.server.createSession`, jsonPost({
+    identifier: process.env.BSKY_HANDLE, password: process.env.BSKY_APP_PASSWORD,
+  }));
+}
+
+async function educationAccount(channel) {
+  if (!channelSecrets(channel, "hookecho")) throw new Error("Publishing credentials are missing");
+  if (channel === "bluesky") {
+    const session = await blueskySession();
+    if (session.handle !== BSKY_ACCOUNT) throw new Error("Bluesky account is not HookEcho's project profile");
+    return {id: session.did, headers: authenticated(session.accessJwt), profile: `https://bsky.app/profile/${BSKY_ACCOUNT}`};
+  }
+  const base = new URL(process.env.MASTODON_URL).origin;
+  if (!base.startsWith("https://")) throw new Error("Mastodon requires HTTPS");
+  const headers = authenticated(process.env.MASTODON_TOKEN);
+  const account = await request(`${base}/api/v1/accounts/verify_credentials`, {headers});
+  const linked = [account.note, ...(account.fields || []).map(field => field.value)].some(
+    value => /https:\/\/hookecho\.io(?:[/"<]|$)/i.test(value || ""),
+  );
+  const branded = [account.display_name, account.username].some(
+    name => name?.replace(/[^a-z0-9]/gi, "").toLowerCase() === "hookecho",
+  );
+  if (!linked && !branded) throw new Error("Mastodon account is not HookEcho's project profile");
+  return {base, id: account.id, headers, profile: account.url};
+}
+
+export async function publishEducation(campaign, channel, text, media, connect = educationAccount, send = request) {
+  const account = await connect(channel);
+  const key = createHash("sha256").update(campaign.id).digest("hex");
+  const bytes = readFileSync(media);
+  if (channel === "bluesky") {
+    const collection = "app.bsky.feed.post";
+    const repo = account.id;
+    // A stable TID keeps a lost HTTP response from creating a second feed record.
+    const micros = BigInt(Date.parse(`${campaign.day}T16:00:00Z`)) * 1000n;
+    let bits = (micros << 10n) | 171n;
+    let rkey = "";
+    for (let index = 0; index < 13; index++) {
+      rkey = "234567abcdefghijklmnopqrstuvwxyz"[Number(bits & 31n)] + rkey;
+      bits >>= 5n;
+    }
+    const params = new URLSearchParams({repo, collection, rkey});
+    const existing = await send(`${BSKY}/com.atproto.repo.getRecord?${params}`, {headers: account.headers})
+      .catch(error => {
+        if (error.status === 400 && /RecordNotFound/.test(error.message)) return null;
+        throw error;
+      });
+    const receipt = `${account.profile}/post/${rkey}`;
+    if (existing) return receipt;
+    const {blob} = await send(`${BSKY}/com.atproto.repo.uploadBlob`, {
+      method: "POST", headers: {...account.headers, "content-type": "image/jpeg"}, body: bytes,
+    });
+    await send(`${BSKY}/com.atproto.repo.createRecord`, jsonPost({
+      repo, collection, rkey, record: {
+        $type: collection, text, facets: linkFacets(text), createdAt: `${campaign.day}T16:00:00.000Z`,
+        embed: {$type: "app.bsky.embed.images", images: [
+          {image: blob, alt: campaign.alt},
+        ]},
+      },
+    }, account.headers));
+    return receipt;
+  }
+
+  const recent = await send(`${account.base}/api/v1/accounts/${encodeURIComponent(account.id)}/statuses?limit=20&exclude_replies=true&exclude_reblogs=true`, {headers: account.headers});
+  const link = educationLink(campaign, channel);
+  const existing = recent.find(status => status.content?.includes(link));
+  if (existing) return existing.url;
+
+  const form = new FormData();
+  form.append("file", new Blob([bytes], {type: "image/jpeg"}), "archive.jpg");
+  form.append("description", campaign.alt);
+  // The v1 upload endpoint returns after processing, so the media is immediately attachable.
+  const attachment = await send(`${account.base}/api/v1/media`, {method: "POST", headers: account.headers, body: form});
+  const status = await send(`${account.base}/api/v1/statuses`, jsonPost({
+    status: text, visibility: "public", media_ids: [attachment.id],
+  }, {...account.headers, "Idempotency-Key": key}));
+  return status.url;
 }
 
 async function postBluesky(text) {
@@ -411,7 +553,13 @@ async function notify(text) {
 async function main(args = process.argv.slice(2)) {
   const [command, ...rest] = args;
   let made = false;
-  if (command === "prepare-scheduled") made = await prepareScheduled(rest[0], rest[1], rest[2]);
+  if (command === "verify-education-account") {
+    const account = await educationAccount(rest[0]);
+    console.log(`${rest[0]} verified: ${account.profile}`);
+    return;
+  }
+  if (command === "prepare-education") made = await prepareEducation(rest[0], rest[1], rest[2]);
+  else if (command === "prepare-scheduled") made = await prepareScheduled(rest[0], rest[1], rest[2]);
   else if (command === "prepare-release") made = await prepareRelease(rest[0], rest[1], rest[2], rest[3]);
   else if (command === "prepare-latest-release") made = await prepareLatestRelease(rest[0], rest[1]);
   else if (command === "prepare-weather") made = await prepareWeather(rest[0]);

@@ -6,7 +6,7 @@ site: KTBW
 lon: -81.9200
 lat: 26.6800
 zoom: 8
-extras: []
+extras: ["REF"]
 at: "2022-09-28T19:05:00Z"
 ---
 

@@ -134,3 +134,21 @@ Missing optional data is reported without blocking the rest.
 The website sitemap, RSS, press kit, glossary, comparison pages and storm archive remain the long-
 term discovery surfaces. Do not mass-generate search pages or add a newsletter. Human community
 participation stays human: read each venue's rules, identify yourself, and never automate replies.
+
+## HookEcho radar education
+
+The education calendar begins December 1, 2026, with one tip on Tuesdays and one replay on
+Saturdays at 16:00 UTC. A 19:00 UTC retry on those days covers transient failures. Each of the
+12 weeks uses a different storm from the archive and a dated HookEcho screenshot. The same
+archive frontmatter supplies the storm page, the public replay manifest, and the tracked redirects.
+
+Education has its own repository switch, `HOOKECHO_EDUCATION_ENABLED`, and a space-separated
+`HOOKECHO_EDUCATION_CHANNELS` allowlist. The Promotion workflow's `education-accounts` mode
+checks the stored identities without publishing. Use the `education` mode with its default dry run
+and a calendar date to rehearse a slot. A production run verifies the redirect, the JPEG, and an
+actual archive scan in the browser before it can publish.
+
+The Monday digest reports aggregate radar redirects. The 28-day pilot begins December 1, with a
+40-click target and a comparison against the previous 28 days of social radar links. If the pilot
+reaches 40 and a format leads, one slot changes format in the second month. The 12-case calendar
+stops when it runs out of distinct lessons. The website lessons and RSS remain available.

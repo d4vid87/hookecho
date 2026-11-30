@@ -1,4 +1,5 @@
 import { appendFileSync } from "node:fs";
+import { educationWinner, PILOT_END, PILOT_START, radarClicks } from "./radar-education.mjs";
 import { promotionPauses } from "./campaigns.mjs";
 
 // Weekly aggregate promotion report and the two small feedback controls used by Saturday posts.
@@ -99,6 +100,33 @@ await section("GitHub", async () => {
   );
 });
 
+const reportEnd = Math.min(Date.now(), PILOT_END);
+const day = 86400000;
+if (reportEnd > PILOT_START) {
+  await section("HookEcho radar education", async () => {
+    const [pilot, baseline, week] = await Promise.all([
+      radarClicks(PILOT_START, reportEnd),
+      radarClicks(PILOT_START - 28 * day, PILOT_START),
+      radarClicks(Math.max(PILOT_START, Date.now() - 7 * day), Date.now()),
+    ]);
+    const social = ["bluesky", "mastodon"];
+    const count = (rows, target, channel) => Math.round(rows.filter(row =>
+      row.target === target && (!channel || row.placement === channel),
+    ).reduce((sum, row) => sum + Number(row.clicks), 0));
+    const prior = social.reduce((sum, channel) => sum + count(baseline, "web", channel), 0);
+    const clicks = count(pilot, "education-tip") + count(pilot, "education-replay");
+    const winner = educationWinner(pilot);
+    return [
+      `• Pilot: ${clicks}/40 radar clicks. Prior 28 days: ${prior} general radar clicks from Bluesky and Mastodon.`,
+      ...[...social, "lesson"].map(channel => `• Last 7 days, ${channel}: ${count(week, "education-tip", channel)} tips, ${count(week, "education-replay", channel)} replays.`),
+      ...(reportEnd === PILOT_END ? [`• Second month: ${winner ? `one additional ${winner} slot` : "equal split"}.`] : []),
+    ];
+  });
+  const education = sections.pop();
+  if (education?.startsWith("**HookEcho radar education**")) sections.unshift(education);
+  else if (education) sections.push(education);
+}
+
 const cta = await ctaMetrics().catch((error) => {
   failures.push(`CTA analytics: ${error.message}`);
   return [];
@@ -150,7 +178,7 @@ await section("Meta", async () => {
 const totalStars = productMetrics.reduce((sum, item) => sum + item.stars, 0);
 const elapsed = Math.max(0, Math.min(90, Math.floor((Date.now() - new Date("2026-09-05T00:00:00Z")) / 86_400_000)));
 const expected = 98 + Math.floor(102 * elapsed / 90);
-sections.unshift(`**90-day goal**\n• ${totalStars}/200 combined stars; day ${elapsed}, linear checkpoint ${expected}\n• checkpoints: day 30 = 132 · day 60 = 166 · day 90 = 200`);
+sections.push(`**90-day goal**\n• ${totalStars}/200 combined stars; day ${elapsed}, linear checkpoint ${expected}\n• checkpoints: day 30 = 132 · day 60 = 166 · day 90 = 200`);
 
 const artifacts = await actionArtifacts().catch(() => []);
 await section("Publishing", async () => {

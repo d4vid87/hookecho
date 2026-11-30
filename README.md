@@ -19,6 +19,8 @@ KMA access. See [coverage, source limitations and setup](docs/worldwide-radar.md
 
 *A recorded tour that leads with MRMS and SPC before moving into storm detail. Real interface screenshots captured November 11, 2026. Storm views use the KTLX archive from May 20, 2013; MRMS and SPC show conditions at capture time.*
 
+[Try four radar lessons with real storm replays](https://hookecho.io/storms/#radar-lessons)
+
 ## Explore the highlights
 
 ### Menu & features

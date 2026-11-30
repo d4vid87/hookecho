@@ -22,6 +22,15 @@ const storms = (await getCollection("storms")).sort(
       </p>
 
       <p><a href="/docs/storm-analysis/">Set up your analysis workspace before replaying a case ↗</a></p>
+      <section id="radar-lessons">
+        <h2>Radar lessons</h2>
+        <ul>
+          <li><a href="/blog/radar-lesson-reflectivity-and-velocity/">Read reflectivity and velocity together</a></li>
+          <li><a href="/blog/radar-lesson-rain-bands-over-houston/">Follow repeating rain bands</a></li>
+          <li><a href="/blog/radar-lesson-tracking-a-line-of-storms/">Track a line of storms across scans</a></li>
+          <li><a href="/blog/radar-lesson-how-radar-distance-changes-the-view/">See how distance changes the radar view</a></li>
+        </ul>
+      </section>
       <ul class="list">
         {
           storms.map((storm) => (

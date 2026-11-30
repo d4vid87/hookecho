@@ -95,6 +95,42 @@ export function trackedRedirect(request, env) {
   });
 }
 
+async function educationRedirect(request, env) {
+  const url = new URL(request.url);
+  const [, , target, placement, slug, extra] = url.pathname.split("/");
+  if (!["education-tip", "education-replay"].includes(target) ||
+      !["bluesky", "mastodon", "lesson"].includes(placement) ||
+      !/^[a-z0-9-]+$/.test(slug ?? "") || extra !== undefined) {
+    return new Response("Not found", {status: 404});
+  }
+  if (!["GET", "HEAD"].includes(request.method)) {
+    return new Response("Method not allowed", {status: 405, headers: {allow: "GET, HEAD"}});
+  }
+
+  let link;
+  try {
+    const manifest = await env.ASSETS.fetch(new URL("/radar-education.json", url));
+    if (!manifest.ok) throw new Error("archive manifest unavailable");
+    const cases = await manifest.json();
+    if (Object.hasOwn(cases, slug)) link = cases[slug].link;
+  } catch {
+    return new Response("Radar archive temporarily unavailable", {status: 503});
+  }
+  if (!link?.startsWith("https://app.hookecho.io/#goto=")) {
+    return new Response("Not found", {status: 404});
+  }
+  if (request.method === "GET") {
+    try {
+      env.CTA_ANALYTICS?.writeDataPoint({blobs: [target, placement], doubles: [1]});
+    } catch {
+      // Measurement must never stand between someone and the radar.
+    }
+  }
+  return new Response(null, {status: 302, headers: {
+    location: link, "cache-control": "private, no-store", "referrer-policy": "no-referrer",
+  }});
+}
+
 // Advanced-mode Pages worker. Host redirects, aggregate CTA counts and rough location for the
 // nearest-radar label live here; every other request falls through to the static site.
 export default {
@@ -108,6 +144,7 @@ export default {
       url.pathname = "/stormdesk/";
       return Response.redirect(url.toString(), 301);
     }
+    if (url.pathname.startsWith("/go/education-")) return educationRedirect(request, env);
     if (url.pathname.startsWith("/go/")) return trackedRedirect(request, env);
     if (url.pathname.startsWith("/download-file/")) return downloadRedirect(request);
     if (url.pathname === "/api/place") {
