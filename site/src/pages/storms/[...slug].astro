@@ -3,6 +3,9 @@ import { getCollection, render } from "astro:content";
 import Base from "../../layouts/Base.astro";
 import { archiveLink } from "../../data/archive-link.mjs";
 import Comments from "../../components/Comments.astro";
+import ArchiveReplay from "../../components/ArchiveReplay.astro";
+import catalog from "../../data/radar-education.json";
+import { mooreReplay } from "../../data/moore-replay.mjs";
 
 export async function getStaticPaths() {
   const storms = await getCollection("storms");
@@ -14,6 +17,7 @@ const { Content } = await render(storm);
 const s = storm.data;
 
 const appLink = archiveLink(s);
+const isRadarLesson = catalog.cases.some(({ slug }) => slug === storm.id);
 const when = s.date.toLocaleDateString("en-US", {
   year: "numeric",
   month: "long",
@@ -33,7 +37,10 @@ const when = s.date.toLocaleDateString("en-US", {
       <h1>{s.title}</h1>
 
       <div class="cta">
-        <a class="btn btn-primary" href={appLink}>Replay it in your browser</a>
+        {isRadarLesson
+          ? <ArchiveReplay class="btn btn-primary" slug={storm.id}>Replay it in your browser</ArchiveReplay>
+          : <a class="btn btn-primary" href={appLink}>Replay it in your browser</a>}
+        {storm.id === mooreReplay.slug && <a class="btn" href={mooreReplay.path}>Watch the captioned radar replay</a>}
         <a class="btn" href={`/radar/${s.site.toLowerCase()}/`}>{s.site} radar</a>
       </div>
       <p class="dim">

@@ -37,6 +37,9 @@ jobs:
     needs: verify
     name: Cloudflare Pages
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
 
@@ -55,6 +58,9 @@ jobs:
           npm ci
           npm test
           npm run build
+          npm run test:site
+          python3 -B scripts/test-indexnow.py
+          python3 scripts/indexnow.py manifest dist > dist/indexnow-manifest.json
 
       # Advisory only. These are mostly external links, and a weather agency having a bad morning
       # must not be able to stop a deploy of this site.
@@ -86,6 +92,24 @@ jobs:
           test -n "$url"
           curl --fail --retry 10 --retry-all-errors --retry-delay 5 "$url/" -o /tmp/site-preview.html
           grep -qi '<html' /tmp/site-preview.html
+          curl --fail --silent --show-error "$url/watch/moore-2013/" -o /tmp/site-watch.html
+          grep -q 'VideoObject' /tmp/site-watch.html
+          curl --fail --silent --show-error "$url/updates/" -o /dev/null
+          curl --fail --silent --show-error "$url/replay-card.jpg" -o /dev/null
+
+      - name: Read the previous IndexNow baseline
+        id: indexnow-baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          baseline="$RUNNER_TEMP/hookecho-indexnow"
+          mkdir -p "$baseline"
+          if gh run download --name hookecho-indexnow-acknowledged --dir "$baseline"; then
+            echo "seed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "seed=true" >> "$GITHUB_OUTPUT"
+            curl --fail --silent --show-error --max-time 15 https://hookecho.io/indexnow-manifest.json -o "$baseline/indexnow-manifest.json" || rm -f "$baseline/indexnow-manifest.json"
+          fi
 
       - name: Deploy
         env:
@@ -95,3 +119,38 @@ jobs:
         run: |
           test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/heads/main --jq .object.sha)" = "$GITHUB_SHA"
           npx --yes wrangler@3 pages deploy site/dist --project-name=hookecho-site --branch=main
+
+      - name: Notify IndexNow of changed canonical pages
+        id: indexnow
+        continue-on-error: true
+        env:
+          INDEXNOW_SEED: ${{ steps.indexnow-baseline.outputs.seed }}
+        run: |
+          current=site/dist/indexnow-manifest.json
+          previous="$RUNNER_TEMP/hookecho-indexnow/indexnow-manifest.json"
+          args=()
+          if [[ "$INDEXNOW_SEED" == true ]]; then args+=(--seed); fi
+          python3 site/scripts/indexnow.py submission "$current" "$previous" "${args[@]}" > /tmp/hookecho-indexnow.json
+          count=$(jq '.urlList | length' /tmp/hookecho-indexnow.json)
+          if [[ "$count" == 0 ]]; then exit 0; fi
+          for attempt in {1..12}; do
+            curl --fail --silent --show-error --max-time 10 "https://hookecho.io/indexnow-manifest.json?deploy=$GITHUB_SHA" -o /tmp/hookecho-indexnow-live.json && cmp -s "$current" /tmp/hookecho-indexnow-live.json && break
+            sleep 5
+          done
+          cmp "$current" /tmp/hookecho-indexnow-live.json
+          key=$(jq -r .key /tmp/hookecho-indexnow.json)
+          [[ $(curl --fail --silent --show-error --max-time 15 "https://hookecho.io/$key.txt") == "$key" ]]
+          status=$(curl --silent --show-error --retry 2 --retry-delay 5 --max-time 20 \
+            --header 'Content-Type: application/json; charset=utf-8' \
+            --data-binary @/tmp/hookecho-indexnow.json --output /tmp/hookecho-indexnow-response.txt \
+            --write-out '%{http_code}' 'https://api.indexnow.org/indexnow')
+          echo "IndexNow returned HTTP $status for $count changed canonicals."
+          [[ "$status" == 200 || "$status" == 202 ]]
+
+      - name: Save accepted IndexNow baseline
+        if: steps.indexnow.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: hookecho-indexnow-acknowledged
+          path: site/dist/indexnow-manifest.json
+          overwrite: true

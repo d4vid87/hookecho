@@ -15,4 +15,4 @@ Open the May 20, 2013 Moore archive. The linked KTLX scan starts in velocity. Us
 2. Switch to velocity and use the legend to identify motion toward and away from KTLX.
 3. Compare where the strongest changes in velocity sit relative to the reflectivity pattern. Use nearby scans for context.
 
-[Read the archive case](/storms/moore-2013/) or [choose another radar lesson](/storms/#radar-lessons).
+[Watch the captioned Moore radar replay](/watch/moore-2013/), [read the archive case](/storms/moore-2013/), or [choose another radar lesson](/storms/#radar-lessons).

@@ -1,0 +1,82 @@
+---
+import { getEntry } from "astro:content";
+import ArchiveReplay from "../../components/ArchiveReplay.astro";
+import Base from "../../layouts/Base.astro";
+import { mooreReplay as replay } from "../../data/moore-replay.mjs";
+
+const storm = await getEntry("storms", replay.slug);
+if (!storm) throw new Error("Missing Moore archive case");
+const station = storm.data.site;
+const eventDate = storm.data.date.toISOString().slice(0, 10);
+const jsonld = {
+  "@context": "https://schema.org",
+  "@type": "VideoObject",
+  name: replay.title,
+  description: replay.description,
+  contentUrl: new URL(replay.video, Astro.site).href,
+  thumbnailUrl: new URL(replay.poster, Astro.site).href,
+  uploadDate: replay.uploadDate,
+  duration: `PT${replay.duration}S`,
+  inLanguage: "en",
+};
+---
+<Base title={`${replay.title} | HookEcho`} description={replay.description} image={replay.poster} jsonld={jsonld}>
+  <article class="wrap watch">
+    <p class="eyebrow"><a href="/storms/">Historical radar</a> · <time datetime={eventDate}>May 20, 2013</time></p>
+    <h1>{replay.title}</h1>
+    <p class="lede">Nine scans from the Twin Lakes, Oklahoma radar show the storm moving east across the Oklahoma City area.</p>
+
+    <figure>
+      <video controls playsinline preload="metadata" poster={replay.poster} width="1600" height="1000" aria-label={replay.title}>
+        <source src={replay.video} type="video/mp4" />
+        <track kind="captions" srclang="en" label="English" src={replay.captions} />
+        <a href={replay.video}>Download the Moore radar replay (MP4)</a>
+      </video>
+      <figcaption>Archived {station} reflectivity, 3:16–3:50 p.m. CDT (20:16–20:50 UTC). This brief recording has no audio.</figcaption>
+    </figure>
+
+    <div class="actions">
+      <ArchiveReplay class="btn btn-primary" slug={replay.slug}>Open the Moore scans in HookEcho</ArchiveReplay>
+      <a href="#transcript">Read the transcript</a>
+    </div>
+
+    <section class="prose">
+      <h2 id="transcript">Visual transcript</h2>
+      <p>The map is centered on the Oklahoma City area. The blue {station} marker identifies the Twin Lakes radar, and the time in the lower left advances as the scans play.</p>
+      <ol class="transcript">
+        <li><strong>0:00–0:01.5</strong> · The first three reflectivity scans show the storm over the metro around 3:16–3:25 p.m. CDT. A red outline marks an archived tornado warning.</li>
+        <li><strong>0:01.5–0:03</strong> · From 3:29 to 3:38 p.m. CDT, the band of stronger radar returns extends east across the metro.</li>
+        <li><strong>0:03–0:04.5</strong> · By 3:42–3:50 p.m. CDT, the storm has moved farther east of Moore. Later scans continue after the tornado lifted.</li>
+      </ol>
+
+      <h2>Read the radar</h2>
+      <p>Reflectivity shows how strongly precipitation and other targets scatter the radar signal. To inspect the circulation, open the archived scan in HookEcho and compare reflectivity with velocity at the same time and elevation.</p>
+      <p>The National Weather Service rated the Newcastle–Moore tornado EF5 and documented it on the ground from about 2:56 to 3:35 p.m. CDT. See the <a href="https://www.weather.gov/oun/events-20130520">NWS Norman event review and radar timeline</a>.</p>
+      <p><a href="/blog/radar-lesson-reflectivity-and-velocity/">Try the reflectivity and velocity lesson</a> · <a href={`/storms/${replay.slug}/`}>Read the Moore case notes</a></p>
+
+      <h2>Recording details</h2>
+      <dl>
+        <dt>Radar archive</dt>
+        <dd><a href={`/radar/${station.toLowerCase()}/`}>{station} Twin Lakes</a> · NOAA NEXRAD Level II on AWS</dd>
+        <dt>Interface capture</dt>
+        <dd><time datetime={replay.captureDate}>November 11, 2026</time> · HookEcho web build <a href={`https://github.com/d4vid87/hookecho/tree/${replay.version}`}><code>{replay.version}</code></a></dd>
+      </dl>
+      <p><a href="/updates/">Follow HookEcho updates and radar replays</a></p>
+    </section>
+  </article>
+</Base>
+
+<style>
+  .watch { max-width: 60rem; padding-block: 2.5rem 4rem; }
+  .eyebrow a { color: inherit; }
+  .lede { max-width: 66ch; color: var(--text-dim); }
+  figure { margin: 1.25rem 0; }
+  video { display: block; width: 100%; height: auto; background: var(--bg-deep); border: 1px solid var(--stroke); border-radius: var(--radius); }
+  figcaption { margin-top: .5rem; color: var(--text-dim); }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; }
+  .prose { max-width: 66ch; margin-top: 2.5rem; }
+  h2:not(:first-child) { margin-top: 2rem; }
+  .transcript li { margin-block: .65rem; }
+  dt { font-weight: 650; }
+  dd { margin: .2rem 0 .75rem; }
+</style>

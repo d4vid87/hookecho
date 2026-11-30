@@ -1,0 +1,91 @@
+---
+import Base from "../../layouts/Base.astro";
+import { mooreReplay } from "../../data/moore-replay.mjs";
+
+const card = "/go/replay/card";
+const image = "/replay-card.jpg";
+const cardUrl = new URL(card, Astro.site).href;
+const imageUrl = new URL(image, Astro.site).href;
+const alt = "Open the latest HookEcho historical radar replay";
+const markdown = `[![${alt}](${imageUrl})](${cardUrl})`;
+const html = `<a href="${cardUrl}"><img src="${imageUrl}" alt="${alt}" width="560" height="381"></a>`;
+---
+
+<Base title="HookEcho updates, releases and radar replays" description="Follow new HookEcho releases, radar lessons and historical replays. Subscribe to the RSS feed or share the latest radar replay card." image={mooreReplay.poster}>
+  <div class="wrap updates">
+    <h1>HookEcho updates</h1>
+    <p class="lede">Follow HookEcho releases, radar lessons, and replays from the NEXRAD archive.</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="/rss.xml">Subscribe via RSS</a>
+      <a class="btn" href="/changelog/">Read the changelog</a>
+      <a class="btn" href="/blog/">Browse the blog</a>
+    </div>
+
+    <section class="replays" aria-labelledby="radar-replays">
+      <h2 id="radar-replays">Radar replays</h2>
+      <a class="card" href={card}>
+        <img src={image} alt="" width="1120" height="762" />
+        <strong>Open the latest radar replay</strong>
+      </a>
+      <p><a href={mooreReplay.path}>Watch the 2013 Moore tornado radar replay</a> or <a href="/storms/#radar-lessons">browse the radar lessons</a>.</p>
+      <details>
+        <summary>Share the replay card</summary>
+        <p>The linked image updates as new radar replays are published. Copy it to a README, website, or forum that supports linked images.</p>
+        <div class="snippets">
+          <div>
+            <label for="replay-markdown">Markdown</label>
+            <textarea id="replay-markdown" rows="3" readonly>{markdown}</textarea>
+            <button type="button" class="btn" data-copy="replay-markdown" hidden>Copy Markdown</button>
+          </div>
+          <div>
+            <label for="replay-html">HTML</label>
+            <textarea id="replay-html" rows="3" readonly>{html}</textarea>
+            <button type="button" class="btn" data-copy="replay-html" hidden>Copy HTML</button>
+          </div>
+        </div>
+        <p id="copy-status" role="status"></p>
+      </details>
+    </section>
+
+    <section aria-labelledby="stormdesk-updates">
+      <h2 id="stormdesk-updates">From StormDesk</h2>
+      <p>StormDesk brings forecasts and observations to Home Assistant. Read the <a href="https://mystormdesk.com/guides/weather-wallboard/">weather wallboard guide</a> or <a href="https://mystormdesk.com/updates/">follow StormDesk updates and RSS</a>.</p>
+    </section>
+  </div>
+</Base>
+
+<script>
+  const status = document.querySelector("#copy-status");
+  if (navigator.clipboard && status) {
+    for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-copy]")) {
+      const field = document.getElementById(button.dataset.copy ?? "");
+      if (!(field instanceof HTMLTextAreaElement)) continue;
+      button.hidden = false;
+      button.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(field.value);
+          status.textContent = "Replay card copied.";
+        } catch {
+          field.select();
+          status.textContent = "Replay card selected. Copy the highlighted text.";
+        }
+      });
+    }
+  }
+</script>
+
+<style>
+  .updates { max-width: 54rem; padding-block: 2.5rem 4rem; }
+  .lede { color: var(--text-dim); }
+  .actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+  section { margin-top: 2.75rem; }
+  .card { display: grid; max-width: 35rem; overflow: hidden; border: 1px solid var(--stroke); border-radius: var(--radius); text-decoration: none; }
+  .card:hover { border-color: var(--accent); }
+  .card img { width: 100%; height: auto; }
+  .card strong { padding: .85rem 1rem; }
+  summary { cursor: pointer; font-weight: 650; }
+  .snippets { display: grid; gap: 1rem; }
+  label { display: block; font-weight: 650; }
+  textarea { color: var(--text); background: var(--bg-deep); border: 1px solid var(--stroke); border-radius: var(--radius); padding: .6rem; width: 100%; margin-block: .35rem; }
+  button[hidden] { display: none; }
+</style>

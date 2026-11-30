@@ -1,0 +1,18 @@
+---
+interface Props {
+  slug: string;
+  class?: string;
+}
+
+const { slug, class: className } = Astro.props;
+---
+<a class={className} href={`/go/education-replay/lesson/${slug}`} data-archive-replay={slug}><slot /></a>
+
+<script>
+  const source = new URLSearchParams(location.search).get("from");
+  if (source === "card" || source === "rss") {
+    for (const link of document.querySelectorAll<HTMLAnchorElement>("a[data-archive-replay]")) {
+      link.pathname = `/go/education-replay/${source}/${link.dataset.archiveReplay}`;
+    }
+  }
+</script>

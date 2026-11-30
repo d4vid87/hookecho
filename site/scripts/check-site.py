@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 from urllib.parse import unquote, urljoin, urlsplit
+from xml.etree import ElementTree
 
 
 class Page(HTMLParser):
@@ -26,7 +27,7 @@ class Page(HTMLParser):
             self.links.append(attrs["href"])
         if tag == "iframe":
             self.frames.append(attrs.get("src", ""))
-        if tag in {"img", "video", "source"}:
+        if tag in {"img", "video", "source", "track"}:
             self.media.extend(attrs[key] for key in ("src", "data-src", "poster") if attrs.get(key))
             self.media.extend(item.strip().split()[0] for item in attrs.get("srcset", "").split(",") if item.strip())
         if tag == "meta" and (attrs.get("property") == "og:image" or attrs.get("name") == "twitter:image"):
@@ -67,11 +68,14 @@ for filename, page in pages.items():
         if target.startswith("download-file/"):
             assert target.removeprefix("download-file/") in download_files, f"Unknown download on {filename}: {href}"
             continue
+        if target == "go/replay/card":
+            assert (dist / "replay-card.js").is_file(), f"Missing share card handler on {filename}: {href}"
+            continue
         if target.startswith("go/education-"):
             parts = target.split("/")
             assert len(parts) == 4, f"Malformed archive link on {filename}: {href}"
             _, kind, placement, slug = parts
-            assert kind in {"education-tip", "education-replay"} and placement in {"bluesky", "mastodon", "lesson"}, f"Unknown education route on {filename}: {href}"
+            assert kind in {"education-tip", "education-replay"} and placement in {"bluesky", "mastodon", "lesson", "card", "rss"}, f"Unknown education route on {filename}: {href}"
             assert slug in radar_cases, f"Unknown archive case on {filename}: {href}"
             assert radar_cases[slug]["link"].startswith("https://app.hookecho.io/#goto="), f"Invalid archive destination: {slug}"
             continue
@@ -83,6 +87,9 @@ for filename, page in pages.items():
         if url.fragment and target in pages:
             assert unquote(url.fragment) in pages[target].ids, f"Broken anchor on {filename}: {href}"
     for source in page.media:
+        if source == "/replay-card.jpg":
+            assert (dist / "education/moore-2013.jpg").is_file(), "Missing initial share card image"
+            continue
         url = urlsplit(urljoin("https://preview.local/" + filename, source))
         if url.scheme != "https" or url.netloc not in {"preview.local", "hookecho.io"}:
             continue
@@ -93,4 +100,22 @@ for css in dist.rglob("*.css"):
         assert (dist / unquote(urlsplit(source).path).lstrip("/")).is_file(), f"Missing background media in {css.name}: {source}"
 
 assert any(src.startswith("https://app.hookecho.io/?embed#goto=") for src in pages["index.html"].frames), "Homepage must embed the actual HookEcho radar"
+watch_path = "watch/moore-2013/index.html"
+watch_url = "https://hookecho.io/watch/moore-2013/"
+assert watch_path in pages, "Missing the dedicated Moore watch page"
+watch_html = (dist / watch_path).read_text()
+assert 'rel="canonical" href="' + watch_url + '"' in watch_html
+video = json.loads(re.search(r'<script type="application/ld\+json">([^<]+)</script>', watch_html)[1])
+assert video["@type"] == "VideoObject" and video["contentUrl"].endswith("/moore-2013-single.mp4")
+assert "transcript" in pages[watch_path].ids and 'kind="captions"' in watch_html
+assert video["contentUrl"] in pages[watch_path].media or urlsplit(video["contentUrl"]).path in pages[watch_path].media
+sitemap_ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9", "video": "http://www.google.com/schemas/sitemap-video/1.1"}
+video_sitemap = ElementTree.parse(dist / "sitemap-video.xml")
+assert video_sitemap.findtext("sm:url/sm:loc", namespaces=sitemap_ns) == watch_url
+assert video_sitemap.findtext("sm:url/video:video/video:content_loc", namespaces=sitemap_ns) == video["contentUrl"]
+assert ElementTree.parse(dist / "sitemap-index.xml").find(".//sm:loc[.='https://hookecho.io/sitemap-video.xml']", sitemap_ns) is not None
+assert "/rss.xml" in pages["updates/index.html"].links
+assert ElementTree.parse(dist / "rss.xml").find("channel/item/link[.='https://hookecho.io/watch/moore-2013/?from=rss']") is not None
+assert "/watch/moore-2013/" in pages["storms/moore-2013/index.html"].links
+assert radar_cases["moore-2013"]["watch"] == "/watch/moore-2013/"
 print(f"Verified homepage design, local links, download routes, and media across {checked} pages.")

@@ -14,5 +14,8 @@ export default defineConfig({
   image: { service: { entrypoint: "astro/assets/services/noop" } },
   // Local design previews use the same place-search service as the published site.
   vite: { server: { proxy: { "/api/place": { target: "https://hookecho.io", changeOrigin: true } } } },
-  integrations: [sitemap({ filter: (page) => !new URL(page).pathname.startsWith("/designs/") })],
+  integrations: [sitemap({
+    filter: (page) => !new URL(page).pathname.startsWith("/designs/"),
+    customSitemaps: ["https://hookecho.io/sitemap-video.xml"],
+  })],
 });
