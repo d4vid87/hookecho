@@ -154,7 +154,7 @@ await section("Campaign-to-app clicks", async () => {
 await section("Directories", async () => {
   const directories = await collectDirectories();
   return Object.entries(directories).map(([product, {winget, appimagehub, hacs}]) =>
-    `• ${product}: WinGet ${winget.state} (${winget.listedVersion || "—"} / ${winget.releaseVersion || "—"}), AppImageHub ${appimagehub.state}${appimagehub.notes?.length ? ` (${appimagehub.notes.join(", ")})` : ""}${hacs ? `, HACS ${hacs.state}` : ""}`);
+    `• ${product}: WinGet ${winget.state} (${winget.listedVersion || "—"} / ${winget.releaseVersion || "—"})${winget.notes?.length ? ` (${winget.notes.join(", ")})` : ""}, AppImageHub ${appimagehub.state}${appimagehub.notes?.length ? ` (${appimagehub.notes.join(", ")})` : ""}${hacs ? `, HACS ${hacs.state}` : ""}`);
 });
 
 await section("Publishing", async () => {
