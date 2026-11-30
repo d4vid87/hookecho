@@ -195,7 +195,7 @@ async function selectEditorial(day, entries) {
 }
 
 async function head(url) {
-  return fetch(url, {method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(15000)});
+  return fetch(url, {method: "HEAD", redirect: "manual", headers: {"user-agent": UA}, signal: AbortSignal.timeout(15000)});
 }
 
 async function prepareEducation(output, value) {
@@ -218,7 +218,7 @@ async function prepareEducation(output, value) {
     editorialText(campaign, channel);
   }
   const image = await fetch(new URL(campaign.media, "https://hookecho.io"), {
-    redirect: "error", signal: AbortSignal.timeout(15000),
+    redirect: "error", headers: {"user-agent": UA}, signal: AbortSignal.timeout(15000),
   });
   const type = image.headers.get("content-type")?.split(";")[0];
   const size = Number(image.headers.get("content-length"));
@@ -264,7 +264,8 @@ export async function deliverEditorial(campaign, media, channels, state, deliver
       entry.campaign.product === campaign.product &&
       (entry.campaign.product === "stormdesk" || entry.campaign.format === "replay"))
       .sort((a, b) => b.campaign.day.localeCompare(a.campaign.day))[0].campaign;
-    await write(`latest-${campaign.product}.json`, {slug: latest.slug, day: latest.day});
+    const kind = latest.format === "release" ? {format: "release", title: latest.title} : {};
+    await write(`latest-${campaign.product}.json`, {slug: latest.slug, day: latest.day, ...kind});
   }
   if (errors.length) throw new Error(errors.join("\n"));
 }
