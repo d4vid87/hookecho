@@ -17,9 +17,16 @@ while IFS= read -r -d '' binary; do
   fi
 done < <(find "$app/usr" -type f \( -perm -100 -o -name '*.so*' \) -print0)
 
-test -s "$app/usr/lib/libasound.so.2"
+for soname in libasound.so.2 libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1; do
+  if ! test -s "$app/usr/lib/$soname"; then
+    echo "Missing bundled library: $soname" >&2
+    exit 1
+  fi
+done
 test -s "$app/usr/share/doc/hookecho/LICENSE"
-test -s "$app/usr/share/doc/hookecho/ALSA-copyright"
+for license in ALSA-copyright XKBCommon-copyright XKBCommon-X11-copyright XCB-XKB-copyright; do
+  test -s "$app/usr/share/doc/hookecho/$license"
+done
 "$app/AppRun" --version | tee "$check_dir/version"
 grep -q 'built .*UTC' "$check_dir/version"
 if grep -q '(unknown;' "$check_dir/version"; then
@@ -47,4 +54,4 @@ import sys, wave
 with wave.open(sys.argv[1]) as audio:
     assert audio.getnframes() > audio.getframerate(), 'Voice produced less than one second of audio'
 PY
-printf '%s\n' 'AppDir checks passed: glibc floor, bundled ALSA, diagnostics, icon, offline speech.'
+printf '%s\n' 'AppDir checks passed: glibc floor, bundled ALSA and XKB, diagnostics, icon, offline speech.'
