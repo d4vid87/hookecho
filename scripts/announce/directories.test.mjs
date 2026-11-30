@@ -94,3 +94,17 @@ test("ignores transient release errors and never visits links outside the projec
   assert.ok(!requests.includes(externalLink));
   assert.deepEqual(unrelated.stormdesk.appimagehub.notes, ["Download link does not point to a project release"]);
 });
+
+test("checks only project release assets from the latest WinGet installer manifest", async () => {
+  const installer = `${stormDeskReleases}/download/v4.10.0/StormDesk_4.10.0_x64-setup.exe`;
+  const unrelated = "https://example.com/stormdesk.exe";
+  const manifest = `${raw}/microsoft/winget-pkgs/master/manifests/d/d4vid87/stormdesk/4.10.0/d4vid87.stormdesk.installer.yaml`;
+  const requests = [];
+  const report = await fixture({
+    [manifest]: `Installers:\n- Architecture: x64\n  InstallerUrl: ${installer}\n- Architecture: arm64\n  InstallerUrl: ${unrelated}`,
+    [installer]: 404,
+  }, requests);
+  assert.equal(report.stormdesk.winget.state, "lagging");
+  assert.deepEqual(report.stormdesk.winget.notes, ["1 project installer link returned 404"]);
+  assert.ok(!requests.includes(unrelated));
+});

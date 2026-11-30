@@ -46,6 +46,23 @@ async function windowsReleaseVersion(request, id) {
   return version.replace(/^v/, "");
 }
 
+async function installerNotes(request, id, path, version) {
+  if (!version) return [];
+  const manifest = `${RAW}/microsoft/winget-pkgs/master/${path}/${version}/d4vid87.${id}.installer.yaml`;
+  const response = await request(manifest).catch(() => null);
+  if (!response) return [];
+  const yaml = await response.text();
+  const releasePrefix = `https://github.com/d4vid87/${id}/releases/download/`;
+  const urls = [...yaml.matchAll(/^\s*InstallerUrl:\s*["']?([^\s"']+)/gm)].map(([, url]) => url);
+  const projectAssets = urls.filter((url) => url.startsWith(releasePrefix) &&
+    /^[\w.+-]+\/[\w.+-]+\.(?:exe|msi|zip|msix(?:bundle)?)$/i.test(url.slice(releasePrefix.length)));
+  const checked = await Promise.all([...new Set(projectAssets)].slice(0, 8).map((url) =>
+    request(url, { method: "HEAD", allowMissing: true }).catch(() => null)));
+  const missing = checked.filter((result) => result?.status === 404).length;
+  if (missing === 1) return ["1 project installer link returned 404"];
+  return missing ? [`${missing} project installer links returned 404`] : [];
+}
+
 async function winget(request, id) {
   const path = `${WINGET}/${id}`;
   const url = `https://github.com/microsoft/winget-pkgs/tree/master/${path}`;
@@ -66,7 +83,8 @@ async function winget(request, id) {
     const order = compareVersions(listedVersion, releaseVersion);
     state = order < 0 ? "lagging" : order > 0 ? "ahead" : "current";
   }
-  return { state, listedVersion, releaseVersion, url };
+  const notes = await installerNotes(request, id, path, listedVersion).catch(() => []);
+  return { state, listedVersion, releaseVersion, url, ...(notes.length && { notes }) };
 }
 
 async function appimagehub(request, { id, name, appImagePr }) {
