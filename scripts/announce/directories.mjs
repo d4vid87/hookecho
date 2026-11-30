@@ -69,12 +69,31 @@ async function winget(request, id) {
   return { state, listedVersion, releaseVersion, url };
 }
 
-async function appimagehub(request, { name, appImagePr }) {
+async function appimagehub(request, { id, name, appImagePr }) {
   const catalog = `https://appimage.github.io/${name}/`;
   const url = `https://github.com/AppImage/appimage.github.io/pull/${appImagePr}`;
   try {
-    const result = await request(catalog, { method: "HEAD", allowMissing: true });
-    if (result.ok) return { state: "listed", url: catalog };
+    const result = await request(catalog, { allowMissing: true });
+    if (result.ok) {
+      const html = await result.text();
+      const notes = [];
+      if (id === "stormdesk" && /<meta name="description" content="Tempest weather dashboard"/i.test(html)) {
+        notes.push("Listed as Tempest-only");
+      }
+      const downloadLink = [...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)]
+        .find(([, , label]) => label.replace(/<[^>]+>/g, "").trim().toLowerCase() === "download")?.[1];
+      const releaseRoot = `https://github.com/d4vid87/${id}/releases`;
+      const valid = downloadLink === releaseRoot || downloadLink === `${releaseRoot}/latest` ||
+        (downloadLink?.startsWith(`${releaseRoot}/download/`) &&
+          /^[\w.-]+\/[\w.-]+\.AppImage$/i.test(downloadLink.slice(`${releaseRoot}/download/`.length)));
+      if (!valid) {
+        notes.push("Download link does not point to a project release");
+      } else {
+        const download = await request(downloadLink, { method: "HEAD", allowMissing: true }).catch(() => null);
+        if (download?.status === 404) notes.push("Project download link returned 404");
+      }
+      return { state: "listed", url: catalog, ...(notes.length && { notes }) };
+    }
     const pr = await (await request(`${API}/repos/AppImage/appimage.github.io/pulls/${appImagePr}`)).json();
     if (pr.state === "open" || pr.merged) return { state: "pending", url };
     if (pr.state === "closed") return { state: "closed", url };
