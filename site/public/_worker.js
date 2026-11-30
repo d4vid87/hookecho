@@ -109,7 +109,7 @@ async function educationRedirect(request, env) {
 
   let link;
   try {
-    const manifest = await env.ASSETS.fetch(new URL("/radar-education.json", url));
+    const manifest = await env.ASSETS.fetch(new Request(new URL("/radar-education.json", url)));
     if (!manifest.ok) throw new Error("archive manifest unavailable");
     const cases = await manifest.json();
     if (Object.hasOwn(cases, slug)) link = cases[slug].link;

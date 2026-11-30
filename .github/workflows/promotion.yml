@@ -91,7 +91,12 @@ jobs:
           DATE: ${{ inputs.date }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: node scripts/announce/post.mjs prepare-education campaign.json "$DATE"
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.dry_run }}" == "false" && -n "$DATE" ]]; then
+            echo "Dated education runs are for rehearsal only"
+            exit 1
+          fi
+          node scripts/announce/post.mjs prepare-education campaign.json "$DATE"
       - name: Verify the real replay on a mobile viewport
         if: steps.prepare.outputs.has_campaign == 'true'
         run: |

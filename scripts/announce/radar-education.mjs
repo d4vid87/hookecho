@@ -40,7 +40,7 @@ export function educationCampaign(slot, record) {
 }
 
 export function educationWinner(rows) {
-  const count = target => rows.filter(row => row.target === target).reduce((sum, row) => sum + Number(row.clicks), 0);
+  const count = target => rows.filter(row => row.target === target && row.placement !== "lesson").reduce((sum, row) => sum + Number(row.clicks), 0);
   const tips = count("education-tip");
   const replays = count("education-replay");
   if (tips + replays < 40 || tips === replays) return null;
@@ -49,6 +49,12 @@ export function educationWinner(rows) {
 
 export function educationLink(campaign, channel) {
   return `https://hookecho.io/go/education-${campaign.format}/${channel}/${campaign.slug}?slot=${campaign.day}`;
+}
+
+export function educationText(campaign, channel) {
+  const text = `${campaign.title}\n\n${campaign.body}\n\nOpen in HookEcho ${educationLink(campaign, channel)}`;
+  if ([...text].length > 300) throw new Error("Education post exceeds 300 characters");
+  return text;
 }
 
 export const PILOT_START = Date.parse(catalog.start);

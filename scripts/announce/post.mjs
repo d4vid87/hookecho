@@ -2,7 +2,7 @@
 // Public posting is disabled for scheduled/weather work until PROMOTION_ENABLED=true. Stable
 // HookEcho releases keep the behaviour they had before this system existed.
 import { createHash } from "node:crypto";
-import { educationCampaign, educationLink, educationSlot, educationWinner, PILOT_END, PILOT_START, radarClicks } from "./radar-education.mjs";
+import { educationCampaign, educationLink, educationSlot, educationText, educationWinner, PILOT_END, PILOT_START, radarClicks } from "./radar-education.mjs";
 import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import {
   CHANNELS,
@@ -38,15 +38,22 @@ export function channelSecrets(channel, product, env = process.env) {
 export async function retryingFetch(url, init, fetchFn = fetch, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))) {
   let last;
   for (let attempt = 0; attempt < 4; attempt++) {
+    let delay = 500 * 2 ** attempt;
     try {
       const response = await fetchFn(url, init);
       if (response.ok || (response.status !== 429 && response.status < 500)) return response;
+      const retryAfter = response.headers?.get("retry-after");
+      if (retryAfter) {
+        const wait = /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
+        if (wait > 10000) return response;
+        if (Number.isFinite(wait)) delay = Math.max(delay, wait);
+      }
       last = new Error(`${response.status} ${await response.text()}`);
       last.status = response.status;
     } catch (error) {
       last = error;
     }
-    if (attempt < 3) await sleep(500 * 2 ** attempt);
+    if (attempt < 3) await sleep(delay);
   }
   throw last;
 }
@@ -229,8 +236,7 @@ async function publishFile(path, channel, media, dryRun = false) {
   if (["youtube", "instagram"].includes(channel) && !media) return skipped(channel, "media missing");
   const education = campaign.kind === "education";
   if (education && !["bluesky", "mastodon"].includes(channel)) return skipped(channel, "education channel");
-  const text = education ? `${campaign.title}\n\n${campaign.body}\n\n${educationLink(campaign, channel)}` : composeText(campaign, channel);
-  if (education && [...text].length > 300) throw new Error("Education post exceeds 300 characters");
+  const text = education ? educationText(campaign, channel) : composeText(campaign, channel);
   if (dryRun || process.env.DRY_RUN === "true") {
     console.log(`[dry-run] ${channel} ${marker}\n${text}`);
     return false;
@@ -316,7 +322,9 @@ async function educationAccount(channel) {
   const branded = [account.display_name, account.username].some(
     name => name?.replace(/[^a-z0-9]/gi, "").toLowerCase() === "hookecho",
   );
-  if (!linked && !branded) throw new Error("Mastodon account is not HookEcho's project profile");
+  if (account.username?.toLowerCase() !== "hookecho" || (!linked && !branded)) {
+    throw new Error("Mastodon account is not HookEcho's project profile");
+  }
   return {base, id: account.id, headers, profile: account.url};
 }
 

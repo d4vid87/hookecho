@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { educationSlot, educationCampaign, educationWinner } from "./radar-education.mjs";
+import { educationSlot, educationCampaign, educationText, educationWinner } from "./radar-education.mjs";
 import catalog from "../../site/src/data/radar-education.json" with { type: "json" };
 import worker from "../../site/public/_worker.js";
 
@@ -17,6 +17,12 @@ test("first eight slots are paired, all 12 cases are unique, and a retry keeps t
     assert.equal(replay.format, "replay");
     assert.notEqual(tip.id, replay.id);
     assert.deepEqual(educationSlot(new Date(+saturday + 3 * 3600000)), replay);
+    const record = {station: "ABCD", date: "September 28, 2022", media: "/fake.jpg", link: ""};
+    for (const slot of [tip, replay, educationSlot(day, "replay"), educationSlot(saturday, "tip")]) {
+      for (const channel of ["bluesky", "mastodon"]) {
+        assert([...educationText(educationCampaign(slot, record), channel)].length <= 300);
+      }
+    }
     seen.add(tip.slug);
   }
   assert.equal(seen.size, 12);

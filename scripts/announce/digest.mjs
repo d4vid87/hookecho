@@ -127,6 +127,15 @@ if (reportEnd > PILOT_START) {
   else if (education) sections.push(education);
 }
 
+await section("Publishing", async () => {
+  const succeeded = artifacts.filter(({ name }) => name.startsWith("promo-") && !name.includes("failure")).length;
+  const counts = new Map();
+  for (const { name } of artifacts) {
+    const match = name.match(/^promo-(auth-)?failure-([a-z]+)-/);
+    if (match) counts.set(`${match[2]}${match[1] ? " auth" : ""}`, (counts.get(`${match[2]}${match[1] ? " auth" : ""}`) || 0) + 1);
+  }
+  return [`• ${succeeded} successful destination posts`, ...[...counts].map(([channel, count]) => `• ${channel}: ${count} failures`)];
+});
 const cta = await ctaMetrics().catch((error) => {
   failures.push(`CTA analytics: ${error.message}`);
   return [];
@@ -181,15 +190,6 @@ const expected = 98 + Math.floor(102 * elapsed / 90);
 sections.push(`**90-day goal**\n• ${totalStars}/200 combined stars; day ${elapsed}, linear checkpoint ${expected}\n• checkpoints: day 30 = 132 · day 60 = 166 · day 90 = 200`);
 
 const artifacts = await actionArtifacts().catch(() => []);
-await section("Publishing", async () => {
-  const succeeded = artifacts.filter(({ name }) => name.startsWith("promo-") && !name.includes("failure")).length;
-  const counts = new Map();
-  for (const { name } of artifacts) {
-    const match = name.match(/^promo-(auth-)?failure-([a-z]+)-/);
-    if (match) counts.set(`${match[2]}${match[1] ? " auth" : ""}`, (counts.get(`${match[2]}${match[1] ? " auth" : ""}`) || 0) + 1);
-  }
-  return [`• ${succeeded} successful destination posts`, ...[...counts].map(([channel, count]) => `• ${channel}: ${count} failures`)];
-});
 const sourceClicks = Object.fromEntries(["hookecho", "stormdesk"].map((product) => [
   product,
   cta.filter((row) => row.target === `${product}-source` && SOCIAL_CHANNELS.has(row.placement)).reduce((sum, row) => sum + Number(row.clicks || 0), 0),
