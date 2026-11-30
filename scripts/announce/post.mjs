@@ -150,7 +150,7 @@ async function newEditorialRelease(product, day, used) {
     kind: "education", product, day, format: "release"};
 }
 
-async function selectEditorial(day, entries) {
+async function selectEditorial(day, entries, rehearsal) {
   const elapsed = Date.parse(day) - PILOT_START;
   const weekday = new Date(day).getUTCDay();
   const used = new Set(Object.values(entries).map(entry => entry.edition));
@@ -166,6 +166,15 @@ async function selectEditorial(day, entries) {
   if (weekday === 4) {
     const manifest = await request(`${DESK}/promotion.json`, {signal: AbortSignal.timeout(15000)});
     if (!Array.isArray(manifest.records)) throw new Error("StormDesk promotion manifest is invalid");
+    // A dated rehearsal starts from an empty future ledger. Simulate earlier successful pilot slots.
+    if (rehearsal && elapsed < 28 * DAY) {
+      for (let offset = 2 * DAY; offset < elapsed; offset += 7 * DAY) {
+        const priorDay = new Date(PILOT_START + offset).toISOString().slice(0, 10);
+        if (entries[priorDay]) continue;
+        const prior = nextDeskEdition(priorDay, manifest.records, used);
+        if (prior) used.add(prior.edition);
+      }
+    }
     const favorite = focusFormat(rows, ["desk-dashboard-guide", "desk-dashboard-tour"]);
     const guide = nextDeskEdition(day, manifest.records, used, favorite);
     const release = releaseEligible ? await newEditorialRelease("stormdesk", day, used) : null;
@@ -207,7 +216,7 @@ async function prepareEducation(output, value) {
     if (enabled !== "true") return false;
   }
   const {entries} = await editorialState();
-  const campaign = entries[day]?.campaign ?? await selectEditorial(day, entries);
+  const campaign = entries[day]?.campaign ?? await selectEditorial(day, entries, Boolean(value && process.env.DRY_RUN === "true"));
   if (!campaign) return false;
   for (const channel of SOCIAL) {
     const response = await head(campaignLink(campaign, channel));
