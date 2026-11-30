@@ -98,6 +98,7 @@ await section("Mentions", async () => {
   return [...new Set(hits)];
 });
 
+const artifacts = await actionArtifacts().catch(() => []);
 const productMetrics = [];
 await section("GitHub", async () => {
   productMetrics.push(...await Promise.all(PRODUCTS.map(repoMetrics)));
@@ -221,7 +222,6 @@ const elapsed = Math.max(0, Math.min(90, Math.floor((Date.now() - new Date("2026
 const expected = 98 + Math.floor(102 * elapsed / 90);
 sections.push(`**90-day goal**\n• ${totalStars}/200 combined stars; day ${elapsed}, linear checkpoint ${expected}\n• checkpoints: day 30 = 132 · day 60 = 166 · day 90 = 200`);
 
-const artifacts = await actionArtifacts().catch(() => []);
 const sourceClicks = Object.fromEntries(["hookecho", "stormdesk"].map((product) => [
   product,
   cta.filter((row) => row.target === `${product}-source` && SOCIAL_CHANNELS.has(row.placement)).reduce((sum, row) => sum + Number(row.clicks || 0), 0),
@@ -247,7 +247,8 @@ writeOutput("should_rebalance", String(reportWeek > 0 && reportWeek % 2 === 0));
 
 const body = [
   "**HookEcho + StormDesk — weekly promotion report**",
-  ...sections,
+  ...sections.filter(section => /^\*\*(Campaign-to-app clicks|HookEcho radar education|Directories|Publishing)\*\*/.test(section)),
+  ...sections.filter(section => !/^\*\*(Campaign-to-app clicks|HookEcho radar education|Directories|Publishing)\*\*/.test(section)),
   failures.length ? `_optional sources that failed: ${failures.join("; ")}_` : "",
 ].filter(Boolean).join("\n\n").slice(0, 1990);
 
