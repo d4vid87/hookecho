@@ -631,6 +631,14 @@ the national mosaic warm — turns on lingering so they survive logout, and heal
 the result. Every step checks before it acts, so running it again after a rebuild or a
 reinstall is the supported way to use it rather than a thing to be careful about.
 
+On a Linux host whose Mullvad VPN route times out on Cloudflare Tunnel port 7844,
+run `scripts/img-origin/bootstrap.sh --mullvad-split-tunnel`. This option requires
+`mullvad-exclude` and routes the image service's Cloudflare connector over the
+host's regular internet connection using HTTP/2. Run the bootstrap with the same
+flag on subsequent setups to keep this routing. After setup, run
+`bash scripts/img-origin/check-public.sh` to confirm the production KFWS and TDJT
+snapshots both decode.
+
 The images ship `Cache-Control: public, max-age=300`, so Cloudflare answers the
 repeat views and the box renders roughly one frame per site per five minutes.
 `HOOKECHO_GPU_FALLBACK=1` forces the lavapipe software renderer, for a box with

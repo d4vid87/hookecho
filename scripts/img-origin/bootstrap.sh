@@ -11,12 +11,14 @@
 #   cloudflared tunnel login
 #
 # Usage: scripts/img-origin/bootstrap.sh [--port 8087] [--hostname img.hookecho.io]
+#                                        [--tunnel hookecho-img] [--mullvad-split-tunnel]
 set -euo pipefail
 
 port=8087
 hostname=img.hookecho.io
 tunnel=hookecho-img
 metrics=127.0.0.1:20241
+mullvad_split_tunnel=false
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 units="$HOME/.config/systemd/user"
 conf="$HOME/.config/hookecho"
@@ -26,6 +28,7 @@ while [ $# -gt 0 ]; do
     --port) port="$2"; shift 2 ;;
     --hostname) hostname="$2"; shift 2 ;;
     --tunnel) tunnel="$2"; shift 2 ;;
+    --mullvad-split-tunnel) mullvad_split_tunnel=true; shift ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -34,6 +37,12 @@ need() { command -v "$1" >/dev/null || { echo "missing $1 — $2" >&2; exit 1; }
 need cloudflared "pacman -S cloudflared, then: cloudflared tunnel login"
 need ffmpeg "pacman -S ffmpeg — /loop.mp4 needs it"
 need curl "pacman -S curl"
+
+tunnel_exec="$(command -v cloudflared) --no-autoupdate tunnel"
+if "$mullvad_split_tunnel"; then
+  need mullvad-exclude "install the Mullvad VPN app with Linux split tunneling"
+  tunnel_exec="$(command -v mullvad-exclude) $tunnel_exec --protocol http2"
+fi
 
 binary="$repo/target/release/hookecho"
 [ -x "$binary" ] || { echo "no build at $binary — cargo build --release" >&2; exit 1; }
@@ -112,7 +121,7 @@ Description=Cloudflare tunnel for $hostname
 After=network-online.target hookecho-img.service
 
 [Service]
-ExecStart=$(command -v cloudflared) --no-autoupdate tunnel run $tunnel
+ExecStart=$tunnel_exec run $tunnel
 Restart=always
 RestartSec=5
 
