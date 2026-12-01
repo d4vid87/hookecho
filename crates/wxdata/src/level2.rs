@@ -432,17 +432,38 @@ pub fn sample_native_at(
     lat: f64,
     cut_end_ms: Option<i64>,
 ) -> Option<NativeGateSample> {
+    native_gate_sampler(scan, moment, tilt, cut_end_ms)?(lon, lat)
+}
+
+/// Select a cut once when several points will be sampled from it.
+pub fn native_gate_sampler(
+    scan: &Scan,
+    moment: Moment,
+    tilt: usize,
+    cut_end_ms: Option<i64>,
+) -> Option<impl Fn(f64, f64) -> Option<NativeGateSample> + '_> {
     if moment == Moment::SpecificDifferentialPhase {
         return None; // KDP is derived during binning; there is no transmitted native gate.
-    }
-    if !lon.is_finite() || !lat.is_finite() {
-        return None;
     }
     let site = scan.site()?;
     let sweep = selected_sweep_at(scan, moment, tilt, cut_end_ms)?;
     let elevation_deg = sweep.elevation_angle_degrees()?;
-    let (ground_range_km, bearing) =
-        crate::xsection::dist_bearing(site.longitude() as f64, site.latitude() as f64, lon, lat);
+    let station = (f64::from(site.longitude()), f64::from(site.latitude()));
+    Some(move |lon, lat| sample_native_cut(sweep, moment, elevation_deg, station, lon, lat))
+}
+
+fn sample_native_cut(
+    sweep: &Sweep,
+    moment: Moment,
+    elevation_deg: f32,
+    station: (f64, f64),
+    lon: f64,
+    lat: f64,
+) -> Option<NativeGateSample> {
+    if !lon.is_finite() || !lat.is_finite() {
+        return None;
+    }
+    let (ground_range_km, bearing) = crate::xsection::dist_bearing(station.0, station.1, lon, lat);
     if !ground_range_km.is_finite() || !bearing.is_finite() || !elevation_deg.is_finite() {
         return None;
     }
@@ -561,23 +582,35 @@ pub async fn latest_identifiers(site: &str, n: usize) -> anyhow::Result<Vec<Iden
 /// Select an explicit feed without silently mixing providers.
 pub async fn latest_identifiers_from(site: &str, n: usize, provider: Level2Provider) -> anyhow::Result<Vec<Identifier>> {
     let today = chrono::Utc::now().date_naive();
-    let mut out: Vec<Identifier> = Vec::new();
-    for day in [today, today.pred_opt().unwrap_or(today)] {
-        let mut ids = list_day(site, day, provider).await?;
-        while out.len() < n {
-            match ids.pop() {
-                Some(id) => out.push(id),
-                None => break,
-            }
-        }
-        if out.len() >= n {
-            break;
-        }
-    }
+    let out = recent_identifiers(today, n, |day| list_day(site, day, provider)).await?;
     if out.is_empty() {
         anyhow::bail!("no volumes for {site} today or yesterday");
     }
     crate::stats::radar_event("discovered", out[0].name(), serde_json::json!({"site": site, "provider": provider}));
+    Ok(out)
+}
+
+async fn recent_identifiers<F: std::future::Future<Output = anyhow::Result<Vec<Identifier>>>>(
+    today: chrono::NaiveDate,
+    count: usize,
+    mut list: impl FnMut(chrono::NaiveDate) -> F,
+) -> anyhow::Result<Vec<Identifier>> {
+    let mut out = Vec::new();
+    let mut first_error = None;
+    for day in [Some(today), today.pred_opt()].into_iter().flatten() {
+        if out.len() >= count {
+            break;
+        }
+        match list(day).await {
+            Ok(ids) => out.extend(ids.into_iter().rev().take(count - out.len())),
+            Err(error) => { first_error.get_or_insert(error); }
+        }
+    }
+    if out.is_empty() {
+        if let Some(error) = first_error {
+            return Err(error);
+        }
+    }
     Ok(out)
 }
 
@@ -649,8 +682,8 @@ const DAY_LIST_TTL: std::time::Duration = std::time::Duration::from_secs(20);
 /// radials. It sorts in among the volumes and, taken for one, becomes a "newest volume" that is
 /// really a few minutes older and has nothing to draw — which is how a site whose feed had
 /// stopped ended up showing 09:55 when its last actual volume was 10:12.
-fn is_volume(name: &str) -> bool {
-    !name.ends_with("_MDM")
+fn is_volume(id: &Identifier) -> bool {
+    !id.name().ends_with("_MDM") && id.date_time().is_some()
 }
 
 async fn list_day(site: &str, date: chrono::NaiveDate, provider: Level2Provider) -> anyhow::Result<Vec<Identifier>> {
@@ -686,7 +719,7 @@ async fn list_day(site: &str, date: chrono::NaiveDate, provider: Level2Provider)
     }).await?;
     let names: Vec<String> = serde_json::from_slice(&body)?;
     let mut ids: Vec<Identifier> = names.into_iter().map(Identifier::new).collect();
-    ids.retain(|id| is_volume(id.name()));
+    ids.retain(is_volume);
     ids.sort_by_key(|id| id.date_time());
     if let Ok(mut map) = cache.lock() {
         // Scrubbing a week of dates across a few sites left every one of those listings here for
@@ -993,6 +1026,29 @@ pub fn observation_time_at(
         (oldest.min(time), newest.max(time))
     });
     Some(ObservationTime { elevation_number: sweep.elevation_number(), oldest_radial_ms, newest_radial_ms })
+}
+
+/// A streamed pass can carry retained rays from its predecessor. Only the new pass's
+/// terminating radial can confirm it as a separate acquisition.
+pub fn reflectivity_cut_end(scan: &Scan, angle: f32, require_end_radial: bool) -> Option<i64> {
+    use nexrad_model::data::RadialStatus;
+
+    scan.sweeps()
+        .iter()
+        .filter(|sweep| {
+            sweep.elevation_angle_degrees().is_some_and(|elevation| (elevation - angle).abs() < 0.15)
+        })
+        .filter_map(|sweep| {
+            let radials = || sweep.radials().iter()
+                .filter(|radial| radial.elevation_number() == sweep.elevation_number());
+            let end = radials().max_by_key(|radial| radial.collection_timestamp())?;
+            if require_end_radial && !matches!(end.radial_status(), RadialStatus::ElevationEnd | RadialStatus::ScanEnd) {
+                return None;
+            }
+            radials().any(|radial| radial.reflectivity().is_some())
+                .then_some(end.collection_timestamp())
+        })
+        .max()
 }
 
 /// A single supported instrument Nyquist limit for the velocity-bearing radials in a sweep.
@@ -1903,15 +1959,33 @@ mod tests {
         (l.to_degrees(), p.to_degrees())
     }
 
+    #[tokio::test]
+    async fn optional_archive_day_failure_preserves_available_volumes() {
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+        let newest = "KTLX20261130_000100_V06";
+        let older = "KTLX20261129_235800_V06";
+        let result = recent_identifiers(today, 2, |day| std::future::ready(
+            if day == today { Ok(vec![Identifier::new(newest.into())]) }
+            else { Err(anyhow::anyhow!("previous day unavailable")) }
+        )).await.unwrap();
+        assert_eq!(result.iter().map(Identifier::name).collect::<Vec<_>>(), [newest]);
+        let result = recent_identifiers(today, 2, |day| std::future::ready(
+            if day == today { Ok(Vec::new()) } else { Ok(vec![Identifier::new(older.into())]) }
+        )).await.unwrap();
+        assert_eq!(result.iter().map(Identifier::name).collect::<Vec<_>>(), [older]);
+        assert!(recent_identifiers(today, 2, |_| std::future::ready(Err(anyhow::anyhow!("unavailable")))).await.is_err());
+    }
+
     #[test]
     fn a_metadata_sidecar_is_not_a_volume() {
-        assert!(is_volume("KTLH20260819_101257_V06"));
-        assert!(!is_volume("KTLH20260819_095548_V06_MDM"));
+        assert!(is_volume(&Identifier::new("KTLH20260819_101257_V06".into())));
+        assert!(!is_volume(&Identifier::new("KTLH20260819_095548_V06_MDM".into())));
+        assert!(!is_volume(&Identifier::new("KTLX20261131_000000_V06".into())));
         // The newest object for a site whose feed had stopped was the sidecar, so "latest"
         // resolved to 09:55 while the last real volume was 10:12.
         let newest = ["KTLH20260819_095548_V06_MDM", "KTLH20260819_101257_V06"]
             .into_iter()
-            .filter(|n| is_volume(n))
+            .filter(|n| is_volume(&Identifier::new((*n).into())))
             .max();
         assert_eq!(newest, Some("KTLH20260819_101257_V06"));
     }

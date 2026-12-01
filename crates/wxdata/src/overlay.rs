@@ -62,6 +62,19 @@ pub struct StormMotion {
 /// Structured NWS alert metadata for the warning window (parsed from the alert `parameters`).
 /// `None` on non-alert features (SPC outlooks, mesoscale discussions).
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct AlertProvenance {
+    pub distribution: String,
+    pub issuer: Option<String>,
+}
+
+impl AlertProvenance {
+    pub(crate) fn new(distribution: &str, issuer: &str) -> Self {
+        let issuer = issuer.trim();
+        Self { distribution: distribution.into(), issuer: (!issuer.is_empty()).then(|| issuer.to_owned()) }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AlertInfo {
     /// Stable alert id — used to dedupe the one-GeoFeature-per-MultiPolygon-part case.
     pub id: String,
@@ -70,6 +83,9 @@ pub struct AlertInfo {
     pub area: String,
     pub description: String,
     pub instruction: String,
+    /// Distribution and issuing authority, separate from the bulletin's hazard evidence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<AlertProvenance>,
     /// Bulletin issuance time, when supplied by the provider.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent_at: Option<chrono::DateTime<chrono::Utc>>,
@@ -574,6 +590,7 @@ mod dedupe_tests {
             area: String::new(),
             description: String::new(),
             instruction: String::new(),
+            provenance: None,
             sent_at: None,
             expires: None,
             max_hail_in: None,

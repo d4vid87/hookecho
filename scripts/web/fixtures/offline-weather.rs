@@ -34,3 +34,10 @@ pub async fn ready() -> String {
 
 #[wasm_bindgen]
 pub fn cancel_save() { hookecho::webcache::cancel_save(); }
+
+#[wasm_bindgen]
+pub async fn fetch_volume(name: String) -> Result<(), JsValue> {
+    wxdata::net::install_s3_proxy_rewriter();
+    hookecho::volume::fetch(wxdata::level2::Identifier::new(name), None).await
+        .map(|_| ()).map_err(|error| JsValue::from_str(&format!("{error:#}")))
+}

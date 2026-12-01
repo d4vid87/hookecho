@@ -1,6 +1,7 @@
 use crate::data::Radial;
 use crate::result::{Error, Result};
 use std::fmt::Display;
+use std::sync::Arc;
 
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -20,7 +21,8 @@ use uom::si::f32::Angle;
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Sweep {
     elevation_number: u8,
-    radials: Vec<Radial>,
+    // Live snapshots share unchanged sweeps. Serde still writes a sequence of radials.
+    radials: Arc<Vec<Radial>>,
 }
 
 impl Sweep {
@@ -28,7 +30,7 @@ impl Sweep {
     pub fn new(elevation_number: u8, radials: Vec<Radial>) -> Self {
         Self {
             elevation_number,
-            radials,
+            radials: Arc::new(radials),
         }
     }
 
@@ -121,7 +123,7 @@ impl Sweep {
         let mut earliest: Option<DateTime<Utc>> = None;
         let mut latest: Option<DateTime<Utc>> = None;
 
-        for radial in &self.radials {
+        for radial in self.radials.iter() {
             if let Some(time) = radial.collection_time() {
                 earliest = Some(match earliest {
                     Some(e) => e.min(time),
@@ -144,14 +146,14 @@ impl Sweep {
             return Err(Error::ElevationMismatch);
         }
 
-        let mut radials = self.radials;
-        radials.extend(other.radials);
+        let take = |radials: Arc<Vec<Radial>>| {
+            Arc::try_unwrap(radials).unwrap_or_else(|radials| radials.as_ref().clone())
+        };
+        let mut radials = take(self.radials);
+        radials.extend(take(other.radials));
         radials.sort_by_key(|radial| radial.azimuth_number());
 
-        Ok(Self {
-            elevation_number: self.elevation_number,
-            radials,
-        })
+        Ok(Self::new(self.elevation_number, radials))
     }
 }
 

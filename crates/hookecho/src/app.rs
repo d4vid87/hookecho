@@ -292,6 +292,37 @@ fn point_in_ring_ll(ring: &[[f64; 2]], lon: f64, lat: f64) -> bool {
 const VOL3D_N: usize = 192;
 const VOL3D_NZ: usize = 48;
 
+struct Volume3dKey {
+    // A live volume can be revised without changing its name or observation timestamp.
+    scan: std::sync::Weak<Scan>,
+    site: Option<String>,
+    moment: Moment,
+}
+
+impl PartialEq for Volume3dKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.scan.ptr_eq(&other.scan) && self.site == other.site && self.moment == other.moment
+    }
+}
+
+struct Volume3dJob {
+    key: Volume3dKey,
+    rx: Receiver<anyhow::Result<wxdata::volume3d::Volume3d>>,
+}
+
+fn poll_volume3d(
+    job: &mut Option<Volume3dJob>, wanted: Option<&Volume3dKey>,
+) -> Option<anyhow::Result<wxdata::volume3d::Volume3d>> {
+    let running = job.as_ref()?;
+    let result = match running.rx.try_recv() {
+        Ok(result) => result,
+        Err(std::sync::mpsc::TryRecvError::Empty) => return None,
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => Err(anyhow::anyhow!("3D build stopped")),
+    };
+    let running = job.take().expect("completed 3D job");
+    (wanted == Some(&running.key)).then_some(result)
+}
+
 /// Squared screen-space hit radius (px²) for a tap/click target of nominal `px` radius. Android
 /// finger taps need a fatter target than a mouse cursor, so targets grow ~1.8× there; desktop is
 /// unchanged.
@@ -493,6 +524,7 @@ enum OverlayMsg {
         Option<wxdata::mrms::MrmsField>,
     ),
     MrmsHistory(crate::render::FieldLayer, Option<DateTime<Utc>>, DateTime<Utc>),
+    MrmsMeasurement(crate::render::FieldLayer, wxdata::field::FieldFrame),
     /// A registry-backed grid owned by one pane (satellite or single-site radar).
     PaneField(usize, crate::render::FieldLayer, wxdata::field::FieldFrame, Option<wxdata::mrms::MrmsField>),
     PaneRgb(usize, crate::render::FieldLayer, wxdata::abi::RgbImage),
@@ -604,6 +636,7 @@ enum OverlaySource {
     /// A national field layer plus the MRMS S3 product path to fetch it from.
     Field(crate::render::FieldLayer, String),
     MrmsHistory(crate::render::FieldLayer, String, Option<DateTime<Utc>>),
+    MrmsMeasurement(crate::render::FieldLayer, String, String),
     /// Native GOES ABI imagery for a registered band.
     GoesAbi(
         usize,
@@ -738,6 +771,7 @@ enum OverlaySource {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum RequestLane {
     Field(crate::render::FieldLayer),
+    MrmsMeasurement(crate::render::FieldLayer),
     PaneField(usize, crate::render::FieldLayer),
     Placefile(String),
     FreezingLevels(String),
@@ -749,6 +783,7 @@ impl RequestLane {
     fn label(&self) -> String {
         match self {
             Self::Field(layer) => format!("field {}", layer.slug()),
+            Self::MrmsMeasurement(layer) => format!("measurement {}", layer.slug()),
             Self::PaneField(pane, layer) => format!("pane {} field {}", pane + 1, layer.slug()),
             Self::Placefile(source) => format!("Placefile {source}"),
             Self::FreezingLevels(site) => format!("Freezing levels {site}"),
@@ -760,6 +795,7 @@ impl RequestLane {
     fn cadence(&self) -> std::time::Duration {
         let secs = match self {
             Self::Field(layer) | Self::PaneField(_, layer) => field_refresh_secs(*layer),
+            Self::MrmsMeasurement(_) => 15,
             Self::Placefile(_) => 120,
             Self::FreezingLevels(_) => 900,
             Self::ArchiveWarnings(_) => 300,
@@ -1140,12 +1176,12 @@ fn registered_display_field(
     frame: &wxdata::field::FieldFrame,
     max_dim: usize,
 ) -> Option<wxdata::mrms::MrmsField> {
-    (frame.grid.nx.max(frame.grid.ny) > max_dim).then(|| match frame.descriptor.value_kind {
+    match frame.descriptor.value_kind {
         wxdata::field::ValueKind::Categorical | wxdata::field::ValueKind::Mask => {
-            frame.field().subsampled(max_dim)
+            (frame.grid.nx.max(frame.grid.ny) > max_dim).then(|| frame.field().subsampled(max_dim))
         }
-        _ => frame.field().clone().decimated(max_dim),
-    })
+        _ => frame.field().decimated_display(max_dim),
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -1216,6 +1252,7 @@ impl OverlaySource {
             | Self::HrrrLayer(layer, ..)
             | Self::Global(layer, ..)
             | Self::Rtma(layer, ..) => RequestLane::Field(*layer),
+            Self::MrmsMeasurement(layer, ..) => RequestLane::MrmsMeasurement(*layer),
             Self::GefsDistribution(..) => RequestLane::Feed("GEFS plume"),
             Self::GefsPostage(..) => RequestLane::Feed("GEFS postage stamps"),
             Self::ModelDiff(..) => RequestLane::Field(FL::ModelDiff),
@@ -1352,6 +1389,9 @@ impl OverlaySource {
                 }
             }
             OverlaySource::MrmsHistory(..) => unreachable!("regional history streams through spawn_overlay"),
+            OverlaySource::MrmsMeasurement(layer, product, key) => {
+                OverlayMsg::MrmsMeasurement(layer, wxdata::mrms::fetch_frame_key(http, &product, &key).await?)
+            }
             OverlaySource::GoesAbi(pane, layer, band, scene, at) => {
                 let received = Utc::now();
                 let image = wxdata::abi::fetch_at(
@@ -1891,7 +1931,7 @@ impl OverlaySource {
 }
 
 /// One freehand annotation stroke: a lon/lat polyline and its screen-space pen style.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub(crate) struct Stroke2d {
     pub points: Vec<[f64; 2]>,
     pub color: egui::Color32,
@@ -2109,7 +2149,8 @@ fn alerts_geojson(
             "type": "Feature",
             "geometry": {"type": "Polygon", "coordinates": rings},
             "properties": {
-                "source": "NWS alert",
+                "source": alert.provenance.as_ref().map_or("Weather alert", |info| &info.distribution),
+                "issuing_authority": alert.provenance.as_ref().and_then(|info| info.issuer.as_deref()),
                 "id": alert.id,
                 "event": alert.event,
                 "headline": alert.headline,
@@ -2942,6 +2983,7 @@ pub(crate) struct FieldState {
     pub frame: Option<wxdata::field::FieldFrame>,
     /// Small common metadata retained for direct-color fields that have no scalar `FieldFrame`.
     pub metadata: Option<(wxdata::field::GridSpec, wxdata::field::DataStamp)>,
+    mrms_measurement: Option<MrmsMeasurement>,
     pub last_fetch: Option<Instant>,
     /// Analysis time used by the current native-satellite request (`None` inside = live).
     pub requested_time: Option<Option<DateTime<Utc>>>,
@@ -2972,16 +3014,72 @@ struct MrmsLoop {
 
 #[derive(Clone)]
 struct MrmsLoopFrame {
-    frame: wxdata::field::FieldFrame,
+    grid: wxdata::field::GridSpec,
+    stamp: wxdata::field::DataStamp,
+    descriptor: &'static wxdata::field::FieldDescriptor,
     upload: crate::render::MrmsUpload,
     palette_gen: u64,
 }
 
+#[derive(Clone, Copy)]
+enum MrmsMeasurement {
+    Needed,
+    Playing,
+    Loading,
+    Retry(Instant),
+}
+
 impl FieldState {
+    fn measurement_status(&self) -> Option<&'static str> {
+        Some(match self.mrms_measurement? {
+            MrmsMeasurement::Needed | MrmsMeasurement::Loading => "Preparing measurement",
+            MrmsMeasurement::Playing => "Pause playback to measure",
+            MrmsMeasurement::Retry(_) => "Measurement unavailable · retrying",
+        })
+    }
+
+    fn accept_mrms_measurement(&mut self, frame: wxdata::field::FieldFrame) -> bool {
+        if self.mrms_measurement.is_none() || self.metadata.as_ref().is_none_or(|(grid, stamp)| {
+            *grid != frame.grid || stamp.source_identity != frame.stamp.source_identity
+                || stamp.valid_time != frame.stamp.valid_time
+        }) {
+            return false;
+        }
+        self.frame = Some(frame);
+        self.mrms_measurement = None;
+        true
+    }
+
+    fn evict_if_unused(&mut self, wanted: bool, now: Instant, ctx: &egui::Context) -> bool {
+        if wanted {
+            self.off_since = None;
+            return false;
+        }
+        if self.frame.is_none() && self.metadata.is_none() && self.pending.is_none()
+            && self.last_fetch.is_none() && self.mrms_measurement.is_none()
+        {
+            return false;
+        }
+        let since = *self.off_since.get_or_insert(now);
+        let remaining = FIELD_EVICT.saturating_sub(now.saturating_duration_since(since));
+        if !remaining.is_zero() {
+            ctx.request_repaint_after(remaining);
+            return false;
+        }
+        self.frame = None;
+        self.metadata = None;
+        self.mrms_measurement = None;
+        self.pending = None;
+        self.last_fetch = None;
+        self.off_since = None;
+        true
+    }
+
     fn select_site(&mut self, site: Option<&str>) {
         if self.requested_site.as_deref() == site { return; }
         self.frame = None;
         self.metadata = None;
+        self.mrms_measurement = None;
         self.pending = None;
         self.last_fetch = None;
         self.requested_site = site.map(str::to_owned);
@@ -3164,6 +3262,70 @@ struct LoadedPlacefile {
     /// Why the last load failed, if it did.
     error: Option<String>,
     attributes: Vec<String>,
+}
+
+struct ReplayPlacefile {
+    config: crate::settings::PlacefileConfig,
+    file: wxdata::placefile::Placefile,
+}
+
+/// A saved replay may supply a different version of a live GIS overlay with the same name.
+fn configured_placefiles<'a>(
+    configs: &'a [crate::settings::PlacefileConfig],
+    live: &'a [LoadedPlacefile],
+    replay: &'a [ReplayPlacefile],
+) -> impl Iterator<Item = (&'a wxdata::placefile::Placefile, f32)> {
+    let configured = configs.iter().filter_map(|config| {
+        if let Some(archived) = replay.iter().find(|layer| layer.config.url == config.url) {
+            return archived.config.enabled.then_some((&archived.file, archived.config.opacity));
+        }
+        let layer = live.iter().find(|layer| layer.url == config.url && layer.enabled)?;
+        Some((&layer.pf, config.opacity))
+    });
+    let additional = replay.iter()
+        .filter(|layer| layer.config.enabled && !configs.iter().any(|config| config.url == layer.config.url))
+        .map(|layer| (&layer.file, layer.config.opacity));
+    configured.chain(additional)
+}
+
+#[test]
+fn replay_overlays_shadow_live_sources_without_replacing_them() {
+    let config = crate::settings::PlacefileConfig {
+        url: "gis:routes.geojson".into(),
+        enabled: true,
+        opacity: 1.0,
+        gis_label_field: None,
+        gis_color_field: None,
+        gis_valid_start_field: None,
+        gis_valid_end_field: None,
+    };
+    let current = LoadedPlacefile {
+        url: config.url.clone(),
+        enabled: true,
+        pf: wxdata::placefile::Placefile { title: "current routes".into(), ..Default::default() },
+        last_fetch: None,
+        loaded: true,
+        error: None,
+        attributes: Vec::new(),
+    };
+    let recorded = ReplayPlacefile {
+        config: crate::settings::PlacefileConfig { opacity: 0.5, ..config.clone() },
+        file: wxdata::placefile::Placefile { title: "saved routes".into(), ..Default::default() },
+    };
+    let (configs, live, replay) = ([config], [current], [recorded]);
+    let names = |archive: &[ReplayPlacefile]| {
+        configured_placefiles(&configs, &live, archive)
+            .map(|(file, opacity)| (file.title.clone(), opacity))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&replay), vec![("saved routes".to_string(), 0.5)]);
+    assert_eq!(names(&[]), vec![("current routes".to_string(), 1.0)]);
+}
+
+#[cfg(target_arch = "wasm32")]
+struct ReplayPlacefiles {
+    pack: Arc<crate::webcache::Pack>,
+    layers: Vec<ReplayPlacefile>,
 }
 
 use crate::imports::stored_gis;
@@ -3738,7 +3900,7 @@ impl ViewMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 enum PanelSection { #[default] Radar, Overlays, Alerts, Tools }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct ModeSession {
     workspace: crate::workspace::Workspace,
     panes: Vec<PaneSession>,
@@ -3767,8 +3929,71 @@ struct RecoverySnapshot {
 
 #[derive(serde::Serialize)]
 enum UndoEntry {
-    Layout { snapshot: RecoverySnapshot, active_workspace: Option<String> },
+    Layout {
+        snapshot: RecoverySnapshot,
+        active_workspace: Option<String>,
+        case: Option<Box<CaseUndo>>,
+    },
     Marker { marker: crate::settings::Marker, index: usize },
+}
+
+#[derive(serde::Serialize)]
+struct CaseUndo {
+    strokes: Vec<Stroke2d>,
+    draw_undo: Vec<Vec<Stroke2d>>,
+    draw_redo: Vec<Vec<Stroke2d>>,
+    added_bookmarks: Vec<crate::settings::Bookmark>,
+    radar_session: Option<ModeSession>,
+    analyst_session: Option<ModeSession>,
+    return_workspace: Option<ModeSession>,
+    archives: Vec<Option<CaseArchive>>,
+}
+
+#[derive(serde::Serialize)]
+struct CaseArchive {
+    key: (String, chrono::NaiveDate),
+    frames: Vec<String>,
+    playhead: usize,
+    replay: Option<(usize, usize)>,
+    shared_source: Option<String>,
+    #[cfg(target_arch = "wasm32")]
+    #[serde(skip)]
+    offline_replay: Option<Arc<crate::webcache::Pack>>,
+}
+
+impl CaseArchive {
+    fn capture(view: &MapView) -> Option<Self> {
+        let timeline = &view.timeline;
+        let key = timeline.frames_key.as_ref()?;
+        if timeline.following || timeline.seek_target.is_some() || timeline.frames.is_empty()
+            || view.site.as_deref() != Some(key.0.as_str()) || timeline.date != key.1
+        {
+            return None;
+        }
+        Some(Self {
+            key: key.clone(),
+            frames: timeline.frames.iter().map(|frame| frame.name().to_owned()).collect(),
+            playhead: timeline.playhead,
+            replay: timeline.replay,
+            shared_source: timeline.shared_source.as_ref().map(|source| source.name().to_owned()),
+            #[cfg(target_arch = "wasm32")]
+            offline_replay: timeline.offline_replay.clone(),
+        })
+    }
+
+    fn restore(self, timeline: &mut crate::timeline::Timeline) {
+        timeline.frames_key = Some(self.key);
+        timeline.frames = self.frames.into_iter().map(Identifier::new).collect();
+        timeline.playhead = self.playhead;
+        timeline.replay = self.replay;
+        if timeline.replay.is_some() {
+            timeline.replay_time_range = None;
+        }
+        timeline.seek_target = None;
+        timeline.shared_source = self.shared_source.map(Identifier::new);
+        #[cfg(target_arch = "wasm32")]
+        { timeline.offline_replay = self.offline_replay; }
+    }
 }
 
 impl RecoverySnapshot {
@@ -3931,6 +4156,250 @@ impl PaneSession {
 #[cfg(test)]
 mod mode_session_tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires a wgpu adapter"]
+    fn gpu_mrms_replay_only_exposes_native_measurement() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let ctx = egui::Context::default();
+        let mut creation = eframe::CreationContext::_new_kittest(ctx);
+        creation.wgpu_render_state = Some(runtime.block_on(egui_wgpu::RenderState::create(
+            &egui_wgpu::WgpuConfiguration::default(),
+            &wgpu::Instance::default(),
+            None,
+            egui_wgpu::RendererOptions::default(),
+        )).unwrap());
+        let settings = Settings { setup_done: true, seeded_workspaces: true, ..Settings::default() };
+        let mut app = HookEchoApp::with_settings(&creation, settings);
+        use wxdata::field::{DataClass, DataStamp, FieldFrame, QualitySummary};
+        let layer = crate::render::FieldLayer::Mrms;
+        app.views[0].show_radar = false;
+        app.set_field(layer, true);
+        app.fields.entry(layer).or_default();
+        let time = DateTime::parse_from_rfc3339("2026-11-30T12:00:00Z").unwrap().to_utc();
+        let mut values = vec![5.0; 16];
+        values[1] = 55.0;
+        let field = wxdata::mrms::MrmsField {
+            values, nx: 4, ny: 4, lon_west: -98.0, lon_east: -95.0,
+            lat_north: 35.0, lat_south: 32.0, time,
+        };
+        let stamp = DataStamp {
+            source_identity: "fixture-1".into(), issue_time: None, run_time: None, valid_time: time,
+            received_time: time, class: DataClass::Analysis, quality: QualitySummary::Good,
+            available_members: None,
+        };
+        let native = FieldFrame::new(&wxdata::mrms::REFLECTIVITY_DESCRIPTOR, field, stamp);
+        let display = registered_display_field(&native, 2).unwrap();
+        assert_eq!(display.sample_bilinear(-98.0, 35.0), Some(55.0));
+        let upload = mrms_upload(&display, app.palettes.table(Moment::Reflectivity));
+        let first = MrmsLoopFrame {
+            descriptor: native.descriptor, grid: native.grid.clone(), stamp: native.stamp.clone(),
+            upload, palette_gen: app.palettes.gen,
+        };
+        let mut second = first.clone();
+        second.stamp.source_identity = "fixture-2".into();
+        second.stamp.valid_time += chrono::Duration::minutes(2);
+        app.apply_mrms_history_frame(layer, None, 1, first);
+        app.apply_mrms_history_frame(layer, None, 1, second);
+        app.step_mrms_loop(layer, -1);
+        assert!(app.fields[&layer].frame.is_none(), "the display grid must never enter analysis");
+        assert_eq!(app.field_probe_at(0, -98.0, 35.0).as_deref(), Some("Preparing measurement"));
+        app.region_points = vec![[-97.8, 34.5], [-97.5, 34.9]];
+        app.measure_region_field(0);
+        assert_eq!(app.region_measurement_status(), Some("Preparing measurement"));
+        let mut stale = native.clone();
+        stale.stamp.source_identity = "fixture-2".into();
+        let state = app.fields.get_mut(&layer).unwrap();
+        assert!(!state.accept_mrms_measurement(stale));
+        app.overlay_tx.send(OverlayDelivery::Immediate(OverlayMsg::MrmsMeasurement(layer, native))).unwrap();
+        app.poll_overlays();
+        assert_eq!(app.region_measurement_status(), None);
+        assert_eq!(app.region_analysis.as_ref().unwrap().stats.mean, 5.0);
+        let frame = app.fields[&layer].frame.as_ref().unwrap();
+        assert_eq!(frame.sample(-98.0, 35.0).value, Some(5.0));
+        let mut csv = Vec::new();
+        frame.write_csv(&mut csv).unwrap();
+        let csv = String::from_utf8(csv).unwrap();
+        assert!(csv.lines().nth(2).unwrap().ends_with(",5"));
+        assert!(app.field_probe_at(0, -98.0, 35.0).unwrap().contains("5.0 dBZ"));
+    }
+
+    #[test]
+    fn unused_field_releases_grid_and_becomes_eligible_to_fetch_again() {
+        let ctx = egui::Context::default();
+        let now = Instant::now();
+        let time = Utc::now();
+        let field = wxdata::mrms::MrmsField {
+            values: vec![5.0; 4], nx: 2, ny: 2, lon_west: -98.0, lon_east: -97.0,
+            lat_north: 35.0, lat_south: 34.0, time,
+        };
+        let stamp = wxdata::field::DataStamp {
+            source_identity: "unused-field".into(), issue_time: None, run_time: None,
+            valid_time: time, received_time: time, class: wxdata::field::DataClass::Analysis,
+            quality: wxdata::field::QualitySummary::Good, available_members: None,
+        };
+        let frame = wxdata::field::FieldFrame::new(&wxdata::mrms::REFLECTIVITY_DESCRIPTOR, field, stamp);
+        let mut state = FieldState { metadata: Some((frame.grid.clone(), frame.stamp.clone())),
+            frame: Some(frame), last_fetch: Some(now), ..Default::default() };
+        assert!(!state.evict_if_unused(false, now, &ctx));
+        assert!(!state.evict_if_unused(true, now + FIELD_EVICT, &ctx));
+        assert!(state.frame.is_some(), "another consumer keeps the grid alive");
+        assert!(!state.evict_if_unused(false, now + FIELD_EVICT, &ctx));
+        assert!(state.evict_if_unused(false, now + FIELD_EVICT * 2, &ctx));
+        assert!(state.frame.is_none() && state.metadata.is_none() && state.last_fetch.is_none());
+        assert!(!state.evict_if_unused(true, now + FIELD_EVICT * 2, &ctx));
+        assert!(state.last_fetch.is_none(), "the next normal enable will fetch again");
+    }
+
+    #[test]
+    #[ignore = "requires a wgpu adapter"]
+    fn gpu_route_measurement_tracks_its_painted_revisit_and_field_alignment() {
+        use crate::render::FieldLayer as FL;
+        use nexrad_model::data::{MomentData, PulseWidth, Radial, RadialStatus, Sweep, VolumeCoveragePattern};
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let ctx = egui::Context::default();
+        let mut creation = eframe::CreationContext::_new_kittest(ctx);
+        creation.wgpu_render_state = Some(runtime.block_on(egui_wgpu::RenderState::create(
+            &egui_wgpu::WgpuConfiguration::default(), &wgpu::Instance::default(), None,
+            egui_wgpu::RendererOptions::default(),
+        )).unwrap());
+        let settings = Settings { setup_done: true, seeded_workspaces: true, ..Settings::default() };
+        let mut app = HookEchoApp::with_settings(&creation, settings);
+        let time = DateTime::from_timestamp(1_300_000_000, 0).unwrap();
+        let first = time.timestamp_millis();
+        let vcp = VolumeCoveragePattern::new(212, 0, 0.5, PulseWidth::Short,
+            false, 0, false, 0, false, false, 0, false, false, vec![]);
+        let sweep = |number, ms, data| Sweep::new(number, vec![Radial::new(
+            ms, 1, 0.0, 1.0, RadialStatus::ElevationEnd, number, 0.5,
+            Some(MomentData::from_fixed_point(32, 0, 1000, 8, 2.0, 66.0, vec![data; 32])),
+            None, None, None, None, None, None,
+        )]);
+        let scan = Arc::new(Scan::with_site(
+            nexrad_model::meta::Site::new(*b"KTLX", 35.0, -97.0, 380, 0), vcp,
+            vec![sweep(1, first, 76u8), sweep(2, first + 30_000, 176u8)],
+        ));
+        let view = &mut app.views[0];
+        view.site = Some("KTLX".into());
+        view.show_radar = true;
+        view.timeline.following = false;
+        view.show_volume(scan, "KTLX-fixture".into(), time);
+        view.cut_selection = Some((first, Moment::Reflectivity, 0));
+        let token = crate::gpu_metrics::next_upload_token();
+        view.stage_presentation(token);
+        view.acknowledge_presentation(token);
+        let mut key: ShownKey = ("KTLX-fixture".into(), Moment::Reflectivity, 0, None, false,
+            None, false, None, Some(first), None, false);
+        app.pane_shown.insert(0, key.clone());
+        app.pane_upload_tokens.insert(0, token);
+        crate::gpu_metrics::mark_painted(0, token);
+        app.routes.push(wxdata::route::Route {
+            points: vec![[-97.0, 35.03], [-97.0, 35.06]], distance_m: 3300.0, duration_s: 120.0,
+        });
+        let early = app.route_field_exposure().unwrap();
+        assert!(early.contains("5.0"), "{early}");
+        assert!(!early.contains("40"), "{early}");
+        app.views[0].cut_selection = Some((first + 30_000, Moment::Reflectivity, 0));
+        assert_eq!(app.radar_probe_at(0, -97.0, 35.03).as_deref(), Some("Preparing measurement"));
+        assert_eq!(app.route_field_exposure().as_deref(), Some("Preparing measurement"));
+        let next = crate::gpu_metrics::next_upload_token();
+        key.8 = Some(first + 30_000);
+        app.pane_shown.insert(0, key);
+        app.pane_upload_tokens.insert(0, next);
+        app.views[0].stage_presentation(next);
+        assert_eq!(app.radar_probe_at(0, -97.0, 35.03).as_deref(), Some("Preparing measurement"));
+        crate::gpu_metrics::mark_painted(0, next);
+        app.views[0].acknowledge_presentation(next);
+        let late = app.route_field_exposure().unwrap();
+        assert!(late.contains("55.0") && late.contains("≥40 dBZ"), "{late}");
+        app.settings.linked_time_limit_seconds = Some(120);
+        app.views[0].timeline.alignment_target = Some(time + chrono::Duration::hours(1));
+        assert_eq!(app.route_field_exposure().as_deref(), Some("Preparing measurement"));
+        app.views[0].timeline.alignment_target = None;
+        app.settings.linked_time_limit_seconds = None;
+        app.views[0].clear_presentation();
+        assert_eq!(app.radar_probe_at(0, -97.0, 35.03).as_deref(), Some("Preparing measurement"),
+            "the last GPU token can survive the UI suppressing an incompatible image");
+
+        let [lower, upper] = if FL::draw_order().position(|l| l == FL::Mrms).unwrap()
+            < FL::draw_order().position(|l| l == FL::MrmsLowLevel).unwrap() {
+            [FL::Mrms, FL::MrmsLowLevel]
+        } else { [FL::MrmsLowLevel, FL::Mrms] };
+        app.views[0].fields_on.extend([lower, upper]);
+        for (layer, valid) in [(lower, time + chrono::Duration::seconds(30)), (upper, time - chrono::Duration::days(1))] {
+            let grid = wxdata::mrms::MrmsField {
+                values: vec![12.0; 4], nx: 2, ny: 2, lon_west: -98.0, lon_east: -96.0,
+                lat_north: 36.0, lat_south: 34.0, time: valid,
+            };
+            let stamp = wxdata::field::DataStamp {
+                source_identity: format!("{layer:?}"), issue_time: None, run_time: None,
+                valid_time: valid, received_time: time, class: wxdata::field::DataClass::Analysis,
+                quality: wxdata::field::QualitySummary::Good, available_members: None,
+            };
+            let frame = wxdata::field::FieldFrame::new(&wxdata::mrms::REFLECTIVITY_DESCRIPTOR, grid, stamp);
+            app.fields.insert(layer, FieldState { metadata: Some((frame.grid.clone(), frame.stamp.clone())),
+                frame: Some(frame), ..Default::default() });
+        }
+        assert!(!app.field_aligned(0, upper));
+        assert_eq!(app.top_measurement_field(0).map(|(layer, _)| layer), Some(lower));
+        app.fields.remove(&upper);
+        assert_eq!(app.top_measurement_field(0).map(|(layer, _)| layer), Some(lower));
+        crate::gpu_metrics::mark_painted(0, 0);
+    }
+
+    #[test]
+    #[ignore = "requires a wgpu adapter"]
+    fn gpu_case_import_undo_restores_the_workspace_and_drawings() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let ctx = egui::Context::default();
+        let mut creation = eframe::CreationContext::_new_kittest(ctx.clone());
+        creation.wgpu_render_state = Some(runtime.block_on(egui_wgpu::RenderState::create(
+            &egui_wgpu::WgpuConfiguration::default(),
+            &wgpu::Instance::default(),
+            None,
+            egui_wgpu::RendererOptions::default(),
+        )).unwrap());
+        let settings = Settings { setup_done: true, seeded_workspaces: true, ..Settings::default() };
+        let mut app = HookEchoApp::with_settings(&creation, settings);
+        let original = Identifier::new("KTLX20130520_201000_V06".into());
+        let archive_day = original.date_time().unwrap().date_naive();
+        app.views[0].restore_replay_frames("KTLX".into(), archive_day, vec![original.clone()]);
+        let mut analyst = app.capture_mode_session();
+        analyst.workspace.name = "Previous analyst arrangement".into();
+        app.analyst_session = Some(analyst);
+        let stroke = Stroke2d { points: vec![[-97.0, 35.0], [-97.1, 35.1]], color: egui::Color32::RED, width: 2.5 };
+        app.strokes = vec![stroke.clone()];
+        app.draw_undo = vec![Vec::new()];
+        for annotations in [vec![], vec![crate::casefile::CaseStroke {
+            points: vec![[-97.0, 35.0], [-98.0, 36.0]], rgba: [255, 255, 255, 255], width: 3.0,
+        }]] {
+            let mut workspace = app.capture_workspace();
+            workspace.name = "Imported case".into();
+            workspace.panes[0].site = Some("KFWS".into());
+            let mut panes = vec![crate::casefile::CasePane {
+                site: "KFWS".into(), selected_time: None, radar_objects: vec![],
+            }];
+            if !annotations.is_empty() {
+                workspace.panes.push(workspace.panes[0].clone());
+                panes.push(panes[0].clone());
+            }
+            let case = crate::casefile::CaseManifest::new(
+                workspace.name.clone(), workspace, panes, annotations, vec![],
+            ).unwrap();
+            app.apply_prepared_import(crate::imports::Prepared::Case(case), &ctx);
+            assert_eq!(app.active_workspace.as_deref(), Some("Imported case"));
+            assert_ne!(app.strokes, vec![stroke.clone()]);
+            app.undo_workspace_action(&ctx);
+            assert_eq!(app.views.len(), 1);
+            assert_eq!(app.views[0].site.as_deref(), Some("KTLX"));
+            assert_eq!(app.views[0].timeline.current().map(Identifier::name), Some(original.name()));
+            assert_eq!(
+                app.analyst_session.as_ref().map(|session| session.workspace.name.as_str()),
+                Some("Previous analyst arrangement")
+            );
+            assert_eq!(app.strokes, vec![stroke.clone()]);
+            assert_eq!(app.draw_undo, vec![Vec::<Stroke2d>::new()]);
+        }
+    }
 
     #[test]
     fn velocity_comparison_pins_one_archive_and_preserves_only_a_valid_velocity_cut() {
@@ -4367,6 +4836,8 @@ pub struct HookEchoApp {
     paste_target: Option<egui::Id>,
     /// Loaded placefile overlays (reconciled from `settings.placefiles` by URL).
     placefiles: Vec<LoadedPlacefile>,
+    #[cfg(target_arch = "wasm32")]
+    replay_placefiles: Option<ReplayPlacefiles>,
     placefile_gates: Option<PlacefileGates>,
     placefile_label_cache: Option<([usize; 2], std::sync::Arc<[PlaceLabel]>)>,
     placefile_window: ui::placefile_window::PlacefileWindow,
@@ -4380,6 +4851,7 @@ pub struct HookEchoApp {
     /// Opposite corners and cached native-value statistics for the selected registered field.
     region_points: Vec<[f64; 2]>,
     region_analysis: Option<RegionAnalysis>,
+    region_pending_field: Option<(usize, crate::render::FieldLayer, String)>,
     radar_scatter: Option<wxdata::level2::MomentPairs>,
     radar_time_series: Option<RadarTimeSeries>,
     detector_history: std::collections::VecDeque<crate::detector_history::Snapshot>,
@@ -4838,9 +5310,8 @@ pub struct HookEchoApp {
     /// Rain-arrival alerting: per-point persistence/cooldown state, plus the current ETAs for the
     /// on-map chip.
     rain_detector: crate::rain_arrival::Detector,
-    /// Volume the rain check last ran against, so it runs per scan (what the detector's
-    /// persistence and cooldown are written for) instead of per frame.
-    rain_key: Option<(usize, String, usize)>,
+    /// Fast path for unchanged decoded data. Alert confirmation uses the cut's acquisition time.
+    rain_key: Option<(usize, std::sync::Weak<Scan>)>,
     /// When the flash-extent grid was last built. Its own clock, because a rule can want the
     /// grid while the layer that used to own the cadence is off.
     glm_fed_last: Option<Instant>,
@@ -4960,11 +5431,9 @@ pub struct HookEchoApp {
     /// volume upload (taken by the first paint after a rebuild).
     show_3d: bool,
     vol3d: ui::volume3d_window::Volume3dState,
-    /// Which volume the built grid belongs to, so reopening the window doesn't rebuild it.
-    vol3d_key: Option<(String, usize, Moment)>,
-    /// In-flight build (the resample runs off the UI thread).
-    #[allow(clippy::type_complexity)]
-    vol3d_rx: Option<std::sync::mpsc::Receiver<(crate::render3d::Volume3dUpload, (f32, f32))>>,
+    /// A completed request is reusable while the active station, scan and moment still match.
+    vol3d_finished: Option<(Volume3dKey, bool)>,
+    vol3d_job: Option<Volume3dJob>,
     /// The built volume's dBZ span, which the window's threshold slider works in.
     vol3d_range: (f32, f32),
     vol3d_pending: Option<crate::render3d::Volume3dUpload>,
@@ -5509,6 +5978,8 @@ impl HookEchoApp {
             pending_paste: None,
             paste_target: None,
             placefiles: Vec::new(),
+            #[cfg(target_arch = "wasm32")]
+            replay_placefiles: None,
             placefile_gates: None,
             placefile_label_cache: None,
             placefile_window: Default::default(),
@@ -5518,6 +5989,7 @@ impl HookEchoApp {
             manual_storm_track: ManualStormTrack::default(),
             region_points: Vec::new(),
             region_analysis: None,
+            region_pending_field: None,
             radar_scatter: None,
             radar_time_series: None,
             detector_history: std::collections::VecDeque::new(),
@@ -5880,8 +6352,8 @@ impl HookEchoApp {
             marker_icon_tex: Default::default(),
             show_3d: false,
             vol3d: Default::default(),
-            vol3d_key: None,
-            vol3d_rx: None,
+            vol3d_finished: None,
+            vol3d_job: None,
             vol3d_range: (-30.0, 80.0),
             vol3d_pending: None,
             max_texture_dim,
@@ -6400,7 +6872,7 @@ impl HookEchoApp {
             let prior = self.mrms_loops.iter().find(|state| state.layer == *layer);
             Some((
                 prior.filter(|state| !state.loading).and_then(|state| state.frames.get(state.index))
-                    .map(|frame| frame.frame.stamp.source_identity.clone()),
+                    .map(|frame| frame.stamp.source_identity.clone()),
                 prior.map_or_else(Vec::new, |state| state.frames.clone()),
                 (self.palettes.gen, self.palettes.table(Moment::Reflectivity).clone()),
                 prior.and_then(|state| state.follow_from.map(MrmsWindowEdge::After)
@@ -6425,7 +6897,7 @@ impl HookEchoApp {
                         }
                     }).await?;
                     let mut frames = std::pin::pin!(mrms_history_frames(keys, selected.as_deref(), edge, |key| {
-                        let cached = cached.iter().find(|item| item.frame.stamp.source_identity == key).cloned();
+                        let cached = cached.iter().find(|item| item.stamp.source_identity == key).cloned();
                         let http = &http;
                         let palette = &palette;
                         async move {
@@ -6433,24 +6905,22 @@ impl HookEchoApp {
                                 return Ok(frame);
                             }
                             let (frame, display) = wxdata::mrms::fetch_frame_key_display(http, product, &key, cap.min(2_048)).await?;
-                            let frame = if let Some(display) = display {
-                                wxdata::field::FieldFrame::new(frame.descriptor, display, frame.stamp.clone())
-                            } else {
-                                frame
-                            };
+                            let grid = display.as_ref().unwrap_or_else(|| frame.field());
                             let upload = if frame.descriptor.palette_key == "reflectivity" {
-                                mrms_upload(frame.field(), palette)
+                                mrms_upload(grid, palette)
                             } else {
-                                field_upload_indexed(layer, frame.field())
+                                field_upload_indexed(layer, grid)
                             };
-                            Ok(MrmsLoopFrame { frame, upload, palette_gen })
+                            Ok(MrmsLoopFrame {
+                                descriptor: frame.descriptor, grid: frame.grid, stamp: frame.stamp, upload, palette_gen,
+                            })
                         }
                     }));
                     let mut last_error = None;
                     while let Some(result) = frames.next().await {
                         match result {
                             Ok(frame) => {
-                                newest = newest.max(Some(frame.frame.stamp.valid_time));
+                                newest = newest.max(Some(frame.stamp.valid_time));
                                 if tx.send(OverlayDelivery::MrmsFrame { layer, at, generation, frame: Box::new(frame) }).is_err() {
                                     break;
                                 }
@@ -7478,12 +7948,18 @@ impl HookEchoApp {
             return None;
         }
         let (dir, kt) = self.scit_mean_motion()?;
-        let vol = self.views[idx]
-            .timeline
-            .current()
-            .map(|id| id.name().to_string())
-            .unwrap_or_default();
-        let key = format!("{vol}|{:.4},{:.4}|{dir:.0},{kt:.0}", at.0, at.1);
+        let view = &self.views[idx];
+        if view.retained_station.is_some() {
+            return None;
+        }
+        let volume = view.volume.as_ref()?;
+        let tilt = view.tilt;
+        let cut = view.selected_cut_ms();
+        let observed = volume.observation_time(Moment::Reflectivity, tilt, cut)?;
+        let key = format!(
+            "{}|{}|{tilt}|{:.4},{:.4}|{dir:.0},{kt:.0}",
+            volume.name, observed.newest_radial_ms, at.0, at.1
+        );
         if self.minute_key.as_deref() != Some(key.as_str()) {
             self.minute_key = Some(key);
             self.minute_profile = self.compute_minute_profile(at, dir, kt);
@@ -7499,12 +7975,13 @@ impl HookEchoApp {
     ) -> Option<Vec<Option<f32>>> {
         let idx = self.active;
         let tilt = self.views[idx].tilt;
-        let sweep = self.views[idx]
-            .volume
-            .as_mut()
-            .and_then(|v| v.binned(Moment::Reflectivity, tilt, false).ok())
-            .cloned()?;
-        let sample = refl_sampler(&sweep);
+        let scan = &self.views[idx].volume.as_ref()?.scan;
+        let cut = self.views[idx].selected_cut_ms();
+        let native = level2::native_gate_sampler(scan, Moment::Reflectivity, tilt, cut)?;
+        let sample = |lon, lat| {
+            let gate = native(lon, lat)?;
+            gate.value.or_else(|| gate.below_threshold.then_some(f32::NEG_INFINITY))
+        };
         crate::rain_arrival::upstream_profile(sample, [at.0, at.1], dir as f64, kt as f64, 60)
     }
 
@@ -7514,22 +7991,31 @@ impl HookEchoApp {
         use crate::rain_arrival::{upstream_eta, upstream_eta_range, Verdict};
         if !self.settings.rain_alerts {
             self.rain_eta.clear();
+            if self.rain_key.take().is_some() {
+                self.rain_detector.reset_confirmation();
+            }
             return;
         }
         let Some((dir, kt)) = self.scit_mean_motion() else {
             return;
         };
         let idx = self.active;
-        if !self.views[idx].timeline.following {
+        let view = &self.views[idx];
+        if !view.timeline.following || view.retained_station.is_some() {
             return;
         }
-        // Once per volume, like compute_tds/compute_couplets: called per frame, the detector's
-        // "2 consecutive scans" persistence collapses to ~33 ms and its 30-minute cooldown gets
-        // re-armed by any momentary ETA gap, which is what stacks duplicate banners.
-        let key = self.volume_key(idx);
-        if self.rain_key.as_ref() == Some(&key) {
+        let (Some(site), Some(volume)) = (view.site.as_deref(), view.volume.as_ref()) else {
+            return;
+        };
+        let scan = Arc::downgrade(&volume.scan);
+        if self.rain_key.as_ref().is_some_and(|(pane, prev)| *pane == idx && prev.ptr_eq(&scan)) {
             return;
         }
+        let Some(observed_at) = volume.completed_low_reflectivity_cut() else {
+            self.rain_key = Some((idx, scan));
+            return;
+        };
+        let site = site.to_owned();
         // Watched points: every saved marker, plus where you are if chase mode knows. Tracked by
         // id — the detector's per-place persistence must not follow a rename or a reused name.
         let mut points: Vec<(String, String, [f64; 2])> = self
@@ -7551,17 +8037,16 @@ impl HookEchoApp {
         let ids: Vec<String> = points.iter().map(|(id, ..)| id.clone()).collect();
         self.rain_detector.retain(&ids);
 
-        let tilt = self.views[idx].tilt;
         let Some(sweep) = self.views[idx]
             .volume
             .as_mut()
-            .and_then(|v| v.binned(Moment::Reflectivity, tilt, false).ok())
-            .cloned()
+            .and_then(|v| v.shared_binned_display_at(Moment::Reflectivity, 0, Some(observed_at), false).ok())
         else {
             return;
         };
         // Only now — a failed decode should retry next frame, not skip the volume.
-        self.rain_key = Some(key);
+        self.rain_key = Some((idx, scan));
+        let new_observation = self.rain_detector.advance_scan(&site, observed_at);
         let sample = refl_sampler(&sweep);
 
         let mut fired = false;
@@ -7576,6 +8061,9 @@ impl HookEchoApp {
             );
             if let Some(min) = eta {
                 self.rain_eta.push((name.clone(), min));
+            }
+            if !new_observation {
+                continue;
             }
             if let Verdict::Fire(min) = self.rain_detector.update(id, eta) {
                 let range = upstream_eta_range(
@@ -7629,7 +8117,6 @@ impl HookEchoApp {
         }
     }
 
-    /// Build the 3D reflectivity volume from the active pane and open the raymarch window.
     fn build_volume3d(&mut self) {
         if !self.volume3d_supported {
             self.toast(
@@ -7638,70 +8125,72 @@ impl HookEchoApp {
             );
             return;
         }
+        if self.vol3d_finished.as_ref().is_some_and(|(_, ready)| !ready) {
+            self.vol3d_finished = None;
+        }
         self.show_3d = true;
-        let Some(vol) = self.views[self.active].volume.as_mut() else {
-            return;
-        };
-        // Rebuild once per volume, not once per open: resampling 192x192x48 is a second of CPU.
-        let moment = self.vol3d.moment;
-        let key = (vol.name.clone(), VOL3D_N, moment);
-        if self.vol3d_key.as_ref() == Some(&key) || self.vol3d_rx.is_some() {
-            return;
-        }
-        let sweeps = vol.moment_tilts(moment);
-        if sweeps.is_empty() {
-            return;
-        }
-        self.vol3d_key = Some(key);
-        let table = crate::colormap::effective_table(
-            &self.palettes,
-            moment,
-            self.settings.theme,
-        );
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.vol3d_rx = Some(rx);
-        self.spawner.spawn(async move {
-            // Off the UI thread: this is pure CPU on tens of MB and would drop a second of frames.
-            let built = wxdata::task::blocking(move || {
-                let v3 = wxdata::volume3d::build(&sweeps, VOL3D_N, VOL3D_NZ, 150.0, 18.0)?;
-                let lut =
-                    crate::colormap::bake_lut(&table, (v3.value_min, v3.value_max), None).to_vec();
-                Some((
-                    crate::render3d::Volume3dUpload {
-                        data: v3.data,
-                        n: v3.n as u32,
-                        nz: v3.nz as u32,
-                        lut,
-                    },
-                    (v3.value_min, v3.value_max),
-                ))
-            })
-            .await
-            .ok()
-            .flatten();
-            if let Some(b) = built {
-                let _ = tx.send(b);
-            }
-        });
     }
 
-    /// Take a finished 3D volume, if the worker has one.
-    fn drain_volume3d(&mut self, ctx: &egui::Context) {
-        let Some(rx) = &self.vol3d_rx else { return };
-        match rx.try_recv() {
-            Ok((upload, range)) => {
-                self.vol3d_pending = Some(upload);
-                self.vol3d_range = range;
-                self.vol3d_rx = None;
-                ctx.request_repaint();
+    fn sync_volume3d(&mut self, ctx: &egui::Context) -> Result<(), &'static str> {
+        let view = &self.views[self.active];
+        let moment = self.vol3d.moment;
+        let target = view.volume.as_ref()
+            .filter(|_| view.retained_station.is_none() && view.loaded_site == view.site)
+            .map(|volume| (&volume.scan, Volume3dKey {
+                scan: Arc::downgrade(&volume.scan),
+                site: view.displayed_station().map(str::to_owned),
+                moment,
+            }));
+        let wanted = target.as_ref().map(|(_, key)| key);
+        let result = poll_volume3d(&mut self.vol3d_job, wanted);
+        let Some((scan, key)) = target else {
+            if self.vol3d_pending.take().is_some() {
+                self.vol3d_finished = None;
             }
-            Err(std::sync::mpsc::TryRecvError::Empty) => {}
-            // The worker gave up (no sweeps survived the resample); allow another attempt.
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                self.vol3d_rx = None;
-                self.vol3d_key = None;
-            }
+            return Err("Waiting for the selected radar volume…");
+        };
+        if let Some(result) = result {
+            let success = match result {
+                Ok(volume) => {
+                    let range = (volume.value_min, volume.value_max);
+                    let table = crate::colormap::effective_table(&self.palettes, moment, self.settings.theme);
+                    self.vol3d_pending = Some(crate::render3d::Volume3dUpload {
+                        data: volume.data,
+                        n: volume.n as u32,
+                        nz: volume.nz as u32,
+                        lut: crate::colormap::bake_lut(&table, range, None).to_vec(),
+                    });
+                    self.vol3d_range = range;
+                    true
+                }
+                Err(error) => {
+                    log::warn!("3D radar build failed: {error:#}");
+                    false
+                }
+            };
+            self.vol3d_finished = Some((key, success));
+            return if success { Ok(()) } else { Err("3D radar is unavailable for this scan or product") };
         }
+        if let Some((_, ready)) = self.vol3d_finished.as_ref().filter(|(finished, _)| *finished == key) {
+            return if *ready { Ok(()) } else { Err("3D radar is unavailable for this scan or product") };
+        }
+        // Clear an upload awaiting a sized viewport if it has since been superseded.
+        // Its key must also be cleared because that texture was never sent to the renderer.
+        if self.vol3d_pending.take().is_some() {
+            self.vol3d_finished = None;
+        }
+        if self.vol3d_job.is_none() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let scan = Arc::clone(scan);
+            let ctx = ctx.clone();
+            self.vol3d_job = Some(Volume3dJob { key, rx });
+            self.spawner.spawn(async move {
+                let built = wxdata::volume3d::prepare(scan, moment, VOL3D_N, VOL3D_NZ).await;
+                let _ = tx.send(built);
+                ctx.request_repaint();
+            });
+        }
+        Err("Preparing 3D radar volume…")
     }
 
     /// Re-slice the active pane's cached volume into a CAPPI at `cappi_alt_km` when the key
@@ -9468,24 +9957,13 @@ impl HookEchoApp {
         self.detector_history_key = Some(key);
     }
 
-    /// Packs saved in this browser, refreshed in the background whenever one is written.
-    #[cfg(target_arch = "wasm32")]
-    fn packs(&self) -> Vec<crate::webcache::Pack> {
-        crate::webcache::known_packs()
-    }
-
-    /// The last thing the pack machinery has to say — a progress line or an error.
-    #[cfg(target_arch = "wasm32")]
-    fn pack_status(&self) -> Option<String> {
-        crate::webcache::status()
-    }
-
     /// Save the active timeline's archived frames into an offline pack.
     ///
     /// A transient live-chunk slot is not a completed downloadable archive object.
     #[cfg(target_arch = "wasm32")]
     fn save_offline_pack(&mut self, ctx: &egui::Context) {
         let Some(guard) = crate::webcache::begin_save() else { return };
+        self.sync_replay_placefiles();
         let tl = &self.views[self.active].timeline;
         let ids: Vec<_> = tl.frames.iter().take(tl.playhead + 1)
             .filter(|id| !id.name().ends_with("_LIVE")).cloned().collect();
@@ -9503,18 +9981,18 @@ impl HookEchoApp {
         let current_mrms: Vec<String> = self.views[self.active]
             .fields_on
             .iter()
-            .filter_map(|layer| self.fields.get(layer)?.frame.as_ref())
-            .filter(|frame| frame.descriptor.family == wxdata::field::FieldFamily::Mrms)
-            .map(|frame| frame.stamp.source_identity.clone())
+            .filter(|layer| layer.descriptor().is_some_and(|d| d.family == wxdata::field::FieldFamily::Mrms))
+            .filter_map(|layer| self.fields.get(layer)?.metadata.as_ref())
+            .map(|(_, stamp)| stamp.source_identity.clone())
             .collect();
-        let placefiles: Vec<_> = self
+        let mut placefiles: Vec<_> = self
             .settings
             .placefiles
             .iter()
             .filter(|config| self.settings.stored_web_file(&config.url).is_some())
             .cloned()
             .collect();
-        let overlays = placefiles
+        let mut overlays: std::collections::BTreeMap<_, _> = placefiles
             .iter()
             .filter_map(|config| {
                 self.settings
@@ -9522,6 +10000,16 @@ impl HookEchoApp {
                     .map(|text| (config.url.clone(), text.to_owned()))
             })
             .collect();
+        if let Some(replay) = &self.replay_placefiles {
+            for layer in &replay.layers {
+                let config = &layer.config;
+                if let Some(text) = replay.pack.overlays.get(&config.url) {
+                    overlays.insert(config.url.clone(), text.clone());
+                    placefiles.retain(|live| live.url != config.url);
+                    placefiles.push(config.clone());
+                }
+            }
+        }
         let mut satellite_bands = std::collections::BTreeSet::new();
         for layer in &self.views[self.active].fields_on {
             match layer {
@@ -9575,6 +10063,7 @@ impl HookEchoApp {
                 }
             }
             crate::webcache::save_timeline(
+                &http,
                 site,
                 date,
                 ids,
@@ -9591,7 +10080,7 @@ impl HookEchoApp {
     /// Point the active pane at a saved pack: its site and day, and its frames, without listing
     /// anything over the network. Playback then reads each volume back out of IndexedDB.
     #[cfg(target_arch = "wasm32")]
-    fn load_offline_pack(&mut self, pack: &crate::webcache::Pack) {
+    fn load_offline_pack(&mut self, pack: Arc<crate::webcache::Pack>) {
         if !pack.available {
             self.toast(ToastKind::Error, "Saved weather is incomplete; save this replay again while connected");
             return;
@@ -9599,6 +10088,11 @@ impl HookEchoApp {
         let Ok(date) = chrono::NaiveDate::parse_from_str(&pack.date, "%Y-%m-%d") else {
             return;
         };
+        let frames: Vec<_> = pack.volumes.iter().cloned().map(Identifier::new).collect();
+        if let Some(frame) = frames.iter().find(|frame| frame.date_time().is_none()) {
+            self.toast(ToastKind::Error, format!("Saved radar frame {} has no valid timestamp", frame.name()));
+            return;
+        }
         let view = &mut self.views[self.active];
         if view.site.as_deref() != Some(&pack.site) {
             ui::site_dialog::center_on_site(&mut view.camera, &pack.site);
@@ -9607,22 +10101,10 @@ impl HookEchoApp {
             self.cell_trends.clear();
             self.cell_popup = None;
         }
-        view.restore_replay_frames(pack.site.clone(), date,
-            pack.volumes.iter().map(|name| Identifier::new(name.clone())).collect());
+        view.restore_replay_frames(pack.site.clone(), date, frames);
         self.settings.remember_radar_site(&pack.site);
-        for (name, text) in &pack.overlays {
-            if self.settings.stored_web_file(name) != Some(text.as_str()) {
-                self.settings.web_files.insert(name.clone(), text.clone());
-                self.placefiles.retain(|layer| layer.url != *name);
-                self.invalidate_placefiles();
-            }
-        }
-        for config in &pack.placefiles {
-            if !self.settings.placefiles.iter().any(|old| old.url == config.url) {
-                self.settings.placefiles.push(config.clone());
-            }
-        }
         let tl = &mut self.views[self.active].timeline;
+        tl.offline_replay = Some(pack);
         tl.playing = true;
         tl.loop_enabled = true;
     }
@@ -10079,14 +10561,16 @@ impl HookEchoApp {
             completed: 0, bytes: 0, finished: false, error: None,
             saved_at: chrono::Utc::now().timestamp(), verified: false,
             vector_template: self.vtiles.offline_template(),
+            #[cfg(target_arch = "wasm32")]
+            cache_name: Some(crate::offline::new_cache()),
         };
-        if let Err(error) = crate::offline::save(manifest.clone()) {
-            self.toast(ToastKind::Error, format!("Could not prepare offline area: {error}"));
-            return;
-        }
         let (tx, rx) = std::sync::mpsc::channel();
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        crate::tiles::start_pack_download(&self.spawner, jobs, cancel.clone(), tx);
+        crate::tiles::start_pack_download(
+            &self.spawner, jobs, cancel.clone(), tx,
+            #[cfg(target_arch = "wasm32")]
+            manifest.cache_name.clone().unwrap(),
+        );
         self.chasepack = Some(ChasePack {
             rx,
             manifest,
@@ -10572,7 +11056,7 @@ impl HookEchoApp {
         }
         #[cfg(target_arch = "wasm32")]
         {
-            let packs = self.packs();
+            let packs = crate::webcache::known_packs(ui.ctx());
             ui.label(format!("Saved weather: {} replay pack(s)", packs.len()));
             if let Some(status) = crate::webcache::status() { ui.small(status); }
             if crate::webcache::is_saving() {
@@ -10581,11 +11065,11 @@ impl HookEchoApp {
             } else if ui.button("Save displayed weather for offline replay").clicked() {
                 self.save_offline_pack(ui.ctx());
             }
-            for pack in packs {
+            for pack in packs.iter() {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(format!("{} · {}", pack.label(), if pack.available { "Ready (saved weather)" } else { "Missing files" }));
-                    if ui.add_enabled(pack.available, egui::Button::new("Open replay").small()).clicked() { self.load_offline_pack(&pack); }
-                    if ui.add_enabled(!crate::webcache::is_saving(), egui::Button::new("Delete").small()).clicked() { crate::webcache::spawn_remove(pack.key()); }
+                    if ui.add_enabled(pack.available, egui::Button::new("Open replay").small()).clicked() { self.load_offline_pack(pack.clone()); }
+                    if ui.add_enabled(!crate::webcache::is_saving(), egui::Button::new("Delete").small()).clicked() { crate::webcache::spawn_remove(pack.key(), ui.ctx()); }
                 });
             }
         }
@@ -11111,7 +11595,17 @@ impl HookEchoApp {
         } else {
             set.remove(&layer);
             if !self.views.iter().any(|view| !view.show_radar && view.fields_on.contains(&layer)) {
+                let replay_count = self.mrms_loops.len();
                 self.mrms_loops.retain(|loop_state| loop_state.layer != layer);
+                if replay_count != self.mrms_loops.len() {
+                    let mut requests = self.overlay_requests.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                    requests.cancel(&RequestLane::Field(layer));
+                    requests.cancel(&RequestLane::MrmsMeasurement(layer));
+                    if let Some(state) = self.fields.get_mut(&layer) {
+                        state.last_fetch = None;
+                        state.mrms_measurement = None;
+                    }
+                }
             }
         }
     }
@@ -11521,7 +12015,8 @@ impl HookEchoApp {
                     result,
                 } => {
                     let data_time = match &result {
-                        Ok(OverlayMsg::RegisteredField(_, frame, _)) | Ok(OverlayMsg::PaneField(_, _, frame, _)) => {
+                        Ok(OverlayMsg::RegisteredField(_, frame, _)) | Ok(OverlayMsg::PaneField(_, _, frame, _))
+                        | Ok(OverlayMsg::MrmsMeasurement(_, frame)) => {
                             Some(frame.stamp.valid_time)
                         }
                         Ok(OverlayMsg::MrmsHistory(_, _, time)) => Some(*time),
@@ -11548,6 +12043,15 @@ impl HookEchoApp {
                     match result {
                         Ok(msg) => msg,
                         Err(err) => {
+                            if let RequestLane::MrmsMeasurement(layer) = lane {
+                                if let Some(state) = self.fields.get_mut(&layer) {
+                                    if matches!(state.mrms_measurement, Some(MrmsMeasurement::Loading)) {
+                                        state.mrms_measurement = Some(MrmsMeasurement::Retry(Instant::now() + Duration::from_secs(15)));
+                                    }
+                                }
+                                log::debug!("Cannot prepare selected MRMS measurement: {err}");
+                                continue;
+                            }
                             if let RequestLane::ArchiveWarnings(slot) = &lane {
                                 self.arch_warning_requests.finish(*slot, Some(Instant::now() + Duration::from_secs(15)));
                             }
@@ -11710,7 +12214,8 @@ impl HookEchoApp {
                     {
                         match self
                             .reflectivity_trail
-                            .push(frame.field().clone().decimated(2_000))
+                            .push(frame.field().decimated_display(2_000)
+                                .unwrap_or_else(|| frame.field().clone()))
                         {
                             Ok(result) => {
                                 let trail_layer = crate::render::FieldLayer::MrmsReflectivityTrail;
@@ -11751,13 +12256,24 @@ impl HookEchoApp {
                         s.pending = Some(upload);
                         s.metadata = Some((frame.grid.clone(), frame.stamp.clone()));
                         s.frame = Some(frame);
+                        s.mrms_measurement = None;
+                    }
+                }
+                OverlayMsg::MrmsMeasurement(layer, frame) => {
+                    let region_pane = self.region_pending_field.as_ref()
+                        .filter(|(_, pending_layer, key)| *pending_layer == layer && key == &frame.stamp.source_identity)
+                        .map(|(pane, _, _)| *pane);
+                    let accepted = self.fields.get_mut(&layer)
+                        .is_some_and(|state| state.accept_mrms_measurement(frame));
+                    if let Some(pane) = region_pane.filter(|_| accepted) {
+                        self.measure_region_field(pane);
                     }
                 }
                 OverlayMsg::MrmsHistory(layer, at, _) => {
                     if let Some(state) = self.mrms_loops.iter_mut()
                         .find(|state| state.layer == layer && state.requested_at == at)
                     {
-                        let selected = state.frames.get(state.index).map(|item| item.frame.stamp.valid_time);
+                        let selected = state.frames.get(state.index).map(|item| item.stamp.valid_time);
                         let backward = state.backward_from.take().is_some_and(|from| selected.is_none_or(|time| time >= from));
                         let forward = state.follow_from.take().is_some_and(|from| selected.is_none_or(|time| time <= from));
                         state.loading = false;
@@ -12009,11 +12525,11 @@ impl HookEchoApp {
     fn route_field_exposure(&self) -> Option<String> {
         let route = self.routes.first()?;
         let view = self.views.get(self.active)?;
-        let frame = crate::render::FieldLayer::draw_order()
-            .rev()
-            .find(|layer| view.fields_on.contains(layer))
-            .and_then(|layer| self.field_state(self.active, layer))
-            .and_then(|state| state.frame.as_ref());
+        let field = self.top_measurement_field(self.active).map(|(_, state)| state);
+        if let Some(status) = field.and_then(FieldState::measurement_status) {
+            return Some(status.to_owned());
+        }
+        let frame = field.and_then(|state| state.frame.as_ref());
         let (label, units, product_id, valid, class, profile) = if let Some(frame) = frame {
             (
                 frame.descriptor.short_name.to_string(),
@@ -12026,23 +12542,24 @@ impl HookEchoApp {
                 }),
             )
         } else {
-            let volume = view.volume.as_ref()?;
+            if view.custom_product.is_some() || !view.show_radar || view.timeline.forecast_hour().is_some() {
+                return None;
+            }
+            if !self.station_measurement_is_painted(self.active) {
+                return Some("Preparing measurement".into());
+            }
             let moment = view.moment;
+            let sample = level2::native_gate_sampler(
+                &view.volume.as_ref()?.scan, moment, view.tilt, view.selected_cut_ms(),
+            )?;
             (
                 moment.short_name().to_string(),
                 moment.units(),
                 moment.short_name(),
-                view.displayed_time().unwrap_or(volume.time),
+                view.presented_time()?,
                 wxdata::field::DataClass::Observed,
                 wxdata::route::sample_profile(&route.points, 1_000.0, |lon, lat| {
-                    wxdata::level2::sample_native(
-                        &volume.scan,
-                        moment,
-                        view.tilt,
-                        lon,
-                        lat,
-                    )
-                    .and_then(|sample| sample.value)
+                    sample(lon, lat).and_then(|gate| gate.value)
                 }),
             )
         };
@@ -13385,40 +13902,63 @@ impl HookEchoApp {
         (world_h * 40075.017 * coslat / 1.852) as f32
     }
 
-    /// Placefile items currently visible (enabled, zoom threshold met, within time range), as
-    /// `(item, opacity, loaded-placefile index)`. Iterated in `settings.placefiles` order, which
-    /// is the paint order the Layer Manager reorders.
+    /// Saved GIS layers shadow the corresponding live layers while the saved replay is selected.
+    fn placefile_sources(&self) -> impl Iterator<Item = (&wxdata::placefile::Placefile, f32)> {
+        let replay: &[ReplayPlacefile] = &[];
+        #[cfg(target_arch = "wasm32")]
+        let replay = self.replay_placefiles.as_ref().map_or(replay, |set| set.layers.as_slice());
+
+        let configured = configured_placefiles(&self.settings.placefiles, &self.placefiles, replay);
+        let plugins = self.settings.plugins.iter().filter_map(|plugin| {
+            let key = format!("plugin:{}", plugin.name);
+            let loaded = self.placefiles.iter().find(|layer| layer.url == key && layer.enabled)?;
+            Some((&loaded.pf, 1.0))
+        });
+        configured.chain(plugins)
+    }
+
     fn visible_placefile_iter(
         &self, view: PlacefileView,
-    ) -> impl Iterator<Item = (&wxdata::placefile::PlaceItem, f32, usize)> {
-        // Configured placefiles in Layer-Manager order, then plugin output on top of them: a
-        // plugin is something the user wrote for this session, so it should not be buried.
-        let sources = self
-            .settings
-            .placefiles
-            .iter()
-            .map(|c| (std::borrow::Cow::Borrowed(c.url.as_str()), c.opacity))
-            .chain(self.settings.plugins.iter().map(|p| {
-                (
-                    std::borrow::Cow::Owned(format!("plugin:{}", p.name)),
-                    1.0f32,
-                )
-            }));
-        sources.flat_map(move |(url, opacity)| {
-            self.placefiles
-                .iter()
-                .enumerate()
-                .find(|(_, lp)| lp.url == url)
-                .filter(|(_, lp)| lp.enabled)
-                .into_iter()
-                .flat_map(move |(li, lp)| {
-                    lp.pf
-                        .items
-                        .iter()
-                        .filter(move |it| view.shows(it))
-                        .map(move |it| (it, opacity, li))
-                })
+    ) -> impl Iterator<Item = (&wxdata::placefile::PlaceItem, f32, &wxdata::placefile::Placefile)> {
+        self.placefile_sources().flat_map(move |(file, opacity)| {
+            file.items.iter().filter(move |item| view.shows(item))
+                .map(move |item| (item, opacity, file))
         })
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn sync_replay_placefiles(&mut self) {
+        let view = &self.views[self.active];
+        let replay = view.timeline.offline_replay.as_ref().filter(|pack| {
+            !view.timeline.following
+                && view.site.as_deref() == Some(pack.site.as_str())
+                && view.timeline.frames_key.as_ref().is_some_and(|(site, day)| {
+                    *site == pack.site && *day == view.timeline.date
+                })
+                && view.timeline.seek_target.is_none()
+        });
+        let previous = self.replay_placefiles.as_ref().map(|set| &set.pack);
+        let unchanged = match (replay, previous) {
+            (Some(replay), Some(previous)) => Arc::ptr_eq(replay, previous),
+            (None, None) => true,
+            _ => false,
+        };
+        if unchanged { return; }
+        self.replay_placefiles = replay.map(|pack| {
+            let layers = pack.placefiles.iter().filter_map(|config| {
+                let name = config.url.strip_prefix("gis:")?;
+                let text = pack.overlays.get(&config.url)?;
+                match stored_gis(name, text, Some(config)) {
+                    Ok((file, _)) => Some(ReplayPlacefile { config: config.clone(), file }),
+                    Err(error) => {
+                        log::warn!("Saved GIS overlay {name} could not be opened: {error}");
+                        None
+                    }
+                }
+            }).collect();
+            ReplayPlacefiles { pack: Arc::clone(pack), layers }
+        });
+        self.invalidate_placefiles();
     }
 
     fn placefile_clock(&self) -> Option<DateTime<Utc>> {
@@ -13435,8 +13975,14 @@ impl HookEchoApp {
     fn placefile_view(&mut self, ctx: &egui::Context) -> PlacefileView {
         let clock = self.placefile_clock();
         let range = self.view_range_nmi();
-        let gates = self.placefile_gates.get_or_insert_with(|| PlacefileGates::new(
-            self.placefiles.iter().filter(|p| p.enabled).flat_map(|p| &p.pf.items)));
+        #[cfg(target_arch = "wasm32")]
+        self.sync_replay_placefiles();
+        if self.placefile_gates.is_none() {
+            self.placefile_gates = Some(PlacefileGates::new(
+                self.placefile_sources().flat_map(|(file, _)| &file.items),
+            ));
+        }
+        let gates = self.placefile_gates.as_ref().unwrap();
         let view = gates.view(clock.unwrap_or_else(Utc::now), range);
         if clock.is_none() {
             if let Some(next) = gates.times.get(view.bucket[0]) {
@@ -13468,7 +14014,7 @@ impl HookEchoApp {
         crate::prof_scope!("placefile_labels");
         use wxdata::placefile::PlaceKind;
         self.visible_placefile_iter(view)
-            .filter_map(|(it, opacity, li)| {
+            .filter_map(|(it, opacity, placefile)| {
                 let fade = |c: [u8; 4]| rgba32(c).gamma_multiply(opacity);
                 Some(match &it.kind {
                     PlaceKind::Text {
@@ -13495,7 +14041,7 @@ impl HookEchoApp {
                         anchor: it.anchor,
                         hover: hover.clone(),
                         kind: self
-                            .sprite_for(li, *sheet, *angle)
+                            .sprite_for(placefile, *sheet, *angle)
                             .unwrap_or(PlaceLabelKind::Marker),
                     },
                     _ => return None,
@@ -13508,12 +14054,12 @@ impl HookEchoApp {
     /// `None` whenever anything is missing — the caller falls back to a plain marker.
     fn sprite_for(
         &self,
-        li: usize,
+        placefile: &wxdata::placefile::Placefile,
         sheet: Option<(u32, u32)>,
         angle: f32,
     ) -> Option<PlaceLabelKind> {
         let (file, index) = sheet?;
-        let sh = self.placefiles.get(li)?.pf.icon_files.get(&file)?;
+        let sh = placefile.icon_files.get(&file)?;
         let tex = self.pf_icon_tex.get(&sh.url)?.as_ref()?;
         let [tw, th] = tex.size();
         let (cols, rows) = (
@@ -13718,7 +14264,9 @@ impl HookEchoApp {
                             site,
                         }
                     } else {
-                        let time = id.date_time().unwrap_or_else(Utc::now);
+                        let Some(time) = id.date_time() else {
+                            return DataMsg::Error { view: view_idx, site, err: format!("Radar frame {name} has no valid timestamp") };
+                        };
                         // This fetch owns the response; display logic decides whether it advances
                         // the buffered partial before admitting it as the completed head.
                         let fetched = match crate::volume::fetch(id, None).await {
@@ -13726,9 +14274,9 @@ impl HookEchoApp {
                             Err(e) => match prev {
                                 // Only worth retrying when there IS an older volume and we're not
                                 // already showing it.
-                                Some(p) if current_name.as_deref() != Some(p.name()) => {
+                                Some(p) if current_name.as_deref() != Some(p.name()) && p.date_time().is_some() => {
                                     let pname = p.name().to_string();
-                                    let ptime = p.date_time().unwrap_or_else(Utc::now);
+                                    let ptime = p.date_time().expect("checked fallback timestamp");
                                     log::debug!(
                                         "newest volume unusable ({e}); falling back to {pname}"
                                     );
@@ -13958,6 +14506,7 @@ impl HookEchoApp {
                     } else if !v.timeline.following && v.timeline.current().is_some() && !frame_result_is_current(&v.timeline, &name) {
                         continue;
                     }
+                    v.last_radar_receipt = Some(Instant::now());
                     if selected_frame.is_none() && tdwr_revision.is_some() {
                         v.tdwr_revision = tdwr_revision;
                         v.forget_recent_frame(&name);
@@ -14049,7 +14598,9 @@ impl HookEchoApp {
                     v.feed_recovery.live_received(time);
                     // A healthy stream pushes the poll deadline forward — this line IS the
                     // fallback: if the stream dies, interval polling resumes on schedule.
-                    v.last_poll = Some(Instant::now());
+                    let received = Instant::now();
+                    v.last_radar_receipt = Some(received);
+                    v.last_poll = Some(received);
                     if v.show_live_head_if_selected() {
                         self.pane_upload_tokens.insert(view, 0);
                         self.scan_chime(view, time);
@@ -14655,6 +15206,7 @@ impl HookEchoApp {
         if !crate::platform::activity::is_active() {
             return; // backgrounded: no listings, no head polls, no downloads
         }
+        self.views[idx].timeline.seed_shared_source();
         if self.views[idx].show_live_head_if_selected() {
             self.pane_upload_tokens.insert(idx, 0);
         }
@@ -14724,6 +15276,7 @@ impl HookEchoApp {
                     let volume = source.volume.as_ref().expect("shared head has a volume");
                     let (scan, name, time, polled, revision) = (Arc::clone(&volume.scan), volume.name.clone(), volume.time, source.last_poll, source.tdwr_revision.clone());
                     let recovery = source.feed_recovery.clone();
+                    let last_receipt = source.last_radar_receipt;
                     let view = &mut self.views[idx];
                     if view.retained_station.is_some() || view.volume.as_ref().is_none_or(|volume| volume.name != name) {
                         if view.retained_station.is_some() { self.pane_shown.remove(&idx); }
@@ -14738,6 +15291,7 @@ impl HookEchoApp {
                         view.timeline.append_head(Identifier::new(head.name.clone()));
                     }
                     view.last_poll = polled;
+                    view.last_radar_receipt = last_receipt;
                     view.feed_recovery = recovery;
                     view.tdwr_revision = revision;
                     view.error = None;
@@ -14761,12 +15315,8 @@ impl HookEchoApp {
         }
         if !following || self.views[idx].timeline.playing {
             // Archive / loop: display the volume at the playhead (cache hit is synchronous).
-            let target = self.views[idx].timeline.current().map(|id| {
-                (
-                    id.name().to_string(),
-                    id.date_time().unwrap_or_else(Utc::now),
-                    id.clone(),
-                )
+            let target = self.views[idx].timeline.current().and_then(|id| {
+                Some((id.name().to_string(), id.date_time()?, id.clone()))
             });
             if let Some((name, time, id)) = target {
                 if name.ends_with("_LIVE") {
@@ -14907,7 +15457,7 @@ impl HookEchoApp {
                 VOLUME_TIMEOUT,
                 async {
                     match wxdata::sites::network(&site) {
-                        wxdata::sites::Network::Tdwr => wxdata::tdwr::fetch_volume_at(&http, &id).await.map(|(_, _, scan)| scan),
+                        wxdata::sites::Network::Tdwr => crate::volume::prefetch_tdwr_archive(&http, &id).await,
                         wxdata::sites::Network::Dwd => wxdata::dwd::fetch_volume_at(&http, &id).await.map(|(_, _, scan)| scan),
                         wxdata::sites::Network::Opera => wxdata::opera::fetch_volume_at(&http, &id).await.map(|(_, _, scan)| scan),
                         wxdata::sites::Network::Nexrad => crate::volume::fetch(id, crate::paths::cache_dir()).await,
@@ -14992,15 +15542,15 @@ impl HookEchoApp {
         let handle = self.spawner.spawn_abortable(async move {
             if retry_dwd { wxdata::task::sleep(Duration::from_secs(10)).await; }
             let name = id.name().to_string();
-            let time = id.date_time().unwrap_or_else(Utc::now);
             // The `Err` arm is what matters here: it clears the pane's `loading` flag. Without a
             // deadline a swallowed request never took either arm, and a pane stuck on `loading`
             // stops polling for the rest of the session.
             let fetched = wxdata::task::timeout(VOLUME_TIMEOUT, async {
-                match wxdata::sites::network(&site) {
+                let time = id.date_time().ok_or_else(|| anyhow::anyhow!("Radar frame {name} has no valid timestamp"))?;
+                let (scan, missing) = match wxdata::sites::network(&site) {
                     wxdata::sites::Network::Tdwr => {
                         let retry = tdwr_retry.as_ref().map(|(scan, missing)| (scan.as_ref(), *missing));
-                        wxdata::tdwr::fetch_archive_volume(&http, &id, retry).await
+                        crate::volume::fetch_tdwr_archive(&http, &id, retry).await
                             .map(|(_, _, scan, missing)| (scan, missing))
                     }
                     wxdata::sites::Network::Dwd => wxdata::dwd::fetch_volume_at(&http, &id).await.map(|(_, _, scan)| (scan, 0)),
@@ -15009,12 +15559,13 @@ impl HookEchoApp {
                         let _ = tx.send(DataMsg::FramePhase { view: view_idx, site: site.clone(), name: name.clone(), generation, phase });
                         ctx.request_repaint();
                     }).await.map(|scan| (scan, 0)),
-                }
+                }?;
+                Ok((time, scan, missing))
             })
             .await
             .unwrap_or_else(Err);
             let msg = match fetched {
-                Ok((scan, missing_tdwr_products)) => DataMsg::Volume {
+                Ok((time, scan, missing_tdwr_products)) => DataMsg::Volume {
                         selected_frame: Some(generation),
                     view: view_idx,
                     site,
@@ -15491,12 +16042,27 @@ impl HookEchoApp {
         if layer.is_pane_field() { self.pane_fields.get(&(pane, layer)) } else { self.fields.get(&layer) }
     }
 
+    fn enabled_field_opacity(&self, idx: usize, layer: crate::render::FieldLayer) -> Option<f32> {
+        let opacity = self.settings.field_opacity.get(&layer).copied().unwrap_or(1.0);
+        (opacity > 0.0 && self.views[idx].fields_on.contains(&layer) && self.field_aligned(idx, layer))
+            .then_some(opacity)
+    }
+
+    fn top_measurement_field(&self, idx: usize) -> Option<(crate::render::FieldLayer, &FieldState)> {
+        crate::render::FieldLayer::draw_order().rev().find_map(|layer| {
+            self.enabled_field_opacity(idx, layer)?;
+            let state = self.field_state(idx, layer)?;
+            (state.frame.is_some() || state.measurement_status().is_some()).then_some((layer, state))
+        })
+    }
+
     fn field_probe_at(&self, idx: usize, lon: f64, lat: f64) -> Option<String> {
         let view = self.views.get(idx)?;
-        let (layer, frame) = crate::render::FieldLayer::draw_order()
-            .rev()
-            .find(|layer| view.fields_on.contains(layer))
-            .and_then(|layer| Some((layer, self.field_state(idx, layer)?.frame.as_ref()?)))?;
+        let (layer, state) = self.top_measurement_field(idx)?;
+        if let Some(status) = state.measurement_status() {
+            return Some(status.to_owned());
+        }
+        let frame = state.frame.as_ref()?;
         let sample = frame.sample(lon, lat);
         sample.value.map(|value| {
             let display = self.settings.field_display_value(frame.descriptor, value);
@@ -15556,6 +16122,7 @@ impl HookEchoApp {
             .fields_on
             .iter()
             .filter_map(|layer| {
+                self.enabled_field_opacity(idx, *layer)?;
                 let crate::render::FieldLayer::MrmsCatalog(index) = *layer else {
                     return None;
                 };
@@ -15584,9 +16151,25 @@ impl HookEchoApp {
         format!("\nVertical reflectivity (dBZ) · {time}\n{values}")
     }
 
+    fn station_measurement_is_painted(&self, idx: usize) -> bool {
+        let view = &self.views[idx];
+        let token = self.pane_upload_tokens.get(&idx).copied().unwrap_or(0);
+        view.alignment_acceptable(self.settings.linked_time_limit_seconds)
+            && view.painted_frame_details().is_some_and(|frame| frame["token"].as_u64() == Some(token))
+            && current_radar_measurement_painted(view, self.pane_shown.get(&idx), token,
+                crate::gpu_metrics::painted_tokens().get(idx).copied().unwrap_or(0))
+    }
+
     fn radar_probe_at(&mut self, idx: usize, lon: f64, lat: f64) -> Option<String> {
         if !self.views.get(idx)?.show_radar {
             return None;
+        }
+        if self.views[idx].timeline.forecast_hour().is_some() {
+            return None;
+        }
+        self.views[idx].volume.as_ref()?;
+        if !self.station_measurement_is_painted(idx) {
+            return Some("Preparing measurement".into());
         }
         if let Some(name) = self.views.get(idx).and_then(|view| view.custom_product.as_deref()) {
             return self.custom_radar_probe(idx, lon, lat).or_else(|| Some(format!("{name}\nCustom sample unavailable")));
@@ -15643,12 +16226,13 @@ impl HookEchoApp {
                 .map_or_else(|| "\nCorrection unavailable: missing or mixed Nyquist limits".to_owned(),
                     |limit| format!("\nInstrument Nyquist: {limit:.2} m/s"))
         } else { String::new() };
+        let clock = if wxdata::tdwr::is_tdwr(&site) { "Product generation · " } else { "" };
         let freshness = if self.views[idx].timeline.following {
             let age = (chrono::Utc::now() - sample.collected_at).num_seconds().max(0);
             format!(" · age {age}s")
         } else { String::new() };
         Some(format!(
-            "{site} {vcp} · {}\n{value}{dealiased}{nyquist}\nElevation {:.2}° · azimuth {:.2}°\nGround {:.1} km · slant {:.1} km · beam {}\nGate {} · {:.3} km spacing\n{}{freshness}",
+            "{site} {vcp} · {}\n{value}{dealiased}{nyquist}\nElevation {:.2}° · azimuth {:.2}°\nGround {:.1} km · slant {:.1} km · beam {}\nGate {} · {:.3} km spacing\n{clock}{}{freshness}",
             moment.short_name(),
             sample.elevation_deg,
             sample.azimuth_deg,
@@ -16301,58 +16885,20 @@ impl HookEchoApp {
                         if self.region_points.len() >= 2 {
                             self.region_points.clear();
                             self.region_analysis = None;
+                            self.region_pending_field = None;
                             self.radar_scatter = None;
                             self.radar_time_series = None;
                         }
                         self.region_points.push([lon, lat]);
                         if self.region_points.len() == 2 {
-                            let frames = crate::render::FieldLayer::draw_order()
-                                .rev()
-                                .filter(|layer| self.views[idx].fields_on.contains(layer))
-                                .filter_map(|layer| self.field_state(idx, layer)?.frame.as_ref())
-                                .filter(|frame| {
-                                    !matches!(
-                                        frame.descriptor.value_kind,
-                                        wxdata::field::ValueKind::Categorical
-                                            | wxdata::field::ValueKind::Mask
-                                            | wxdata::field::ValueKind::Vector
-                                    )
-                                })
-                                .take(2)
-                                .collect::<Vec<_>>();
-                            self.region_analysis = frames.first().and_then(|frame| {
-                                frame
-                                    .statistics_in_box(
-                                        self.region_points[0],
-                                        self.region_points[1],
-                                    )
-                                    .map(|stats| RegionAnalysis {
-                                        product: frame.descriptor.short_name,
-                                        units: frame.descriptor.units,
-                                        valid: frame.stamp.valid_time,
-                                        stats,
-                                        correlation: frames.get(1).and_then(|other| {
-                                            frame
-                                                .correlation_in_box(
-                                                    other,
-                                                    self.region_points[0],
-                                                    self.region_points[1],
-                                                )
-                                                .map(|stats| RegionCorrelation {
-                                                    product: other.descriptor.short_name,
-                                                    units: other.descriptor.units,
-                                                    stats,
-                                                })
-                                        }),
-                                    })
-                            });
+                            self.measure_region_field(idx);
                             let view = &self.views[idx];
                             let other = if view.moment == Moment::Reflectivity {
                                 Moment::CorrelationCoefficient
                             } else {
                                 Moment::Reflectivity
                             };
-                            self.radar_scatter = view.volume.as_ref().and_then(|volume| {
+                            self.radar_scatter = view.volume.as_ref().filter(|_| view.show_radar).and_then(|volume| {
                                 wxdata::level2::moment_pairs_in_box(
                                     &volume.scan,
                                     view.tilt,
@@ -16376,7 +16922,7 @@ impl HookEchoApp {
                                 .collect::<Vec<_>>();
                             let samples = wxdata::level2::native_time_series(
                                 frame_names.iter().filter_map(|name| {
-                                    self.scan_cache.peek(name).map(std::convert::AsRef::as_ref)
+                                    self.scan_cache.peek(name).filter(|_| view.show_radar).map(std::convert::AsRef::as_ref)
                                 }),
                                 moment,
                                 tilt,
@@ -16803,53 +17349,37 @@ impl HookEchoApp {
         // currently-enabled layers.
         // Field textures are evicted the way tiles are: decided here, where the state that knows
         // whether a re-upload will follow lives, and handed to the renderer to free.
-        let mut drop_fields: Vec<crate::render::FieldLayer> = if first {
-            let now = Instant::now();
-            let on: std::collections::HashSet<crate::render::FieldLayer> = self
-                .views
-                .iter()
-                .flat_map(|v| v.fields_on.iter().copied())
-                .collect();
-            let mut drop = Vec::new();
-            {
-                let mut requests = self
-                    .overlay_requests
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                for layer in crate::render::FieldLayer::draw_order() {
-                    if !on.contains(&layer) {
-                        requests.cancel(&RequestLane::Field(layer));
-                    }
-                }
-            }
-            for (layer, st) in self.fields.iter_mut() {
-                if on.contains(layer) {
-                    st.off_since = None;
-                } else if let Some(since) = st.off_since {
-                    if now.duration_since(since) >= FIELD_EVICT {
-                        st.off_since = None;
-                        // The grid is gone from the GPU, so the next enable must re-fetch it
-                        // rather than trust its refresh cadence.
-                        st.last_fetch = None;
-                        drop.push(*layer);
-                    }
-                } else {
-                    st.off_since = Some(now);
-                }
-            }
-            drop
-        } else {
-            Vec::new()
-        };
         let now = Instant::now();
-        for ((pane, layer), state) in self.pane_fields.iter_mut().filter(|((pane, _), _)| *pane == idx) {
-            if self.views[idx].fields_on.contains(layer) { state.off_since = None; }
-            else {
-                self.overlay_requests.lock().unwrap_or_else(std::sync::PoisonError::into_inner).cancel(&RequestLane::PaneField(*pane, *layer));
-                if state.off_since.is_some_and(|since| now.duration_since(since) >= FIELD_EVICT) {
-                    state.frame = None; state.metadata = None; state.pending = None; state.last_fetch = None;
+        let mut drop_fields = Vec::new();
+        if first {
+            use crate::render::FieldLayer as FL;
+            let mut wanted: std::collections::HashSet<_> = self.views.iter()
+                .flat_map(|view| view.fields_on.iter().copied()).collect();
+            if self.settings.precip_tint { wanted.insert(FL::PrecipType); }
+            if wanted.contains(&FL::MrmsReflectivityTrail) { wanted.insert(FL::Mrms); }
+            if self.forecast_open || self.show_sensors {
+                wanted.extend([FL::RtmaTemp2m, FL::GlobalTemp2m]);
+            }
+            let mut requests = self.overlay_requests.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            for (layer, state) in &mut self.fields {
+                let used = wanted.contains(layer);
+                if !used {
+                    requests.cancel(&RequestLane::Field(*layer));
+                    requests.cancel(&RequestLane::MrmsMeasurement(*layer));
+                }
+                if state.evict_if_unused(used, now, ctx) {
                     drop_fields.push(*layer);
-                } else if state.off_since.is_none() { state.off_since = Some(now); }
+                }
+            }
+            self.mrms_loops.retain(|replay| !drop_fields.contains(&replay.layer));
+        }
+        for ((pane, layer), state) in self.pane_fields.iter_mut().filter(|((pane, _), _)| *pane == idx) {
+            let used = self.views[idx].fields_on.contains(layer);
+            if !used {
+                self.overlay_requests.lock().unwrap_or_else(std::sync::PoisonError::into_inner).cancel(&RequestLane::PaneField(*pane, *layer));
+            }
+            if state.evict_if_unused(used, now, ctx) {
+                drop_fields.push(*layer);
             }
         }
         let mut field_uploads: Vec<(crate::render::FieldLayer, crate::render::MrmsUpload)> = if first {
@@ -16863,16 +17393,9 @@ impl HookEchoApp {
         field_uploads.extend(self.pane_fields.iter_mut().filter_map(|((pane, layer), state)| {
             (*pane == idx).then(|| state.pending.take().map(|upload| (*layer, upload))).flatten()
         }));
-        let field_draws: Vec<(crate::render::FieldLayer, f32)> = self.views[idx]
-            .fields_on
-            .iter()
-            .filter(|layer| self.field_aligned(idx, **layer))
-            .map(|k| {
-                (
-                    *k,
-                    self.settings.field_opacity.get(k).copied().unwrap_or(1.0),
-                )
-            })
+        let field_draws: Vec<_> = self.views[idx].fields_on.iter().filter_map(|&layer| {
+            self.enabled_field_opacity(idx, layer).map(|opacity| (layer, opacity))
+        })
             .collect();
 
         let cam = self.views[idx].camera;
@@ -19058,12 +19581,10 @@ impl HookEchoApp {
             // Sample the same native values the inspector exposes. The GPU texture may be
             // decimated or palette-indexed for display, so reading it back would be scientifically
             // wrong even when it looks identical.
-            let frame = crate::render::FieldLayer::draw_order()
-                .rev()
-                .find(|layer| view.fields_on.contains(layer))
-                .and_then(|layer| self.field_state(idx, layer))
-                .and_then(|state| state.frame.as_ref());
-            if let Some(frame) = frame {
+            let field = self.top_measurement_field(idx).map(|(_, state)| state);
+            if let Some(status) = field.and_then(FieldState::measurement_status) {
+                response.clone().show_tooltip_text(status);
+            } else if let Some(frame) = field.and_then(|state| state.frame.as_ref()) {
                 let w = cam.screen_to_world((hp.x - prect.left(), hp.y - prect.top()), vp);
                 let (lon, lat) = crate::render::mercator::world_to_lonlat(w.0, w.1);
                 let sample = frame.sample(lon, lat);
@@ -19710,7 +20231,9 @@ impl HookEchoApp {
                     egui::Stroke::new(1.5, col),
                     egui::StrokeKind::Middle,
                 );
-                let mut text = self.region_analysis.as_ref().map_or_else(
+                let mut text = if let Some(status) = self.region_measurement_status() {
+                    status.to_owned()
+                } else { self.region_analysis.as_ref().map_or_else(
                     || self.radar_scatter.as_ref().map_or_else(
                         || "No native values in box".to_string(),
                         |pairs| format!(
@@ -19752,7 +20275,7 @@ impl HookEchoApp {
                         }
                         text
                     },
-                );
+                ) };
                 if let Some(series) = &self.radar_time_series {
                     use std::fmt::Write;
                     let _ = write!(
@@ -20022,48 +20545,99 @@ impl HookEchoApp {
             });
             self.mrms_loops.last_mut().unwrap()
         };
-        let time = frame.frame.stamp.valid_time;
+        let time = frame.stamp.valid_time;
         if state.requested_at != at || state.follow_from.is_some_and(|from| time <= from)
             || state.backward_from.is_some_and(|from| time >= from)
         {
             return;
         }
-        let selected = state.frames.get(state.index).map(|item| item.frame.stamp.valid_time);
+        let selected = state.frames.get(state.index).map(|item| item.stamp.valid_time);
         if state.history_generation != generation {
             state.follow_newest_history = state.index + 1 == state.frames.len() || state.loading;
             state.frames.clear();
             state.history_generation = generation;
         }
-        let Err(index) = state.frames.binary_search_by_key(&time, |item| item.frame.stamp.valid_time) else { return; };
+        let Err(index) = state.frames.binary_search_by_key(&time, |item| item.stamp.valid_time) else { return; };
         state.frames.insert(index, frame);
         state.index = if state.follow_from.is_some() {
             0
         } else if state.follow_newest_history || selected.is_none() || state.backward_from.is_some() {
             state.frames.len() - 1
         } else {
-            selected.and_then(|time| state.frames.binary_search_by_key(&time, |item| item.frame.stamp.valid_time).ok())
+            selected.and_then(|time| state.frames.binary_search_by_key(&time, |item| item.stamp.valid_time).ok())
                 .unwrap_or(index)
         };
         state.error = None;
-        if selected != Some(state.frames[state.index].frame.stamp.valid_time) {
+        if selected != Some(state.frames[state.index].stamp.valid_time) {
             state.last_step = Instant::now();
             self.show_mrms_loop_frame(layer);
         }
     }
 
     fn show_mrms_loop_frame(&mut self, layer: crate::render::FieldLayer) {
-        let Some(item) = self.mrms_loops.iter_mut().find(|state| state.layer == layer)
-            .and_then(|state| state.frames.get_mut(state.index)) else { return; };
-        if item.frame.descriptor.palette_key == "reflectivity" && item.palette_gen != self.palettes.gen {
+        let Some(replay) = self.mrms_loops.iter_mut().find(|state| state.layer == layer) else { return; };
+        let Some(item) = replay.frames.get_mut(replay.index) else { return; };
+        if item.descriptor.palette_key == "reflectivity" && item.palette_gen != self.palettes.gen {
             item.upload.lut = crate::colormap::bake_lut(
                 self.palettes.table(Moment::Reflectivity), Moment::Reflectivity.value_range(), None,
             ).to_vec();
             item.palette_gen = self.palettes.gen;
         }
         if let Some(state) = self.fields.get_mut(&layer) {
+            let selection_changed = state.metadata.as_ref().is_none_or(|(_, stamp)| {
+                stamp.source_identity != item.stamp.source_identity || stamp.valid_time != item.stamp.valid_time
+            });
             state.pending = Some(item.upload.clone());
-            state.metadata = Some((item.frame.grid.clone(), item.frame.stamp.clone()));
-            state.frame = Some(item.frame.clone());
+            state.metadata = Some((item.grid.clone(), item.stamp.clone()));
+            if selection_changed || (state.frame.is_none() && state.mrms_measurement.is_none()) {
+                state.frame = None;
+                state.mrms_measurement = Some(if replay.playing { MrmsMeasurement::Playing } else { MrmsMeasurement::Needed });
+                self.overlay_requests.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .cancel(&RequestLane::MrmsMeasurement(layer));
+            }
+        }
+    }
+
+    fn sync_mrms_measurements(&mut self, ctx: &egui::Context) {
+        for idx in 0..self.mrms_loops.len() {
+            let replay = &self.mrms_loops[idx];
+            let layer = replay.layer;
+            let Some(state) = self.fields.get_mut(&layer) else { continue; };
+            let Some(measurement) = state.mrms_measurement else { continue; };
+            if !self.views.iter().any(|view| view.fields_on.contains(&layer)) {
+                if matches!(measurement, MrmsMeasurement::Loading) {
+                    self.overlay_requests.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .cancel(&RequestLane::MrmsMeasurement(layer));
+                    state.mrms_measurement = Some(MrmsMeasurement::Needed);
+                }
+                continue;
+            }
+            if replay.playing {
+                if matches!(measurement, MrmsMeasurement::Loading) {
+                    self.overlay_requests.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .cancel(&RequestLane::MrmsMeasurement(layer));
+                }
+                state.mrms_measurement = Some(MrmsMeasurement::Playing);
+                continue;
+            }
+            if matches!(measurement, MrmsMeasurement::Playing) {
+                state.mrms_measurement = Some(MrmsMeasurement::Needed);
+            }
+            let settle = Duration::from_millis(250).saturating_sub(replay.last_step.elapsed());
+            let wait = match measurement {
+                MrmsMeasurement::Loading => continue,
+                MrmsMeasurement::Retry(at) => at.saturating_duration_since(Instant::now()),
+                _ => settle,
+            };
+            if !wait.is_zero() {
+                ctx.request_repaint_after(wait);
+                continue;
+            }
+            let Some((_, stamp)) = state.metadata.as_ref() else { continue; };
+            let Some(product) = stamp.source_identity.rsplitn(3, '/').nth(2) else { continue; };
+            let source = OverlaySource::MrmsMeasurement(layer, product.to_owned(), stamp.source_identity.clone());
+            state.mrms_measurement = Some(MrmsMeasurement::Loading);
+            self.spawn_overlay(ctx, source);
         }
     }
 
@@ -20083,7 +20657,7 @@ impl HookEchoApp {
         let Some(loop_state) = self.mrms_loops.iter_mut().find(|state| state.layer == layer) else { return false; };
         if loop_state.requested_at.is_none() || loop_state.loading || direction == 0 { return false; }
         if direction > 0 {
-            let Some(last) = loop_state.frames.last().map(|frame| frame.frame.stamp.valid_time) else { return false; };
+            let Some(last) = loop_state.frames.last().map(|frame| frame.stamp.valid_time) else { return false; };
             if last >= Utc::now() - chrono::Duration::minutes(3) {
                 loop_state.playing = false;
                 return false;
@@ -20092,7 +20666,7 @@ impl HookEchoApp {
             loop_state.follow_from = Some(last);
             loop_state.backward_from = None;
         } else {
-            let Some(first) = loop_state.frames.first().map(|frame| frame.frame.stamp.valid_time) else { return false; };
+            let Some(first) = loop_state.frames.first().map(|frame| frame.stamp.valid_time) else { return false; };
             loop_state.requested_at = Some(first - chrono::Duration::seconds(1));
             loop_state.backward_from = Some(first);
             loop_state.follow_from = None;
@@ -20519,15 +21093,16 @@ impl HookEchoApp {
         }));
     }
 
-    fn push_undo(&mut self, entry: UndoEntry) {
-        if self.undo_suspended { return; }
+    fn push_undo(&mut self, entry: UndoEntry) -> bool {
+        if self.undo_suspended { return false; }
         let size = serde_json::to_vec(&entry).map_or(usize::MAX, |bytes| bytes.len());
         const CAP: usize = 2 * 1024 * 1024;
-        if size > CAP { self.toast(ToastKind::Info, "This layout is too large for Undo"); return; }
+        if size > CAP { return false; }
         while self.undo_history.len() >= 16 || self.undo_history.iter().map(|(_, size)| size).sum::<usize>() + size > CAP {
             self.undo_history.pop_front();
         }
         self.undo_history.push_back((entry, size));
+        true
     }
 
     fn remember_layout(&mut self) {
@@ -20535,8 +21110,11 @@ impl HookEchoApp {
         let entry = UndoEntry::Layout {
             snapshot: self.capture_recovery_snapshot(),
             active_workspace: self.active_workspace.clone(),
+            case: None,
         };
-        self.push_undo(entry);
+        if !self.push_undo(entry) {
+            self.toast(ToastKind::Info, "This layout is too large for Undo");
+        }
     }
 
     fn undo_workspace_action(&mut self, ctx: &egui::Context) {
@@ -20545,7 +21123,7 @@ impl HookEchoApp {
         };
         self.undo_suspended = true;
         match entry {
-            UndoEntry::Layout { snapshot, active_workspace } => {
+            UndoEntry::Layout { snapshot, active_workspace, case } => {
                 self.restore_mode_session(snapshot.session, ctx);
                 if let Some(scene) = snapshot.scene {
                     self.restore_scene_state(*scene);
@@ -20557,6 +21135,21 @@ impl HookEchoApp {
                     view.timeline.playing = snapshot.playing[i];
                     view.timeline.speed = snapshot.speed[i];
                     view.timeline.loop_enabled = snapshot.loop_enabled[i];
+                }
+                if let Some(case) = case {
+                    self.strokes = case.strokes;
+                    self.draw_undo = case.draw_undo;
+                    self.draw_redo = case.draw_redo;
+                    self.draw_gesture_active = false;
+                    self.settings.bookmarks.retain(|bookmark| !case.added_bookmarks.contains(bookmark));
+                    self.radar_session = case.radar_session;
+                    self.analyst_session = case.analyst_session;
+                    self.workspace_return_session = case.return_workspace;
+                    for (view, archive) in self.views.iter_mut().zip(case.archives) {
+                        if let Some(archive) = archive {
+                            archive.restore(&mut view.timeline);
+                        }
+                    }
                 }
             }
             UndoEntry::Marker { marker, index } => {
@@ -21578,10 +22171,12 @@ impl HookEchoApp {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn export_active_field(&mut self, ext: &str) {
-        let frame = crate::render::FieldLayer::draw_order()
-            .rev()
-            .filter(|layer| self.views[self.active].fields_on.contains(layer))
-            .find_map(|layer| self.field_state(self.active, layer).and_then(|state| state.frame.clone()));
+        let state = self.top_measurement_field(self.active).map(|(_, state)| state);
+        if let Some(status) = state.and_then(FieldState::measurement_status) {
+            self.toast(ToastKind::Info, status);
+            return;
+        }
+        let frame = state.and_then(|state| state.frame.clone());
         let Some(frame) = frame else {
             self.toast(ToastKind::Info, "No scalar field is active");
             return;
@@ -21616,7 +22211,61 @@ impl HookEchoApp {
         }
     }
 
+    fn measure_region_field(&mut self, pane: usize) {
+        let [a, b] = self.region_points.as_slice() else { return; };
+        if pane >= self.views.len() {
+            self.region_pending_field = None;
+            return;
+        }
+        let mut choices = crate::render::FieldLayer::draw_order().rev().filter_map(|layer| {
+            self.enabled_field_opacity(pane, layer)?;
+            let state = self.field_state(pane, layer)?;
+            let descriptor = state.frame.as_ref().map(|frame| frame.descriptor)
+                .or_else(|| state.measurement_status().and_then(|_| layer.descriptor()))?;
+            (!matches!(descriptor.value_kind, wxdata::field::ValueKind::Categorical
+                | wxdata::field::ValueKind::Mask | wxdata::field::ValueKind::Vector))
+                .then_some((layer, state))
+        });
+        let Some((layer, state)) = choices.next() else {
+            self.region_pending_field = None;
+            return;
+        };
+        let Some(frame) = state.frame.as_ref() else {
+            self.region_pending_field = state.metadata.as_ref()
+                .map(|(_, stamp)| (pane, layer, stamp.source_identity.clone()));
+            return;
+        };
+        self.region_analysis = frame.statistics_in_box(*a, *b).map(|stats| RegionAnalysis {
+            product: frame.descriptor.short_name,
+            units: frame.descriptor.units,
+            valid: frame.stamp.valid_time,
+            stats,
+            correlation: choices.next().and_then(|(_, other)| {
+                let other = other.frame.as_ref()?;
+                frame.correlation_in_box(other, *a, *b).map(|stats| RegionCorrelation {
+                    product: other.descriptor.short_name,
+                    units: other.descriptor.units,
+                    stats,
+                })
+            }),
+        });
+        self.region_pending_field = None;
+    }
+
+    fn region_measurement_status(&self) -> Option<&'static str> {
+        let (pane, layer, key) = self.region_pending_field.as_ref()?;
+        let state = self.field_state(*pane, *layer);
+        if state.and_then(|state| state.metadata.as_ref()).is_none_or(|(_, stamp)| stamp.source_identity != *key) {
+            return Some("Scan changed · select the area again");
+        }
+        state.and_then(FieldState::measurement_status)
+    }
+
     fn export_region_stats(&mut self) {
+        if let Some(status) = self.region_measurement_status() {
+            self.toast(ToastKind::Info, status);
+            return;
+        }
         if self.region_analysis.is_none()
             && self.radar_scatter.is_none()
             && self.radar_time_series.is_none()
@@ -22026,55 +22675,68 @@ impl HookEchoApp {
                 self.toast(ToastKind::Success, format!("Imported {items} GIS features"));
             }
             Prepared::Case(case) => {
-                    self.apply_workspace(&case.workspace, ctx);
-                    self.strokes = case
-                        .annotations
-                        .into_iter()
-                        .map(|stroke| Stroke2d {
+                let mut added_bookmarks = Vec::new();
+                for bookmark in case.bookmarks {
+                    if !self.settings.bookmarks.contains(&bookmark) && !added_bookmarks.contains(&bookmark) {
+                        added_bookmarks.push(bookmark);
+                    }
+                }
+                let undo = UndoEntry::Layout {
+                    snapshot: self.capture_recovery_snapshot(),
+                    active_workspace: self.active_workspace.clone(),
+                    case: Some(Box::new(CaseUndo {
+                        strokes: self.strokes.clone(),
+                        draw_undo: self.draw_undo.clone(),
+                        draw_redo: self.draw_redo.clone(),
+                        added_bookmarks: added_bookmarks.clone(),
+                        radar_session: self.radar_session.clone(),
+                        analyst_session: self.analyst_session.clone(),
+                        return_workspace: self.workspace_return_session.clone(),
+                        archives: self.views.iter().map(CaseArchive::capture).collect(),
+                    })),
+                };
+                if !self.push_undo(undo) {
+                    self.toast(ToastKind::Error, "Save or clear your drawings first. This case would exceed the Undo limit.");
+                    return;
+                }
+                self.undo_suspended = true;
+                self.apply_workspace(&case.workspace, ctx);
+                self.undo_suspended = false;
+                self.strokes = case.annotations
+                    .into_iter()
+                    .map(|stroke| {
+                        let [r, g, b, a] = stroke.rgba;
+                        Stroke2d {
                             points: stroke.points,
-                            color: egui::Color32::from_rgba_unmultiplied(
-                                stroke.rgba[0],
-                                stroke.rgba[1],
-                                stroke.rgba[2],
-                                stroke.rgba[3],
-                            ),
+                            color: egui::Color32::from_rgba_unmultiplied(r, g, b, a),
                             width: stroke.width,
-                        })
-                        .collect();
-                    self.draw_undo.clear();
-                    self.draw_redo.clear();
-                    self.draw_gesture_active = false;
-                    for bookmark in case.bookmarks {
-                        if !self.settings.bookmarks.contains(&bookmark) {
-                            self.settings.bookmarks.push(bookmark);
                         }
+                    })
+                    .collect();
+                self.draw_undo.clear();
+                self.draw_redo.clear();
+                self.draw_gesture_active = false;
+                self.settings.bookmarks.extend(added_bookmarks);
+                for (view, pane) in self.views.iter_mut().zip(case.panes) {
+                    let pinned_objects = !pane.radar_objects.is_empty();
+                    if pinned_objects {
+                        let date = pane.selected_time.map(|time| time.date_naive()).unwrap_or(view.timeline.date);
+                        view.restore_replay_frames(pane.site, date,
+                            pane.radar_objects.into_iter().map(Identifier::new).collect());
                     }
-                    for (view, pane) in self.views.iter_mut().zip(case.panes) {
-                        let pinned_objects = !pane.radar_objects.is_empty();
-                        if pinned_objects {
-                            let date = pane.selected_time.map(|time| time.date_naive()).unwrap_or(view.timeline.date);
-                            view.restore_replay_frames(pane.site, date,
-                                pane.radar_objects.into_iter().map(Identifier::new).collect());
-                        }
-                        if let Some(time) = pane.selected_time {
-                            view.timeline.date = time.date_naive();
-                            view.timeline.playhead = view
-                                .timeline
-                                .frames
-                                .iter()
-                                .enumerate()
-                                .filter_map(|(index, frame)| {
-                                    frame.date_time().map(|at| (index, (at - time).abs()))
-                                })
-                                .min_by_key(|(_, distance)| *distance)
-                                .map(|(index, _)| index)
-                                .unwrap_or(0);
-                            // Live snapshots reopen by time once a completed archive is listed.
-                            view.timeline.seek_target = (!pinned_objects).then_some(time);
-                            view.timeline.following = false;
-                        }
+                    if let Some(time) = pane.selected_time {
+                        view.timeline.date = time.date_naive();
+                        view.timeline.playhead = view.timeline.frames.iter().enumerate()
+                            .filter_map(|(index, frame)| frame.date_time().map(|at| (index, (at - time).abs())))
+                            .min_by_key(|(_, distance)| *distance)
+                            .map(|(index, _)| index)
+                            .unwrap_or(0);
+                        // Live snapshots reopen by time once a completed archive is listed.
+                        view.timeline.seek_target = (!pinned_objects).then_some(time);
+                        view.timeline.following = false;
                     }
-                    self.toast(ToastKind::Success, format!("Opened case: {}", case.name));
+                }
+                self.toast(ToastKind::Success, format!("Opened case: {}", case.name));
             }
             Prepared::Icon { marker_id, name } => {
                 if let Some(marker) = self.settings.markers.iter_mut().find(|m| m.id == marker_id) {
@@ -23011,11 +23673,15 @@ fn linked_pane_presented(
 }
 
 fn radar_frame_painted(view: &MapView, shown: Option<&ShownKey>, token: u64, painted: u64) -> bool {
-    let Some(requested) = view.timeline.current() else { return false; };
+    view.timeline.current().is_some_and(|requested| view.displays_frame(requested))
+        && view.volume.as_ref().is_some_and(|volume| !volume.display_pending())
+        && current_radar_measurement_painted(view, shown, token, painted)
+}
+
+fn current_radar_measurement_painted(view: &MapView, shown: Option<&ShownKey>, token: u64, painted: u64) -> bool {
     let Some(volume) = &view.volume else { return false; };
     view.show_radar && view.timeline.forecast_hour().is_none()
         && token != 0 && painted == token
-        && view.displays_frame(requested) && !volume.display_pending()
         && shown.is_some_and(|shown| shown.0 == volume.name
             && shown.2 == view.tilt && shown.8 == view.selected_cut_ms()
             && (view.custom_product.is_some() && shown.9.is_some()
@@ -24308,6 +24974,7 @@ impl eframe::App for HookEchoApp {
         retain_prefetch_sites(&mut book(&self.prefetching), self.views.iter().filter_map(|view| view.site.as_deref()));
         self.poll_messages();
         self.poll_overlays();
+        self.sync_mrms_measurements(ctx);
         // Time-machine warnings + storm reports: swap in archived sets while scrubbed.
         self.sync_archive_warnings(ctx);
         self.sync_archive_lsr(ctx);
@@ -25511,13 +26178,22 @@ impl eframe::App for HookEchoApp {
                 pack.manifest.bytes = pack.bytes;
                 pack.manifest.finished = true;
                 pack.manifest.verified = true;
-                if pack.done < pack.total && pack.manifest.error.is_none() {
-                    pack.manifest.error = Some("Download cancelled; some tiles are missing".into());
+                let result = if let Some(error) = &pack.manifest.error {
+                    Err(anyhow::anyhow!("{error}"))
+                } else if pack.cancel.load(std::sync::atomic::Ordering::Relaxed) || !pack.manifest.ready() {
+                    Err(anyhow::anyhow!("Download cancelled; the saved map was kept"))
+                } else {
+                    crate::offline::save(pack.manifest.clone())
+                };
+                #[cfg(target_arch = "wasm32")]
+                if result.is_err() {
+                    if let Some(name) = pack.manifest.cache_name.take() {
+                        self.spawner.spawn(crate::offline::discard(name));
+                    }
                 }
-                let result = crate::offline::save(pack.manifest.clone());
                 self.chasepack = None;
                 if let Err(error) = result {
-                    self.toast(ToastKind::Error, format!("Could not save offline readiness: {error}"));
+                    self.toast(ToastKind::Error, format!("Could not save offline area: {error}"));
                 }
             } else {
                 ctx.request_repaint_after(std::time::Duration::from_millis(250));
@@ -26181,7 +26857,7 @@ impl eframe::App for HookEchoApp {
             }
         }
         if self.show_3d {
-            self.drain_volume3d(ctx);
+            let ready = self.sync_volume3d(ctx);
             let mut open = true;
             let before = self.vol3d.moment;
             let available = self.views[self.active].moments();
@@ -26195,6 +26871,7 @@ impl eframe::App for HookEchoApp {
                 &mut open,
                 &mut self.vol3d,
                 &mut self.vol3d_pending,
+                ready,
                 VOL3D_N as u32,
                 VOL3D_NZ as u32,
                 self.vol3d_range,
@@ -26206,9 +26883,7 @@ impl eframe::App for HookEchoApp {
             self.show_3d = open;
             if self.vol3d.moment != before {
                 self.vol3d.threshold_dbz = f32::NEG_INFINITY;
-                self.vol3d_key = None;
-                self.vol3d_pending = None;
-                self.build_volume3d();
+                ctx.request_repaint();
             }
         }
         if self.show_cappi {
@@ -26314,8 +26989,9 @@ impl eframe::App for HookEchoApp {
                 let locked_source = source.as_ref().filter(|_| self.lock_source_frame && source_loaded && !pending_seek);
                 if let Some(time) = self.views[active].linked_requested_time() {
                     let (following, playing) = (leader.following, leader.playing);
+                    let restore_shared_scene = leader.holds_shared_source();
                     for (i, view) in self.views.iter_mut().enumerate() {
-                        if i != active {
+                        if i != active && !(restore_shared_scene && view.timeline.holds_shared_source()) {
                             view.timeline.alignment_target = Some(time);
                             view.timeline.align_linked(time, locked_source, following, playing);
                         }
@@ -27203,6 +27879,37 @@ mod field_lut_tests {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn volume3d_late_result_cannot_replace_a_new_product_or_volume_revision() {
+        use super::{Arc, Moment, Volume3dJob, Volume3dKey, level2, poll_volume3d};
+        let fixture = || Arc::new(level2::decode_volume(
+            include_bytes!("../../wxdata/tests/data/kdmx-one-sweep.bin").to_vec(),
+        ).unwrap());
+        let scan = fixture();
+        let newer_scan = fixture();
+        let key = |scan, moment| Volume3dKey {
+            scan: Arc::downgrade(scan),
+            site: Some("KDMX".into()),
+            moment,
+        };
+        let requested = key(&newer_scan, Moment::Velocity);
+        for expired in [key(&scan, Moment::Velocity), key(&newer_scan, Moment::Reflectivity)] {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let mut job = Some(Volume3dJob { key: expired, rx });
+            assert!(poll_volume3d(&mut job, Some(&requested)).is_none());
+            assert!(job.is_some(), "keep one worker job until it finishes");
+            tx.send(Err(anyhow::anyhow!("old job completed"))).unwrap();
+            assert!(poll_volume3d(&mut job, Some(&requested)).is_none());
+            assert!(job.is_none(), "the latest request may start now");
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut job = Some(Volume3dJob { key: key(&newer_scan, Moment::Velocity), rx });
+        tx.send(Ok(wxdata::volume3d::Volume3d {
+            data: vec![42], n: 1, nz: 1, half_km: 150.0, top_km: 18.0, value_min: -64.0, value_max: 64.0,
+        })).unwrap();
+        assert_eq!(poll_volume3d(&mut job, Some(&requested)).unwrap().unwrap().data, [42]);
+    }
+
     #[test]
     fn xsection_new_transect_then_product_change_discards_incomplete_result() {
         use super::{Arc, Moment, Volume, build_xsection_for_points, level2};
@@ -28378,6 +29085,9 @@ mod tests {
             area: "Cleveland County".into(),
             description: "Move to shelter.".into(),
             instruction: "Take cover now.".into(),
+            provenance: Some(wxdata::overlay::AlertProvenance {
+                distribution: "NWS alert".into(), issuer: Some("NWS Norman OK".into()),
+            }),
             sent_at: None,
             expires: chrono::DateTime::parse_from_rfc3339("2026-09-22T18:00:00Z")
                 .ok().map(|time| time.with_timezone(&chrono::Utc)),
@@ -28401,12 +29111,19 @@ mod tests {
             detail: "bulletin".into(),
             alert: Some(alert),
         };
+        let mut international = feature.clone();
+        international.alert.as_mut().unwrap().provenance = Some(wxdata::overlay::AlertProvenance {
+            distribution: "MeteoAlarm".into(), issuer: Some("MeteoSwiss".into()),
+        });
         let json: serde_json::Value = serde_json::from_str(
-            &alerts_geojson(&[feature], (-99.0, 34.0, -96.0, 37.0)).unwrap(),
+            &alerts_geojson(&[feature, international], (-99.0, 34.0, -96.0, 37.0)).unwrap(),
         ).unwrap();
         assert_eq!(json["features"][0]["geometry"]["coordinates"].as_array().unwrap().len(), 2);
         assert_eq!(json["features"][0]["properties"]["event"], "Tornado Warning");
         assert_eq!(json["features"][0]["properties"]["id"], "urn:alert:1");
+        assert_eq!(json["features"][0]["properties"]["issuing_authority"], "NWS Norman OK");
+        assert_eq!(json["features"][1]["properties"]["source"], "MeteoAlarm");
+        assert_eq!(json["features"][1]["properties"]["issuing_authority"], "MeteoSwiss");
         assert!(alerts_geojson(&[], (-180.0, -90.0, 180.0, 90.0)).is_err());
     }
 

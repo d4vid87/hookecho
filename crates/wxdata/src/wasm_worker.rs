@@ -49,6 +49,10 @@ pub async fn bin_display(payload: Vec<u8>, object: &str) -> Result<Vec<u8>, Erro
     call_named("bin", payload, Some(object)).await
 }
 
+pub async fn build_volume3d(payload: Vec<u8>) -> Result<Vec<u8>, Error> {
+    call("volume3d", payload).await
+}
+
 /// Decode MRMS and prepare its display grid on the worker heap.
 pub async fn decode_mrms(payload: Vec<u8>, object: &str) -> Result<Vec<u8>, Error> {
     call_named("mrms", payload, Some(object)).await

@@ -94,22 +94,44 @@ impl HookEchoApp {
     }
 
     fn shared_scene(&mut self, mode: crate::workspace::SceneTimeMode) -> anyhow::Result<crate::workspace::SharedScene> {
-        let times = self.views.iter().enumerate().map(|(pane, view)| {
+        let mut times: Vec<_> = self.views.iter().enumerate().map(|(pane, view)| {
             if mode == crate::workspace::SceneTimeMode::Live { return None; }
             let field_time = view.fields_on.iter().filter_map(|layer|
                 self.field_state(pane, *layer).and_then(|state|
                     state.metadata.as_ref().map(|(_, stamp)| stamp.valid_time))).max();
             if view.show_radar {
-                view.displayed_time().or(view.timeline.selected_time()).or(field_time).or(view.satellite.time)
+                view.presented_time().or(view.displayed_time()).or(view.timeline.selected_time()).or(field_time).or(view.satellite.time)
             } else {
                 view.satellite.time.or(field_time).or(view.displayed_time()).or(view.timeline.selected_time())
             }
         }).collect();
         let mut workspace = self.capture_workspace();
         for pane in &mut workspace.panes { pane.abi_scene = Some(pane.abi_scene.unwrap_or(self.settings.abi_scene)); }
+        let mut radar_sources = Vec::new();
+        if mode == crate::workspace::SceneTimeMode::Exact {
+            for ((pane, view), time) in workspace.panes.iter_mut().zip(&self.views).zip(&mut times) {
+                let captured = (|| {
+                    let painted = view.painted_frame_details()?;
+                    let site = pane.site.as_deref()?;
+                    if painted["site"].as_str() != Some(site) { return None; }
+                    let source = crate::workspace::SceneRadarSource {
+                        object: painted["object"].as_str()?.into(),
+                        cut_end_ms: painted["selected_cut_end_ms"].as_i64(),
+                    };
+                    source.identifier(site)?;
+                    pane.tilt = usize::try_from(painted["tilt_index"].as_u64()?).ok()?;
+                    pane.moment = serde_json::from_value(painted["moment"].clone()).ok()?;
+                    *time = view.presented_time();
+                    Some(source)
+                })();
+                radar_sources.push(captured);
+            }
+        }
         let state = self.capture_scene_state();
-        crate::workspace::SharedScene::new(workspace, mode, times, state.filters,
-            state.products, state.lock_source_frame, state.link_satellite_times)
+        let mut scene = crate::workspace::SharedScene::new(workspace, mode, times, state.filters,
+            state.products, state.lock_source_frame, state.link_satellite_times)?;
+        if radar_sources.iter().any(Option::is_some) { scene.radar_sources = radar_sources; }
+        Ok(scene)
     }
 
     pub(in crate::app) fn capture_scene_state(&self) -> SceneState {

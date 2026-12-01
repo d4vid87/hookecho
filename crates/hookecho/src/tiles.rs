@@ -2733,8 +2733,10 @@ pub fn start_pack_download(
     jobs: Vec<PackJob>,
     cancel: Arc<AtomicBool>,
     tx: Sender<Result<u64, String>>,
+    #[cfg(target_arch = "wasm32")] cache_name: String,
 ) {
     let spawner = spawner.clone();
+    #[cfg(not(target_arch = "wasm32"))]
     let worker_spawner = spawner.clone();
     spawner.spawn(async move {
         if !crate::offline::within_budget(jobs.len() as u64, 0) {
@@ -2746,12 +2748,19 @@ pub fn start_pack_download(
             let _ = tx.send(Err(error.to_string()));
             return;
         }
+        #[cfg(target_arch = "wasm32")]
+        let expected = jobs.iter().map(|(url, _)| wxdata::net::fetch_url(url))
+            .collect::<std::collections::HashSet<_>>().len();
         let queue = Arc::new(Mutex::new(jobs.into_iter()));
         let bytes_used = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let client = reqwest::Client::builder().user_agent(USER_AGENT).build().expect("build reqwest client");
+        #[cfg(target_arch = "wasm32")]
+        let mut workers = Vec::with_capacity(4);
         for _ in 0..4 {
+            #[cfg(target_arch = "wasm32")]
+            let cache_name = cache_name.clone();
             let (queue, cancel, tx, client, bytes_used) = (queue.clone(), cancel.clone(), tx.clone(), client.clone(), bytes_used.clone());
-            worker_spawner.spawn(async move {
+            let worker = async move {
                 loop {
                     if cancel.load(Ordering::Relaxed) { break; }
                     let Some((url, path)) = queue.lock().unwrap().next() else { break };
@@ -2761,7 +2770,7 @@ pub fn start_pack_download(
                         anyhow::ensure!(total <= crate::offline::BYTE_LIMIT, "Area exceeds 50 MB; choose a smaller area");
                         anyhow::ensure!(!cancel.load(Ordering::Relaxed), "Download cancelled");
                         #[cfg(target_arch = "wasm32")]
-                        crate::offline::store_tile(&url, &bytes).await?;
+                        crate::offline::store_tile(&cache_name, &url, &bytes).await?;
                         #[cfg(not(target_arch = "wasm32"))]
                         {
                             if let Some(parent) = path.parent() { std::fs::create_dir_all(parent)?; }
@@ -2773,7 +2782,20 @@ pub fn start_pack_download(
                     if result.is_err() { cancel.store(true, Ordering::Relaxed); }
                     let _ = tx.send(result.map_err(|e| e.to_string()));
                 }
-            });
+            };
+            #[cfg(target_arch = "wasm32")]
+            workers.push(worker);
+            #[cfg(not(target_arch = "wasm32"))]
+            worker_spawner.spawn(worker);
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            futures_util::future::join_all(workers).await;
+            if !cancel.load(Ordering::Relaxed) {
+                if let Err(error) = crate::offline::complete(&cache_name, expected).await {
+                    let _ = tx.send(Err(error.to_string()));
+                }
+            }
         }
     });
 }

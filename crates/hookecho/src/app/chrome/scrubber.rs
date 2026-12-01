@@ -127,9 +127,7 @@ impl HookEchoApp {
         #[cfg(target_arch = "wasm32")]
         let mut save_pack = false;
         #[cfg(target_arch = "wasm32")]
-        let mut load_pack: Option<crate::webcache::Pack> = None;
-        #[cfg(target_arch = "wasm32")]
-        let (packs, pack_status) = (self.packs(), self.pack_status());
+        let mut load_pack = None;
         // Soonest rain arrival and the DVR buffer depth ride the pill: both are about time, and
         // both used to sit in an always-on chip in the opposite corner.
         let rain = self
@@ -353,8 +351,6 @@ impl HookEchoApp {
 
                             let result = history_controls(ui, t, &mut loop_frames, max_loop,
                                 #[cfg(target_arch = "wasm32")] &mut radar_memory_mib,
-                                #[cfg(target_arch = "wasm32")] &packs,
-                                #[cfg(target_arch = "wasm32")] pack_status.as_deref(),
                             );
                             go_head |= result.go_live;
                             #[cfg(target_arch = "wasm32")]
@@ -438,7 +434,7 @@ impl HookEchoApp {
                 self.save_offline_pack(ctx);
             }
             if let Some(p) = load_pack {
-                self.load_offline_pack(&p);
+                self.load_offline_pack(p);
             }
         }
         if let Some(r) = scrub_rect {
@@ -873,7 +869,7 @@ pub(super) struct HistoryActions {
     #[cfg(target_arch = "wasm32")]
     pub save_pack: bool,
     #[cfg(target_arch = "wasm32")]
-    pub load_pack: Option<crate::webcache::Pack>,
+    pub load_pack: Option<std::sync::Arc<crate::webcache::Pack>>,
 }
 
 /// One history menu shared by the existing scrubber and radar workspace.
@@ -884,8 +880,6 @@ pub(super) fn history_controls(
     loop_frames: &mut usize,
     max_loop: usize,
     #[cfg(target_arch = "wasm32")] radar_memory_mib: &mut usize,
-    #[cfg(target_arch = "wasm32")] packs: &[crate::webcache::Pack],
-    #[cfg(target_arch = "wasm32")] pack_status: Option<&str>,
 ) -> HistoryActions {
     let mut result = HistoryActions::default();
     ui.horizontal(|ui| {
@@ -969,14 +963,15 @@ pub(super) fn history_controls(
         {
             result.save_pack = true;
         }
-        for p in packs {
+        let packs = crate::webcache::known_packs(ui.ctx());
+        for p in packs.iter() {
             ui.horizontal(|ui| {
-                if ui.button(p.label()).clicked() {
+                if ui.add_enabled(p.available, egui::Button::new(p.label())).clicked() {
                     result.load_pack = Some(p.clone());
                 }
                 if ui.add_enabled(!crate::webcache::is_saving(), egui::Button::new("\u{d7}").small()).on_hover_text("Delete").clicked() {
                     result.load_pack = None;
-                    crate::webcache::spawn_remove(p.key());
+                    crate::webcache::spawn_remove(p.key(), ui.ctx());
                 }
             });
         }
@@ -987,7 +982,7 @@ pub(super) fn history_controls(
         if !damaged.is_empty() {
             ui.weak("Save this loop again for the same radar and date to replace a damaged replay.");
         }
-        if let Some(msg) = pack_status {
+        if let Some(msg) = crate::webcache::status() {
             ui.weak(msg);
         }
     }

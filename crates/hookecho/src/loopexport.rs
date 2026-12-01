@@ -58,6 +58,13 @@ pub enum LoopFormat {
     Mp4,
 }
 
+fn frame_delay_ms(fps: f32, format: LoopFormat) -> u32 {
+    let milliseconds = 1000.0 / crate::settings::SourceAnimationSpeeds::sanitize(fps);
+    // Both GIF encoders store delay in hundredths of a second.
+    let quantum = if format == LoopFormat::Gif { 10.0 } else { 1.0 };
+    (milliseconds / quantum).round() as u32 * quantum as u32
+}
+
 pub struct Manifest<'a> {
     pub site: Option<&'a str>,
     pub product: &'a str,
@@ -74,7 +81,7 @@ fn manifest_path(path: &Path) -> std::path::PathBuf {
     path.with_file_name(name)
 }
 
-pub fn write_manifest(path: &Path, info: &Manifest<'_>, sources: &[String]) -> anyhow::Result<()> {
+fn write_manifest(path: &Path, info: &Manifest<'_>, delay_ms: u32, sources: &[String]) -> anyhow::Result<()> {
     let frames: Vec<_> = sources
         .iter()
         .map(|source| {
@@ -95,7 +102,7 @@ pub fn write_manifest(path: &Path, info: &Manifest<'_>, sources: &[String]) -> a
             "product": info.product,
             "units": info.units,
             "tilt_index": info.tilt,
-            "playback_fps": info.fps,
+            "playback_fps": 1000.0 / f64::from(delay_ms),
             "view": { "center_lon_lat": info.center, "zoom": info.zoom },
             "frames": frames,
         }))?,
@@ -232,7 +239,8 @@ pub fn encode_export(frames: &[RgbaImage], format: LoopFormat, path: &Path, info
     let temporary = ExportDirectory::new(parent)?;
     let name = path.file_name().ok_or_else(|| anyhow::anyhow!("Invalid export filename"))?;
     let staged = temporary.0.join(name);
-    let delays = vec![(1000.0 / info.fps.clamp(0.1, 15.0)) as u32; frames.len()];
+    let delay_ms = frame_delay_ms(info.fps, format);
+    let delays = vec![delay_ms; frames.len()];
     match format {
         LoopFormat::Gif => {
             validate_gif_frames(frames, &delays)?;
@@ -242,7 +250,7 @@ pub fn encode_export(frames: &[RgbaImage], format: LoopFormat, path: &Path, info
         LoopFormat::Mp4 => encode_mp4_controlled(frames, &delays, &staged, control)?,
     }
     control.check()?;
-    write_manifest(&staged, info, sources)?;
+    write_manifest(&staged, info, delay_ms, sources)?;
     control.check()?;
     publish_export(&staged, path, &manifest_path(&staged), &manifest_path(path))?;
     Ok(())
@@ -303,7 +311,7 @@ extern "C" {
         frames: &js_sys::Array,
         width: u32,
         height: u32,
-        fps: f32,
+        delay_ms: u32,
         progress: &js_sys::Function,
     ) -> js_sys::Promise;
     #[wasm_bindgen::prelude::wasm_bindgen(js_namespace = window, js_name = __hookechoExportGif)]
@@ -340,9 +348,10 @@ pub fn begin_browser_export(frames: Vec<RgbaImage>, fps: f32, format: LoopFormat
     let progress = wasm_bindgen::closure::Closure::wrap(Box::new(move |done: u32| {
         control.progress(done as usize);
     }) as Box<dyn FnMut(u32)>);
+    let delay_ms = frame_delay_ms(fps, format);
     let promise = match format {
-        LoopFormat::Gif => export_browser_gif(&js_frames, width, height, (1000.0 / fps.clamp(0.1, 15.0)) as u32, progress.as_ref().unchecked_ref()),
-        LoopFormat::Mp4 => export_browser_video(&js_frames, width, height, fps, progress.as_ref().unchecked_ref()),
+        LoopFormat::Gif => export_browser_gif(&js_frames, width, height, delay_ms, progress.as_ref().unchecked_ref()),
+        LoopFormat::Mp4 => export_browser_video(&js_frames, width, height, delay_ms, progress.as_ref().unchecked_ref()),
     };
     let cancel = js_sys::Reflect::get(&promise, &"cancel".into()).map_err(|_| "Export cancellation unavailable")?
         .dyn_into::<js_sys::Function>().map_err(|_| "Export cancellation unavailable")?;
@@ -558,20 +567,32 @@ mod tests {
                 product: "REF",
                 units: "dBZ",
                 tilt: 0,
-                fps: 4.0,
+                fps: 15.0,
                 center: [-97.2, 35.3],
                 zoom: 8.0,
             },
+            frame_delay_ms(15.0, LoopFormat::Gif),
             &["KTLX20240526_011000_V06".into()],
         )
         .unwrap();
         let value: serde_json::Value =
             serde_json::from_slice(&std::fs::read(dir.join("loop.gif.json")).unwrap()).unwrap();
         assert_eq!(value["schema"], "hookecho.loop/v1");
+        assert_eq!(value["playback_fps"].as_f64().unwrap(), 1000.0 / 70.0);
         assert_eq!(
             value["frames"][0]["valid_time"],
             "2024-05-26T01:10:00+00:00"
         );
+    }
+
+    #[test]
+    fn export_respects_the_playback_speed_range() {
+        for format in [LoopFormat::Gif, LoopFormat::Mp4] {
+            assert_eq!(frame_delay_ms(0.5, format), 2_000);
+            assert_eq!(frame_delay_ms(4.0, format), 250);
+            assert_eq!(frame_delay_ms(20.0, format), 50);
+            assert_eq!(frame_delay_ms(f32::NAN, format), 250);
+        }
     }
 
     #[test]

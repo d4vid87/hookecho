@@ -109,10 +109,44 @@ pub struct SharedScene {
     pub workspace: Workspace,
     pub time_mode: SceneTimeMode,
     pub times: Vec<Option<chrono::DateTime<chrono::Utc>>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub radar_sources: Vec<Option<SceneRadarSource>>,
     pub filters: crate::app::OverlayFilters,
     pub products: SceneProducts,
     pub lock_source_frame: bool,
     pub link_satellite_times: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SceneRadarSource {
+    pub object: String,
+    pub cut_end_ms: Option<i64>,
+}
+
+impl SceneRadarSource {
+    /// This name can be fetched without the recipient's configured provider listing it first.
+    pub(crate) fn identifier(&self, site: &str) -> Option<wxdata::level2::Identifier> {
+        use wxdata::sites::Network;
+        let name = self.object.strip_prefix(site)?;
+        let (stamp, suffix) = name.split_at_checked(15)?;
+        if !stamp.is_ascii() || stamp.as_bytes()[8] != b'_' || !stamp[..8].bytes().chain(stamp[9..].bytes()).all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d_%H%M%S").ok()?;
+        let allowed = match wxdata::sites::network(site) {
+            Network::Nexrad => {
+                let version = suffix.strip_suffix(".gz").unwrap_or(suffix);
+                suffix == "_IEM.bz2" || version.is_empty() || version.strip_prefix("_V")
+                    .is_some_and(|digits| digits.len() == 2 && digits.bytes().all(|b| b.is_ascii_digit()))
+            }
+            Network::Tdwr => suffix == "_TDWR",
+            Network::Dwd => suffix == "_DWD",
+            Network::Opera => suffix == "_OPERA" || suffix.strip_prefix("_OPERA~")
+                .is_some_and(|revision| revision.len() == 12 && revision.bytes().all(|b| b.is_ascii_digit())),
+        };
+        allowed.then(|| wxdata::level2::Identifier::new(self.object.clone()))
+    }
 }
 
 impl SharedScene {
@@ -152,7 +186,7 @@ impl SharedScene {
             }
         }
         if time_mode == SceneTimeMode::Live { times.fill(None); }
-        let scene = Self { version: 1, workspace, time_mode, times, filters, products,
+        let scene = Self { version: 1, workspace, time_mode, times, radar_sources: Vec::new(), filters, products,
             lock_source_frame, link_satellite_times };
         scene.validate()?;
         Ok(scene)
@@ -249,6 +283,23 @@ impl SharedScene {
             },
         }
         for time in self.times.iter().flatten() { validate_scene_time(*time)?; }
+        if !self.radar_sources.is_empty() {
+            anyhow::ensure!(self.time_mode == SceneTimeMode::Exact && self.radar_sources.len() == ws.panes.len(),
+                "Invalid scene radar sources");
+            for ((pane, time), source) in ws.panes.iter().zip(&self.times).zip(&self.radar_sources) {
+                let Some(source) = source else { continue };
+                let start = pane.site.as_deref().and_then(|site| source.identifier(site))
+                    .and_then(|id| id.date_time()).ok_or_else(|| anyhow::anyhow!("Invalid shared radar object"))?;
+                validate_scene_time(start)?;
+                anyhow::ensure!(pane.show_radar && time.is_some(), "Shared radar object has no radar pane time");
+                if let Some(ms) = source.cut_end_ms {
+                    let cut = chrono::DateTime::from_timestamp_millis(ms)
+                        .ok_or_else(|| anyhow::anyhow!("Invalid shared radar cut"))?;
+                    validate_scene_time(cut)?;
+                    anyhow::ensure!((cut - start).abs() <= chrono::Duration::hours(1), "Invalid shared radar cut");
+                }
+            }
+        }
         let f = &self.filters;
         anyhow::ensure!(f.outlook_day <= 8 && f.fire_weather_day <= 8
             && f.wssi_day <= 4 && f.winter_snow_day <= 3 && f.winter_ice_day <= 3
@@ -264,16 +315,33 @@ impl SharedScene {
 
     /// Discard any previous playback cursor before applying a public scene to an existing pane.
     pub fn apply_times(&self, views: &mut [MapView]) {
-        for ((view, time), (direction, speed)) in views.iter_mut().zip(&self.times).zip(&self.products.storm_motion) {
+        for (index, ((view, time), (direction, speed))) in views.iter_mut().zip(&self.times).zip(&self.products.storm_motion).enumerate() {
             view.storm_dir_deg = *direction;
             view.storm_speed_kt = *speed;
             view.timeline = Default::default();
+            view.cut_selection = None;
+            view.recovery_cut = None;
             if let Some(time) = time {
                 view.timeline.date = time.date_naive();
                 view.timeline.following = false;
                 view.timeline.playing = false;
                 view.timeline.seek_target = Some(*time);
             }
+            let Some(source) = self.radar_sources.get(index).and_then(Option::as_ref) else { continue };
+            let Some(id) = view.site.as_deref().and_then(|site| source.identifier(site)) else { continue };
+            let Some(start) = id.date_time() else { continue };
+            view.timeline.date = start.date_naive();
+            view.timeline.seek_target = Some(start);
+            if let Some(end) = source.cut_end_ms {
+                let cut = crate::view::RecoveryCut { site: view.site.clone(), volume_ms: start.timestamp_millis(),
+                    selection: (end, view.moment, view.tilt) };
+                if view.volume.as_ref().is_some_and(|volume| volume.name == id.name()) {
+                    view.restore_cut(cut, start);
+                } else {
+                    view.recovery_cut = Some(cut);
+                }
+            }
+            view.timeline.shared_source = Some(id);
         }
     }
 }
@@ -342,6 +410,32 @@ mod scene_tests {
             cpc_period: Some(wxdata::cpc::Period::Day8To14), ..Default::default() };
         SharedScene::new(workspace, mode, vec![Some(at(12)), Some(at(13)), Some(at(14)), Some(at(15))],
             filters, products, true, false).unwrap()
+    }
+
+    #[test]
+    fn exact_radar_source_survives_a_later_cut_and_a_different_archive_catalog() {
+        let mut scene = scene(SceneTimeMode::Exact);
+        scene.times[0] = Some(at(12) + chrono::Duration::minutes(4));
+        scene.radar_sources = vec![Some(SceneRadarSource {
+            object: "KTLX20261101_120000_V06".into(),
+            cut_end_ms: scene.times[0].map(|time| time.timestamp_millis()),
+        }), None, None, None];
+        let decoded = SharedScene::decode(&scene.encode().unwrap()).unwrap();
+        let mut views: Vec<_> = decoded.workspace.panes.iter().map(|pane| {
+            let mut view = MapView::new(None, crate::render::mercator::Camera::at_lonlat(0.0, 0.0, 3.0));
+            pane.apply(&mut view);
+            view
+        }).collect();
+        decoded.apply_times(&mut views);
+        let view = &mut views[0];
+        view.timeline.seed_shared_source();
+        assert_eq!(view.timeline.current().unwrap().name(), "KTLX20261101_120000_V06");
+        view.timeline.set_frames(vec![wxdata::level2::Identifier::new("KTLX20261101_120500_IEM.bz2".into())],
+            ("KTLX".into(), at(12).date_naive()));
+        assert_eq!(view.timeline.current().unwrap().name(), "KTLX20261101_120000_V06");
+        assert_eq!(view.recovery_cut.as_ref().map(|cut| cut.selection.0), scene.radar_sources[0].as_ref().unwrap().cut_end_ms);
+        scene.radar_sources[0].as_mut().unwrap().object = "KTLX20261101_120000/../private".into();
+        assert!(scene.encode().is_err());
     }
 
     #[test]

@@ -37,3 +37,18 @@ test('invalid imported documents fail only their job and allow the next import',
   assert.equal(replies[0].fatal, false);
   assert.deepEqual([...new Uint8Array(replies[1].ok)], [8]);
 });
+
+test('3D radar builds use the volume worker export and transfer the voxel bytes', async () => {
+  const replies = [];
+  const context = vm.createContext({
+    self: {postMessage: (...args) => replies.push(args)}, performance, WebAssembly, Uint8Array,
+    wasm: {build_volume3d(bytes) {
+      assert.deepEqual([...bytes], [1, 2, 3]);
+      return new Uint8Array([9, 12]);
+    }, decode_archive2() { throw new Error('3D request went to the archive decoder'); }},
+  });
+  vm.runInContext(`${source}\nready = Promise.resolve(wasm);`, context);
+  await context.self.onmessage({data: {id: 3, op: 'volume3d', bytes: new Uint8Array([1, 2, 3]).buffer}});
+  assert.deepEqual([...new Uint8Array(replies[0][0].ok)], [9, 12]);
+  assert.equal(replies[0][1][0], replies[0][0].ok);
+});

@@ -622,9 +622,14 @@ impl MrmsField {
     }
 
     pub fn decimated(self, max_dim: usize) -> MrmsField {
+        self.decimated_display(max_dim).unwrap_or(self)
+    }
+
+    /// Max-pool an oversized display grid while borrowing its native values.
+    pub fn decimated_display(&self, max_dim: usize) -> Option<MrmsField> {
         let factor = self.nx.max(self.ny).div_ceil(max_dim);
         if factor <= 1 {
-            return self; // already fits — hand the grid straight back, no copy
+            return None;
         }
         let nx = self.nx.div_ceil(factor);
         let ny = self.ny.div_ceil(factor);
@@ -665,7 +670,7 @@ impl MrmsField {
         for (oy, row) in values.chunks_mut(nx).enumerate() {
             pool_row(oy, row);
         }
-        MrmsField {
+        Some(MrmsField {
             values,
             nx,
             ny,
@@ -674,7 +679,7 @@ impl MrmsField {
             lat_north: self.lat_north,
             lat_south: self.lat_south,
             time: self.time,
-        }
+        })
     }
 }
 
@@ -971,12 +976,11 @@ fn decode_gz(
 
 fn prepare_display(product: &str, field: &MrmsField, max_dim: Option<usize>) -> Option<MrmsField> {
     let max_dim = max_dim?;
-    (field.nx.max(field.ny) > max_dim).then(|| {
-        match descriptor_for_product(product).map(|descriptor| descriptor.value_kind) {
-            Some(ValueKind::Categorical | ValueKind::Mask) => field.subsampled(max_dim),
-            _ => field.clone().decimated(max_dim),
-        }
-    })
+    match descriptor_for_product(product).map(|descriptor| descriptor.value_kind) {
+        Some(ValueKind::Categorical | ValueKind::Mask) =>
+            (field.nx.max(field.ny) > max_dim).then(|| field.subsampled(max_dim)),
+        _ => field.decimated_display(max_dim),
+    }
 }
 
 /// Decode an MRMS worker request while preserving the native field for sampling and analysis.
@@ -1006,6 +1010,34 @@ async fn latest_key(http: &reqwest::Client, product: &str) -> anyhow::Result<Str
         .ok()
         .and_then(|g| g.as_ref().and_then(|m| m.get(product).cloned()));
     let today = chrono::Utc::now().date_naive();
+    let listed = latest_key_at(product, today, known, |url, current| async move {
+        fetch_listing(http, &url, current.as_deref()).await
+    }).await;
+    let Ok(mut seen) = LAST_SEEN.lock() else { return listed; };
+    let keys = seen.get_or_insert_with(Default::default);
+    let current = keys.get(product);
+    match listed {
+        Ok(key) => {
+            if let Some(current) = current.filter(|current| key_time(current) >= key_time(&key)) {
+                return Ok(current.clone());
+            }
+            keys.insert(product.to_owned(), key.clone());
+            Ok(key)
+        }
+        Err(error) => current.cloned().ok_or(error),
+    }
+}
+
+async fn latest_key_at<F, Fut>(
+    product: &str,
+    today: chrono::NaiveDate,
+    known: Option<String>,
+    mut fetch: F,
+) -> anyhow::Result<String>
+where
+    F: FnMut(String, Option<String>) -> Fut,
+    Fut: std::future::Future<Output = anyhow::Result<Option<String>>>,
+{
     for day in [today, today.pred_opt().unwrap_or(today)] {
         let prefix = format!("{product}/{}/", day.format("%Y%m%d"));
         // `start-after` only helps within the folder the known key belongs to.
@@ -1014,14 +1046,13 @@ async fn latest_key(http: &reqwest::Client, product: &str) -> anyhow::Result<Str
             _ => String::new(),
         };
         let url = format!("{BUCKET}/?list-type=2&prefix={prefix}&max-keys=2000{after}");
-        let current = known.as_deref().filter(|key| key.starts_with(&prefix));
-        let Ok(result) = fetch_listing(http, &url, current).await else {
+        let current = known.as_ref().filter(|key| key.starts_with(&prefix));
+        let Ok(result) = fetch(url, current.cloned()).await else {
             continue;
         };
-        if let Some(key) = result {
-            if let Ok(mut g) = LAST_SEEN.lock() {
-                g.get_or_insert_with(Default::default)
-                    .insert(product.to_string(), key.clone());
+        if let Some(key) = result.filter(|key| key.starts_with(&prefix) && key_time(key).is_some()) {
+            if let Some(current) = known.filter(|current| key_time(current) > key_time(&key)) {
+                return Ok(current);
             }
             return Ok(key);
         }
@@ -1226,6 +1257,22 @@ pub fn key_time(key: &str) -> Option<chrono::DateTime<chrono::Utc>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn current_day_listing_failure_keeps_the_freshest_known_mrms_key() {
+        let yesterday = format!("{REFLECTIVITY}/20261129/MRMS_Reflectivity_20261129-235800.grib2.gz");
+        let current = format!("{REFLECTIVITY}/20261130/MRMS_Reflectivity_20261130-000200.grib2.gz");
+        let date = chrono::NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+        let listing = |url: String, _: Option<String>| {
+            std::future::ready(if url.contains("/20261130/") {
+                Err(anyhow::anyhow!("HTTP 503"))
+            } else {
+                Ok(Some(yesterday.clone()))
+            })
+        };
+        assert_eq!(latest_key_at(REFLECTIVITY, date, Some(current.clone()), listing).await.unwrap(), current);
+        assert_eq!(latest_key_at(REFLECTIVITY, date, None, listing).await.unwrap(), yesterday);
+    }
 
     /// A message that declares more bytes than it carries used to send the decoder scanning for
     /// sections that were never there — minutes of CPU on 28 bytes (found by fuzzing).

@@ -25,9 +25,15 @@ export function validLocation(place) {
   return !!place && typeof place.label === 'string' && place.label.length < 160 && Number.isFinite(place.lat) && Math.abs(place.lat) <= 90 && Number.isFinite(place.lon) && Math.abs(place.lon) <= 180 && typeof place.site === 'string' && /^K[A-Z0-9]{3}$|^P[A-Z0-9]{3}$|^T[A-Z0-9]{3}$/.test(place.site);
 }
 
+export function alertExpires(properties) {
+  const expires = Date.parse(properties.expires);
+  const ends = Date.parse(properties.ends);
+  return Number.isFinite(ends) ? Math.min(ends, expires) : expires;
+}
+
 export function alertState(features, now = Date.now()) {
   if (!Array.isArray(features) || features.some(f => !f?.properties || typeof f.properties.event !== 'string' || !Number.isFinite(Date.parse(f.properties.expires)))) throw new Error('Invalid alert response');
-  const active = features.map(f => f.properties).filter(p => p.status === 'Actual' && p.messageType !== 'Cancel' && Date.parse(p.ends || p.expires) > now);
+  const active = features.map(f => f.properties).filter(p => p.status === 'Actual' && p.messageType !== 'Cancel' && alertExpires(p) > now);
   const rank = { Extreme: 0, Severe: 1, Moderate: 2, Minor: 3, Unknown: 4 };
   return active.sort((a,b) => (rank[a.severity] ?? 4) - (rank[b.severity] ?? 4));
 }

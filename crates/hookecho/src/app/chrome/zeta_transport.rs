@@ -93,10 +93,10 @@ impl HookEchoApp {
             .is_some_and(|loop_state| loop_state.reverse_playback);
         let mrms_last_time = self.mrms_loops.iter()
             .find(|loop_state| !radar_visible && Some(loop_state.layer) == field)
-            .and_then(|loop_state| loop_state.frames.last().map(|frame| frame.frame.stamp.valid_time));
+            .and_then(|loop_state| loop_state.frames.last().map(|frame| frame.stamp.valid_time));
         let mrms_first_time = self.mrms_loops.iter()
             .find(|loop_state| !radar_visible && Some(loop_state.layer) == field)
-            .and_then(|loop_state| loop_state.frames.first().map(|frame| frame.frame.stamp.valid_time));
+            .and_then(|loop_state| loop_state.frames.first().map(|frame| frame.stamp.valid_time));
         let mrms_error = self.mrms_loops.iter()
             .find(|loop_state| !radar_visible && Some(loop_state.layer) == field)
             .and_then(|loop_state| loop_state.error.clone());
@@ -218,8 +218,6 @@ impl HookEchoApp {
         let mut mrms_follow_change = None;
         let mut mrms_reverse_change = None;
         #[cfg(target_arch = "wasm32")]
-        let (packs, pack_status) = (self.packs(), self.pack_status());
-        #[cfg(target_arch = "wasm32")]
         let mut save_pack = false;
         #[cfg(target_arch = "wasm32")]
         let mut load_pack = None;
@@ -272,8 +270,6 @@ impl HookEchoApp {
                                 ui.label("Archive date (UTC)");
                                 let result = super::scrubber::history_controls(ui, &mut self.views[idx].timeline, &mut loop_frames, max_loop,
                                     #[cfg(target_arch = "wasm32")] &mut radar_memory_mib,
-                                    #[cfg(target_arch = "wasm32")] &packs,
-                                    #[cfg(target_arch = "wasm32")] pack_status.as_deref(),
                                 );
                                 if result.go_live { action = Some(PaletteAction::GoLive); }
                                 #[cfg(target_arch = "wasm32")]
@@ -682,7 +678,7 @@ impl HookEchoApp {
                 self.save_offline_pack(ctx);
             }
             if let Some(pack) = load_pack {
-                self.load_offline_pack(&pack);
+                self.load_offline_pack(pack);
             }
         }
         self.mobile_occlusion.push(area.response.rect);

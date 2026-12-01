@@ -43,6 +43,8 @@ pub struct Timeline {
     pub live_window: usize,
     /// The (site, date) the current `frames` were listed for — detects a stale listing.
     pub frames_key: Option<(String, NaiveDate)>,
+    #[cfg(target_arch = "wasm32")]
+    pub offline_replay: Option<std::sync::Arc<crate::webcache::Pack>>,
     /// TDWR UTC archive hours still awaiting a successful listing for this key.
     pub missing_tdwr_hours: u32,
     /// A frame listing is in flight.
@@ -50,6 +52,7 @@ pub struct Timeline {
     /// After the next listing lands, snap the playhead to the frame nearest this time (event
     /// jump / archive deep-link). Cleared once applied.
     pub seek_target: Option<DateTime<Utc>>,
+    pub(crate) shared_source: Option<Identifier>,
     /// Recovery cursors wait for a nonempty listing instead of trusting old frame indices.
     pub seek_forecast_hour: Option<u8>,
     pub replay_time_range: Option<(DateTime<Utc>, DateTime<Utc>)>,
@@ -86,6 +89,7 @@ pub(crate) struct ExportCursor {
     following: bool,
     playing: bool,
     seek_target: Option<DateTime<Utc>>,
+    shared_source: Option<Identifier>,
     seek_forecast_hour: Option<u8>,
     replay_times: Option<(DateTime<Utc>, DateTime<Utc>)>,
     cut_playback: bool,
@@ -98,6 +102,7 @@ impl ExportCursor {
         timeline.following = self.following;
         timeline.playing = self.playing;
         timeline.seek_target = self.seek_target;
+        timeline.shared_source = self.shared_source.clone();
         timeline.seek_forecast_hour = self.seek_forecast_hour;
         timeline.cut_playback = self.cut_playback;
         timeline.cut_index = self.cut_index;
@@ -140,9 +145,12 @@ impl Default for Timeline {
             loop_enabled: true,
             live_window: 10,
             frames_key: None,
+            #[cfg(target_arch = "wasm32")]
+            offline_replay: None,
             missing_tdwr_hours: 0,
             listing: false,
             seek_target: None,
+            shared_source: None,
             seek_forecast_hour: None,
             replay_time_range: None,
             replay_span_min: 0,
@@ -184,6 +192,7 @@ impl Timeline {
             following: self.following,
             playing: self.playing,
             seek_target: self.seek_target,
+            shared_source: self.shared_source.clone(),
             seek_forecast_hour: self.seek_forecast_hour,
             replay_times: self.replay.and_then(|(start, end)| {
                 self.frames.get(start)?.date_time().zip(self.frames.get(end)?.date_time())
@@ -236,6 +245,8 @@ impl Timeline {
     /// clamps it into range (so appended live frames don't move a scrubbed view). A listing for
     /// a different site never keeps the old index.
     pub fn set_frames(&mut self, mut frames: Vec<Identifier>, key: (String, NaiveDate)) {
+        #[cfg(target_arch = "wasm32")]
+        { self.offline_replay = None; }
         // A listing for a different site is a different axis: index N of one radar's day is not
         // the same moment as index N of another's. Carrying the playhead index across a site
         // switch is what drops a live loop hours into the archive — the loop window is a dozen
@@ -243,6 +254,14 @@ impl Timeline {
         let forecast = self.forecast_hour();
         let switched_site = self.frames_key.as_ref().is_some_and(|(s, _)| *s != key.0);
         let selected = self.current().cloned();
+        let shared = self.shared_source.as_ref().filter(|source| self.holds_shared_source()
+            && source.site() == Some(key.0.as_str()) && source.date_time().is_some_and(|time| time.date_naive() == key.1));
+        if let Some(source) = shared {
+            if !frames.contains(source) {
+                let at = frames.partition_point(|frame| frame.date_time() < source.date_time());
+                frames.insert(at, source.clone());
+            }
+        }
         if self.following {
             if let Some(head) = self.frames.last().filter(|id| id.name().ends_with("_LIVE")
                 && id.site() == Some(key.0.as_str())
@@ -280,7 +299,8 @@ impl Timeline {
         // a site switch can arrive empty, and taking the seek there dropped it on the floor and
         // left the pane parked at the end of the day.
         if let Some(target) = self.seek_target {
-            if let Some(i) = self.nearest_frame(target) {
+            if let Some(i) = shared.and_then(|source| self.frames.iter().position(|frame| frame == source))
+                .or_else(|| self.nearest_frame(target)) {
                 self.seek_target = None;
                 self.playhead = i;
                 self.following = false;
@@ -323,6 +343,21 @@ impl Timeline {
         self.pin_to_live_window();
     }
 
+    /// Keep per-pane sources from a paused shared scene until playback or navigation resumes.
+    pub(crate) fn holds_shared_source(&self) -> bool {
+        !self.following && !self.playing && self.shared_source.as_ref().is_some_and(|source| {
+            source.date_time().is_some_and(|time| time.date_naive() == self.date)
+                && (self.current() == Some(source) || source.date_time() == self.seek_target)
+        })
+    }
+
+    pub(crate) fn seed_shared_source(&mut self) {
+        // The source is already validated. Fetch it even if the day catalogue is down.
+        if self.frames.is_empty() && self.holds_shared_source() {
+            self.frames.extend(self.shared_source.iter().cloned());
+        }
+    }
+
     pub fn set_tdwr_frames(&mut self, mut frames: Vec<Identifier>, key: (String, NaiveDate), missing_hours: u32) {
         if self.frames_key.as_ref() == Some(&key) && self.missing_tdwr_hours != 0 {
             if let Some((from, to)) = self.replay {
@@ -341,7 +376,8 @@ impl Timeline {
         }
         frames.sort_unstable_by(|a, b| a.name().cmp(b.name()));
         frames.dedup();
-        let waiting_seek = self.seek_target.filter(|time| missing_hours & (1 << time.hour()) != 0);
+        let waiting_seek = self.seek_target.filter(|time| !self.holds_shared_source()
+            && missing_hours & (1 << time.hour()) != 0);
         if waiting_seek.is_some() { self.seek_target = None; }
         self.set_frames(frames, key);
         if waiting_seek.is_some() { self.seek_target = waiting_seek; }
@@ -502,6 +538,7 @@ impl Timeline {
 
     /// Step `delta` slots (observed frames + forecast tail), un-pinning and pausing playback.
     pub fn step(&mut self, delta: i32) {
+        self.shared_source = None;
         self.seek_target = None;
         self.seek_forecast_hour = None;
         self.replay_time_range = None;
@@ -576,6 +613,7 @@ impl Timeline {
     }
 
     pub fn scrub_to(&mut self, slot: usize, fraction_in_slot: f32) {
+        if self.shared_source.take().is_some() { self.seek_target = None; }
         let same_volume = slot == self.playhead;
         self.playhead = slot;
         self.playing = false;
@@ -622,6 +660,9 @@ impl Timeline {
 
     /// Jump to the newest frame and re-pin to live.
     pub fn go_head(&mut self) {
+        #[cfg(target_arch = "wasm32")]
+        { self.offline_replay = None; }
+        self.shared_source = None;
         self.date = Utc::now().date_naive();
         self.seek_target = None;
         self.seek_forecast_hour = None;
@@ -635,6 +676,7 @@ impl Timeline {
 
     /// Jump to the oldest frame.
     pub fn go_begin(&mut self) {
+        self.shared_source = None;
         self.seek_target = None;
         self.seek_forecast_hour = None;
         self.replay_time_range = None;
@@ -728,6 +770,7 @@ impl Timeline {
 
     pub(crate) fn advance_volume(&mut self, next: Option<usize>) {
         if let Some(next) = next {
+            self.shared_source = None;
             let reached_head = next > self.playhead && next + 1 >= self.frames.len();
             self.playhead = next;
             if self.replay.is_none() && reached_head && !self.following {

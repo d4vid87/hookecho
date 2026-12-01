@@ -59,7 +59,7 @@ version = "0.4.3"
 
 [dependencies.serde]
 version = "1.0.228"
-features = ["derive"]
+features = ["derive", "rc"]
 optional = true
 
 [dependencies.sha2]

@@ -168,7 +168,7 @@ self.addEventListener("activate", (e) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((k) => k !== CACHE && k !== TILES && k !== "hookecho-offline-maps-v1" && !k.startsWith("voice-"))
+          keys.filter((k) => k !== CACHE && k !== TILES && k !== "hookecho-offline-maps-v1" && !k.startsWith("hookecho-offline-maps-v1-") && !k.startsWith("voice-"))
             .map((k) => caches.delete(k)),
         ),
       )

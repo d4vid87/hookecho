@@ -320,6 +320,8 @@ pub fn parse_watches(json: &str) -> anyhow::Result<Vec<GeoFeature>> {
                     area: String::new(),
                     description: String::new(),
                     instruction: String::new(),
+                    provenance: Some(crate::overlay::AlertProvenance::new("NOAA Storm Prediction Center",
+                        if office.is_empty() { "NOAA Storm Prediction Center" } else { office })),
                     sent_at: None,
                     expires,
                     max_hail_in: None,

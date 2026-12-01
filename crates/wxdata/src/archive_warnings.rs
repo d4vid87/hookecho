@@ -62,6 +62,7 @@ pub fn parse(json: &str) -> anyhow::Result<Vec<GeoFeature>> {
             area: get("wfo").to_string(),
             description: detail.clone(),
             instruction: String::new(),
+            provenance: Some(crate::overlay::AlertProvenance::new("Iowa Environmental Mesonet", get("wfo"))),
             sent_at: None,
             expires,
             max_hail_in: None,

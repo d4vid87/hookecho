@@ -2,13 +2,15 @@
 //! (radar-relative km) for GPU raymarching. Reuses the same 4/3-earth beam geometry and
 //! per-column vertical interpolation as the cross-section reconstruction.
 
-use crate::level2::BinnedSweep;
+use crate::level2::{BinnedSweep, Moment, Scan};
+use std::sync::Arc;
 use crate::xsection::{beam_height_km, sample_profile};
 
 /// A regular Cartesian reflectivity grid centered on the radar. `data` is the normalized
 /// reflectivity index (`0` = empty, `2..=255` = dBZ over the REF range), laid out
 /// `x + n*y + n*n*z` so it uploads directly as a `width=n, height=n, depth=nz` 3D texture.
 /// x = east, y = north, z = up.
+#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize))]
 pub struct Volume3d {
     pub data: Vec<u8>,
     pub n: usize,
@@ -91,6 +93,41 @@ pub fn build(
         value_min,
         value_max,
     })
+}
+
+/// Prepare both the polar tilts and the Cartesian grid away from map input.
+pub async fn prepare(scan: Arc<Scan>, moment: Moment, n: usize, nz: usize) -> anyhow::Result<Volume3d> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+        crate::task::blocking_limited(&SLOTS, move || build_scan(&scan, moment, n, nz)).await?
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let request = postcard::to_allocvec(&(scan.as_ref(), moment, n, nz))?;
+        let bytes = crate::task::timeout(
+            std::time::Duration::from_secs(60), crate::wasm_worker::build_volume3d(request),
+        )
+        .await?
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
+        Ok(postcard::from_bytes(&bytes)?)
+    }
+}
+
+fn build_scan(scan: &Scan, moment: Moment, n: usize, nz: usize) -> anyhow::Result<Volume3d> {
+    let tilts = crate::level2::elevation_angles(scan);
+    let sweeps: Vec<_> = (0..tilts.len())
+        .filter_map(|tilt| crate::level2::bin_scan(scan, moment, tilt).ok())
+        .collect();
+    build(&sweeps, n, nz, 150.0, 18.0)
+        .ok_or_else(|| anyhow::anyhow!("No usable sweeps for this 3D product"))
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn build_worker(payload: Vec<u8>) -> anyhow::Result<Vec<u8>> {
+    let (scan, moment, n, nz): (Scan, Moment, usize, usize) = postcard::from_bytes(&payload)?;
+    anyhow::ensure!((2..=192).contains(&n) && (2..=48).contains(&nz), "Invalid 3D radar grid dimensions");
+    Ok(postcard::to_allocvec(&build_scan(&scan, moment, n, nz)?)?)
 }
 
 /// A constant-altitude PPI (CAPPI): an `n × n` horizontal slice of reflectivity (dBZ) at a fixed
@@ -212,6 +249,20 @@ mod tests {
             value_min,
             value_max,
         }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[tokio::test]
+    async fn prepared_volume_matches_original_tilt_build() {
+        let scan = Arc::new(crate::level2::decode_volume(
+            include_bytes!("../tests/data/kdmx-one-sweep.bin").to_vec(),
+        ).unwrap());
+        let moment = Moment::Reflectivity;
+        let sweeps = [crate::level2::bin_scan(&scan, moment, 0).unwrap()];
+        let expected = build(&sweeps, 16, 8, 150.0, 18.0).unwrap();
+        let actual = prepare(scan, moment, 16, 8).await.unwrap();
+        assert_eq!(actual.data, expected.data);
+        assert_eq!((actual.value_min, actual.value_max), (expected.value_min, expected.value_max));
     }
 
     #[test]

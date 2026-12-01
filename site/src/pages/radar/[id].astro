@@ -74,12 +74,8 @@ const liteLink =
 const isTdwr = site?.network === "tdwr";
 const network = site?.network ?? "nexrad";
 const loop = site ? `https://img.hookecho.io/snapshot.png?site=${site.id}` : "";
-// Where to go if our origin is not answering. RIDGE has a loop for WSR-88Ds and nothing for
-// anyone else, and an empty fallback tells LiveMosaic to hide the figure instead.
-const loopFallback =
-  site && network === "nexrad"
-    ? `https://radar.weather.gov/ridge/standard/${site.id}_loop.gif`
-    : "";
+// RIDGE publishes base reflectivity stills and loops for WSR-88Ds.
+const ridge = site && network === "nexrad" ? `https://radar.weather.gov/ridge/standard/${site.id}` : "";
 // Distances, warnings and the units below all turn on this one question, the same one the app
 // asks of the pane on screen.
 const metric = site ? site.country !== "US" : props.country !== "US";
@@ -119,9 +115,9 @@ const net = NETWORKS[network];
       title={`${site.id} radar — ${place} | HookEcho`}
       description={
         network === "tdwr"
-          ? `Live terminal Doppler weather radar for ${site.id} at ${place}: the fast, high-resolution TDWR scan, active warnings near the site, and the full loop in HookEcho.`
+          ? `Live terminal Doppler weather radar for ${site.id} at ${place}: the fast, high-resolution TDWR scan, active alerts at the site, and the full loop in HookEcho.`
           : network === "nexrad"
-            ? `Live NEXRAD radar for ${site.id}, the WSR-88D at ${place}: the current loop, active warnings near the site, and every tilt of the Level 2 volume in HookEcho.`
+            ? `Live NEXRAD radar for ${site.id}, the WSR-88D at ${place}: the current loop, active alerts at the site, and every tilt of the Level 2 volume in HookEcho.`
             : `Live weather radar for ${site.id} at ${place}, ${net.blurb} — every elevation angle of the volume, opened in HookEcho.`
       }
       image={`https://img.hookecho.io/snapshot.png?site=${site.id}`}
@@ -143,8 +139,8 @@ const net = NETWORKS[network];
             </p>
           ) : network === "nexrad" ? (
             <p class="lede">
-              The WSR-88D at {place}. Below is the National Weather Service's own loop for this
-              radar; open it in HookEcho for every tilt of the Level 2 volume, velocity, dual-pol
+              The WSR-88D at {place}. View the latest radar image below. Open it in HookEcho for
+              every tilt of the Level 2 volume, velocity, dual-pol
               and the archive back to 1991.
             </p>
           ) : (
@@ -155,12 +151,11 @@ const net = NETWORKS[network];
             </p>
           )}
 
-          {/* The count comes from api.weather.gov, which knows about US warnings and nothing
-              else — so the pill is US-only rather than a permanent honest zero. */}
+          {/* The NWS point feed covers U.S. stations. */}
           {!metric && (
             <div class="warnbox">
-              <p class="warnings" data-point={`${site.lat},${site.lon}`} data-tz={site.tz}>
-                <span class="count">—</span> active warnings over this radar
+              <p class="warnings" data-point={`${site.lat},${site.lon}`} data-tz={site.tz} role="status">
+                Checking active alerts at this radar…
               </p>
               <ul class="warnlist" hidden />
             </div>
@@ -181,26 +176,31 @@ const net = NETWORKS[network];
           </div>
 
           {loop && (
-            <div class="view" data-site={site.id} data-nexrad={network === "nexrad" ? "1" : ""}>
-              <div class="chips">
-                <button type="button" class="chip on" data-product="REF">
-                  Reflectivity
-                </button>
-                <button type="button" class="chip" data-product="VEL">
-                  Velocity
-                </button>
-                {network === "nexrad" && (
-                  <button type="button" class="chip play" data-play>
-                    ▶ Play the last half hour
-                  </button>
-                )}
-              </div>
+            <div class="view" data-site={site.id}>
               <LiveMosaic
                 src={loop}
-                fallback={loopFallback}
+                fallback={ridge && `${ridge}_0.gif`}
+                loopFallback={ridge && `${ridge}_loop.gif`}
+                fallbackCaption={`${site.id} reflectivity still from the National Weather Service.`}
                 alt={`The current radar scan from ${site.id} at ${place}`}
                 caption={`${site.id} base reflectivity, the current volume, rendered by HookEcho.`}
-              />
+                station={site.id}
+                radarLink={appLink}
+              >
+                <div class="chips" slot="controls">
+                  <button type="button" class="chip on" data-product="REF" aria-pressed="true">
+                    Reflectivity
+                  </button>
+                  <button type="button" class="chip" data-product="VEL" aria-pressed="false">
+                    Velocity
+                  </button>
+                  {network === "nexrad" && (
+                    <button type="button" class="chip play" data-play aria-pressed="false">
+                      ▶ Play the last half hour
+                    </button>
+                  )}
+                </div>
+              </LiveMosaic>
             </div>
           )}
 
@@ -338,105 +338,108 @@ const net = NETWORKS[network];
 }
 
 <script>
-  // Warnings whose polygon covers the radar itself — the honest reading of "over this site", and
-  // one request. Same no-Accept-header rule as the landing ticker: the API's preflight only
-  // allows API-Key and User-Agent.
-  const el = document.querySelector<HTMLElement>(".warnings");
-  const point = el?.dataset.point;
-  const slot = el?.querySelector(".count");
-  if (el && point && slot) {
-    fetch(`https://api.weather.gov/alerts/active?point=${point}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((d) => {
-        const features = d?.features ?? [];
-        slot.textContent = String(features.length);
-        el.classList.toggle("hot", features.length > 0);
+  import { alertExpires, alertState } from "../../scripts/weather-data.js";
 
-        // The same response the count came from already carries every warning in force. Naming
-        // them costs no extra request and answers the question the number only raises.
-        const list = document.querySelector<HTMLElement>(".warnlist");
-        if (!list || !features.length) return;
-        const tz = el.dataset.tz ?? undefined;
-        const when = (iso: string) => {
-          const d = new Date(iso);
-          return Number.isNaN(+d)
-            ? ""
-            : d.toLocaleString(undefined, {
-                timeZone: tz,
-                weekday: "short",
-                hour: "numeric",
-                minute: "2-digit",
-              });
-        };
-        list.innerHTML = "";
-        for (const f of features.slice(0, 8)) {
-          const p = f.properties ?? {};
-          const li = document.createElement("li");
-          const head = document.createElement("strong");
-          head.textContent = p.event ?? "Alert";
-          li.append(head);
-          const rest = document.createElement("span");
-          const until = p.ends || p.expires;
-          rest.textContent = [p.areaDesc, until && `until ${when(until)}`]
-            .filter(Boolean)
-            .join(" · ");
-          li.append(rest);
-          list.append(li);
-        }
-        list.hidden = false;
-      })
-      .catch(() => {});
-  }
-
-  // Reflectivity or velocity, and the loop only when somebody asks for it. Six hundred crawled
-  // pages each auto-playing a six-render loop is how one crawl becomes an outage; the still is
-  // the default and a click is the gate.
-  const view = document.querySelector<HTMLElement>(".view");
-  const fig = view?.querySelector<HTMLElement>(".mosaic");
-  const shot = fig?.querySelector("img");
-  const id = view?.dataset.site;
-  if (view && fig && shot && id) {
-    let product = "REF";
-    let playing = false;
-    const origin = "https://img.hookecho.io";
-    const t = () => Math.floor(Date.now() / (5 * 60 * 1000));
-    const draw = () => {
-      const path = playing ? "loop.gif" : "snapshot.png";
-      const url = `${origin}/${path}?site=${id}&product=${product}`;
-      const caption = fig.querySelector("figcaption");
-      if (caption) {
-        const what = product === "VEL" ? "base velocity" : "base reflectivity";
-        caption.textContent = playing
-          ? `${id} ${what}, the last half hour, rendered by HookEcho.`
-          : `${id} ${what}, the current volume, rendered by HookEcho.`;
-      }
-      // dataset.src is what LiveMosaic's refresh timer reads, so it has to follow.
-      fig.dataset.src = url;
-      shot.src = `${url}&t=${t()}`;
-    };
-    view.querySelectorAll<HTMLButtonElement>(".chip[data-product]").forEach((chip) =>
-      chip.addEventListener("click", () => {
-        product = chip.dataset.product!;
-        view
-          .querySelectorAll(".chip[data-product]")
-          .forEach((c) => c.classList.toggle("on", c === chip));
-        draw();
-      }),
-    );
-    view.querySelector<HTMLButtonElement>("[data-play]")?.addEventListener("click", (e) => {
-      playing = !playing;
-      (e.currentTarget as HTMLElement).textContent = playing
-        ? "■ Back to the current scan"
-        : "▶ Play the last half hour";
-      draw();
+  const status = document.querySelector<HTMLElement>(".warnings");
+  const list = document.querySelector<HTMLElement>(".warnlist");
+  const point = status?.dataset.point;
+  if (status && list && point) {
+    type Alert = { event: string; area: string; expires: number; category: string };
+    const categories = ["warning", "watch", "advisory", "other alert"];
+    const plurals: Record<string, string> = { watch: "watches", advisory: "advisories" };
+    const plural = (count: number, singular: string) =>
+      `${count} ${count === 1 ? singular : plurals[singular] ?? singular + "s"}`;
+    let alerts: Alert[] = [];
+    let loaded = false;
+    let failed = false;
+    let pending = false;
+    let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+    const localTime = new Intl.DateTimeFormat(undefined, {
+      timeZone: status.dataset.tz || undefined,
+      weekday: "short",
+      hour: "numeric",
+      minute: "2-digit",
     });
 
-    // Somewhere to come back to. Written here, read by /radar/.
+    const render = () => {
+      clearTimeout(expiryTimer);
+      const now = Date.now();
+      alerts = alerts.filter((alert) => alert.expires > now);
+      const counts = new Map<string, number>();
+      for (const alert of alerts) counts.set(alert.category, (counts.get(alert.category) ?? 0) + 1);
+      const breakdown = categories.flatMap((category) => {
+        const count = counts.get(category);
+        return count ? [plural(count, category)] : [];
+      });
+      status.classList.toggle("hot", counts.has("warning"));
+      if (!loaded) {
+        status.textContent = failed ? "Alert feed unavailable." : "Checking active alerts at this radar…";
+      } else if (failed) {
+        status.textContent = alerts.length
+          ? `Alert feed unavailable · ${plural(alerts.length, "last reported alert")} · ${breakdown.join(" · ")}`
+          : "Alert feed unavailable. Check the National Weather Service for current alerts.";
+      } else {
+        status.textContent = [`${plural(alerts.length, "active alert")} at this radar`, ...breakdown].join(" · ");
+      }
+
+      list.replaceChildren();
+      list.hidden = !alerts.length;
+      for (const alert of alerts.slice(0, 8)) {
+        const item = document.createElement("li");
+        const name = document.createElement("strong");
+        name.textContent = alert.event;
+        const detail = document.createElement("span");
+        detail.textContent = [alert.area, `until ${localTime.format(alert.expires)}`].filter(Boolean).join(" · ");
+        item.append(name, detail);
+        list.append(item);
+      }
+      if (alerts.length) {
+        const nextExpiry = Math.min(...alerts.map((alert) => alert.expires));
+        expiryTimer = setTimeout(render, Math.min(nextExpiry - now, 2_147_483_647));
+      }
+    };
+
+    const refresh = async () => {
+      if (pending || document.visibilityState !== "visible") return;
+      pending = true;
+      try {
+        // A simple GET works with the NWS API's cross-origin header policy.
+        const response = await fetch(`https://api.weather.gov/alerts/active?point=${point}`, {
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (!response.ok) throw new Error(`NWS alerts returned ${response.status}`);
+        const data = await response.json();
+        alerts = alertState(data?.features).map((properties) => {
+          const category = properties.event.match(/\b(warning|watch|advisory)$/i)?.[1].toLowerCase() ?? "other alert";
+          return { event: properties.event, category, area: properties.areaDesc ?? "", expires: alertExpires(properties) };
+        });
+        alerts.sort((a, b) => categories.indexOf(a.category) - categories.indexOf(b.category));
+        loaded = true;
+        failed = false;
+      } catch {
+        failed = true;
+      } finally {
+        pending = false;
+        render();
+      }
+    };
+
+    void refresh();
+    setInterval(refresh, 5 * 60 * 1000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") return;
+      render();
+      void refresh();
+    });
+  }
+
+  const siteId = document.querySelector<HTMLElement>(".view")?.dataset.site;
+  if (siteId) {
     try {
       const seen: string[] = JSON.parse(localStorage.getItem("hookecho:recent") ?? "[]");
       localStorage.setItem(
         "hookecho:recent",
-        JSON.stringify([id, ...seen.filter((s) => s !== id)].slice(0, 5)),
+        JSON.stringify([siteId, ...seen.filter((s) => s !== siteId)].slice(0, 5)),
       );
     } catch {}
   }
@@ -461,6 +464,7 @@ const net = NETWORKS[network];
     gap: 0.4rem;
     max-width: 60ch;
   }
+  .warnlist[hidden] { display: none; }
   .warnlist li {
     display: flex;
     flex-wrap: wrap;
@@ -494,7 +498,6 @@ const net = NETWORKS[network];
     color: var(--text-dim);
     font-size: 0.95rem;
   }
-  .warnings .count { font-size: var(--text-lg); font-weight: 700; color: var(--text); }
   /* An active warning is the one thing on this page that should be loud. */
   .warnings.hot {
     border-color: transparent;
@@ -502,7 +505,7 @@ const net = NETWORKS[network];
       linear-gradient(var(--surface-1), var(--surface-1)) padding-box,
       var(--ramp-hot) border-box;
   }
-  .warnings.hot .count { color: var(--ramp-5); }
+  .warnings.hot { color: var(--text); }
   .facts {
     display: grid;
     gap: 1rem;

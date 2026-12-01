@@ -12,35 +12,7 @@ impl HookEchoApp {
 
     pub(in crate::app) fn radar_health(&self) -> SourceHealth {
         let v = &self.views[self.active];
-        let age = v.displayed_time().map(|time| {
-            (chrono::Utc::now() - time)
-                .to_std()
-                .unwrap_or_default()
-        });
-        let source = v
-            .site
-            .as_deref()
-            .map_or_else(|| "Radar".to_string(), |site| format!("{site} radar"));
-        let source = v
-            .volume
-            .as_ref()
-            .and_then(|volume| volume.live_status.as_ref())
-            .map_or(source.clone(), |status| {
-                format!("{source} · {}", status.summary())
-            });
-        SourceHealth {
-            source,
-            fetching: v.loading,
-            last_attempt: v.last_poll.map(|t| t.elapsed()),
-            last_success: age,
-            data_age: age,
-            last_failure: v.error.as_ref().map(|_| std::time::Duration::ZERO),
-            error: v.error.clone(),
-            freshness_window: std::time::Duration::from_secs(120),
-            cadence: std::time::Duration::from_secs(120),
-            successes: u64::from(v.volume.is_some()),
-            failures: u64::from(v.error.is_some()),
-        }
+        radar_health_for(v, chrono::Utc::now())
     }
 
     pub(crate) fn palette_health(&self, action: PaletteAction) -> Option<SourceHealth> {
@@ -1617,4 +1589,52 @@ impl HookEchoApp {
         }
         out
     }
+}
+
+
+fn radar_health_for(view: &MapView, now: DateTime<Utc>) -> SourceHealth {
+    let age = view.presented_time().and_then(|time| (now - time).to_std().ok());
+    let painted_site = view.painted_frame_details().and_then(|frame| frame["site"].as_str());
+    let requested = view.site.as_deref();
+    let mut source = requested.map_or_else(|| "Radar".to_owned(), |site| format!("{site} radar"));
+    if let Some(painted) = painted_site.filter(|site| Some(*site) != requested) {
+        source.push_str(&format!(" · showing {painted}"));
+    }
+    SourceHealth {
+        source,
+        fetching: view.loading,
+        last_attempt: view.last_poll.map(|time| time.elapsed()),
+        last_success: view.last_radar_receipt.map(|time| time.elapsed()),
+        data_age: age,
+        last_failure: view.error.as_ref().map(|_| Duration::ZERO),
+        error: view.error.clone(),
+        freshness_window: Duration::from_secs(120),
+        cadence: Duration::from_secs(120),
+        successes: u64::from(view.last_radar_receipt.is_some()),
+        failures: u64::from(view.error.is_some()),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn radar_health_distinguishes_archive_age_from_recent_receipt_and_station_switch() {
+    let mut view = MapView::new(Some("KFWS".into()), crate::render::mercator::Camera::at_lonlat(-97.0, 33.0, 8.0));
+    let archive = DateTime::from_timestamp(1_300_000_000, 0).unwrap();
+    let now = archive + chrono::Duration::days(1000);
+    use nexrad_model::data::{PulseWidth, VolumeCoveragePattern};
+    let vcp = VolumeCoveragePattern::new(
+        212, 0, 0.5, PulseWidth::Short, false, 0, false, 0, false, false, 0, false, false, vec![],
+    );
+    view.show_volume(Arc::new(wxdata::level2::Scan::new(vcp, Vec::new())), "KFWS-fixture".into(), archive);
+    view.stage_presentation(921);
+    view.acknowledge_presentation(921);
+    view.last_radar_receipt = Some(Instant::now());
+    let health = radar_health_for(&view, now);
+    assert_eq!(health.data_age, Some(Duration::from_secs(1000 * 86_400)));
+    assert!(health.last_success.unwrap() < Duration::from_secs(1));
+    view.site = Some("KTLX".into());
+    view.begin_station_switch();
+    let health = radar_health_for(&view, now);
+    assert_eq!(health.source, "KTLX radar · showing KFWS");
+    assert!(health.last_success.is_none());
 }

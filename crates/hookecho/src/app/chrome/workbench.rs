@@ -193,10 +193,9 @@ impl HookEchoApp {
             let product = view.velocity_processing_label(self.settings.dealias_velocity)
                 .unwrap_or_else(|| view.moment.short_name());
             let active = i == self.active;
-            let layer = crate::render::FieldLayer::draw_order()
-                .rev()
-                .find(|layer| view.fields_on.contains(layer));
-            let field = layer.and_then(|layer| self.field_state(i, layer)?.frame.as_ref());
+            let visible = self.top_measurement_field(i);
+            let layer = visible.map(|(layer, _)| layer);
+            let field = visible.and_then(|(_, state)| state.frame.as_ref());
             let health = layer.and_then(|layer| if layer.is_pane_field() { Some(self.request_health(RequestLane::PaneField(i, layer))) } else { self.palette_health(PaletteAction::ToggleField(layer)) })
                 .map(|health| format!(" · {}", crate::ui::layers_panel::health_look(health.state()).0))
                 .unwrap_or_default();
@@ -218,7 +217,11 @@ impl HookEchoApp {
                     frame.stamp.valid_time.format("%H:%M UTC"),
                     quality,
                 )
-            }).or_else(|| view.presented_time().map(|time| {
+            }).or_else(|| visible.and_then(|(layer, state)| {
+                let (_, stamp) = state.metadata.as_ref()?;
+                Some(format!("{} · valid {} · {}", layer.descriptor()?.short_name,
+                    stamp.valid_time.format("%H:%M UTC"), state.measurement_status()?))
+            })).or_else(|| view.presented_time().map(|time| {
                 let displayed = view.displayed_station().unwrap_or("Unknown radar");
                 format!("{displayed} · {product} · valid {}", time.format("%H:%M UTC"))
             })).unwrap_or_else(|| format!("{site} · {product} · waiting for data")) + &health;
@@ -251,6 +254,9 @@ impl HookEchoApp {
                         ui.strong(name);
                         let stamp = frame.map(|frame| &frame.stamp)
                             .or_else(|| state.and_then(|state| state.metadata.as_ref().map(|(_, stamp)| stamp)));
+                        if let Some(status) = state.and_then(super::FieldState::measurement_status) {
+                            ui.weak(status);
+                        }
                         if let Some(stamp) = stamp {
                             for line in provenance_lines(stamp, radar, chrono::Utc::now()) { ui.label(line); }
                             if !self.field_aligned(i, layer) {

@@ -252,6 +252,7 @@ fn build_alert(
         area: get("areaDesc").to_string(),
         description: get("description").to_string(),
         instruction: get("instruction").to_string(),
+        provenance: Some(crate::overlay::AlertProvenance::new("NWS alert", get("senderName"))),
         sent_at: chrono::DateTime::parse_from_rfc3339(get("sent"))
             .ok()
             .map(|d| d.with_timezone(&chrono::Utc)),
@@ -863,6 +864,7 @@ mod tests {
             area: String::new(),
             description: String::new(),
             instruction: String::new(),
+            provenance: None,
             sent_at: None,
             expires: None,
             max_hail_in: None,
@@ -928,6 +930,7 @@ mod tests {
             area: String::new(),
             description: String::new(),
             instruction: String::new(),
+            provenance: None,
             sent_at: None,
             expires: None,
             max_hail_in: None,

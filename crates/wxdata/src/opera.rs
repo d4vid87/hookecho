@@ -525,8 +525,10 @@ pub async fn fetch_volume_at(http: &reqwest::Client, frame: &Identifier) -> anyh
     let xml = listing(http, index_url(meta.state, &meta.id.to_ascii_lowercase(), time)).await?;
     let group = groups_in(&xml, meta).into_iter().find(|group| key_minute(&group[0]) == Some(time))
         .ok_or_else(|| anyhow::anyhow!("OPERA frame incomplete or expired"))?;
-    fetch_group(http, meta, group, None, time).await?
-        .ok_or_else(|| anyhow::anyhow!("OPERA frame unavailable"))
+    let complete = fetch_group(http, meta, group, None, time).await?
+        .ok_or_else(|| anyhow::anyhow!("OPERA frame unavailable"))?;
+    anyhow::ensure!(!frame.name().contains("~") || complete.0 == frame.name(), "OPERA frame revision unavailable");
+    Ok(complete)
 }
 
 /// The newest volume for `id`, assembled from the objects EUMETNET published for it.

@@ -21,11 +21,22 @@ pub struct MapPack {
     pub saved_at: i64,
     #[serde(default)]
     pub vector_template: Option<String>,
+    #[cfg(target_arch = "wasm32")]
+    #[serde(default)]
+    pub cache_name: Option<String>,
     #[serde(skip)]
     pub verified: bool,
 }
 
 impl MapPack {
+    #[cfg(target_arch = "wasm32")]
+    fn browser_cache(&self) -> &str {
+        const LEGACY: &str = "hookecho-offline-maps-v1";
+        self.cache_name.as_deref()
+            .filter(|name| name.strip_prefix(LEGACY).is_some_and(|suffix| suffix.starts_with('-')))
+            .unwrap_or(LEGACY)
+    }
+
     pub fn ready(&self) -> bool {
         self.verified && self.finished && self.error.is_none()
             && !self.files.is_empty() && self.completed == self.files.len() as u64
@@ -51,6 +62,19 @@ fn read_manifest() -> Option<String> {
     { web_sys::window()?.local_storage().ok()??.get_item("hookecho.offline-map").ok()? }
 }
 
+#[cfg(target_arch = "wasm32")]
+fn persisted_cache() -> Option<String> {
+    let old: MapPack = serde_json::from_str(&read_manifest()?).ok()?;
+    Some(old.browser_cache().to_owned())
+}
+
+fn still_published(pack: &MapPack) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    { persisted_cache().as_deref() == Some(pack.browser_cache()) }
+    #[cfg(not(target_arch = "wasm32"))]
+    { let _ = pack; true }
+}
+
 fn persist(pack: &MapPack) -> anyhow::Result<()> {
     let json = serde_json::to_string(&pack)?;
     #[cfg(not(target_arch = "wasm32"))]
@@ -72,8 +96,14 @@ fn persist(pack: &MapPack) -> anyhow::Result<()> {
 
 pub fn save(pack: MapPack) -> anyhow::Result<()> {
     let mut current = state().lock().unwrap();
+    #[cfg(target_arch = "wasm32")]
+    let retired = persisted_cache().filter(|name| name != pack.browser_cache());
     persist(&pack)?;
     *current = Some(Arc::new(pack));
+    #[cfg(target_arch = "wasm32")]
+    if let Some(name) = retired {
+        wasm_bindgen_futures::spawn_local(discard(name));
+    }
     Ok(())
 }
 
@@ -123,7 +153,7 @@ pub fn verify(spawner: &crate::rt::Spawner, ctx: egui::Context) {
         for (url, path) in &pack.files {
             let kind = TileKind::from_cache_path(std::path::Path::new(path));
             #[cfg(target_arch = "wasm32")]
-            let valid = read_tile(url).await.ok().flatten().is_some_and(|bytes| kind.validate(&bytes).is_ok());
+            let valid = read_tile(pack.browser_cache(), url).await.ok().flatten().is_some_and(|bytes| kind.validate(&bytes).is_ok());
             #[cfg(not(target_arch = "wasm32"))]
             let valid = {
                 let _ = url;
@@ -139,7 +169,7 @@ pub fn verify(spawner: &crate::rt::Spawner, ctx: egui::Context) {
         pack.finished = true;
         pack.error = (present != pack.files.len() as u64).then(|| format!("{} tiles missing or invalid — download this area again", pack.files.len() as u64 - present));
         if let Ok(mut current) = state().lock() {
-            if current.as_ref().is_some_and(|now| Arc::ptr_eq(now, &previous)) && persist(&pack).is_ok() {
+            if current.as_ref().is_some_and(|now| Arc::ptr_eq(now, &previous)) && still_published(&pack) && persist(&pack).is_ok() {
                 *current = Some(Arc::new(pack));
             }
         }
@@ -150,9 +180,11 @@ pub fn verify(spawner: &crate::rt::Spawner, ctx: egui::Context) {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen(inline_js = r#"
 const OFFLINE = 'hookecho-offline-maps-v1';
-export async function offlineRead(url, maxBytes) {
-  const c = await caches.open(OFFLINE);
-  const hit = await c.match(url);
+export function offlineNewCache() {
+  return `${OFFLINE}-${Date.now()}-${crypto.randomUUID()}`;
+}
+export async function offlineRead(cacheName, url, maxBytes) {
+  const hit = await caches.match(url, { cacheName });
   if (!hit) return null;
   if (Number(hit.headers.get('Content-Length')) > maxBytes) {
     await hit.body?.cancel();
@@ -179,43 +211,78 @@ export async function offlineRead(url, maxBytes) {
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
   return bytes;
 }
-export async function offlineDelete(url) {
+export async function offlineDelete(cacheName, url) {
   for (const name of await caches.keys()) {
-    if (name === OFFLINE || name.startsWith('tiles-')) {
+    if (name === cacheName || name.startsWith('tiles-')) {
       const c = await caches.open(name);
       await c.delete(url);
     }
   }
 }
-export async function offlinePrepare(estimate) {
+export async function offlinePrepare(estimate, active) {
   if (!globalThis.caches) throw new Error('Offline storage is unavailable');
+  // Interrupted tabs cannot clean up. A day also exceeds the bounded download window.
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+  for (const name of await caches.keys()) {
+    if (name.startsWith(OFFLINE + '-') && name !== active
+        && Number(name.slice(OFFLINE.length + 1).split('-', 1)[0]) < cutoff) {
+      // Read the current manifest before removing an old staging cache another tab published.
+      let current;
+      try { current = JSON.parse(localStorage.getItem('hookecho.offline-map')); }
+      catch { continue; }
+      if (name !== current?.cache_name) await caches.delete(name);
+    }
+  }
   const info = await navigator.storage?.estimate?.();
   if (info?.quota && info.quota - (info.usage || 0) < estimate)
     throw new Error('Not enough browser storage; free space or choose a smaller area');
-  await caches.delete(OFFLINE);
   await navigator.storage?.persist?.();
 }
-export async function offlineWrite(url, bytes) {
-  const c = await caches.open(OFFLINE);
+export async function offlineComplete(name, expected) {
+  const cache = await caches.open(name);
+  if ((await cache.keys()).length !== expected)
+    throw new Error('Some staged tiles are missing; download the area again');
+}
+export async function offlineDrop(name) {
+  await caches.delete(name);
+}
+export async function offlineWrite(cacheName, url, bytes) {
+  const c = await caches.open(cacheName);
   await c.put(url, new Response(bytes));
 }
 "#)]
 extern "C" {
+    fn offlineNewCache() -> String;
     #[wasm_bindgen::prelude::wasm_bindgen(catch)]
-    async fn offlineRead(url: &str, max_bytes: u32) -> Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>;
+    async fn offlineRead(cache_name: &str, url: &str, max_bytes: u32) -> Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>;
     #[wasm_bindgen::prelude::wasm_bindgen(catch)]
-    async fn offlineDelete(url: &str) -> Result<(), wasm_bindgen::JsValue>;
+    async fn offlineDelete(cache_name: &str, url: &str) -> Result<(), wasm_bindgen::JsValue>;
     #[wasm_bindgen::prelude::wasm_bindgen(catch)]
-    async fn offlinePrepare(estimate: f64) -> Result<(), wasm_bindgen::JsValue>;
+    async fn offlinePrepare(estimate: f64, active: &str) -> Result<(), wasm_bindgen::JsValue>;
     #[wasm_bindgen::prelude::wasm_bindgen(catch)]
-    async fn offlineWrite(url: &str, bytes: &[u8]) -> Result<(), wasm_bindgen::JsValue>;
+    async fn offlineComplete(name: &str, count: u32) -> Result<(), wasm_bindgen::JsValue>;
+    #[wasm_bindgen::prelude::wasm_bindgen(catch)]
+    async fn offlineDrop(name: &str) -> Result<(), wasm_bindgen::JsValue>;
+    #[wasm_bindgen::prelude::wasm_bindgen(catch)]
+    async fn offlineWrite(cache_name: &str, url: &str, bytes: &[u8]) -> Result<(), wasm_bindgen::JsValue>;
 }
 
 pub async fn invalidate_tile(url: &str) {
+    let prior = snapshot();
     #[cfg(target_arch = "wasm32")]
-    let _ = offlineDelete(&wxdata::net::fetch_url(url)).await;
+    {
+        let name = prior.as_ref().map_or("", |pack| pack.browser_cache());
+        let _ = offlineDelete(name, &wxdata::net::fetch_url(url)).await;
+    }
+    mark_invalid(url, prior.as_ref());
+}
+
+fn mark_invalid(url: &str, prior: Option<&Arc<MapPack>>) {
     if let Ok(mut current) = state().lock() {
-        if let Some(pack) = current.as_ref().filter(|pack| pack.files.iter().any(|(saved, _)| saved == url)) {
+        if let Some(pack) = current.as_ref().filter(|pack| {
+            prior.is_some_and(|prior| Arc::ptr_eq(prior, pack))
+                && still_published(pack) && pack.files.iter().any(|(saved, _)| saved == url)
+        }) {
             let mut invalid = (**pack).clone();
             invalid.verified = false;
             invalid.error = Some("A saved map tile was corrupt; verify or download this area again".into());
@@ -226,19 +293,20 @@ pub async fn invalidate_tile(url: &str) {
 }
 
 #[cfg(target_arch = "wasm32")]
-async fn read_tile(url: &str) -> Result<Option<Vec<u8>>, JsValue> {
+async fn read_tile(cache_name: &str, url: &str) -> Result<Option<Vec<u8>>, JsValue> {
     use wasm_bindgen::JsCast;
-    let value = offlineRead(&wxdata::net::fetch_url(url), crate::tiles::MAX_TILE_BYTES as u32).await?;
+    let value = offlineRead(cache_name, &wxdata::net::fetch_url(url), crate::tiles::MAX_TILE_BYTES as u32).await?;
     Ok(value.dyn_into::<js_sys::Uint8Array>().ok().map(|bytes| bytes.to_vec()))
 }
 
 #[cfg(target_arch = "wasm32")]
 pub async fn cached_tile(url: &str) -> Option<Vec<u8>> {
-    if !state().lock().ok()?.is_some() { return None; }
-    match read_tile(url).await {
+    let pack = snapshot()?;
+    match read_tile(pack.browser_cache(), url).await {
         Ok(bytes) => bytes.filter(|bytes| !bytes.is_empty()),
         Err(_) => {
-            invalidate_tile(url).await;
+            let _ = offlineDelete(pack.browser_cache(), &wxdata::net::fetch_url(url)).await;
+            mark_invalid(url, Some(&pack));
             None
         }
     }
@@ -246,12 +314,29 @@ pub async fn cached_tile(url: &str) -> Option<Vec<u8>> {
 
 #[cfg(target_arch = "wasm32")]
 pub async fn prepare(estimate: u64) -> anyhow::Result<()> {
-    offlinePrepare(estimate as f64).await.map_err(|e| anyhow::anyhow!("{e:?}"))
+    let active = persisted_cache().unwrap_or_default();
+    offlinePrepare(estimate as f64, &active).await.map_err(|e| anyhow::anyhow!("{e:?}"))
 }
 
 #[cfg(target_arch = "wasm32")]
-pub async fn store_tile(url: &str, bytes: &[u8]) -> anyhow::Result<()> {
-    offlineWrite(&wxdata::net::fetch_url(url), bytes).await.map_err(|e| anyhow::anyhow!("Could not save map tile (storage quota or permission): {e:?}"))
+pub fn new_cache() -> String { offlineNewCache() }
+
+#[cfg(target_arch = "wasm32")]
+pub async fn complete(name: &str, count: usize) -> anyhow::Result<()> {
+    offlineComplete(name, count as u32).await.map_err(|error| anyhow::anyhow!("{error:?}"))
+}
+
+#[cfg(target_arch = "wasm32")]
+pub async fn discard(name: String) {
+    // The manifest switches before cleanup. A stale tab must never delete the selected area.
+    if persisted_cache().as_deref() != Some(&name) {
+        let _ = offlineDrop(&name).await;
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub async fn store_tile(cache_name: &str, url: &str, bytes: &[u8]) -> anyhow::Result<()> {
+    offlineWrite(cache_name, &wxdata::net::fetch_url(url), bytes).await.map_err(|e| anyhow::anyhow!("Could not save map tile (storage quota or permission): {e:?}"))
 }
 
 #[cfg(test)]
@@ -260,7 +345,8 @@ mod tests {
     fn pack() -> MapPack {
         MapPack { label: "Dark".into(), bounds: (-98., 32., -96., 34.), zoom: (8, 10),
             files: vec![("https://tiles.example/8/1/2.pbf".into(), "/cache/tile".into())],
-            completed: 1, bytes: 20, finished: true, error: None, saved_at: 1, vector_template: None, verified: true }
+            completed: 1, bytes: 20, finished: true, error: None, saved_at: 1, vector_template: None, verified: true,
+            #[cfg(target_arch = "wasm32")] cache_name: None }
     }
     #[test]
     fn saved_tile_validation_respects_the_cache_format() {

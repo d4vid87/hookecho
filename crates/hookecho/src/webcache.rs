@@ -202,9 +202,36 @@ pub(crate) async fn read_gis_sources<'a>(
 pub async fn volume(name: &str) -> Option<Vec<u8>> {
     let db = open().await.ok()?;
     let s = store(&db, VOLUMES, IdbTransactionMode::Readonly).ok()?;
-    let v = await_request(s.get(&name.into()).ok()?).await.ok()?;
-    let arr = v.dyn_into::<js_sys::Uint8Array>().ok()?;
+    let result = await_request(s.get(&name.into()).ok()?).await;
+    db.close();
+    let arr = result.ok()?.dyn_into::<js_sys::Uint8Array>().ok()?;
     Some(arr.to_vec())
+}
+
+/// Repair an existing object without recreating a volume a concurrent delete removed.
+#[cfg(target_arch = "wasm32")]
+pub(crate) async fn replace_packed_volume(name: &str, bytes: &[u8]) -> anyhow::Result<()> {
+    let db = open().await?;
+    let outcome = async {
+        let data = store(&db, VOLUMES, IdbTransactionMode::Readwrite)?;
+        let tx = data.transaction();
+        let committed = transaction_done(&tx, "Radar repair could not be saved");
+        let repair = async {
+            let key = name.into();
+            let request = data.get_key(&key).map_err(|error| anyhow!("{error:?}"))?;
+            if !await_request(request).await?.is_undefined() {
+                data.put_with_key(&js_sys::Uint8Array::from(bytes), &key)
+                    .map_err(|error| anyhow!("{error:?}"))?;
+            }
+            Ok::<(), anyhow::Error>(())
+        }.await;
+        if repair.is_err() { let _ = tx.abort(); }
+        let result = JsFuture::from(committed).await.map_err(|error| anyhow!("{error:?}"));
+        repair?;
+        result.map(|_| ())
+    }.await;
+    db.close();
+    outcome
 }
 
 /// Every saved pack, newest first.
@@ -460,7 +487,8 @@ pub async fn remove(key: String) {
 #[cfg(target_arch = "wasm32")]
 #[derive(Default)]
 struct PickerState {
-    manifests: Manifests,
+    packs: std::sync::Arc<[std::sync::Arc<Pack>]>,
+    damaged: Vec<String>,
     status: Option<String>,
     requested: bool,
 }
@@ -471,24 +499,26 @@ static STATE: std::sync::LazyLock<std::sync::Mutex<PickerState>> =
 
 /// Packs known to the UI. The first call kicks off the read that fills them.
 #[cfg(target_arch = "wasm32")]
-pub fn known_packs() -> Vec<Pack> {
+pub fn known_packs(ctx: &egui::Context) -> std::sync::Arc<[std::sync::Arc<Pack>]> {
     let asked = {
         let Ok(mut s) = STATE.lock() else {
-            return Vec::new();
+            return Default::default();
         };
         std::mem::replace(&mut s.requested, true)
     };
     if !asked {
-        wasm_bindgen_futures::spawn_local(async {
+        let ctx = ctx.clone();
+        wasm_bindgen_futures::spawn_local(async move {
             refresh().await;
+            ctx.request_repaint();
         });
     }
-    STATE.lock().map(|s| s.manifests.packs.clone()).unwrap_or_default()
+    STATE.lock().map(|s| s.packs.clone()).unwrap_or_default()
 }
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn damaged_packs() -> Vec<String> {
-    STATE.lock().map(|s| s.manifests.damaged.clone()).unwrap_or_default()
+    STATE.lock().map(|s| s.damaged.clone()).unwrap_or_default()
 }
 
 /// The last progress or error line, for the picker.
@@ -509,7 +539,10 @@ async fn refresh() {
     let result = checked_packs().await;
     if let Ok(mut s) = STATE.lock() {
         match result {
-            Ok(manifests) => s.manifests = manifests,
+            Ok(manifests) => {
+                s.packs = manifests.packs.into_iter().map(std::sync::Arc::new).collect();
+                s.damaged = manifests.damaged;
+            }
             Err(error) => s.status = Some(format!("Could not read saved weather: {error}")),
         }
     }
@@ -519,6 +552,7 @@ async fn refresh() {
 /// otherwise — and save them as one pack.
 #[cfg(target_arch = "wasm32")]
 pub async fn save_timeline(
+    http: &reqwest::Client,
     site: String,
     date: String,
     ids: Vec<wxdata::level2::Identifier>,
@@ -529,22 +563,34 @@ pub async fn save_timeline(
 ) {
     let total = ids.len();
     let mut out = Vec::new();
+    let mut total_bytes = 0;
+    let terminal = wxdata::tdwr::is_tdwr(&site);
     for (i, id) in ids.into_iter().enumerate() {
         if save_cancelled() { return; }
         let name = id.name().to_string();
         set_status(Some(format!("saving {} of {total}\u{2026}", i + 1)));
-        let bytes = match volume(&name).await {
-            Some(b) => b,
-            None => match wxdata::level2::volume_bytes(id).await {
-                Ok(b) => b,
-                Err(e) => {
-                    set_status(Some(format!("Weather pack incomplete: {name} failed: {e}. No replay saved.")));
-                    return;
-                }
-            },
+        let cached = volume(&name).await;
+        let bytes = if terminal {
+            match cached {
+                Some(bytes) if wxdata::tdwr::scan_from_archive_bytes(&id, &bytes).await.is_ok() => Ok(bytes),
+                _ => wxdata::tdwr::archive_volume_bytes(http, &id).await,
+            }
+        } else {
+            match cached {
+                Some(bytes) if wxdata::level2::scan_from_volume_bytes(&name, bytes.clone()).await.is_ok() => Ok(bytes),
+                _ => crate::volume::download_level2_pack_volume(id, |_| {}).await.map(|(bytes, _)| bytes),
+            }
         };
+        let bytes = match bytes {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                set_status(Some(format!("Weather pack incomplete: {name} failed: {error}. No replay saved.")));
+                return;
+            }
+        };
+        total_bytes += bytes.len();
         out.push((name, bytes));
-        if out.iter().map(|(_, b): &(String, Vec<u8>)| b.len()).sum::<usize>() as f64 > BYTE_CAP {
+        if total_bytes as f64 > BYTE_CAP {
             set_status(Some("Weather pack exceeds 250 MiB; save fewer frames".into()));
             return;
         }
@@ -559,10 +605,12 @@ pub async fn save_timeline(
 
 /// Delete a pack from the picker.
 #[cfg(target_arch = "wasm32")]
-pub fn spawn_remove(key: String) {
+pub fn spawn_remove(key: String, ctx: &egui::Context) {
+    let ctx = ctx.clone();
     wasm_bindgen_futures::spawn_local(async move {
         remove(key).await;
         refresh().await;
+        ctx.request_repaint();
     });
 }
 

@@ -2104,7 +2104,6 @@ pub fn run_chasepack(
         completed: 0, bytes: 0, finished: false, error: None,
         saved_at: chrono::Utc::now().timestamp(), vector_template: None, verified: false,
     };
-    crate::offline::save(manifest.clone())?;
     let (tx, rx) = std::sync::mpsc::channel();
     let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     start_pack_download(&spawner, jobs, cancel, tx);
@@ -2118,8 +2117,8 @@ pub fn run_chasepack(
     manifest.verified = true;
     println!("{}/{} tiles (z{z_lo}-{z_hi}, {style_slug}), {:.1} MB",
         manifest.completed, total, manifest.bytes as f64 / 1e6);
-    crate::offline::save(manifest.clone())?;
     anyhow::ensure!(manifest.ready(), "Offline area incomplete: {}", manifest.error.as_deref().unwrap_or("missing tiles"));
+    crate::offline::save(manifest)?;
     Ok(())
 }
 

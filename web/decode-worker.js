@@ -15,7 +15,7 @@
 // Protocol, both directions over postMessage:
 //   in   { module, glue }        boot: compiled module + the URL of the wasm-bindgen glue
 //   in   { id, op, bytes }       run a job (bytes' buffer is transferred in). `op` is
-//                                "bin", "mrms", "model", "opera", "cwa", "kma", "assemble", "vector", "abi", "abi-project", "abi-rgb", "import", or "decode".
+//                                "bin", "mrms", "model", "opera", "cwa", "kma", "assemble", "vector", "abi", "abi-project", "abi-rgb", "volume3d", "import", or "decode".
 //   out  { id, ok: ArrayBuffer, timing } postcard-encoded Scan (transferred out)
 //   out  { id, err, fatal }      the job failed; `fatal` means a trap poisoned this heap
 //   in   { id, op: "gif", frames, width, height, delayMs } transferable RGBA images
@@ -62,6 +62,7 @@ self.onmessage = async (e) => {
     const run = op === "vector" ? wasm.tessellate_vector_tile
       : op === "assemble" ? wasm.assemble_live_chunks
       : op === "bin" ? wasm.bin_radar_display
+      : op === "volume3d" ? wasm.build_volume3d
       : op === "mrms" ? wasm.decode_mrms
       : op === "model" ? wasm.decode_model
       : op === "opera" ? wasm.decode_opera_composite

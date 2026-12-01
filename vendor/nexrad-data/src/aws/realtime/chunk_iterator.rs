@@ -7,12 +7,13 @@
 use crate::aws::realtime::{
     download_chunk, estimate_chunk_availability_time, get_latest_volume, list_chunks_in_volume,
     project_scan_timing, Chunk, ChunkIdentifier, ChunkMetadata, ChunkTimingStats, ChunkType,
-    ElevationChunkMapper, NextChunk, RetryPolicy, RetryState, ScanTimingProjection, VolumeIndex,
+    ElevationChunkMapper, NextChunk, RetryPolicy, ScanTimingProjection, VolumeIndex,
 };
 use crate::result::{aws::AWSError, Error, Result};
 use chrono::{DateTime, Duration, Utc};
 use log::debug;
 use nexrad_decode::messages::volume_coverage_pattern;
+use std::cmp::Reverse;
 
 /// A downloaded chunk with metadata about the download process.
 #[derive(Debug)]
@@ -64,6 +65,7 @@ pub struct ChunkIterator {
     elevation_mapper: Option<ElevationChunkMapper>,
     vcp: Option<volume_coverage_pattern::Message<'static>>,
     timing_stats: ChunkTimingStats,
+    published: Vec<ChunkIdentifier>,
     download_policy: RetryPolicy,
     discovery_policy: RetryPolicy,
     last_chunk_time: Option<DateTime<Utc>>,
@@ -118,6 +120,7 @@ impl ChunkIterator {
             elevation_mapper: None,
             vcp: None,
             timing_stats: ChunkTimingStats::new(),
+            published: Vec::new(),
             download_policy,
             discovery_policy,
             last_chunk_time: None,
@@ -151,6 +154,7 @@ impl ChunkIterator {
             elevation_mapper: None,
             vcp: None,
             timing_stats: ChunkTimingStats::new(),
+            published: Vec::new(),
             download_policy,
             discovery_policy,
             last_chunk_time: None,
@@ -172,16 +176,10 @@ impl ChunkIterator {
             .await?
             .ok_or(Error::AWS(AWSError::ExpectedChunkNotFound))?;
 
-        let mut start_chunk = None;
-
-        // If the latest chunk is a Start chunk, extract VCP from it
-        if latest_chunk.identifier.chunk_type() == ChunkType::Start {
-            if let Ok(vcp) = Self::extract_vcp(&latest_chunk.chunk) {
-                self.elevation_mapper = Some(ElevationChunkMapper::new(&vcp));
-                self.vcp = Some(vcp);
-            }
+        let start_chunk = if latest_chunk.identifier.chunk_type() == ChunkType::Start {
+            self.install_start_metadata(&latest_chunk.chunk)?;
+            None
         } else {
-            // Joined mid-volume: fetch the Start chunk for VCP
             let start_id = ChunkIdentifier::new(
                 self.site.clone(),
                 volume,
@@ -190,23 +188,12 @@ impl ChunkIterator {
                 ChunkType::Start,
                 None,
             );
-
-            if let Ok((identifier, chunk)) = download_chunk(&self.site, &start_id).await {
-                self.requests_made += 1;
-                self.bytes_downloaded += chunk.data().len() as u64;
-
-                if let Ok(vcp) = Self::extract_vcp(&chunk) {
-                    self.elevation_mapper = Some(ElevationChunkMapper::new(&vcp));
-                    self.vcp = Some(vcp);
-                }
-
-                start_chunk = Some(DownloadedChunk {
-                    identifier,
-                    chunk,
-                    attempts: 1,
-                });
-            }
-        }
+            Some(
+                self.try_fetch_chunk(start_id)
+                    .await?
+                    .ok_or(Error::AWS(AWSError::ExpectedChunkNotFound))?,
+            )
+        };
 
         self.last_chunk_time = latest_chunk.identifier.upload_date_time();
         self.state = IteratorState::Ready(latest_chunk.identifier.clone());
@@ -219,11 +206,17 @@ impl ChunkIterator {
     /// Returns `None` if timing cannot be estimated (e.g., VCP not yet known).
     /// The caller can use this to schedule when to call [`try_next`](Self::try_next).
     pub fn next_expected_time(&self) -> Option<DateTime<Utc>> {
+        if !self.published.is_empty() {
+            return None;
+        }
         let chunk_id = match &self.state {
             IteratorState::NeedVolumeStart(_) => return None,
             IteratorState::Ready(id) => id,
         };
 
+        if chunk_id.chunk_type() == ChunkType::End {
+            return None;
+        }
         let vcp = self.vcp.as_ref()?;
         let mapper = self.elevation_mapper.as_ref()?;
 
@@ -252,11 +245,18 @@ impl ChunkIterator {
     /// - `Ok(None)` if the chunk is not yet available (caller should wait and retry)
     /// - `Err(...)` if an unrecoverable error occurred
     ///
-    /// This method uses the configured retry policy for transient failures.
+    /// The caller controls the timing between attempts. Use `reconcile` if a
+    /// predicted key stops making progress.
     pub async fn try_next(&mut self) -> Result<Option<DownloadedChunk>> {
+        if !self.published.is_empty() {
+            return self.try_fetch_published().await;
+        }
         match &self.state {
             IteratorState::NeedVolumeStart(volume) => self.try_fetch_volume_start(*volume).await,
             IteratorState::Ready(current) => {
+                if current.chunk_type() == ChunkType::End {
+                    return self.try_fetch_volume_start(current.volume().next()).await;
+                }
                 let next = current
                     .next_chunk(
                         self.elevation_mapper
@@ -275,83 +275,69 @@ impl ChunkIterator {
         }
     }
 
-    /// Attempts to fetch the start chunk of a new volume.
+    /// Re-list the current volume after a predicted key stops making progress. A listing
+    /// identifies the actual suffix and permits resuming beyond a missing intermediate block.
+    pub async fn reconcile(&mut self) -> Result<Option<DownloadedChunk>> {
+        let Some(current) = self.current().cloned() else {
+            return self.try_next().await;
+        };
+        if current.chunk_type() != ChunkType::End {
+            self.requests_made += 1;
+            let chunks = list_chunks_in_volume(&self.site, *current.volume(), 100).await?;
+            self.set_published(chunks, &current);
+            if !self.published.is_empty() {
+                return self.try_fetch_published().await;
+            }
+        }
+        self.try_fetch_volume_start(current.volume().next()).await
+    }
+
+    /// Fetch the actual start so consumers receive the VCP before any subsequent records.
     async fn try_fetch_volume_start(
         &mut self,
         volume: VolumeIndex,
     ) -> Result<Option<DownloadedChunk>> {
-        let mut retry_state = RetryState::new(self.discovery_policy.clone());
+        self.requests_made += 1;
+        let chunks = list_chunks_in_volume(&self.site, volume, 100).await?;
+        let after = self.current().map(ChunkIdentifier::date_time_prefix);
+        let start = chunks
+            .iter()
+            .filter(|id| {
+                id.chunk_type() == ChunkType::Start
+                    && id.sequence() == 1
+                    && after.map_or(true, |previous| id.date_time_prefix() > previous)
+            })
+            .max_by_key(|id| *id.date_time_prefix())
+            .cloned();
+        let Some(start) = start else { return Ok(None) };
+        let chunk = self.try_fetch_chunk(start.clone()).await?;
+        if chunk.is_some() {
+            self.set_published(chunks, &start);
+        }
+        Ok(chunk)
+    }
 
-        while retry_state.should_retry() {
-            match self.fetch_latest_chunk_in_volume(volume).await {
-                Ok(Some(downloaded)) => {
-                    // Update VCP and elevation mapper from start chunk
-                    if downloaded.identifier.chunk_type() == ChunkType::Start {
-                        if let Ok(vcp) = Self::extract_vcp(&downloaded.chunk) {
-                            self.elevation_mapper = Some(ElevationChunkMapper::new(&vcp));
-                            self.vcp = Some(vcp);
-                        }
-                    }
+    fn set_published(&mut self, mut chunks: Vec<ChunkIdentifier>, current: &ChunkIdentifier) {
+        chunks.retain(|id| {
+            id.date_time_prefix() == current.date_time_prefix()
+                && id.sequence() > current.sequence()
+        });
+        chunks.sort_unstable_by_key(|id| Reverse(id.sequence()));
+        self.published = chunks;
+    }
 
-                    // If we joined mid-volume (not a start chunk), fetch the start chunk
-                    // to get the VCP needed for elevation mapping
-                    if downloaded.identifier.chunk_type() != ChunkType::Start
-                        && self.elevation_mapper.is_none()
-                    {
-                        let start_id = ChunkIdentifier::new(
-                            self.site.clone(),
-                            volume,
-                            *downloaded.identifier.date_time_prefix(),
-                            1,
-                            ChunkType::Start,
-                            None,
-                        );
-                        if let Ok((_, start_chunk)) = download_chunk(&self.site, &start_id).await {
-                            self.requests_made += 1;
-                            self.bytes_downloaded += start_chunk.data().len() as u64;
-
-                            if let Ok(vcp) = Self::extract_vcp(&start_chunk) {
-                                self.elevation_mapper = Some(ElevationChunkMapper::new(&vcp));
-                                self.vcp = Some(vcp);
-                            }
-                        }
-                    }
-
-                    // Update timing stats if we have previous chunk time
-                    if let (Some(upload_time), Some(prev_time)) = (
-                        downloaded.identifier.upload_date_time(),
-                        self.last_chunk_time,
-                    ) {
-                        let duration = upload_time - prev_time;
-                        self.update_timing_stats(
-                            &downloaded.identifier,
-                            duration,
-                            downloaded.attempts,
-                        );
-                    }
-
-                    self.last_chunk_time = downloaded.identifier.upload_date_time();
-                    self.state = IteratorState::Ready(downloaded.identifier.clone());
-
-                    return Ok(Some(downloaded));
-                }
-                Ok(None) => {
-                    // Volume has no chunks yet, will retry
-                }
-                Err(e) => {
-                    debug!("Error fetching volume start: {:?}", e);
-                }
-            }
-
-            if let Some(_delay) = retry_state.next_delay() {
-                // Return None to let the caller control timing.
-                // The caller should check time_until_next() and schedule accordingly.
-                return Ok(None);
+    async fn try_fetch_published(&mut self) -> Result<Option<DownloadedChunk>> {
+        let Some(id) = self.published.last().cloned() else {
+            return Ok(None);
+        };
+        let chunk = self.try_fetch_chunk(id).await?;
+        if let Some(chunk) = &chunk {
+            self.published.pop();
+            if chunk.identifier.chunk_type() == ChunkType::End {
+                self.published.clear();
             }
         }
-
-        // Exhausted retries
-        Err(Error::AWS(AWSError::ExpectedChunkNotFound))
+        Ok(chunk)
     }
 
     /// Fetches the latest chunk in a volume.
@@ -395,12 +381,9 @@ impl ChunkIterator {
             Ok((identifier, chunk)) => {
                 self.bytes_downloaded += chunk.data().len() as u64;
 
-                // Update VCP if this is a start chunk
                 if identifier.chunk_type() == ChunkType::Start {
-                    if let Ok(vcp) = Self::extract_vcp(&chunk) {
-                        self.elevation_mapper = Some(ElevationChunkMapper::new(&vcp));
-                        self.vcp = Some(vcp);
-                    }
+                    self.install_start_metadata(&chunk)?;
+                    self.last_chunk_time = None; // inter-volume gap is not a chunk sample
                 }
 
                 // Update timing stats
@@ -430,6 +413,16 @@ impl ChunkIterator {
                 Err(e)
             }
         }
+    }
+
+    fn install_start_metadata(&mut self, chunk: &Chunk) -> Result<()> {
+        let vcp = Self::extract_vcp(chunk)?;
+        if self.vcp.as_ref() != Some(&vcp) {
+            self.timing_stats = ChunkTimingStats::new();
+        }
+        self.elevation_mapper = Some(ElevationChunkMapper::new(&vcp));
+        self.vcp = Some(vcp);
+        Ok(())
     }
 
     /// Extracts VCP from a start chunk.

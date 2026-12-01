@@ -20,6 +20,7 @@ pub const MAX_MIN: f32 = 45.0;
 /// Consecutive scans that must agree before firing, and again before re-arming.
 const PERSIST: u8 = 2;
 const COOLDOWN: Duration = Duration::from_secs(1800);
+const MAX_SCAN_GAP_MS: i64 = 15 * 60_000;
 
 /// Minutes until echo reaches `point`, marching upstream along the reversed storm motion.
 ///
@@ -120,6 +121,8 @@ pub fn intensity(dbz: f32) -> u8 {
 /// Per-point state: how many consecutive scans have agreed, and when we last spoke up.
 #[derive(Default)]
 pub struct Detector {
+    last_scan: HashMap<String, i64>,
+    source: Option<String>,
     hits: HashMap<String, u8>,
     misses: HashMap<String, u8>,
     fired: HashMap<String, Instant>,
@@ -135,6 +138,28 @@ pub enum Verdict {
 }
 
 impl Detector {
+    pub fn reset_confirmation(&mut self) {
+        self.hits.clear();
+        self.misses.clear();
+    }
+
+    /// Advance persistence once per completed acquisition, regardless of pane or provider.
+    /// Changing stations starts a new sequence without resetting notification cooldowns.
+    pub fn advance_scan(&mut self, station: &str, ended_at_ms: i64) -> bool {
+        let previous = self.last_scan.get(station).copied();
+        if previous.is_some_and(|last| last >= ended_at_ms) {
+            return false;
+        }
+        self.last_scan.insert(station.to_owned(), ended_at_ms);
+        if self.source.as_deref() != Some(station)
+            || previous.is_some_and(|last| ended_at_ms.saturating_sub(last) > MAX_SCAN_GAP_MS)
+        {
+            self.reset_confirmation();
+            self.source = Some(station.to_owned());
+        }
+        true
+    }
+
     /// Feed one scan's result for `name`. `eta` is `None` when no echo is upstream.
     pub fn update(&mut self, name: &str, eta: Option<f32>) -> Verdict {
         match eta {
@@ -250,6 +275,20 @@ mod tests {
         let mut d = Detector::default();
         assert_eq!(d.update("Home", Some(12.0)), Verdict::Quiet);
         assert_eq!(d.update("Home", Some(11.0)), Verdict::Fire(11.0));
+    }
+
+    #[test]
+    fn pane_revisions_and_station_changes_cannot_confirm_a_rain_alert() {
+        let mut d = Detector::default();
+        assert!(d.advance_scan("KFWS", 1_000));
+        assert_eq!(d.update("Home", Some(12.0)), Verdict::Quiet);
+        assert!(!d.advance_scan("KFWS", 1_000));
+        assert!(!d.advance_scan("KFWS", 999));
+        assert!(d.advance_scan("KGRK", 2_000));
+        assert_eq!(d.update("Home", Some(12.0)), Verdict::Quiet);
+        assert!(!d.advance_scan("KFWS", 1_000));
+        assert!(d.advance_scan("KGRK", 3_000));
+        assert_eq!(d.update("Home", Some(10.0)), Verdict::Fire(10.0));
     }
 
     #[test]

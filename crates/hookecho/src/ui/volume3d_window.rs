@@ -70,6 +70,7 @@ pub fn show(
     open: &mut bool,
     st: &mut Volume3dState,
     pending: &mut Option<Volume3dUpload>,
+    ready: Result<(), &'static str>,
     n: u32,
     nz: u32,
     range: (f32, f32),
@@ -92,6 +93,7 @@ pub fn show(
     };
     window.show(ctx, |ui| {
         ui.weak("Drag to orbit · scroll to zoom · max-intensity projection");
+        let built_moment = st.moment;
         ui.horizontal_wrapped(|ui| {
             ui.label("Moment");
             for moment in Moment::ALL {
@@ -100,6 +102,14 @@ pub fn show(
                 }
             }
         });
+        if built_moment != st.moment {
+            ui.label("Preparing 3D radar volume…");
+            return;
+        }
+        if let Err(status) = ready {
+            ui.label(status);
+            return;
+        }
         ui.horizontal(|ui| {
             ui.label("Render");
             ui.selectable_value(&mut st.surface, false, "Maximum");

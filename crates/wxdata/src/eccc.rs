@@ -155,6 +155,8 @@ fn parse(body: &str) -> anyhow::Result<Vec<GeoFeature>> {
                     area: format!("{area}, {province}"),
                     description: description.clone(),
                     instruction: String::new(),
+                    provenance: Some(crate::overlay::AlertProvenance::new(
+                        "Environment and Climate Change Canada", "Environment and Climate Change Canada")),
                     sent_at: None,
                     expires,
                     max_hail_in: None,
@@ -210,6 +212,7 @@ mod tests {
         let info = rain.alert.as_ref().unwrap();
         assert_eq!(info.id, "19072915712931888792");
         assert_eq!(info.area, "Nelson, BC");
+        assert_eq!(info.provenance.as_ref().unwrap().issuer.as_deref(), Some("Environment and Climate Change Canada"));
         assert_eq!(info.damage_threat.as_deref(), Some("CONSIDERABLE"));
         assert!(info.vtec.is_none());
         assert_eq!(

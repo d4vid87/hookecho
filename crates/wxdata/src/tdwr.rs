@@ -403,29 +403,78 @@ pub async fn fetch_archive_volume(
     id: &Identifier,
     retry: Option<(&Scan, u8)>,
 ) -> anyhow::Result<(String, DateTime<Utc>, Scan, u8)> {
+    let (site, meta, anchor) = archive_frame(id)?;
+    let (scan, missing) = collect_archive_products(meta, retry, |index, product, gate_len| async move {
+        let bytes = archive_product_bytes(http, &site[1..], anchor, index, product).await?;
+        bytes.map(|bytes| decode_archive_product(&bytes, index, product, gate_len)).transpose()
+    }).await?;
+    Ok((id.name().to_owned(), anchor, scan, missing))
+}
+
+fn archive_frame(id: &Identifier) -> anyhow::Result<(&str, &'static SiteEntry, DateTime<Utc>)> {
     let site = id.site().ok_or_else(|| anyhow::anyhow!("TDWR frame has no site"))?;
     let meta = site_by_id(site).ok_or_else(|| anyhow::anyhow!("{site} is not a TDWR"))?;
     let anchor = id.date_time().ok_or_else(|| anyhow::anyhow!("TDWR frame has no valid time"))?;
     anyhow::ensure!(id.name() == frame_name(site, anchor), "TDWR frame name malformed");
-    let short = &site[1..];
-    let (scan, missing) = collect_archive_products(meta, retry, |index, product, gate_len| async move {
-        let key = if index == 0 {
-            // The frame name came from this exact low-tilt object. No listing is needed.
-            Some(format!("{short}_{product}_{}", anchor.format("%Y_%m_%d_%H_%M_%S")))
-        } else {
-            let prefix = format!("{short}_{product}");
-            archive_product_key(&prefix, anchor, |prefix| async move {
-                crate::task::timeout(ARCHIVE_REQUEST_TIMEOUT, keys_for_prefix(http, &prefix)).await?
-            }).await?
-        };
-        let Some(key) = key else { return Ok(None); };
-        let p = crate::task::timeout(ARCHIVE_REQUEST_TIMEOUT, fetch_product(http, key))
-            .await??;
-        let sweep = decode_sweep(&p, index, product, gate_len)
-            .ok_or_else(|| anyhow::anyhow!("TDWR {product} contained no usable sweep"))?;
-        Ok(Some(sweep))
+    Ok((site, meta, anchor))
+}
+
+async fn archive_product_bytes(
+    http: &reqwest::Client, short: &str, anchor: DateTime<Utc>, index: usize, product: &str,
+) -> anyhow::Result<Option<Vec<u8>>> {
+    let key = if index == 0 {
+        // The frame name came from this exact low-tilt object. No listing is needed.
+        Some(format!("{short}_{product}_{}", anchor.format("%Y_%m_%d_%H_%M_%S")))
+    } else {
+        let prefix = format!("{short}_{product}");
+        archive_product_key(&prefix, anchor, |prefix| async move {
+            crate::task::timeout(ARCHIVE_REQUEST_TIMEOUT, keys_for_prefix(http, &prefix)).await?
+        }).await?
+    };
+    let Some(key) = key else { return Ok(None); };
+    let bytes = crate::task::timeout(ARCHIVE_REQUEST_TIMEOUT, product_bytes(http, key)).await??;
+    Ok(Some(bytes))
+}
+
+fn decode_archive_product(bytes: &[u8], index: usize, product: &str, gate_len: u16) -> anyhow::Result<Sweep> {
+    let parsed = nexrad_level3::decode(bytes)?;
+    decode_sweep(&parsed, index, product, gate_len)
+        .ok_or_else(|| anyhow::anyhow!("TDWR {product} contained no usable sweep"))
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+const OFFLINE_ARCHIVE_V1: &[u8] = b"TDWR\x01";
+
+/// Store original Level III objects in product order for offline playback.
+#[cfg(target_arch = "wasm32")]
+pub async fn archive_volume_bytes(http: &reqwest::Client, id: &Identifier) -> anyhow::Result<Vec<u8>> {
+    let (site, _, anchor) = archive_frame(id)?;
+    let products = futures_util::future::try_join_all(
+        PRODUCTS.iter().enumerate().map(|(index, &(product, _))| {
+            archive_product_bytes(http, &site[1..], anchor, index, product)
+        }),
+    ).await?;
+    let mut payload = OFFLINE_ARCHIVE_V1.to_vec();
+    payload.extend(postcard::to_allocvec(&products)?);
+    // Verify the pack can decode before it replaces a saved replay.
+    scan_from_archive_bytes(id, &payload).await?;
+    Ok(payload)
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+pub async fn scan_from_archive_bytes(id: &Identifier, bytes: &[u8]) -> anyhow::Result<Scan> {
+    let (_, meta, _) = archive_frame(id)?;
+    let payload = bytes.strip_prefix(OFFLINE_ARCHIVE_V1)
+        .ok_or_else(|| anyhow::anyhow!("Unknown offline TDWR archive format"))?;
+    let products: Vec<Option<&[u8]>> = postcard::from_bytes(payload)?;
+    anyhow::ensure!(products.len() == PRODUCTS.len(), "Invalid offline TDWR product count");
+    let (scan, missing) = collect_archive_products(meta, None, |index, product, gate_len| {
+        std::future::ready(products[index].map(|bytes| {
+            decode_archive_product(bytes, index, product, gate_len)
+        }).transpose())
     }).await?;
-    Ok((id.name().to_owned(), anchor, scan, missing))
+    anyhow::ensure!(missing == 0, "Offline TDWR archive contains invalid products");
+    Ok(scan)
 }
 
 async fn archive_product_key<F>(
@@ -481,6 +530,10 @@ where
 }
 
 async fn fetch_product(http: &reqwest::Client, key: String) -> anyhow::Result<nexrad_level3::Level3Product> {
+    Ok(nexrad_level3::decode(&product_bytes(http, key).await?)?)
+}
+
+async fn product_bytes(http: &reqwest::Client, key: String) -> anyhow::Result<Vec<u8>> {
     let bytes = http
         .get(crate::net::fetch_url(&format!("{BUCKET}/{key}")))
         .timeout(crate::net::FEED_TIMEOUT)
@@ -490,7 +543,7 @@ async fn fetch_product(http: &reqwest::Client, key: String) -> anyhow::Result<ne
         .bytes()
         .await?;
     crate::stats::net(bytes.len());
-    Ok(nexrad_level3::decode(&bytes)?)
+    Ok(bytes.to_vec())
 }
 
 async fn assemble_volume<F>(
@@ -685,6 +738,24 @@ mod tests {
         assert_eq!(missing, 0);
         assert_eq!(full.sweeps()[0], partial.sweeps()[0]);
         assert!(bin_scan_opts(&full, Moment::Velocity, 0, false).is_ok());
+    }
+
+    #[tokio::test]
+    async fn offline_archive_decodes_saved_level3_products_without_a_network_client() {
+        let id = Identifier::new("TOKC20260801_172713_TDWR".into());
+        let mut products = vec![None; PRODUCTS.len()];
+        products[0] = Some(include_bytes!("../../nexrad-level3/tests/data/tz0_okc.l3").as_slice());
+        let payload = |products: &[Option<&[u8]>]| {
+            let mut bytes = OFFLINE_ARCHIVE_V1.to_vec();
+            bytes.extend(postcard::to_allocvec(products).unwrap());
+            bytes
+        };
+        let scan = scan_from_archive_bytes(&id, &payload(&products)).await.unwrap();
+        assert!(bin_scan_opts(&scan, Moment::Reflectivity, 0, false).is_ok());
+        products[3] = Some(b"bad");
+        assert!(scan_from_archive_bytes(&id, &payload(&products)).await.is_err());
+        products[0] = None;
+        assert!(scan_from_archive_bytes(&id, &payload(&products)).await.is_err());
     }
 
     fn advertised_products() -> Vec<Option<String>> {

@@ -4,10 +4,12 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('./video-export.js', import.meta.url), 'utf8');
-function environment({ finishRecorder = true, fastFinishTimeout = false } = {}) {
+function environment({ finishRecorder = true, fastFinishTimeout = false, immediateTimers = false } = {}) {
   const panels = [];
   const workers = [];
   const tracks = [];
+  const delays = [];
+  let clock = 0;
   class Element {
     constructor(tag) { this.tag = tag; this.children = []; this.style = {}; }
     append(...children) { this.children.push(...children); }
@@ -34,7 +36,14 @@ function environment({ finishRecorder = true, fastFinishTimeout = false } = {}) 
   }
   const globals = {
     Blob, Uint8Array, Uint8ClampedArray, clearTimeout,
-    setTimeout: (callback, milliseconds) => setTimeout(callback, fastFinishTimeout && milliseconds === 10_000 ? 5 : milliseconds),
+    performance: { now: () => immediateTimers ? clock : performance.now() },
+    setTimeout: (callback, milliseconds) => {
+      delays.push(milliseconds);
+      return setTimeout(() => {
+        clock += milliseconds;
+        callback();
+      }, immediateTimers ? 0 : (fastFinishTimeout && milliseconds === 10_000 ? 5 : milliseconds));
+    },
     HTMLCanvasElement: Canvas, MediaRecorder: Recorder,
     ImageData: class { constructor(bytes) { this.bytes = bytes; } },
     URL: { createObjectURL: () => 'blob:test', revokeObjectURL() {} },
@@ -50,10 +59,18 @@ function environment({ finishRecorder = true, fastFinishTimeout = false } = {}) 
     },
   };
   vm.runInNewContext(source, globals);
-  return { globals, panels, workers, tracks };
+  return { globals, panels, workers, tracks, delays };
 }
 
 const frames = (count = 2) => Array.from({ length: count }, () => new Uint8Array(4 * 4 * 4));
+
+test('video keeps each radar image for the passed export interval', async () => {
+  for (const delayMs of [50, 250, 2000]) {
+    const env = environment({ immediateTimers: true });
+    await env.globals.__hookechoExportVideo(frames(2), 4, 4, delayMs, () => {});
+    assert.deepEqual(env.delays.slice(0, 2), [delayMs, delayMs]);
+  }
+});
 
 test('GIF transfers pixels to its worker, reports progress, and offers a real Save link', async () => {
   const env = environment();
@@ -103,7 +120,7 @@ test('video yields to input and cancellation stops recording without a download'
   const env = environment();
   const progress = [];
   const pixels = frames();
-  const promise = env.globals.__hookechoExportVideo(pixels, 4, 4, 1, done => progress.push(done));
+  const promise = env.globals.__hookechoExportVideo(pixels, 4, 4, 1000, done => progress.push(done));
   await new Promise(resolve => setTimeout(resolve, 5));
   assert.deepEqual(progress, [1]);
   const rejected = assert.rejects(promise, /Loop export cancelled/);
@@ -118,7 +135,7 @@ test('video preserves the recorder MIME extension and releases captured pixels',
   const env = environment();
   const pixels = frames(1);
   const progress = [];
-  const result = await env.globals.__hookechoExportVideo(pixels, 4, 4, 15, done => progress.push(done));
+  const result = await env.globals.__hookechoExportVideo(pixels, 4, 4, 67, done => progress.push(done));
   assert.match(result, /WEBM ready to save \(1 frames\)/);
   assert.deepEqual(progress, [1]);
   assert.equal(env.panels[0].children[1].download, 'hookecho-loop.webm');
@@ -128,7 +145,7 @@ test('video preserves the recorder MIME extension and releases captured pixels',
 
 test('video cancellation interrupts a recorder that never emits its stop event', async () => {
   const env = environment({ finishRecorder: false });
-  const promise = env.globals.__hookechoExportVideo(frames(1), 4, 4, 15, () => {});
+  const promise = env.globals.__hookechoExportVideo(frames(1), 4, 4, 67, () => {});
   await new Promise(resolve => setTimeout(resolve, 150));
   const rejected = assert.rejects(promise, /Loop export cancelled/);
   promise.cancel();
@@ -139,7 +156,7 @@ test('video cancellation interrupts a recorder that never emits its stop event',
 
 test('video stop has a deadline and never publishes incomplete output', async () => {
   const env = environment({ finishRecorder: false, fastFinishTimeout: true });
-  await assert.rejects(env.globals.__hookechoExportVideo(frames(1), 4, 4, 15, () => {}), /recorder did not finish/);
+  await assert.rejects(env.globals.__hookechoExportVideo(frames(1), 4, 4, 67, () => {}), /recorder did not finish/);
   assert.equal(env.tracks[0].stopped, true);
   assert.equal(env.panels.length, 0);
 });

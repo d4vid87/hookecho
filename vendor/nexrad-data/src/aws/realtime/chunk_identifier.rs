@@ -134,7 +134,7 @@ impl ChunkIdentifier {
     /// Identifies the next chunk's expected location.
     pub fn next_chunk(&self, elevation_chunk_mapper: &ElevationChunkMapper) -> Option<NextChunk> {
         let final_sequence = elevation_chunk_mapper.final_sequence();
-        if self.sequence == final_sequence {
+        if self.chunk_type == ChunkType::End {
             return Some(NextChunk::Volume(self.volume.next()));
         }
 

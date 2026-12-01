@@ -48,9 +48,18 @@ ${profiles}`);
   execFileSync(bindgen, [path.join(target, 'wasm32-unknown-unknown/web/hookecho_weather_audit.wasm'),
     '--target', 'web', '--out-dir', path.join(scratch, 'pkg')], {stdio: 'inherit'});
 }
+const testVolume = 'KDMX20261019_170000_V06';
+const radarFixture = await fs.readFile(path.join(root, 'crates/wxdata/tests/data/kdmx-one-sweep.bin'));
+let radarRequests = 0;
+let radarAvailable = false;
 const server = http.createServer(async (request, response) => {
   const pathname = new URL(request.url, 'http://localhost').pathname;
   if (pathname === '/') { response.end('<!doctype html><title>Weather pack regression</title>'); return; }
+  if (pathname.startsWith('/proxy/') && pathname.endsWith(testVolume)) {
+    radarRequests += 1;
+    response.writeHead(radarAvailable ? 200 : 503).end(radarAvailable ? radarFixture : '');
+    return;
+  }
   const name = path.resolve(scratch, 'pkg', `.${pathname}`);
   if (!name.startsWith(path.join(scratch, 'pkg') + path.sep)) { response.writeHead(403).end(); return; }
   try {
@@ -64,6 +73,28 @@ try {
   browser = await puppeteer.launch({executablePath: process.env.CHROME_BIN ?? puppeteer.executablePath(), headless: true, args: ['--no-sandbox']});
   const page = await browser.newPage();
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.evaluate(async name => {
+    const api = await import('/hookecho_weather_audit.js');
+    await api.default();
+    globalThis.weatherHarness = api;
+    await api.save_pack('2026-10-19', JSON.stringify([name]), '[]');
+  }, testVolume);
+  const failedRepair = await page.evaluate(name => weatherHarness.fetch_volume(name).then(
+    () => null, error => String(error)), testVolume);
+  assert.ok(failedRepair?.includes(testVolume), 'failed repair must identify the damaged frame');
+  assert.equal(radarRequests, 1, 'the damaged volume must trigger one online retry');
+  radarAvailable = true;
+  await page.evaluate(name => weatherHarness.fetch_volume(name), testVolume);
+  await page.setOfflineMode(true);
+  try {
+    await page.evaluate(name => weatherHarness.fetch_volume(name), testVolume);
+  } finally {
+    await page.setOfflineMode(false);
+  }
+  await page.evaluate(() => weatherHarness.delete_pack('2026-10-19'));
+  assert.equal(radarRequests, 2, 'a repaired volume must play from IndexedDB without another request');
+  console.log('Damaged Level II volume recovered and replayed from IndexedDB');
+
   const checks = await page.evaluate(async () => {
     const api = await import('/hookecho_weather_audit.js');
     await api.default();

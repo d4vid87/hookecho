@@ -233,12 +233,16 @@ where
 
     let mut fails = 0u32;
     let mut retries = 0u32;
+    const DISCOVERY_INTERVAL: Duration = Duration::from_secs(30);
+    let mut reconcile_after = crate::clock::Instant::now() + DISCOVERY_INTERVAL;
+    let mut discovery_misses = 0;
     loop {
         let wait = it
             .time_until_next()
             .and_then(|d| d.to_std().ok())
             .unwrap_or(Duration::from_secs(2))
-            .clamp(Duration::from_secs(1), Duration::from_secs(15));
+            .clamp(Duration::from_secs(1), Duration::from_secs(15))
+            .min(reconcile_after.saturating_duration_since(crate::clock::Instant::now()));
         // Sliced, not one long sleep: a cancelled stream that only notices at the end of a
         // fifteen-second wait keeps pulling chunks for a site the user already left.
         if !crate::task::sleep_while(wait, &active).await {
@@ -249,10 +253,21 @@ where
             return Ok(());
         }
 
-        match it.try_next().await {
+        let rediscover = crate::clock::Instant::now() >= reconcile_after;
+        let next = if rediscover {
+            retries = retries.saturating_add(1);
+            let result = it.reconcile().await;
+            reconcile_after = crate::clock::Instant::now() + DISCOVERY_INTERVAL;
+            result
+        } else {
+            it.try_next().await
+        };
+        match next {
             Ok(Some(dc)) => {
                 crate::stats::radar_event("chunk_received", &chunk_key(&dc.identifier), serde_json::json!({"bytes": dc.chunk.data().len()}));
                 fails = 0;
+                reconcile_after = crate::clock::Instant::now() + DISCOVERY_INTERVAL;
+                discovery_misses = 0;
                 let seq = dc.identifier.sequence();
                 let ctype = dc.identifier.chunk_type();
                 let vol = dc.identifier.volume().as_number();
@@ -292,6 +307,12 @@ where
                     )
                     .await;
                     window_start = chunks.len();
+                }
+            }
+            Ok(None) if rediscover => {
+                discovery_misses += 1;
+                if discovery_misses == 3 {
+                    anyhow::bail!("live chunk listing stopped advancing");
                 }
             }
             Ok(None) => { /* not available yet; loop and wait again */ }
@@ -532,26 +553,15 @@ fn oldest_radial_age_at(
 /// and the window for the *next* boundary no longer contains the chunk they came from — so the
 /// sweep assembled there is missing its own beginning. Replacing wholesale threw the early
 /// radials away and drew the volume with a wedge of empty azimuths: the seam.
-fn stitch(base: &Sweep, partial: &Sweep) -> Sweep {
-    let start = |s: &Sweep| s.radials().iter().map(|r| r.collection_timestamp()).min();
-    let close_enough_to_retain = match (start(base), start(partial)) {
-        (Some(b), Some(p)) => (p - b).abs() < RETAIN_PRIOR_MS,
-        _ => false,
-    };
-    if !close_enough_to_retain {
-        let end = |s: &Sweep| s.radials().iter().map(|r| r.collection_timestamp()).max();
-        if end(partial) < end(base) {
-            return base.clone();
-        }
-        return partial.clone();
-    }
+fn stitch(base: &Sweep, partial: &Sweep, cutoff_ms: i64) -> Sweep {
     // Select borrowed winners first so overwritten gate arrays are never cloned.
     let mut by_az: std::collections::BTreeMap<u16, &Radial> = base
         .radials()
         .iter()
+        .filter(|radial| radial.collection_timestamp() > cutoff_ms)
         .map(|r| (r.azimuth_number(), r))
         .collect();
-    for radial in partial.radials() {
+    for radial in partial.radials().iter().filter(|r| r.collection_timestamp() > cutoff_ms) {
         let replace = by_az
             .get(&radial.azimuth_number())
             .is_none_or(|old| radial.collection_timestamp() >= old.collection_timestamp());
@@ -577,29 +587,35 @@ fn same_cut_type(a: &Sweep, b: &Sweep) -> bool {
 /// sweep replaces the base sweep with the same elevation number only when it actually differs
 /// (`Sweep: PartialEq`), keeping split cuts and the tilt list stable mid-stream. Returns the
 /// merged scan and the angles of the sweeps that changed.
-/// Borrow unchanged sweeps until the final snapshot is built, avoiding a clone of a sweep that
-/// will immediately be replaced by stitching.
+/// Unchanged sweeps share radial storage across snapshots.
 pub fn merge_scan(base: &Scan, partial: Scan) -> (Scan, Vec<f32>) {
-    if base.coverage_pattern_number() != partial.coverage_pattern_number() {
+    let latest_prior = newest_radial_time(base);
+    let latest_incoming = newest_radial_time(&partial);
+    let same_vcp = base.coverage_pattern_number() == partial.coverage_pattern_number();
+    if !same_vcp && latest_incoming < latest_prior {
         // A delayed block from a prior strategy must not roll the entire volume backward.
-        if newest_radial_time(&partial) < newest_radial_time(base) {
-            return (base.clone(), Vec::new());
-        }
-        let changed = elevation_angles(&partial);
-        return (partial, changed);
+        return (base.clone(), Vec::new());
     }
-
-    let mut sweeps: Vec<std::borrow::Cow<'_, Sweep>> =
-        base.sweeps().iter().map(std::borrow::Cow::Borrowed).collect();
+    let cutoff_ms = latest_prior.max(latest_incoming).unwrap_or(i64::MIN).saturating_sub(RETAIN_PRIOR_MS);
+    let mut changed = if same_vcp { Vec::new() } else { elevation_angles(base) };
+    let mut sweeps = if same_vcp { base.sweeps().to_vec() } else { Vec::new() };
     let mut changed_nums: Vec<u8> = Vec::new();
     for ps in partial.sweeps() {
+        if !ps.radials().iter().any(|r| r.collection_timestamp() > cutoff_ms) {
+            continue;
+        }
         let en = ps.elevation_number();
         match sweeps.iter().position(|s| s.elevation_number() == en) {
             Some(i) => {
-                if sweeps[i].as_ref() != ps {
-                    let stitched = stitch(&sweeps[i], ps);
-                    if sweeps[i].as_ref() != &stitched {
-                        sweeps[i] = std::borrow::Cow::Owned(stitched);
+                if &sweeps[i] != ps {
+                    let stitched = stitch(&sweeps[i], ps, cutoff_ms);
+                    if sweeps[i] != stitched {
+                        if let Some(angle) = sweeps[i].elevation_angle_degrees().filter(|old| {
+                            stitched.elevation_angle_degrees().is_none_or(|new| (new - old).abs() >= 0.15)
+                        }) {
+                            changed.push(angle);
+                        }
+                        sweeps[i] = stitched;
                         changed_nums.push(en);
                     }
                 }
@@ -611,8 +627,8 @@ pub fn merge_scan(base: &Scan, partial: Scan) -> (Scan, Vec<f32>) {
                         && same_cut_type(s, ps)
                 }).max_by_key(|s| s.radials().iter().map(|r| r.collection_timestamp()).max());
                 let next = previous.map_or_else(
-                    || std::borrow::Cow::Borrowed(ps),
-                    |old| std::borrow::Cow::Owned(stitch(old, ps)),
+                    || ps.clone(),
+                    |old| stitch(old, ps, cutoff_ms),
                 );
                 sweeps.push(next);
                 changed_nums.push(en);
@@ -620,21 +636,34 @@ pub fn merge_scan(base: &Scan, partial: Scan) -> (Scan, Vec<f32>) {
         }
     }
 
-    let sweeps = sweeps.into_iter().map(std::borrow::Cow::into_owned).collect();
-    let vcp = base.coverage_pattern().clone();
-    let scan = match base.site() {
+    let sweeps = sweeps.into_iter().filter_map(|sweep| {
+        if sweep.radials().iter().all(|r| r.collection_timestamp() > cutoff_ms) {
+            return Some(sweep);
+        }
+        let radials: Vec<_> = sweep.radials().iter().filter(|r| r.collection_timestamp() > cutoff_ms)
+            .cloned().collect();
+        changed.extend(sweep.elevation_angle_degrees());
+        if radials.is_empty() {
+            return None;
+        }
+        let clipped = Sweep::new(sweep.elevation_number(), radials);
+        changed.extend(clipped.elevation_angle_degrees());
+        Some(clipped)
+    }).collect();
+    let metadata = if same_vcp { base } else { &partial };
+    let vcp = metadata.coverage_pattern().clone();
+    let scan = match metadata.site() {
         Some(s) => Scan::with_site(s.clone(), vcp, sweeps),
         None => Scan::new(vcp, sweeps),
     };
-    let changed = changed_nums
+    changed.extend(changed_nums
         .iter()
         .filter_map(|en| {
             scan.sweeps()
                 .iter()
                 .find(|s| s.elevation_number() == *en)
                 .and_then(|s| s.elevation_angle_degrees())
-        })
-        .collect();
+        }));
     (scan, changed)
 }
 
@@ -875,7 +904,7 @@ mod tests {
 
     #[test]
     fn cut_chronology_uses_latest_collection_when_sweeps_overlap() {
-        let long_cut = stitch(&wedge(5, 0..1, 1_000), &wedge(5, 1..2, 500_000));
+        let long_cut = stitch(&wedge(5, 0..1, 1_000), &wedge(5, 1..2, 500_000), 0);
         let scan = Scan::new(vcp(212), vec![long_cut, wedge(4, 0..1, 301_000)]);
         let cuts = crate::level2::cut_chronology(&scan);
         assert_eq!(cuts.iter().map(|cut| cut.elevation_number).collect::<Vec<_>>(), vec![4, 5]);
@@ -888,6 +917,35 @@ mod tests {
         let partial = Scan::new(vcp(212), vec![wedge(1, 0..120, 901_000)]);
         let (merged, _) = merge_scan(&base, partial);
         assert_eq!(merged.sweeps()[0].radials().len(), 120);
+    }
+
+    #[test]
+    fn expires_individual_azimuths_without_discarding_recent_neighbors() {
+        let base = Scan::new(vcp(212), vec![wedge(1, 0..3, 1_000)]);
+        let (base, _) = merge_scan(&base, Scan::new(vcp(212), vec![wedge(1, 0..1, 590_000)]));
+        let (scan, changed) = merge_scan(&base, Scan::new(vcp(212), vec![wedge(1, 1..2, 602_000)]));
+        let observed: Vec<_> = scan.sweeps()[0].radials().iter()
+            .map(|radial| (radial.azimuth_number(), radial.collection_timestamp())).collect();
+        assert_eq!(observed, vec![(0, 590_000), (1, 602_000)]);
+        assert!(changed.contains(&0.5));
+    }
+
+    #[test]
+    fn expires_untouched_tilts_and_invalidates_their_cached_display() {
+        let base = Scan::new(vcp(212), vec![wedge(1, 0..3, 1_000), sweep(7, 4.5, 100)]);
+        let (scan, changed) = merge_scan(&base, Scan::new(vcp(212), vec![wedge(1, 0..1, 901_000)]));
+        assert_eq!(scan.sweeps().len(), 1, "untouched tilt has expired");
+        assert!(changed.contains(&4.5));
+    }
+
+    #[test]
+    fn merging_one_sweep_shares_the_unchanged_radials() {
+        let base = Scan::new(vcp(212), vec![wedge(1, 0..3, 1_000), sweep(2, 1.5, 100)]);
+        let (scan, _) = merge_scan(&base, Scan::new(vcp(212), vec![wedge(1, 0..1, 2_000)]));
+        assert_eq!(base.sweeps()[1], scan.sweeps()[1]);
+        assert!(std::ptr::eq(base.sweeps()[1].radials(), scan.sweeps()[1].radials()));
+        assert_eq!(base.sweeps()[0].radials()[0].collection_timestamp(), 1_000);
+        assert_eq!(scan.sweeps()[0].radials()[0].collection_timestamp(), 2_000);
     }
 
     #[test]

@@ -218,14 +218,12 @@ fn minute_strip(ui: &mut egui::Ui, minute: &[Option<f32>]) {
     p.rect_filled(rect, 4.0, Color32::from_black_alpha(90));
     let bw = rect.width() / minute.len() as f32;
     for (i, v) in minute.iter().enumerate() {
-        let lvl = v.map(intensity).unwrap_or(0);
-        if lvl == 0 {
-            continue;
-        }
-        let (color, frac) = match lvl {
-            3 => (Color32::from_rgb(230, 90, 90), 1.0),
-            2 => (Color32::from_rgb(80, 170, 230), 0.75),
-            _ => (Color32::from_rgb(90, 130, 190), 0.45),
+        let (color, frac) = match v.map(intensity) {
+            None => (MUTED, 0.12),
+            Some(0) => continue,
+            Some(3) => (Color32::from_rgb(230, 90, 90), 1.0),
+            Some(2) => (Color32::from_rgb(80, 170, 230), 0.75),
+            Some(_) => (Color32::from_rgb(90, 130, 190), 0.45),
         };
         let bar = egui::Rect::from_min_max(
             egui::pos2(rect.left() + i as f32 * bw, rect.bottom() - 22.0 * frac),
@@ -233,17 +231,49 @@ fn minute_strip(ui: &mut egui::Ui, minute: &[Option<f32>]) {
         );
         p.rect_filled(bar, 0.0, color);
     }
-    let wet: Vec<usize> = minute
-        .iter()
-        .enumerate()
-        .filter(|(_, v)| v.is_some_and(|d| intensity(d) > 0))
-        .map(|(i, _)| i)
-        .collect();
-    ui.small(match (wet.first(), wet.last()) {
-        (Some(0), Some(e)) => format!("raining now · ends ~{e} min"),
-        (Some(s), Some(e)) => format!("rain starts ~{s} min · ends ~{e} min"),
-        _ => "no rain in the next hour".to_string(),
-    });
+    ui.small(minute_summary(minute));
+}
+
+fn minute_summary(minute: &[Option<f32>]) -> String {
+    use crate::rain_arrival::intensity;
+    let wet = |sample: &Option<f32>| sample.is_some_and(|dbz| intensity(dbz) > 0);
+    let first = minute.iter().position(wet);
+    if minute.iter().all(Option::is_none) {
+        return "Outside radar coverage".into();
+    }
+    if minute.iter().any(Option::is_none) {
+        return match first {
+            Some(_) => "Rain detected at sampled times · partial radar coverage".into(),
+            None => "No rain detected · partial radar coverage".into(),
+        };
+    }
+    match (first, minute.iter().rposition(wet)) {
+        (Some(0), Some(end)) => format!("Raining now · ends ~{end} min"),
+        (Some(start), Some(end)) => format!("Rain starts ~{start} min · ends ~{end} min"),
+        _ => "No rain in the next hour".into(),
+    }
+}
+
+#[cfg(test)]
+mod minute_tests {
+    use super::minute_summary;
+
+    #[test]
+    fn minute_forecast_distinguishes_unsampled_pixels_from_dry_radar_gates() {
+        assert_eq!(minute_summary(&[None; 61]), "Outside radar coverage");
+        assert_eq!(
+            minute_summary(&[None, Some(f32::NEG_INFINITY)]),
+            "No rain detected · partial radar coverage"
+        );
+        assert_eq!(
+            minute_summary(&[Some(f32::NEG_INFINITY); 61]),
+            "No rain in the next hour"
+        );
+        assert_eq!(
+            minute_summary(&[Some(41.0), None, Some(45.0)]),
+            "Rain detected at sampled times · partial radar coverage"
+        );
+    }
 }
 
 /// Temperature curve over precipitation-probability bars, 24 hours wide.

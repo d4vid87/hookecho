@@ -30,7 +30,7 @@ const shots = [
 
 <Base
   title="How HookEcho works | HookEcho"
-  description="Where the data comes from, what happens on your machine, and why there is no server in the middle. NEXRAD Level 2, MRMS, HRRR and the NWS API, decoded locally."
+  description="Where the data comes from and how HookEcho decodes and renders NEXRAD Level 2, MRMS, HRRR and NWS data on your device."
 >
   <section>
     <div class="wrap prose">
@@ -87,10 +87,9 @@ const shots = [
 
       <h2>Why it is free</h2>
       <p>
-        Because it costs nothing to run. There is no rendering server, no data licence, no API
-        contract and no infrastructure bill to pass on to you. The desktop app talks directly to
-        NOAA; the browser version is a static bundle. What is left is the code, which is GPL-3.0
-        licensed and
+        HookEcho uses public weather data. The desktop app talks directly to many upstream providers,
+        and the browser app uses the HookEcho weather proxy when needed. Both versions render the
+        interactive map on your device. The source code is GPL-3.0 licensed and
         <a href="https://github.com/d4vid87/hookecho">on GitHub</a>.
       </p>
       <p>

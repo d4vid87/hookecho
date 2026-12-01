@@ -85,7 +85,7 @@ globalThis.__hookechoExportGif = (frames, width, height, delayMs, onprogress) =>
   return promise;
 };
 
-globalThis.__hookechoExportVideo = (frames, width, height, fps, onprogress) => {
+globalThis.__hookechoExportVideo = (frames, width, height, delay, onprogress) => {
   let cancelled = false;
   let wake;
   let cancelRecording;
@@ -95,6 +95,7 @@ globalThis.__hookechoExportVideo = (frames, width, height, fps, onprogress) => {
   });
   const run = async () => {
     validateLoopFrames(frames, width, height);
+    if (!Number.isInteger(delay) || delay < 50 || delay > 2000) throw new Error("Invalid video frame duration");
     if (!globalThis.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
       throw new Error("Video recording is not available in this browser");
     }
@@ -135,16 +136,19 @@ globalThis.__hookechoExportVideo = (frames, width, height, fps, onprogress) => {
       });
       finished.catch(() => {});
       recorder.start();
-      const delay = Math.round(1000 / Math.max(1, Math.min(15, fps)));
+      let nextFrame = performance.now();
       for (let index = 0; index < count; index++) {
         check();
+        const frameStart = performance.now();
+        if (frameStart - nextFrame > delay / 2) nextFrame = frameStart;
+        nextFrame += delay;
         const frame = frames[index];
         ctx.putImageData(new ImageData(new Uint8ClampedArray(frame.buffer, frame.byteOffset, frame.byteLength), width, height), 0, 0);
         frames[index] = null;
         track.requestFrame();
         onprogress(index + 1);
         check();
-        await wait(delay);
+        await wait(Math.max(0, nextFrame - performance.now()));
       }
       check();
       // Repeat the last image with a corner-pixel change to retain its final playback interval.

@@ -284,6 +284,7 @@ pub fn parse(body: &str) -> Vec<GeoFeature> {
                         area: desc.to_string(),
                         description: str_of("description"),
                         instruction: str_of("instruction"),
+                        provenance: Some(crate::overlay::AlertProvenance::new("MeteoAlarm", &sender)),
                         sent_at: None,
                         expires,
                         max_hail_in: None,
@@ -781,6 +782,9 @@ mod tests {
         );
         let a = f[0].alert.as_ref().expect("a warning carries AlertInfo");
         assert_eq!(a.event, "Red Thunderstorm Warning");
+        let provenance = a.provenance.as_ref().unwrap();
+        assert_eq!(provenance.distribution, "MeteoAlarm");
+        assert_eq!(provenance.issuer.as_deref(), Some("MeteoSwiss"));
         // The word the rest of the app matches on has to survive the synthesis.
         assert!(a.event.to_ascii_lowercase().contains("warning"));
         assert_eq!(a.damage_threat.as_deref(), Some("DESTRUCTIVE"));

@@ -202,7 +202,7 @@ impl Volume {
         }
     }
 
-    fn observation_time(&self, moment: Moment, tilt: usize, cut: Option<i64>) -> Option<level2::ObservationTime> {
+    pub(crate) fn observation_time(&self, moment: Moment, tilt: usize, cut: Option<i64>) -> Option<level2::ObservationTime> {
         let key = (moment, tilt, cut);
         let mut cache = self.observation_times.borrow_mut();
         if let Some((_, time)) = cache.iter().find(|(cached, _)| *cached == key) { return *time; }
@@ -210,6 +210,10 @@ impl Volume {
         if cache.len() == BINNED_CACHE { cache.remove(0); }
         cache.push((key, time));
         time
+    }
+
+    pub(crate) fn completed_low_reflectivity_cut(&self) -> Option<i64> {
+        level2::reflectivity_cut_end(&self.scan, *self.elevations.first()?, self.live)
     }
 
     /// Bin (and cache) the sweep for `moment` at tilt index `tilt`.
@@ -481,6 +485,7 @@ pub struct MapView {
     pub show_legend: bool,
     pub loading: bool,
     pub last_poll: Option<Instant>,
+    pub(crate) last_radar_receipt: Option<Instant>,
     /// Selected TDWR product-key set for the newest live head, independent of frame name.
     pub tdwr_revision: Option<String>,
     pub error: Option<String>,
@@ -801,6 +806,7 @@ impl MapView {
             show_legend: true,
             loading: false,
             last_poll: None,
+            last_radar_receipt: None,
             tdwr_revision: None,
             error: None,
             fetch_failures: 0,
@@ -918,7 +924,7 @@ impl MapView {
     ) -> Option<bool> {
         let name = id.name();
         if self.recent.peek(name).is_none_or(|volume| !Arc::ptr_eq(&volume.scan, &scan)) {
-            let time = id.date_time().unwrap_or_else(Utc::now);
+            let time = id.date_time()?;
             self.recent.put(name.to_owned(), Volume::new(scan, name.to_owned(), time));
         }
         let volume = self.recent.peek(name).expect("next volume was cached");
@@ -1027,6 +1033,11 @@ impl MapView {
     /// Retain at most one previous scan, with its original station identity. Never use that
     /// volume as a live-merge base for the new station or put it in the new station's recent LRU.
     pub fn begin_station_switch(&mut self) {
+        if self.timeline.shared_source.as_ref().is_some_and(|source| source.site() != self.site.as_deref()) {
+            self.timeline.shared_source = None;
+        }
+        #[cfg(target_arch = "wasm32")]
+        { self.timeline.offline_replay = None; }
         self.live_head = None;
         self.timeline.clear_live_head();
         if self.site.is_none() {
@@ -1036,6 +1047,7 @@ impl MapView {
             self.retained_station = self.loaded_site.clone();
         }
         self.loaded_site = self.site.clone();
+        self.last_radar_receipt = None;
         self.feed_recovery = FeedRecovery::default();
         self.tdwr_revision = None;
         self.tdwr_archive_retry = None;
@@ -1147,16 +1159,19 @@ impl MapView {
                 self.recent.put(old.name.clone(), old);
             }
         }
-        self.cut_selection = restored_cut.filter(|pending| {
-            pending.site == self.site && self.volume.as_ref().is_some_and(|volume| volume.time.timestamp_millis() == pending.volume_ms)
-        }).map(|pending| pending.selection).filter(|(ended, moment, tilt)| {
+        if let Some(cut) = restored_cut { self.restore_cut(cut, time); }
+        self.pin_low_cut();
+    }
+
+    pub(crate) fn restore_cut(&mut self, cut: RecoveryCut, time: DateTime<Utc>) {
+        self.cut_selection = (cut.site == self.site && time.timestamp_millis() == cut.volume_ms)
+            .then_some(cut.selection).filter(|(ended, moment, tilt)| {
             *moment == self.moment && *tilt == self.tilt && self.volume.as_ref().is_some_and(|volume| {
                 volume.cuts.iter().any(|cut| cut.ended_at_ms == *ended
                     && level2::cut_has_moment(&volume.scan, *cut, *moment)
                     && volume.elevations.get(*tilt).is_some_and(|elevation| (*elevation - cut.elevation_deg).abs() < 0.15))
             })
         });
-        self.pin_low_cut();
     }
 
     /// A public feed can revise a frame without changing its archive name. Discard the older
@@ -1338,6 +1353,31 @@ mod tests {
         MomentData, PulseWidth, Radial, RadialStatus, Sweep, VolumeCoveragePattern,
     };
 
+    #[test]
+    fn only_completed_low_reflectivity_cuts_confirm_rain_arrival() {
+        let vcp = VolumeCoveragePattern::new(
+            212, 0, 0.5, PulseWidth::Short, false, 0, false, 0, false, false, 0, false, false, vec![],
+        );
+        let sweep = |number, angle, time, status| {
+            let dbz = MomentData::from_fixed_point(1, 2125, 250, 8, 2.0, 66.0, vec![106u8]);
+            Sweep::new(number, vec![Radial::new(
+                time, 1, 0.0, 0.5, status, number, angle, Some(dbz),
+                None, None, None, None, None, None,
+            )])
+        };
+        let low = sweep(1, 0.5, 1000, RadialStatus::ElevationEnd);
+        let high = sweep(2, 1.4, 2000, RadialStatus::ElevationEnd);
+        let partial = sweep(3, 0.5, 3000, RadialStatus::ElevationStart);
+        let done = sweep(3, 0.5, 4000, RadialStatus::ElevationEnd);
+        let volume = |sweeps| {
+            let mut volume = Volume::new(Arc::new(Scan::new(vcp.clone(), sweeps)), "scan".into(), Utc::now());
+            volume.live = true;
+            volume
+        };
+        assert_eq!(volume(vec![low.clone(), high.clone(), partial]).completed_low_reflectivity_cut(), Some(1000));
+        assert_eq!(volume(vec![low, high, done]).completed_low_reflectivity_cut(), Some(4000));
+    }
+
     fn live_status() -> wxdata::live::ScanStatus {
         wxdata::live::ScanStatus {
             provider: "test",
@@ -1478,9 +1518,8 @@ mod tests {
         let mut view = MapView::new(Some("KTLX".into()), Camera::at_lonlat(-97.0, 35.0, 8.0));
         let spawner = crate::rt::Spawner::new(tokio::runtime::Handle::current());
         let ctx = egui::Context::default();
-        let time = Utc::now();
         let key = (Moment::Reflectivity, 0, false, None, view.appearance.precision);
-        let name = "KTLX-next";
+        let name = "KTLX20261130_120000_V06";
         let id = level2::Identifier::new(name.to_owned());
         assert_eq!(view.prepare_next_display(&id, scan.clone(), false, false, &spawner, &ctx), Some(false));
         tokio::time::timeout(std::time::Duration::from_secs(5), async {
@@ -1489,7 +1528,7 @@ mod tests {
             }
         }).await.unwrap();
         let ready = view.recent.peek(name).unwrap().binned.peek(&key).unwrap().clone();
-        view.show_volume(view.recent_scan(name).unwrap(), name.into(), time);
+        view.show_volume(view.recent_scan(name).unwrap(), name.into(), id.date_time().unwrap());
         assert!(Arc::ptr_eq(&ready, view.volume.as_ref().unwrap().binned.peek(&key).unwrap()));
         assert!(view.next_display_frame().is_none());
     }

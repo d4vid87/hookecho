@@ -2,12 +2,6 @@
 // A live radar image, re-fetched on a timer. It is the cheapest possible proof that the page is
 // looking at real weather right now.
 //
-// The source is our own origin (img.hookecho.io), which renders the frame the way the app does.
-// `fallback` is where to go if that render is not there: the NWS's RIDGE image for the frames it
-// publishes, and nothing at all for the ones it never did (TDWR, DWD, OPERA) — an empty fallback
-// hides the figure rather than leaving a broken image on the page.
-// ponytail: a cache-busting query on an <img> is the whole refresh mechanism — no canvas, no
-// preloading, no fade. The server updates roughly every 10 minutes; we ask every 5.
 interface Props {
   src?: string;
   /// An MP4 of the same view. Shown instead of the still where it plays; the <img> below is the
@@ -16,6 +10,10 @@ interface Props {
   alt?: string;
   caption?: string;
   fallback?: string;
+  fallbackCaption?: string;
+  loopFallback?: string;
+  station?: string;
+  radarLink?: string;
 }
 
 const {
@@ -25,11 +23,16 @@ const {
   caption =
     "Live national mosaic. HookEcho draws this from MRMS at full resolution, warnings and all.",
   fallback = "https://radar.weather.gov/ridge/standard/CONUS_0.gif",
+  fallbackCaption = "National reflectivity mosaic from the National Weather Service.",
+  loopFallback,
+  station,
+  radarLink = "https://app.hookecho.io/",
 } = Astro.props;
 const everyMs = 5 * 60 * 1000;
 ---
 
-<figure class="mosaic" data-src={src} data-every={everyMs} data-fallback={fallback}>
+<slot name="controls" />
+<figure class="mosaic" data-live-mosaic data-src={src} data-every={everyMs} data-fallback={fallback} data-fallback-caption={fallbackCaption} data-loop-fallback={loopFallback} data-station={station}>
   {
     video && (
       <video
@@ -47,68 +50,123 @@ const everyMs = 5 * 60 * 1000;
     )
   }
   <img src={src} alt={alt} width="1400" height="1400" fetchpriority="high" />
-  <figcaption>{caption}</figcaption>
+  <figcaption aria-live="polite"><span>{caption}</span> <a href={radarLink} hidden>{station ? `Open ${station} in HookEcho` : "Open HookEcho"}</a></figcaption>
 </figure>
 
 <script>
-  const fig = document.querySelector<HTMLElement>(".mosaic");
-  const img = fig?.querySelector("img");
-  const clip = fig?.querySelector<HTMLVideoElement>(".clip");
-  const src = fig?.dataset.src;
-  const every = Number(fig?.dataset.every ?? 0);
+  for (const fig of document.querySelectorAll<HTMLElement>("[data-live-mosaic]")) {
+    let img = fig.querySelector("img")!;
+    const clip = fig.querySelector<HTMLVideoElement>(".clip");
+    const caption = fig.querySelector("figcaption span")!;
+    const openRadar = fig.querySelector("figcaption a")!;
+    const { src, station, fallback, fallbackCaption, loopFallback } = fig.dataset;
+    if (!src) continue;
+    const every = Number(fig.dataset.every);
+    const initialCaption = caption.textContent ?? "";
+    const initialAlt = img.alt;
+    let product = "REF";
+    let playing = false;
+    let revision = 0;
+    let imageLabel: string | undefined;
+    let unavailable = "Radar image unavailable.";
+    let clipReady = false;
 
-  // One swap, never a loop: if our origin is down the NWS image takes over, and if there is no
-  // NWS image for this radar the figure leaves the page. A second failure is left alone.
-  if (fig && img) {
-    img.addEventListener(
-      "error",
-      () => {
-        const fallback = fig.dataset.fallback;
-        if (fallback) {
-          fig.dataset.src = fallback;
-          img.src = fallback;
-        } else {
-          fig.hidden = true;
-        }
-      },
-      { once: true },
-    );
-  }
+    const render = () => {
+      img.hidden = !imageLabel || clipReady;
+      const label = clipReady ? initialCaption : imageLabel ?? unavailable;
+      if (caption.textContent !== label) caption.textContent = label;
+      openRadar.hidden = Boolean(imageLabel) || clipReady;
+    };
 
-  // The video is opt-in twice over: the visitor has to not have asked for less motion, and the
-  // origin has to actually answer. Either no and the still stays exactly as it is today.
-  if (clip && img && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    clip.addEventListener(
-      "error",
-      () => {
-        clip.remove();
-        img.hidden = false;
-      },
-      { once: true },
-    );
-    clip.addEventListener("loadeddata", () => {
-      clip.hidden = false;
-      img.hidden = true;
-    });
-  }
-
-  if (img && src && every > 0) {
-    setInterval(() => {
-      // Only while the tab is visible: a backgrounded tab refreshing a national radar image all
-      // day is exactly the kind of thing that gets a hotlink blocked.
-      // Quantized to the refresh cycle rather than `Date.now()`: a unique URL per tab per
-      // refresh is uncacheable by construction, so every tab pulled the whole GIF from the NWS
-      // every five minutes. Every tab in a cycle now asks for the same URL, and the second one
-      // is a cache hit.
-      if (document.visibilityState === "visible") {
-        // The current source, not the prop: after a fallback swap the timer has to keep
-        // refreshing whatever is actually on the page.
-        const url = fig?.dataset.src ?? src;
-        const join = url.includes("?") ? "&" : "?";
-        const t = Math.floor(Date.now() / every);
-        img.src = `${url}${join}t=${t}`;
-        if (clip && !clip.hidden) clip.src = `${clip.src.split("?")[0]}?t=${t}`;
+    const stamped = (source: string) => {
+      const url = new URL(source);
+      // Share the same cache key across visitors during a refresh interval.
+      url.searchParams.set("t", String(Math.floor(Date.now() / every)));
+      return url.href;
+    };
+    const refresh = async (mode: "initial" | "selection" | "poll") => {
+      const generation = ++revision;
+      const moment = product === "VEL" ? "base velocity" : "base reflectivity";
+      const url = new URL(src);
+      if (station) {
+        url.pathname = playing ? "/loop.gif" : "/snapshot.png";
+        url.searchParams.set("product", product);
       }
+      let label = station
+        ? `${station} ${moment}, ${playing ? "the last half hour" : "the current volume"}, rendered by HookEcho.`
+        : initialCaption;
+      const alternate = product === "REF" ? (playing ? loopFallback : fallback) : undefined;
+      const alternateCaption = station && playing
+        ? `${station} reflectivity loop from the National Weather Service.`
+        : fallbackCaption;
+      // Use a detached image during a poll to keep the previous radar visible until the next
+      // response is decoded. A product change must hide the old product immediately.
+      const candidate = mode === "poll" ? img.cloneNode() as HTMLImageElement : img;
+      if (mode === "selection") {
+        imageLabel = undefined;
+        img.hidden = true;
+        openRadar.hidden = true;
+        caption.textContent = "Loading radar image…";
+      }
+      if (mode !== "initial") candidate.src = stamped(url.href);
+      let ready = await candidate.decode().then(() => true, () => false);
+      if (generation !== revision) return;
+      if (!ready && alternate) {
+        candidate.src = stamped(alternate);
+        ready = await candidate.decode().then(() => true, () => false);
+        if (generation !== revision) return;
+        label = alternateCaption ?? label;
+      }
+      if (ready && candidate !== img) {
+        img.replaceWith(candidate);
+        img = candidate;
+      }
+      img.alt = station ? label : initialAlt;
+      imageLabel = ready ? label : undefined;
+      unavailable = station ? `${station} ${moment} image unavailable.` : "Radar image unavailable.";
+      render();
+    };
+
+    if (clip && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      clip.addEventListener("error", () => {
+        clip.remove();
+        clipReady = false;
+        render();
+      }, { once: true });
+      clip.addEventListener("loadeddata", () => {
+        clip.hidden = false;
+        clipReady = true;
+        render();
+      });
+    }
+
+    if (station) {
+      const view = fig.parentElement!;
+      const products = view.querySelectorAll<HTMLButtonElement>(".chip[data-product]");
+      for (const chip of products) {
+        chip.addEventListener("click", () => {
+          product = chip.dataset.product!;
+          for (const choice of products) {
+            choice.classList.toggle("on", choice === chip);
+            choice.setAttribute("aria-pressed", String(choice === chip));
+          }
+          void refresh("selection");
+        });
+      }
+      const play = view.querySelector<HTMLButtonElement>("[data-play]");
+      play?.addEventListener("click", () => {
+        playing = !playing;
+        play.textContent = playing ? "■ Back to the current scan" : "▶ Play the last half hour";
+        play.setAttribute("aria-pressed", String(playing));
+        void refresh("selection");
+      });
+    }
+
+    void refresh("initial");
+    setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      void refresh("poll");
+      if (clip && clipReady) clip.src = stamped(clip.src);
     }, every);
   }
 </script>

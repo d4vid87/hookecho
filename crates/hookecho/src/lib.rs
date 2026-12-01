@@ -249,6 +249,12 @@ pub fn bin_radar_display(payload: Vec<u8>) -> Result<Vec<u8>, wasm_bindgen::JsVa
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
+pub fn build_volume3d(payload: Vec<u8>) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+    wxdata::volume3d::build_worker(payload).map_err(|error| error.to_string().into())
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
 pub fn decode_mrms(payload: Vec<u8>) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
     wxdata::mrms::decode_worker(payload).map_err(|e| e.to_string().into())
 }
