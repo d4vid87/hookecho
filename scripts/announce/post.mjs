@@ -192,7 +192,7 @@ async function selectEditorial(day, entries, rehearsal) {
     return guide;
   }
   const pilotWinner = elapsed >= 28 * DAY && elapsed < 35 * DAY ? educationWinner(rows) : undefined;
-  const favorite = focusFormat(rows, ["education-tip", "education-replay"], 40,
+  const favorite = focusFormat(rows, ["education-tip", "education-replay"], useDfwResults ? 1 : 40,
     useDfwResults ? {"education-replay": "dfw-replay"} : {});
   const slot = radarEdition(day, used, pilotWinner, favorite);
   const release = releaseEligible ? await newEditorialRelease("hookecho", day, used) : null;

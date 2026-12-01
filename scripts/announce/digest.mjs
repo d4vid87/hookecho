@@ -159,11 +159,14 @@ await section("DFW weather on X", async () => {
   const state = await read(DFW_STATE_FILE);
   const entries = Object.values(state?.entries ?? {});
   const sent = entries.filter(entry => entry.status === "sent" && Date.parse(entry.sentAt) >= SINCE);
+  const rejected = entries.filter(entry => entry.status === "failed" && Date.parse(entry.failedAt || entry.attemptedAt) >= SINCE);
   const failed = artifacts.filter(({name, created_at}) => name.startsWith("promo-failure-x-") && Date.parse(created_at) >= SINCE).length;
   const awaiting = entries.filter(entry => ["reserved", "accepted"].includes(entry.status) && Date.parse(entry.attemptedAt) >= SINCE);
   return [
     `• ${sent.length} confirmed posts, ${failed} failed runs, ${awaiting.length} unconfirmed attempts over the last seven days.`,
-    ...sent.map(entry => `• ${entry.kind} <${entry.url}>`),
+    ...(rejected.length ? [`• Buffer reported ${rejected.length} unsuccessful deliveries in that period.`] : []),
+    ...sent.sort((a, b) => Date.parse(b.sentAt) - Date.parse(a.sentAt)).slice(0, 2)
+      .map(entry => `• ${entry.kind} <${entry.url}>`),
     ...(state?.startedAt ? [] : [`• Observation mode. ${Object.keys(state?.days ?? {}).length} successful observation days recorded.`]),
   ];
 });

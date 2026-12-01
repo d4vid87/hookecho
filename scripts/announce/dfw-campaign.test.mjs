@@ -101,3 +101,27 @@ test("the daily cap applies even when the newest post was more than six hours ag
   await runDfwCampaign(f.options);
   assert.equal(f.sent(), 0);
 });
+
+test("a receipt lookup failure cannot block an unrelated official correction", async () => {
+  const item = {...candidate, id: "correction", kind: "warning-update"};
+  const f = fixture({
+    state: {entries: {
+      held: {...candidate, id: "held", status: "accepted", attemptedAt: at.toISOString()},
+      rejected: {...candidate, id: "rejected", status: "accepted", attemptedAt: at.toISOString()},
+    }},
+    connect: async () => ({
+      find: async entry => {
+        if (entry.id === "held") throw Error("missing from Buffer");
+        return {id: "rejected", status: "error"};
+      },
+      create: async entry => { assert.equal(entry.id, "correction"); return post; },
+    }),
+    gather: async () => ({candidates: [item], activeEmergency: true, warningsAvailable: true}),
+  });
+  const result = await runDfwCampaign(f.options);
+  assert.equal(result.reconciliationFailures, 1);
+  assert.equal(result.deliveryFailures, 1);
+  assert.equal(f.state().entries.rejected.failedAt, at.toISOString());
+  assert.equal(f.state().entries.held.status, "accepted");
+  assert.equal(f.state().entries.correction.status, "sent");
+});

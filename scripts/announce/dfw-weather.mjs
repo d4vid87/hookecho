@@ -88,9 +88,15 @@ function alertRecord(feature) {
 }
 
 function sharedKey(record, shared) {
-  return Object.keys(shared).find(key => key === record.key || [record.source, ...record.references].includes(shared[key].source))
-    || record.key;
+  const entries = Object.entries(shared);
+  const match = entries.find(([, previous]) => record.source === previous.source) ||
+    entries.find(([, previous]) => record.references.includes(previous.source) && overlaps(record, previous));
+  const segmentRoot = record.references.at(-1) || record.source;
+  return match?.[0] ?? `${record.key}:${digest([segmentRoot, record.counties])}`;
 }
+
+const overlaps = (first, second) => first.counties.some(name => second.counties.includes(name));
+const covers = (first, second) => second.counties.every(name => first.counties.includes(name));
 
 function warningCandidate(record, previous, now, action) {
   const ended = action !== "active";
@@ -117,12 +123,27 @@ function warningCandidate(record, previous, now, action) {
 }
 
 function warnings(active, history, shared, now) {
-  const current = active.map(alertRecord).filter(record => record && record.action === "active" && record.counties.length &&
-    record.sent <= now && record.effective <= now && record.ends > now && record.messageExpires > now);
+  const activeRecords = active.map(alertRecord).filter(record => record && record.sent <= now && record.effective <= now);
+  const recent = [...activeRecords, ...history.map(alertRecord)]
+    .filter(record => record && record.sent <= now && record.effective <= now && now - record.sent < 2 * HOUR)
+    .sort((a, b) => b.sent - a.sent);
+  // An ETN can span several CAP segments. A referenced revision supersedes only the counties it covers.
+  const current = activeRecords.filter(record => record.action === "active" && record.counties.length &&
+    record.ends > now && record.messageExpires > now).map(record => {
+    const revised = activeRecords.filter(next => next.action === "active" && next.sent >= record.sent &&
+      next.references.includes(record.source));
+    const cancelled = recent.filter(next => next.action === "cancelled" && next.sent > record.sent &&
+      next.references.includes(record.source));
+    const uncovered = record.counties.filter(name => ![...revised, ...cancelled].some(next => next.counties.includes(name)));
+    return {...record, counties: uncovered};
+  }).filter(record => record.counties.length);
   const candidates = [];
   const byKey = new Map();
   for (const record of current) {
-    const key = sharedKey(record, shared);
+    const candidateKey = sharedKey(record, shared);
+    const sharedSource = shared[candidateKey]?.source;
+    const split = sharedSource && sharedSource !== record.source && current.some(other => other.source === sharedSource);
+    const key = split ? sharedKey(record, {}) : candidateKey;
     const other = byKey.get(key);
     if (!other || record.sent > other.sent || record.references.includes(other.source)) {
       byKey.set(key, {...record, key});
@@ -133,19 +154,15 @@ function warnings(active, history, shared, now) {
     const next = warningCandidate(record, shared[key], now, "active");
     if (next) candidates.push(next);
   }
-  const recent = history.map(alertRecord).filter(record => record && record.sent <= now && now - record.sent < 2 * HOUR)
-    .sort((a, b) => b.sent - a.sent);
   for (const [key, previous] of Object.entries(shared)) {
     if (byKey.has(key) || previous.action !== "active") continue;
-    const record = recent.find(item => sharedKey(item, shared) === key && item.sent > Date.parse(previous.sentAt));
+    const record = recent.find(item => item.references.includes(previous.source) && item.sent > Date.parse(previous.sentAt) &&
+      ((item.action === "cancelled" && covers(item, previous)) || (item.action === "active" && !item.counties.length)));
     if (!record) continue;
-    const fullCancellation = record.action === "cancelled" && previous.counties.every(name => record.counties.includes(name));
-    const areaRemoved = record.action === "active" && !record.counties.length;
-    if (!fullCancellation && !areaRemoved) continue;
-    const next = warningCandidate({...record, key}, previous, now, fullCancellation ? "cancelled" : "removed");
+    const next = warningCandidate({...record, key}, previous, now, record.action === "cancelled" ? "cancelled" : "removed");
     if (next) candidates.push(next);
   }
-  return {candidates, activeEmergency: [...byKey.values()].some(record => record.qualifying), activeWarning: byKey.size > 0};
+  return {candidates, activeEmergency: current.some(record => record.qualifying), activeWarning: current.length > 0};
 }
 
 async function activeWarnings(fetchImpl) {

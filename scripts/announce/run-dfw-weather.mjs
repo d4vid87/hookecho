@@ -26,5 +26,6 @@ if (mode === "verify") {
     save: value => state.write(DFW_STATE_FILE, value),
   });
   console.log(JSON.stringify(result, null, 2));
-  if (!result.warningsAvailable || result.observationsAvailable === false) process.exitCode = 1;
+  if (!result.warningsAvailable || result.observationsAvailable === false ||
+      result.deliveryFailures || result.reconciliationFailures) process.exitCode = 1;
 }

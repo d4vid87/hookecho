@@ -35,7 +35,8 @@ export async function runDfwCampaign({
     await save(state);
   }
   const summary = {ready, observationDays: previousDays.length, warningsAvailable: result.warningsAvailable,
-    observationsAvailable: result.observationsAvailable, candidates: result.candidates.length, sent: 0};
+    observationsAvailable: result.observationsAvailable, candidates: result.candidates.length, sent: 0,
+    deliveryFailures: 0, reconciliationFailures: 0};
   const buffered = Object.values(state.entries).filter(entry => ["reserved", "accepted"].includes(entry.status));
   if (mode !== "live" || !ready) return summary;
   if (!buffered.length && !result.candidates.length) return summary;
@@ -61,6 +62,8 @@ export async function runDfwCampaign({
       summary.sent++;
     } else if (remote.status === "error") {
       entry.status = "failed";
+      entry.failedAt = clock().toISOString();
+      summary.deliveryFailures++;
     } else {
       entry.status = "accepted";
     }
@@ -72,7 +75,13 @@ export async function runDfwCampaign({
   for (const entry of buffered) {
     // A missing result does not prove the earlier mutation failed. Hold that edition and surface it.
     if (+now - Date.parse(entry.attemptedAt) > DAY) continue;
-    const remote = await buffer.find(entry);
+    let remote;
+    try {
+      remote = await buffer.find(entry);
+    } catch {
+      summary.reconciliationFailures++;
+      continue;
+    }
     if (await capture(entry, remote) && entry.warning) warningsChanged = true;
   }
   if (warningsChanged) result = await gather({now: clock(), state});
@@ -102,7 +111,6 @@ export async function runDfwCampaign({
       continue;
     }
     await capture(entry, await buffer.create(entry));
-    if (entry.status === "failed") throw new Error("Buffer rejected the DFW weather post");
   }
   return summary;
 }

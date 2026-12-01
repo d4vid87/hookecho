@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { radarEdition, nextDeskEdition, postDay } from "./editorial.mjs";
+import { focusFormat, radarEdition, nextDeskEdition, postDay } from "./editorial.mjs";
 
 const records = [
   {id: "rain", format: "guide", url: "https://mystormdesk.com/guides/rain/", image: "https://mystormdesk.com/images/rain.jpg", title: "Rain", description: "Test the rain gauge.", alt: "Demo weather"},
@@ -27,6 +27,18 @@ test("an archived case can return with a different lesson and cannot repeat it t
   assert.notEqual(afterCatalog.text, first.text);
   assert.notEqual(afterCatalog.edition, first.edition);
   assert.equal(radarEdition("2026-12-03", new Set()), null);
+});
+
+test("DFW can favor a replay after the pilot without counting sharing actions as app opens", () => {
+  const rows = [
+    {target: "education-tip", placement: "bluesky", clicks: 3},
+    {target: "education-replay", placement: "mastodon", clicks: 1},
+    {target: "dfw-replay", placement: "x", clicks: 5},
+    {target: "dfw-sharing", placement: "obs", clicks: 90},
+  ];
+  const targets = ["education-tip", "education-replay"];
+  assert.equal(focusFormat(rows, targets), "tip");
+  assert.equal(focusFormat(rows, targets, 1, {"education-replay": "dfw-replay"}), "replay");
 });
 
 test("restart keeps a successful receipt and retries only the failed channel", async () => {

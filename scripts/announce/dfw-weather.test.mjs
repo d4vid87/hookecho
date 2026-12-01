@@ -120,6 +120,45 @@ test("the newest CAP revision can remove emergency status", async () => {
   assert(result.candidates[0].text.endsWith(downgrade.id));
 });
 
+test("same-ETN CAP segments retain independent emergency coverage", async () => {
+  const dallas = warning("0123.001.1", {geocode: {SAME: ["048113"]}});
+  const tarrant = warning("0123.001.2", {geocode: {SAME: ["048439"]}, parameters: {VTEC: dallas.properties.parameters.VTEC}});
+  for (const active of [[tarrant, dallas], [dallas, tarrant]]) {
+    const fetchImpl = weather({active, observations: [observation("17:45", "Rain"), observation("17:30"), observation("16:55")]});
+    const result = await gatherDfwWeather({now, fetchImpl});
+    assert.equal(result.activeEmergency, true);
+    assert.equal(await dfwMarketingAllowed(fetchImpl, now, "observation"), false);
+    assert.deepEqual(result.candidates.map(candidate => candidate.warning?.counties), [["Dallas"]]);
+    assert(result.candidates[0].text.endsWith(dallas.id));
+  }
+
+  const [dallasPost] = (await gatherDfwWeather({now, fetchImpl: weather({active: [dallas]})})).candidates;
+  const state = {sharedWarnings: {[dallasPost.warning.key]: dallasPost.warning}};
+  const result = await gatherDfwWeather({now, state, fetchImpl: weather({active: [dallas, warning("0123.002.2", {
+    geocode: {SAME: ["048439"]}, sent: "2026-06-03T17:50:00Z", references: [{"@id": dallas.id}],
+  })]})});
+  assert.equal(result.activeEmergency, true);
+  assert.equal(result.candidates[0]?.kind, "warning");
+  assert.notEqual(result.candidates[0]?.warning.key, dallasPost.warning.key);
+  assert.deepEqual(result.candidates[0]?.warning.counties, ["Tarrant"]);
+});
+
+test("a referenced Tarrant-only update preserves the Dallas portion of an older warning", async () => {
+  const older = warning("0123.001.1");
+  const tarrant = warning("0123.002.1", {messageType: "Update", sent: "2026-06-03T17:50:00Z",
+    geocode: {SAME: ["048439"]}, references: [{"@id": older.id}], parameters: {VTEC: older.properties.parameters.VTEC}});
+  const fetchImpl = weather({active: [older, tarrant]});
+  const result = await gatherDfwWeather({now, fetchImpl});
+  assert.equal(result.activeEmergency, true);
+  assert.equal(await dfwMarketingAllowed(fetchImpl, now, "observation"), false);
+  assert.deepEqual(result.candidates.map(candidate => candidate.warning?.counties), [["Dallas"]]);
+
+  const [posted] = (await gatherDfwWeather({now, fetchImpl: weather({active: [older]})})).candidates;
+  const state = {sharedWarnings: {[posted.warning.key]: posted.warning}};
+  const update = await gatherDfwWeather({now, fetchImpl, state});
+  assert.deepEqual(update.candidates.map(candidate => [candidate.kind, candidate.warning?.counties]), [["warning-update", ["Dallas"]]]);
+});
+
 test("only an official cancellation for a previously shared warning is relayed", async () => {
   const original = warning("0123.001.1");
   const initial = (await gatherDfwWeather({now, fetchImpl: weather({active: [original]})})).candidates[0];
@@ -128,7 +167,7 @@ test("only an official cancellation for a previously shared warning is relayed",
     references: [{"@id": original.id}], parameters: {VTEC: ["/O.CAN.KFWD.TO.W.0001.260603T1735Z-260603T1835Z/"]}});
   assert.deepEqual((await gatherDfwWeather({now, fetchImpl: weather({history: [cancelled]})})).candidates, []);
   assert.deepEqual((await gatherDfwWeather({now, state, fetchImpl: weather()})).candidates, []);
-  const result = await gatherDfwWeather({now, state, fetchImpl: weather({history: [cancelled]})});
+  const result = await gatherDfwWeather({now, state, fetchImpl: weather({active: [original], history: [cancelled]})});
   assert.equal(result.activeEmergency, false);
   assert.equal(result.candidates.length, 1);
   assert.equal(result.candidates[0].kind, "warning-cancel");
