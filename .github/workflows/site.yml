@@ -94,6 +94,11 @@ jobs:
           grep -qi '<html' /tmp/site-preview.html
           curl --fail --silent --show-error "$url/watch/moore-2013/" -o /tmp/site-watch.html
           grep -q 'VideoObject' /tmp/site-watch.html
+          grep -q 'Share to Classroom' /tmp/site-watch.html
+          curl --fail --silent --show-error "$url/embed/" -o /tmp/site-embed.html
+          grep -q 'Drag into OBS' /tmp/site-embed.html
+          curl --fail --silent --show-error --head "$url/go/dfw-observation/signage" \
+            | grep -iF 'location: https://app.mystormdesk.com/lite/?lat=32.8998&lon=-97.0403'
           curl --fail --silent --show-error "$url/updates/" -o /dev/null
           curl --fail --silent --show-error "$url/replay-card.jpg" -o /dev/null
 

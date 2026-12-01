@@ -62,7 +62,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' && (inputs.kind == 'dfw-weather' || inputs.kind == 'dfw-buffer-account')) ||
       (github.event.schedule == '*/30 * * * *' && (vars.DFW_WEATHER_X == 'observe' || vars.DFW_WEATHER_X == 'true'))
     concurrency:
-      group: promotion-dfw-weather
+      group: promotion-dfw-weather-job
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 8
