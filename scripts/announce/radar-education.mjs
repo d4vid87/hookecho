@@ -67,7 +67,7 @@ export async function radarClicks(from, to) {
   const sql = `SELECT blob1 AS target, blob2 AS placement, SUM(double1 * _sample_interval) AS clicks
     FROM hookecho_cta
     WHERE timestamp >= toDateTime('${boundary(from)}') AND timestamp < toDateTime('${boundary(to)}')
-      AND (blob1 IN ('web', 'education-tip', 'education-replay', 'editorial-release') OR blob1 LIKE 'desk-%')
+      AND (blob1 IN ('web', 'education-tip', 'education-replay', 'editorial-release') OR blob1 LIKE 'desk-%' OR blob1 LIKE 'dfw-%')
     GROUP BY target, placement`;
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/analytics_engine/sql`, {
     method: "POST",

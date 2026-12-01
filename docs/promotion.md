@@ -25,7 +25,7 @@ Thursday posts and every safety post do not. Once the combined total reaches 200
 releases retain the request.
 
 Discord receives releases, weekly reports, failures and noteworthy mentions, not every scheduled
-post. X stays disabled while its API requires paid credits. The system does not post or reply in
+post. The DFW pilot below publishes to X through Buffer Free. The system does not post or reply in
 forums, Reddit, DMs or third-party communities; the Monday report surfaces opportunities for a
 person to assess.
 
@@ -177,3 +177,68 @@ four Thursday slots establish its baseline. The first follow-up month can give H
 format one more slot. Later selection favors an eligible follow-up or guide format when aggregate
 clicks from the previous 28 days support it. Health checks use HEAD, and recognized previews do not
 count. The figures measure redirect clicks without storing user identifiers.
+
+## DFW weather on X
+
+`DFW_WEATHER_X=observe` runs the Dallas, Tarrant, Collin and Denton county monitor on
+Promotion's existing half-hour schedule. It records healthy UTC days in
+`state/dfw-weather.json` on `promotion-state`. A manual `dfw-weather` dry run previews
+eligible content without publishing or writing state. The independent `true` setting
+allows publication once there are seven previous healthy days in the last 21 days.
+Clear the setting to stop scheduled runs. The Tuesday, Thursday and Saturday slots
+continue on their regular schedule.
+
+The pilot uses NOAA airport observations, preliminary NWS reports with mobile-verified
+KFWS archive links, and official NWS emergency relays. A new event is limited to one
+per six hours and two per rolling day. Corrections and cancellations for an already
+published alert are exempt. Promotional posts yield to active local emergencies.
+The half-hour relay is supplemental to the NWS warning service.
+
+### Connect Buffer Free once
+
+1. Connect the project X account to Buffer and check its automated-account label and
+   human manager in X. Disable Buffer link shortening for the channel so the public
+   destination and recovery match the original post.
+2. In Buffer API settings, register a public OAuth client with
+   `https://localhost:8766/buffer-callback`, a public privacy policy, account read,
+   and posts read/write. This campaign needs a refreshable grant.
+3. Create a dedicated private Cloudflare Workers KV namespace for the rotating grant.
+   Use a secret API token with Workers KV Storage Edit access to that account.
+   The namespace is for management API access. Leave it unbound from public workers.
+4. Locally set `BUFFER_CLIENT_ID`, `BUFFER_X_HANDLE`, `CLOUDFLARE_ACCOUNT_ID`,
+   `BUFFER_KV_NAMESPACE_ID` and `BUFFER_KV_API_TOKEN` in a private shell session.
+   Run `node scripts/announce/buffer-x.mjs authorize`. Open the printed Buffer link
+   and approve. Copy the full localhost callback address from the address bar and
+   pipe it to the waiting command via private stdin. There is no localhost web server
+   for the callback. The script checks OAuth state and PKCE, verifies the destination
+   handle, and saves the grant directly to private KV. It prints only account metadata.
+5. Add the printed `BUFFER_X_ORG` and `BUFFER_X_CHANNEL` as Actions variables alongside
+   `BUFFER_CLIENT_ID`, `BUFFER_X_HANDLE` and `BUFFER_KV_NAMESPACE_ID`. Add
+   `BUFFER_KV_API_TOKEN` as an Actions secret. The workflow uses the existing
+   `CLOUDFLARE_ACCOUNT_ID` secret. Run `dfw-buffer-account` to verify the connection
+   without posting, then set `DFW_WEATHER_X=true` to allow automatic activation.
+
+Buffer's single-use refresh token rotates under the same serialized job as publishing.
+Only public copy, event keys, and delivery receipts are stored in
+`promotion-state`. If a refresh is interrupted after Buffer rotates the token but
+before KV acknowledges the new grant, rerun authorization. If a post request has an
+uncertain outcome, the next run reconciles against the same channel and attempt before
+doing anything else with that event. An unconfirmed mutation is held for review.
+Only a Buffer `sent` result with a public X post URL counts as delivery. Inspect the
+first confirmed live post and its destination.
+
+The Monday digest tracks X deliveries, failures, pending deliveries, directory
+status, and 28-day app opens. OBS and Google Classroom counts reflect actions
+started. Signage QR opens are reported under dashboard opens. After 28 days with
+publishing enabled, verified X replay opens contribute to HookEcho's replay preference,
+and DFW dashboard opens contribute to StormDesk's guide preference.
+
+The AWS registry submission is [PR #3506](https://github.com/awslabs/open-data-registry/pull/3506).
+The [Tempest community wiki](https://community.tempest.earth/t/tempest-weather-system-third-party-applications/873)
+needs a signed-in member with edit access. Add one entry to the directly supported
+applications section.
+
+> **StormDesk** is a free, open-source dashboard with WeatherFlow Tempest support,
+> observation history, forecasts, and an optional radar display. See
+> [Tempest setup](https://github.com/d4vid87/stormdesk#readme) and try
+> [StormDesk in a browser](https://mystormdesk.com/).

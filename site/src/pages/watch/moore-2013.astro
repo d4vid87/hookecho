@@ -1,6 +1,7 @@
 ---
 import { getEntry } from "astro:content";
 import ArchiveReplay from "../../components/ArchiveReplay.astro";
+import ClassroomShare from "../../components/ClassroomShare.astro";
 import Base from "../../layouts/Base.astro";
 import { mooreReplay as replay } from "../../data/moore-replay.mjs";
 
@@ -39,6 +40,8 @@ const jsonld = {
       <ArchiveReplay class="btn btn-primary" slug={replay.slug}>Open the Moore scans in HookEcho</ArchiveReplay>
       <a href="#transcript">Read the transcript</a>
     </div>
+
+    <ClassroomShare prompt="Pause near the start of the video. Open the archive and compare reflectivity with velocity at the same scan time and elevation. Where does the strongest change in wind sit relative to the rain?" />
 
     <section class="prose">
       <h2 id="transcript">Visual transcript</h2>

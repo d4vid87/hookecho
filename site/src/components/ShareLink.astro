@@ -1,0 +1,41 @@
+---
+interface Props {
+  kind: "obs" | "classroom";
+  href: string;
+  id?: string;
+}
+
+const { kind, href, id } = Astro.props;
+---
+
+<a
+  class="btn"
+  {id}
+  {href}
+  data-dfw-share={kind}
+  draggable={kind === "obs" ? "true" : undefined}
+  target="_blank"
+  rel="noreferrer"
+><slot /></a>
+
+<script>
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-dfw-share]")) {
+    const kind = link.dataset.dfwShare;
+    const record = () => {
+      void fetch(`/go/dfw-sharing/${kind}`, {
+        method: "POST",
+        keepalive: true,
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+      }).catch(() => {});
+    };
+
+    link.addEventListener("click", record);
+    if (kind === "obs") {
+      link.addEventListener("dragstart", (event) => {
+        event.dataTransfer?.setData("text/uri-list", link.href);
+        record();
+      });
+    }
+  }
+</script>

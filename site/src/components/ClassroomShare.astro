@@ -1,0 +1,17 @@
+---
+import ShareLink from "./ShareLink.astro";
+
+const { prompt } = Astro.props;
+const share = new URL("https://classroom.google.com/share");
+share.searchParams.set("url", new URL(Astro.url.pathname, Astro.site).href);
+---
+
+<section class="classroom" aria-labelledby="classroom-exercise">
+  <h2 id="classroom-exercise">Five-minute radar exercise</h2>
+  <p>{prompt} Write down one difference and point to the radar evidence for it.</p>
+  <ShareLink kind="classroom" href={share.href}>Share to Classroom</ShareLink>
+</section>
+
+<style>
+  .classroom { max-width: 66ch; margin-top: 2rem; }
+</style>

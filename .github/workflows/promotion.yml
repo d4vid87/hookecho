@@ -11,7 +11,7 @@ on:
       kind:
         description: Campaign to prepare
         type: choice
-        options: [scheduled, weather, stormdesk-release, education, education-accounts]
+        options: [scheduled, weather, stormdesk-release, education, education-accounts, dfw-weather, dfw-buffer-account]
         default: scheduled
       date:
         description: UTC date for a scheduled-campaign rehearsal
@@ -57,6 +57,46 @@ env:
   META_STORMDESK_IG_TOKEN: ${{ secrets.META_STORMDESK_IG_TOKEN }}
 
 jobs:
+  dfw-weather:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && (inputs.kind == 'dfw-weather' || inputs.kind == 'dfw-buffer-account')) ||
+      (github.event.schedule == '*/30 * * * *' && (vars.DFW_WEATHER_X == 'observe' || vars.DFW_WEATHER_X == 'true'))
+    concurrency:
+      group: promotion-dfw-weather
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: "24"}
+      - name: Prepare mobile replay browser
+        if: inputs.kind != 'dfw-buffer-account'
+        run: npm install --prefix "$RUNNER_TEMP/replay" --no-audit --no-fund puppeteer-core@24.34.0
+      - name: Observe DFW weather or publish verified events
+        env:
+          CAMPAIGN_MODE: ${{ inputs.kind == 'dfw-buffer-account' && 'verify' || (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'dry' || vars.DFW_WEATHER_X == 'true' && 'live' || 'observe' }}
+          BUFFER_CLIENT_ID: ${{ vars.BUFFER_CLIENT_ID }}
+          BUFFER_X_ORG: ${{ vars.BUFFER_X_ORG }}
+          BUFFER_X_CHANNEL: ${{ vars.BUFFER_X_CHANNEL }}
+          BUFFER_X_HANDLE: ${{ vars.BUFFER_X_HANDLE }}
+          BUFFER_KV_NAMESPACE_ID: ${{ vars.BUFFER_KV_NAMESPACE_ID }}
+          BUFFER_KV_API_TOKEN: ${{ secrets.BUFFER_KV_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: NODE_PATH="$RUNNER_TEMP/replay/node_modules" node scripts/announce/run-dfw-weather.mjs "$CAMPAIGN_MODE"
+      - name: Record failure for the digest
+        if: failure()
+        run: echo "DFW weather run failed. See Actions run $GITHUB_RUN_ID." > dfw-weather-failure.txt
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: promo-failure-x-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dfw-weather-failure.txt
+          retention-days: 14
+
   education-accounts:
     if: github.event_name == 'workflow_dispatch' && inputs.kind == 'education-accounts'
     runs-on: ubuntu-latest

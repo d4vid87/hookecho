@@ -86,10 +86,11 @@ export function deskLanding(campaign, channel) {
   return url.href;
 }
 
-export function focusFormat(rows, targets, minimum = 1) {
+export function focusFormat(rows, targets, minimum = 1, supplemental = {}) {
   const ranked = targets.map(target => ({
     format: target.split("-").at(-1),
-    clicks: rows.filter(row => row.target === target && SOCIAL.includes(row.placement))
+    clicks: rows.filter(row => (row.target === target && SOCIAL.includes(row.placement)) ||
+      (Object.hasOwn(supplemental, target) && row.target === supplemental[target] && row.placement === "x"))
       .reduce((sum, row) => sum + Number(row.clicks), 0),
   })).sort((a, b) => b.clicks - a.clicks);
   if (ranked.reduce((sum, item) => sum + item.clicks, 0) < minimum || ranked[0].clicks === ranked[1].clicks) return null;
@@ -112,6 +113,9 @@ export async function readEditorialState(request, headers, repo) {
   const entries = current?.value ?? {};
   return {
     entries,
+    async read(file) {
+      return (await read(file))?.value;
+    },
     async write(file, value) {
       const previous = file === "editions.json" ? current : await read(file);
       if (previous && JSON.stringify(previous.value) === JSON.stringify(value) && file !== "editions.json") return;

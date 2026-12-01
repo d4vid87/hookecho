@@ -78,8 +78,8 @@ const DESK_ACTIONS = Object.freeze({
   downloads: "https://mystormdesk.com/downloads",
 });
 
-function countClick(request, env, target, placement) {
-  if (request.method !== "GET") return;
+function countClick(request, env, target, placement, method = "GET") {
+  if (request.method !== method) return;
   const purpose = [request.headers.get("purpose"), request.headers.get("sec-purpose")].join(" ");
   const agent = request.headers.get("user-agent") ?? "";
   if (/prefetch|preview/i.test(purpose) ||
@@ -89,6 +89,37 @@ function countClick(request, env, target, placement) {
   } catch {
     // Measurement must never stand between someone and the product.
   }
+}
+
+function dfwRedirect(request, env, url) {
+  const [, , target, placement, extra] = url.pathname.split("/");
+  if (extra !== undefined) return new Response("Not found", {status: 404});
+  if (target === "dfw-sharing" && ["obs", "classroom"].includes(placement)) {
+    if (request.method !== "POST") return new Response(null, {status: 405, headers: {allow: "POST"}});
+    if (request.headers.get("origin") !== url.origin) return new Response(null, {status: 403});
+    countClick(request, env, target, placement, "POST");
+    return new Response(null, {status: 204, headers: {"cache-control": "no-store"}});
+  }
+  let location;
+  if (target === "dfw-observation" && ["x", "signage"].includes(placement)) {
+    location = "https://app.mystormdesk.com/lite/?lat=32.8998&lon=-97.0403&name=Dallas%E2%80%93Fort%20Worth";
+  } else if (target === "dfw-replay" && placement === "x") {
+    const scan = url.searchParams.get("scan");
+    const lon = Number(url.searchParams.get("lon"));
+    const lat = Number(url.searchParams.get("lat"));
+    const date = new Date(scan);
+    if (url.searchParams.size !== 3 || !Number.isFinite(+date) || scan !== date.toISOString() ||
+        !(lon >= -98 && lon <= -96 && lat >= 32.4 && lat <= 33.5)) {
+      return new Response("Invalid DFW replay", {status: 400});
+    }
+    location = `https://app.hookecho.io/#goto=KFWS,${lon},${lat},8,${scan},REF`;
+  }
+  if (!location) return new Response("Not found", {status: 404});
+  if (!["GET", "HEAD"].includes(request.method)) return new Response(null, {status: 405, headers: {allow: "GET, HEAD"}});
+  countClick(request, env, target, placement);
+  return new Response(null, {status: 302, headers: {
+    location, "cache-control": "private, no-store", "referrer-policy": "no-referrer",
+  }});
 }
 
 export function deskRedirect(request, env) {
@@ -176,6 +207,7 @@ export default {
     if (url.pathname === "/go/replay/card" || url.pathname === "/replay-card.jpg") return replayCard(request, env);
     if (url.pathname.startsWith("/go/desk-")) return deskRedirect(request, env);
     if (url.pathname.startsWith("/go/education-")) return educationRedirect(request, env);
+    if (url.pathname.startsWith("/go/dfw-")) return dfwRedirect(request, env, url);
     if (url.pathname.startsWith("/go/")) return trackedRedirect(request, env);
     if (url.pathname.startsWith("/download-file/")) return downloadRedirect(request);
     if (url.pathname === "/api/place") {

@@ -3,7 +3,7 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
-from urllib.parse import unquote, urljoin, urlsplit
+from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 from xml.etree import ElementTree
 
 
@@ -11,6 +11,7 @@ class Page(HTMLParser):
     def __init__(self, path):
         super().__init__()
         self.ids, self.links, self.classes, self.frames, self.media = set(), [], [], [], []
+        self.sharing = []
         self.feed(path.read_text())
 
     def handle_starttag(self, tag, attrs):
@@ -25,6 +26,8 @@ class Page(HTMLParser):
             self.robots = attrs.get("content", "")
         if tag == "a" and attrs.get("href"):
             self.links.append(attrs["href"])
+            if "data-dfw-share" in attrs:
+                self.sharing.append(attrs)
         if tag == "iframe":
             self.frames.append(attrs.get("src", ""))
         if tag in {"img", "video", "source", "track"}:
@@ -118,4 +121,27 @@ assert "/rss.xml" in pages["updates/index.html"].links
 assert ElementTree.parse(dist / "rss.xml").find("channel/item/link[.='https://hookecho.io/watch/moore-2013/?from=rss']") is not None
 assert "/watch/moore-2013/" in pages["storms/moore-2013/index.html"].links
 assert radar_cases["moore-2013"]["watch"] == "/watch/moore-2013/"
+
+obs_links = [link for link in pages["embed/index.html"].sharing if link["data-dfw-share"] == "obs"]
+assert {link["href"] for link in obs_links} == {
+    "https://app.hookecho.io/?embed#goto=KFWS,-97.3031,32.5731,8",
+    "https://mystormdesk.com/display/dfw/?view=conditions",
+}, "OBS links must open the recommended KFWS embed and StormDesk conditions"
+assert all(link.get("draggable") == "true" for link in obs_links)
+
+classroom_paths = {"/" + watch_path.removesuffix("index.html")}
+classroom_paths.update(f"/storms/{slug}/" for slug in radar_cases)
+for filename, page in pages.items():
+    classroom_links = [link for link in page.sharing if link["data-dfw-share"] == "classroom"]
+    path = "/" + filename.removesuffix("index.html")
+    if path not in classroom_paths:
+        assert not classroom_links, f"Unexpected Classroom share on {filename}"
+        continue
+    assert len(classroom_links) == 1 and "classroom-exercise" in page.ids, f"Missing classroom exercise or share link on {filename}"
+    link = classroom_links[0]
+    destination = urlsplit(link["href"])
+    assert (destination.scheme, destination.netloc, destination.path) == ("https", "classroom.google.com", "/share")
+    assert parse_qs(destination.query) == {"url": ["https://hookecho.io" + path]}
+    assert "noreferrer" in link.get("rel", "").split()
+
 print(f"Verified homepage design, local links, download routes, and media across {checked} pages.")

@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { educationCampaign, educationLink, educationText, educationWinner, PILOT_END, PILOT_START, radarClicks } from "./radar-education.mjs";
 import { DAY, DESK, DESK_APP, SOCIAL, deskLanding, focusFormat, nextDeskEdition, postDay, radarEdition, readEditorialState } from "./editorial.mjs";
+import { DFW_STATE_FILE } from "./dfw-campaign.mjs";
 import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import {
   CHANNELS,
@@ -155,9 +156,14 @@ async function selectEditorial(day, entries, rehearsal) {
   const weekday = new Date(day).getUTCDay();
   const used = new Set(Object.values(entries).map(entry => entry.edition));
   let rows = [];
+  let useDfwResults = false;
   if (elapsed >= 28 * DAY) {
     try {
       rows = await radarClicks(Date.parse(day) - 28 * DAY, Date.parse(day));
+      if (!rehearsal) {
+        const dfw = await (await editorialState()).read(DFW_STATE_FILE);
+        useDfwResults = Date.parse(day) - Date.parse(dfw?.startedAt) >= 28 * DAY;
+      }
     } catch (error) {
       console.warn(error.message);
     }
@@ -175,7 +181,8 @@ async function selectEditorial(day, entries, rehearsal) {
         if (prior) used.add(prior.edition);
       }
     }
-    const favorite = focusFormat(rows, ["desk-dashboard-guide", "desk-dashboard-tour"]);
+    const favorite = focusFormat(rows, ["desk-dashboard-guide", "desk-dashboard-tour"], 1,
+      useDfwResults ? {"desk-dashboard-guide": "dfw-observation"} : {});
     const guide = nextDeskEdition(day, manifest.records, used, favorite);
     const release = releaseEligible ? await newEditorialRelease("stormdesk", day, used) : null;
     if (release) {
@@ -185,7 +192,8 @@ async function selectEditorial(day, entries, rehearsal) {
     return guide;
   }
   const pilotWinner = elapsed >= 28 * DAY && elapsed < 35 * DAY ? educationWinner(rows) : undefined;
-  const favorite = focusFormat(rows, ["education-tip", "education-replay"], 40);
+  const favorite = focusFormat(rows, ["education-tip", "education-replay"], 40,
+    useDfwResults ? {"education-replay": "dfw-replay"} : {});
   const slot = radarEdition(day, used, pilotWinner, favorite);
   const release = releaseEligible ? await newEditorialRelease("hookecho", day, used) : null;
   if (!slot && !release) return null;

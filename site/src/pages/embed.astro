@@ -1,5 +1,6 @@
 ---
 import Base from "../layouts/Base.astro";
+import ShareLink from "../components/ShareLink.astro";
 import sites from "../data/nexrad-sites.json";
 
 // Everything the picker needs, sorted the way a person reads it. The whole table is ~200 rows of
@@ -14,6 +15,9 @@ const options = sites
     lat: s.lat,
   }))
   .sort((a, b) => a.label.localeCompare(b.label));
+const recommended = options.find((site) => site.id === "KFWS")!;
+const defaultZoom = 8;
+const recommendedUrl = `https://app.hookecho.io/?embed#goto=${recommended.id},${recommended.lon},${recommended.lat},${defaultZoom}`;
 
 const jsonld = {
   "@context": "https://schema.org",
@@ -42,13 +46,13 @@ const jsonld = {
         <label>
           Radar site
           <select id="site">
-            {options.map((o) => <option value={`${o.id}|${o.lon}|${o.lat}`}>{o.label}</option>)}
+            {options.map((o) => <option value={`${o.id}|${o.lon}|${o.lat}`} selected={o === recommended}>{o.label}</option>)}
           </select>
         </label>
         <label>
           Zoom
-          <input id="zoom" type="range" min="5" max="11" value="8" />
-          <output id="zoomout">8</output>
+          <input id="zoom" type="range" min="5" max="11" value={defaultZoom} />
+          <output id="zoomout">{defaultZoom}</output>
         </label>
         <label>
           Height
@@ -76,6 +80,16 @@ const jsonld = {
       <div class="cta">
         <button class="btn btn-primary" type="button" id="copy">Copy the snippet</button>
         <a class="btn" href="https://app.hookecho.io">Open the full app</a>
+      </div>
+
+      <h2>OBS Browser Sources</h2>
+      <p class="dim">
+        The radar starts on KFWS for Dallas–Fort Worth and follows your selection above. Drag a
+        link into OBS Studio, or copy its link address and paste it into a Browser Source.
+      </p>
+      <div class="cta">
+        <ShareLink kind="obs" id="obs-radar" href={recommendedUrl}>Drag into OBS</ShareLink>
+        <ShareLink kind="obs" href="https://mystormdesk.com/display/dfw/?view=conditions">Drag StormDesk conditions into OBS</ShareLink>
       </div>
 
       <h2>What the parameters mean</h2>
@@ -113,6 +127,7 @@ const jsonld = {
   const height = document.querySelector<HTMLInputElement>("#height");
   const code = document.querySelector<HTMLTextAreaElement>("#code");
   const copy = document.querySelector<HTMLButtonElement>("#copy");
+  const obsRadar = document.querySelector<HTMLAnchorElement>("#obs-radar");
 
   function url() {
     const [id, lon, lat] = site!.value.split("|");
@@ -126,6 +141,7 @@ const jsonld = {
   function refresh() {
     zoomOut!.value = zoom!.value;
     code!.value = snippet();
+    if (obsRadar) obsRadar.href = url();
     // Only swap the poster once someone has asked for the live app: it is a wasm radar viewer and
     // several MB, same reasoning as the landing hero.
     const frame = stage!.querySelector("iframe");

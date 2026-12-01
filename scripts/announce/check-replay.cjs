@@ -72,7 +72,7 @@ async function main() {
       const {radar_trace} = await import(glue);
       globalThis.educationRadarTrace = () => JSON.parse(radar_trace());
     });
-    const frame = await page.waitForFunction((station, requested, moment) => {
+    const frame = await page.waitForFunction((station, requested, moment, exactArchive) => {
       const session = JSON.parse(localStorage.getItem("hookecho.recovery.v1"))?.session;
       if (session?.panes[0]?.following !== false) return false;
       const history = educationRadarTrace();
@@ -81,9 +81,10 @@ async function main() {
       const upload = history.find(event => event.stage === "upload_requested" && event.details.token === lastPaint.details.token);
       const data = upload?.details;
       const time = data?.display_time || data?.volume_reference_time;
-      return data?.site === station && data?.moment === moment &&
-        Math.abs(Date.parse(time) - Date.parse(requested)) < 12 * 60000 && time;
-    }, {timeout: 110000}, campaign.station, at, moment);
+      if (data?.site !== station || data?.moment !== moment) return false;
+      if (exactArchive) return data.object === exactArchive && time;
+      return Math.abs(Date.parse(time) - Date.parse(requested)) < 12 * 60000 && time;
+    }, {timeout: 110000}, campaign.station, at, moment, campaign.exactArchive);
     if (screenshot) {
       await page.evaluate(() => document.getElementById("dismiss-install")?.click());
       await page.mouse.move(1435, 700);

@@ -3,6 +3,7 @@ import { educationWinner, PILOT_END, PILOT_START, radarClicks } from "./radar-ed
 import { collectDirectories } from "./directories.mjs";
 import { readEditorialState } from "./editorial.mjs";
 import { promotionPauses } from "./campaigns.mjs";
+import { DFW_STATE_FILE } from "./dfw-campaign.mjs";
 
 // Weekly aggregate promotion report and the two small feedback controls used by Saturday posts.
 // No usernames, IPs, referrers tied to people, or other identifiers are stored or emitted.
@@ -141,6 +142,8 @@ await section("Campaign-to-app clicks", async () => {
   const groups = [
     ["Radar", {tip: "education-tip", replay: "education-replay", release: "editorial-release"}],
     ["Dashboard", {guide: "desk-dashboard-guide", tour: "desk-dashboard-tour", release: "desk-dashboard-release"}],
+    ["DFW app opens", {radar: "dfw-replay", dashboard: "dfw-observation"}],
+    ["Sharing actions started", {share: "dfw-sharing"}],
     ["Install / integration", Object.fromEntries(
       ["irrigation", "wind", "wallboard", "addon", "hacs", "downloads"].map(action => [action, `desk-action-${action}`]))],
   ];
@@ -151,10 +154,32 @@ await section("Campaign-to-app clicks", async () => {
   });
 });
 
+await section("DFW weather on X", async () => {
+  const {read} = await readEditorialState(get, github(), "d4vid87/hookecho");
+  const state = await read(DFW_STATE_FILE);
+  const entries = Object.values(state?.entries ?? {});
+  const sent = entries.filter(entry => entry.status === "sent" && Date.parse(entry.sentAt) >= SINCE);
+  const failed = artifacts.filter(({name, created_at}) => name.startsWith("promo-failure-x-") && Date.parse(created_at) >= SINCE).length;
+  const awaiting = entries.filter(entry => ["reserved", "accepted"].includes(entry.status) && Date.parse(entry.attemptedAt) >= SINCE);
+  return [
+    `• ${sent.length} confirmed posts, ${failed} failed runs, ${awaiting.length} unconfirmed attempts over the last seven days.`,
+    ...sent.map(entry => `• ${entry.kind} <${entry.url}>`),
+    ...(state?.startedAt ? [] : [`• Observation mode. ${Object.keys(state?.days ?? {}).length} successful observation days recorded.`]),
+  ];
+});
+
 await section("Directories", async () => {
   const directories = await collectDirectories();
-  return Object.entries(directories).map(([product, {winget, appimagehub, hacs}]) =>
+  const existing = Object.entries(directories).map(([product, {winget, appimagehub, hacs}]) =>
     `• ${product}: WinGet ${winget.state} (${winget.listedVersion || "—"} / ${winget.releaseVersion || "—"})${winget.notes?.length ? ` (${winget.notes.join(", ")})` : ""}, AppImageHub ${appimagehub.state}${appimagehub.notes?.length ? ` (${appimagehub.notes.join(", ")})` : ""}${hacs ? `, HACS ${hacs.state}` : ""}`);
+  const [aws, tempest] = await Promise.allSettled([
+    get("https://api.github.com/repos/awslabs/open-data-registry/pulls/3506", {...github(), signal: AbortSignal.timeout(8000)}),
+    get("https://community.tempest.earth/t/873.json", {signal: AbortSignal.timeout(8000)}),
+  ]);
+  const awsStatus = aws.status === "fulfilled" ? (aws.value.merged ? "merged" : aws.value.state) : "unavailable";
+  const wiki = tempest.status === "fulfilled" ? tempest.value.post_stream?.posts?.[0]?.cooked : null;
+  const tempestStatus = wiki ? (/StormDesk/i.test(wiki) && /https:\/\/mystormdesk\.com\//i.test(wiki) ? "listed" : "awaiting entry") : "unavailable";
+  return [...existing, `• AWS NEXRAD tools PR #3506 ${awsStatus}. Tempest wiki ${tempestStatus}.`];
 });
 
 await section("Publishing", async () => {
@@ -247,8 +272,8 @@ writeOutput("should_rebalance", String(reportWeek > 0 && reportWeek % 2 === 0));
 
 const body = [
   "**HookEcho + StormDesk — weekly promotion report**",
-  ...sections.filter(section => /^\*\*(Campaign-to-app clicks|HookEcho radar education|Directories|Publishing)\*\*/.test(section)),
-  ...sections.filter(section => !/^\*\*(Campaign-to-app clicks|HookEcho radar education|Directories|Publishing)\*\*/.test(section)),
+  ...sections.filter(section => /^\*\*(Campaign-to-app clicks|HookEcho radar education|DFW weather on X|Directories|Publishing)\*\*/.test(section)),
+  ...sections.filter(section => !/^\*\*(Campaign-to-app clicks|HookEcho radar education|DFW weather on X|Directories|Publishing)\*\*/.test(section)),
   failures.length ? `_optional sources that failed: ${failures.join("; ")}_` : "",
 ].filter(Boolean).join("\n\n").slice(0, 1990);
 
