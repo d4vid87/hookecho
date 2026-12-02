@@ -36,7 +36,7 @@ pub fn split_world(world: [f64; 2]) -> ([f32; 2], [f32; 2]) {
 }
 
 /// Slippy-map camera: a world-space center and a fractional zoom.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Camera {
     /// World-space center in `[0,1]²`.
     pub center: (f64, f64),

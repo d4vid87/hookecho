@@ -29,11 +29,15 @@ Radar appearance offers individual resets for smoothing, precision, range-folded
 
 **Storm chasers** and map beacons can open a chaser's self-published YouTube link when their source record supplies one. An optional YouTube Data API key under **Settings → Integrations** enables broadcast-status checks. Unchecked, failed or expired checks say **unknown**; a recent position alone never means the video is live. Links do not independently verify someone's identity.
 
-## Regional Clusters
+## Map detail and hazard polygons
 
-At national and regional zooms (below zoom 7), blue regional chips replace repeated polygon labels. Each chip counts unique visible bulletins, rather than county polygon pieces. Click it to browse the region's warnings, watches, advisories, special weather statements and mesoscale discussions, then open the full bulletin. Shared county edges inside the same bulletin are suppressed at wide zoom. All enabled hazard footprints remain on the map; priority-dock thresholds do not filter them. Emergency labels stay prominent.
+On Dark Streets, the wide overview shows city names and major roads. Interstate shields appear around zoom 6, followed by local street detail as you zoom closer.
 
-Zoom in for individual labels and tropical forecast timestamps. Radar sites remain selectable as small dots at wide zooms; the selected site's name stays visible. The existing layer controls, polygon inspection, tropical storm reader and single/compare views remain available.
+Adjacent or overlapping advisories share an outer contour. A faint inner line marks where a different advisory type begins or ends. Advisory names appear at zoom 9. Warnings have a stronger outline, watches use dashes, and emergencies keep their double outline and label. Select an area at any zoom to inspect the individual bulletins, or open **Alerts** to browse them.
+
+SPC mesoscale discussions have a translucent lavender rim just inside the boundary, leaving the center clear for radar. Zoom in for individual labels and tropical forecast timestamps.
+
+Radar sites remain selectable as small dots at wide zooms. A fine ring and station ID identify the selected site. Enable **Live scan boundary** to see the reach of its loaded scan in place of the focus ring.
 
 Outline meshes are cached per pane and viewport. New feeds, camera changes, scale changes and display-density changes invalidate the cache. Offscreen rings are rejected before projecting their vertices; source polygons and hit testing retain their original detail.
 

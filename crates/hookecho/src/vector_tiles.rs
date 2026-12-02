@@ -666,7 +666,7 @@ fn road_label(
     reference: String,
 ) -> Option<(String, f32, i64, RoadShield)> {
     let (min_zoom, rank, prefer_ref): (f32, i64, bool) = match cls {
-        "motorway" => (5.0, 100, true),
+        "motorway" => (6.0, 100, true),
         "trunk" => (6.0, 110, true),
         "primary" => (8.0, 120, true),
         "secondary" => (9.5, 130, true),
@@ -899,12 +899,6 @@ pub async fn fetch_tilejson(
     Some(t)
 }
 
-// OpenMapTiles starts transportation_name at z6. Fetch that detail once interstate
-// labels become visible, while keeping the cheaper tiles for the national view.
-fn label_detail_bias(zoom: f64) -> f64 {
-    if (5.0..6.0).contains(&zoom) { 6.0 - zoom } else { 0.0 }
-}
-
 /// A requested tile remains useful while moving if it overlaps a visible tile: the renderer
 /// draws either parent or child tiles as a fallback while exact detail is loading.
 fn tile_overlaps_view(id: TileId, visible: &[VisibleTile]) -> bool {
@@ -992,8 +986,15 @@ pub(crate) fn build_worker_tile(payload: &[u8]) -> anyhow::Result<Vec<u8>> {
     })?)
 }
 
+struct PreloadCandidates {
+    camera: Camera,
+    viewport: (f32, f32),
+    tiles: Box<[VisibleTile]>,
+}
+
 /// Async vector-tile manager for the GUI (mirrors [`crate::tiles::TileManager`]).
 pub struct VectorTileManager {
+    last_request_zoom: Option<f64>,
     detail_level: std::cell::Cell<crate::tiles::DetailLevel>,
     spawner: crate::rt::Spawner,
     client: reqwest::Client,
@@ -1030,6 +1031,8 @@ pub struct VectorTileManager {
     template_requested: bool,
     template_failed: Option<wxdata::clock::Instant>,
     speculative: Option<TileId>,
+    /// Preload geography depends on the camera, while request eligibility changes as tiles arrive.
+    preload_candidates: Option<PreloadCandidates>,
 }
 
 impl VectorTileManager {
@@ -1072,7 +1075,9 @@ impl VectorTileManager {
             template_requested: false,
             template_failed: None,
             speculative: None,
+            preload_candidates: None,
             deferred_ready: None,
+            last_request_zoom: None,
             detail_level: std::cell::Cell::new(crate::tiles::DetailLevel::default()),
         }
     }
@@ -1149,20 +1154,19 @@ impl VectorTileManager {
 
     pub fn visible(&self, cam: &Camera, viewport_px: (f32, f32)) -> Vec<VisibleTile> {
         let mut detail = self.detail_level.get();
-        let cover = detail.cover(cam, viewport_px, MAX_VECTOR_Z, label_detail_bias(cam.zoom));
+        let cover = detail.cover(cam, viewport_px, MAX_VECTOR_Z, 0.0);
         self.detail_level.set(detail);
         cover
     }
 
+    fn distance_sq(tile: &VisibleTile, cam: &Camera) -> f64 {
+        let x = (tile.world_min[0] + tile.world_max[0]) as f64 * 0.5 - cam.center.0;
+        let y = (tile.world_min[1] + tile.world_max[1]) as f64 * 0.5 - cam.center.1;
+        x * x + y * y
+    }
+
     fn centered(mut tiles: Vec<VisibleTile>, cam: &Camera) -> Vec<VisibleTile> {
-        tiles.sort_by(|a, b| {
-            let distance = |tile: &VisibleTile| {
-                let x = (tile.world_min[0] + tile.world_max[0]) as f64 * 0.5 - cam.center.0;
-                let y = (tile.world_min[1] + tile.world_max[1]) as f64 * 0.5 - cam.center.1;
-                x * x + y * y
-            };
-            distance(a).total_cmp(&distance(b))
-        });
+        tiles.sort_by(|a, b| Self::distance_sq(a, cam).total_cmp(&Self::distance_sq(b, cam)));
         tiles
     }
 
@@ -1175,37 +1179,82 @@ impl VectorTileManager {
     /// fallback draws these tiles while requested children are still loading.
     pub fn request_view(&mut self, cam: &Camera, viewport: (f32, f32), moving: bool,
         _quality: crate::settings::MapQuality) -> Vec<VisibleTile> {
-        let full = Self::centered(self.visible(cam, viewport), cam);
-        let full_ready = full.iter().all(|tile| self.uploaded.contains(&tile.id));
-        if !full_ready {
-            // First fill a small backdrop instead of spending every request slot on streets.
-            // Coarse parents cover both the present view and nearby zoom-out positions.
-            // Cached ancestors already cover a zoom-in; reserve downloads for new detail.
-            let uncovered: Vec<_> = full.iter().copied().filter(|tile| {
-                let (z, x, y) = tile.id;
-                !(0..=z).any(|shift|
-                    self.uploaded.contains(&(z - shift, x >> shift, y >> shift)))
-            }).collect();
+        // Return the geographic order for drawing and label caches. Only downloads need priority sorting.
+        let full = self.visible(cam, viewport);
+        let previous_zoom = self.last_request_zoom.replace(cam.zoom);
+        let zooming = moving && previous_zoom.is_some_and(|last| (cam.zoom - last).abs() > 1e-5);
+        self.ensure_template();
+        if self.template.is_none() || self.inflight.load(std::sync::atomic::Ordering::Relaxed) >= MAX_INFLIGHT {
+            return full;
+        }
+        let mut missing: Vec<_> = full.iter().copied()
+            .filter(|tile| !self.uploaded.contains(&tile.id)).collect();
+        if missing.is_empty() {
+            if !moving && self.speculative.is_none() && full.first().is_some_and(|tile| tile.id.0 < MAX_VECTOR_Z) {
+                self.preload_next(cam, viewport);
+            }
+        } else {
+            let mut uncovered = Vec::new();
+            let mut nearest_refinement = None;
+            missing.retain(|tile| {
+                let fallback = self.fallback_distance(tile.id);
+                if fallback.is_none() { uncovered.push(*tile); }
+                if !self.can_request(tile.id) { return false; }
+                if zooming && fallback == Some(1) {
+                    let distance = Self::distance_sq(tile, cam);
+                    if nearest_refinement.is_none_or(|(best, _)| distance < best) {
+                        nearest_refinement = Some((distance, *tile));
+                    }
+                    return false;
+                }
+                true
+            });
             if !uncovered.is_empty() {
                 let backdrop: Vec<_> = Self::backdrop(cam, viewport, &full).into_iter()
                     .filter(|tile| tile_overlaps_view(tile.id, &uncovered)).collect();
                 self.request_missing(&backdrop);
             }
-        }
-        self.request_missing(&full);
-        if full_ready && !moving {
-            let mut preload = Self::centered(tile_cover(cam, viewport, MAX_VECTOR_Z,
-                label_detail_bias(cam.zoom) + 1.0), cam);
-            preload.truncate(4);
-            if self.speculative.is_none() {
-                if let Some(tile) = preload.into_iter().find(|tile|
-                    !self.requested.contains(&tile.id) && !self.uploaded.contains(&tile.id)) {
+            if self.inflight.load(std::sync::atomic::Ordering::Relaxed) < MAX_INFLIGHT {
+                self.request_missing(&Self::centered(missing, cam));
+            }
+            // Keep one central tile refining as the user zooms; uncovered areas take the available slots first.
+            if let Some((_, tile)) = nearest_refinement {
+                if self.inflight.load(std::sync::atomic::Ordering::Relaxed) == 0 {
                     self.request_missing(std::slice::from_ref(&tile));
-                    if self.requested.contains(&tile.id) { self.speculative = Some(tile.id); }
                 }
             }
         }
         full
+    }
+
+    fn fallback_distance(&self, (z, x, y): TileId) -> Option<u8> {
+        // A resident parent covers a zoom-in. Four resident children already cover a zoom-out.
+        if (z > 0 && self.uploaded.contains(&(z - 1, x >> 1, y >> 1)))
+            || (z < MAX_VECTOR_Z && (0..2).all(|dy| (0..2).all(|dx|
+                self.uploaded.contains(&(z + 1, x * 2 + dx, y * 2 + dy)))))
+        {
+            return Some(1);
+        }
+        (2..=z).find(|&shift| self.uploaded.contains(&(z - shift, x >> shift, y >> shift)))
+    }
+
+    fn preload_next(&mut self, cam: &Camera, viewport: (f32, f32)) {
+        if self.preload_candidates.as_ref().is_none_or(|last| last.camera != *cam || last.viewport != viewport) {
+            let mut near = Self::centered(tile_cover(cam, viewport, MAX_VECTOR_Z, 1.0), cam);
+            near.truncate(4);
+            self.preload_candidates = Some(PreloadCandidates {
+                camera: *cam, viewport, tiles: near.into_boxed_slice(),
+            });
+        }
+        let Some(tile) = self.preload_candidates.as_ref().and_then(|near|
+            near.tiles.iter().find(|tile| self.can_request(tile.id))).copied() else { return };
+        self.request_missing(std::slice::from_ref(&tile));
+        if self.requested.contains(&tile.id) { self.speculative = Some(tile.id); }
+    }
+
+    fn can_request(&self, id: TileId) -> bool {
+        !self.uploaded.contains(&id) && !self.requested.contains(&id)
+            && !self.failed.get(&id).is_some_and(|t| t.elapsed() < RETRY_AFTER)
     }
 
     /// Kick off tilejson + tile fetches for anything visible and not yet requested.
@@ -1237,7 +1286,7 @@ impl VectorTileManager {
 
     pub fn request_missing(&mut self, visible: &[VisibleTile]) {
         self.ensure_template();
-        let Some(template) = self.template.clone() else {
+        let Some(template) = self.template.as_deref() else {
             return;
         };
         let generation = self.render_generation;
@@ -1246,25 +1295,12 @@ impl VectorTileManager {
         let simplified = self.simplified;
         let details = self.details;
         for v in visible {
-            if self.uploaded.contains(&v.id) { continue; }
-            // Same reason the raster manager caps itself: a pan at low zoom asks for a screenful
-            // at once, and without a ceiling they all leave together and answer together.
-            if self
-                .failed
-                .get(&v.id)
-                .is_some_and(|t| t.elapsed() < RETRY_AFTER)
-            {
-                continue;
-            }
-            if self.inflight.load(std::sync::atomic::Ordering::Relaxed) >= MAX_INFLIGHT {
-                break;
-            }
-            if !self.requested.insert(v.id) {
-                continue;
-            }
+            if self.inflight.load(std::sync::atomic::Ordering::Relaxed) >= MAX_INFLIGHT { break; }
+            if !self.can_request(v.id) { continue; }
+            self.requested.insert(v.id);
             let (z, x, y) = v.id;
             let tess_zoom = z as f64;
-            let url = fill_template(&template, z, x, y);
+            let url = fill_template(template, z, x, y);
             let path = self
                 .cache_root
                 .as_ref()
@@ -1660,7 +1696,9 @@ mod tests {
             template_requested: false,
             template_failed: None,
             speculative: None,
+            preload_candidates: None,
             deferred_ready: None,
+            last_request_zoom: None,
             detail_level: std::cell::Cell::new(crate::tiles::DetailLevel::default()),
         }
     }
@@ -1892,7 +1930,8 @@ mod tests {
             manager.uploaded.put((z - 1, x >> 1, y >> 1), 0);
         }
 
-        manager.request_view(&camera, viewport, true, crate::settings::MapQuality::Full);
+        let drawn = manager.request_view(&camera, viewport, true, crate::settings::MapQuality::Full);
+        assert_eq!(drawn, manager.visible(&camera, viewport));
 
         let expected: HashSet<_> = full.iter().take(MAX_INFLIGHT).map(|tile| tile.id).collect();
         assert_eq!(manager.requested, expected,
@@ -1900,11 +1939,71 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn cold_view_still_requests_backdrops_before_current_detail() {
-        let mut manager = test_manager();
-        manager.template = Some("https://example.invalid/{z}/{x}/{y}".into());
+    async fn zoom_defers_only_refinement_with_nearby_coverage_and_resumes_on_pan_or_settle() {
+        let viewport = (800.0, 600.0);
+        for (previous, zoom, pan_after) in [(8.0, 9.0, true), (10.0, 9.0, false)] {
+            let mut manager = test_manager();
+            let mut camera = Camera::at_lonlat(-97.0, 32.0, previous);
+            // Seed the visible fallback without scheduling real I/O.
+            manager.template_requested = true;
+            manager.request_view(&camera, viewport, false, crate::settings::MapQuality::Auto);
+            camera.zoom = zoom;
+            let full = manager.visible(&camera, viewport);
+            for tile in &full {
+                let (z, x, y) = tile.id;
+                if previous < zoom {
+                    manager.uploaded.put((z - 1, x >> 1, y >> 1), 0);
+                } else {
+                    for dy in 0..2 {
+                        for dx in 0..2 { manager.uploaded.put((z + 1, x * 2 + dx, y * 2 + dy), 0); }
+                    }
+                }
+            }
+            manager.template = Some("https://example.invalid/{z}/{x}/{y}".into());
+            assert_eq!(manager.request_view(&camera, viewport, true, crate::settings::MapQuality::Auto), full);
+            let nearest = VectorTileManager::centered(full.clone(), &camera)[0].id;
+            assert_eq!(manager.requested, HashSet::from([nearest]), "only refine the center while zooming");
+            if pan_after { camera.pan_pixels(2.0, 0.0, viewport); }
+            manager.request_view(&camera, viewport, pan_after, crate::settings::MapQuality::Auto);
+            assert_eq!(manager.requested.len(), MAX_INFLIGHT, "fixed-zoom pan/settle must refine at full concurrency");
+            assert!(manager.requested.iter().all(|id| id.0 == 9));
+        }
+    }
+
+    #[tokio::test]
+    async fn zoom_out_reserves_backdrops_for_incomplete_child_coverage() {
         let camera = Camera::at_lonlat(-97.0, 32.0, 9.0);
         let viewport = (800.0, 600.0);
+        for leave_gap in [false, true] {
+            let mut manager = test_manager();
+            manager.template = Some("https://example.invalid/{z}/{x}/{y}".into());
+            let visible = manager.visible(&camera, viewport);
+            let (z, x, y) = visible[0].id;
+            let gap_backdrop = (z - 2, x >> 2, y >> 2);
+            for tile in &visible {
+                let (z, x, y) = tile.id;
+                for dy in 0..2 {
+                    for dx in 0..2 {
+                        if leave_gap && tile.id == visible[0].id && (dx, dy) == (0, 0) { continue; }
+                        manager.uploaded.put((z + 1, x * 2 + dx, y * 2 + dy), 0);
+                    }
+                }
+            }
+            manager.request_view(&camera, viewport, true, crate::settings::MapQuality::Auto);
+            assert_eq!(manager.requested.contains(&gap_backdrop), leave_gap);
+            assert!(manager.requested.iter().all(|id| id.0 == z || (leave_gap && *id == gap_backdrop)));
+        }
+    }
+
+    #[tokio::test]
+    async fn cold_view_still_requests_backdrops_before_current_detail() {
+        let mut manager = test_manager();
+        let viewport = (800.0, 600.0);
+        let mut camera = Camera::at_lonlat(-97.0, 32.0, 8.0);
+        manager.template_requested = true;
+        manager.request_view(&camera, viewport, true, crate::settings::MapQuality::Auto);
+        manager.template = Some("https://example.invalid/{z}/{x}/{y}".into());
+        camera.zoom = 9.0;
         let full = manager.visible(&camera, viewport);
         let backdrop = VectorTileManager::backdrop(&camera, viewport, &full);
 
@@ -2006,6 +2105,40 @@ mod tests {
             crate::settings::MapQuality::Full);
         assert_eq!(settled.iter().map(|tile| tile.id).collect::<HashSet<_>>(),
             full.iter().map(|tile| tile.id).collect());
+    }
+
+    #[tokio::test]
+    async fn draw_order_stays_geographic_while_requests_use_the_camera_center() {
+        let viewport = (905.0, 1029.0);
+        for zoom in [3.0, 5.0, 8.0, 12.0, 14.0, 17.0] {
+            let mut manager = test_manager();
+            manager.template = Some("https://example.invalid/{z}/{x}/{y}".into());
+            manager.inflight.store(MAX_INFLIGHT, std::sync::atomic::Ordering::Relaxed);
+            let camera = Camera::at_lonlat(-99.47843, 32.77719, zoom);
+            let cover = manager.visible(&camera, viewport);
+            let drawn = manager.request_view(&camera, viewport, true, crate::settings::MapQuality::Auto);
+            assert_eq!(drawn, cover, "request priority reordered the draw list at zoom {zoom}");
+            assert!(manager.requested.is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn settled_prefetch_can_skip_a_cooling_candidate_until_retry() {
+        let mut manager = test_manager();
+        manager.template = Some("https://example.invalid/{z}/{x}/{y}".into());
+        let viewport = (905.0, 1029.0);
+        let camera = Camera::at_lonlat(-99.47843, 32.77719, 8.0);
+        for tile in manager.visible(&camera, viewport) { manager.uploaded.put(tile.id, 0); }
+        let near = VectorTileManager::centered(tile_cover(&camera, viewport, MAX_VECTOR_Z, 1.0), &camera);
+        manager.failed.insert(near[0].id, wxdata::clock::Instant::now());
+        manager.request_view(&camera, viewport, false, crate::settings::MapQuality::Auto);
+        assert_eq!(manager.speculative, Some(near[1].id));
+
+        manager.tx.send((manager.render_generation, Err(near[1].id))).unwrap();
+        manager.drain_ready();
+        manager.failed.insert(near[0].id, wxdata::clock::Instant::now() - RETRY_AFTER);
+        manager.request_view(&camera, viewport, false, crate::settings::MapQuality::Auto);
+        assert_eq!(manager.speculative, Some(near[0].id), "expiry must make it eligible again");
     }
 
     #[test]
@@ -2212,11 +2345,14 @@ mod tests {
 
     #[test]
     fn regional_labels_keep_major_cities_and_through_routes() {
-        let mut label = PlaceLabel { world: [0.0, 0.0], name: "35E".into(), rank: 100, city: false, shield: RoadShield::Interstate, min_zoom: 5.0 };
-        assert!(label.visible_at(5.3));
+        let (name, min_zoom, rank, shield) =
+            road_label("motorway", "us-interstate", String::new(), "35E".into()).unwrap();
+        let mut label = PlaceLabel { world: [0.0, 0.0], name, rank, city: false, shield, min_zoom };
+        assert!(!label.visible_at(5.3));
+        assert!(label.visible_at(6.0));
         let highway_priority = label.priority();
         label.name = "635".into();
-        assert!(!label.visible_at(5.3));
+        assert!(!label.visible_at(6.0));
         assert!(label.visible_at(9.6));
         label.city = true;
         label.shield = RoadShield::None;
@@ -2272,14 +2408,17 @@ mod tests {
         assert!(road_anchors(&Geometry::LineString(LineString::from(vec![(0.0, 0.0), (0.0, 0.0)])), true).is_empty());
     }
 
-    #[test]
-    fn regional_views_fetch_the_first_road_label_level() {
-        assert_eq!(label_detail_bias(4.0), 0.0);
-        for zoom in [5.0, 5.3, 5.9] {
-            assert_eq!((zoom + label_detail_bias(zoom)).round(), 6.0);
-        }
-        assert_eq!(label_detail_bias(6.0), 0.0);
-        assert_eq!(label_detail_bias(12.0), 0.0);
+    #[tokio::test]
+    async fn regional_overview_uses_native_tile_detail_before_route_shields() {
+        let manager = test_manager();
+        let viewport = (905.0, 1029.0);
+        let mut camera = Camera::at_lonlat(-99.47843, 32.77719, 5.00249);
+        let overview = manager.visible(&camera, viewport);
+        assert!(!overview.is_empty() && overview.iter().all(|tile| tile.id.0 == 5));
+        let finer = tile_cover(&camera, viewport, MAX_VECTOR_Z, 1.0);
+        assert!(overview.len() < finer.len());
+        camera.zoom = 6.0;
+        assert!(manager.visible(&camera, viewport).iter().all(|tile| tile.id.0 == 6));
     }
 
     #[test]
@@ -2297,7 +2436,8 @@ mod tests {
         assert_eq!(labels.len(), 3);
         assert_eq!(labels[0].name, "35");
         assert_eq!(labels[0].shield, RoadShield::Interstate);
-        assert!(labels[0].min_zoom <= 5.3);
+        assert!(!labels[0].visible_at(5.3));
+        assert!(labels[0].visible_at(6.0));
         let hidden = basemap_style::MapDetailStyle { show_city_roads: false, ..Default::default() };
         let (_, _, _, _, hidden_labels) = build_tile_detail(bytes, (5,7,12), basemap_style::Palette::Dark,
             5.0, crate::settings::Theme::Dark, false, hidden).unwrap();
@@ -2315,7 +2455,7 @@ mod tests {
                 "Stemmons Freeway".into(),
                 "35E".into()
             ),
-            Some(("35E".into(), 5.0, 100, RoadShield::Interstate))
+            Some(("35E".into(), 6.0, 100, RoadShield::Interstate))
         );
         assert_eq!(
             road_label("trunk", "us-highway", String::new(), "281".into()),

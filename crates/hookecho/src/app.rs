@@ -4626,7 +4626,7 @@ pub struct HookEchoApp {
     #[allow(clippy::type_complexity)]
     vlabel_cache: Vec<Option<(
         (Vec<crate::render::VisibleTile>, u64),
-        std::sync::Arc<[crate::vector_tiles::PlaceLabel]>,
+        std::sync::Arc<crate::labelplace::BasemapLabels>,
     )>>,
     /// Last result of each per-volume detector, keyed by what it depends on (see `volume_key`).
     #[allow(clippy::type_complexity)]
@@ -4742,7 +4742,6 @@ pub struct HookEchoApp {
     pane_warning_meshes: [Option<(WarningMeshKey, Arc<OverlayUpload>)>; crate::workspace::MAX_PANES],
     pane_overlay_revision: u64,
     field_atlas: [crate::field_atlas::Cache; crate::workspace::MAX_PANES],
-    field_atlas_open_pane: Option<usize>,
     built_gen: u64,
     built_zoom_bucket: i32,
     built_placefile_bucket: [usize; 2],
@@ -5927,7 +5926,6 @@ impl HookEchoApp {
             pane_warning_meshes: Default::default(),
             pane_overlay_revision: 0,
             field_atlas: Default::default(),
-            field_atlas_open_pane: None,
             built_gen: u64::MAX,
             built_zoom_bucket: i32::MIN,
             built_placefile_bucket: [0; 2],
@@ -17277,8 +17275,7 @@ impl HookEchoApp {
             && (is_vector || map_details.show_city_roads);
         let (visible_vector, vlabels, visible_vector_tiles) = if !uses_vector_tiles {
             self.vlabel_cache[idx] = None;
-            let labels: std::sync::Arc<[crate::vector_tiles::PlaceLabel]> = Vec::new().into();
-            (Vec::new(), labels, Vec::new())
+            (Vec::new(), None, Vec::new())
         } else {
             let vis = self.pane_vtiles[idx].request_view(&cam, vp, self.gesture_live, if self.adaptive.reduced && self.settings.map_quality == crate::settings::MapQuality::Auto { crate::settings::MapQuality::Performance } else { self.settings.map_quality });
             // Deep-copying every visible place name every frame (for every pane) showed up at the
@@ -17292,18 +17289,15 @@ impl HookEchoApp {
                 .as_ref()
                 .is_none_or(|((k_tiles, k_gen), _)| *k_gen != gen || *k_tiles != vis);
             if stale {
-                let labels: std::sync::Arc<[crate::vector_tiles::PlaceLabel]> = self
-                    .pane_vtiles[idx]
-                    .labels_for_view(&vis).into();
-                self.vlabel_cache[idx] = Some(((vis.clone(), gen), labels));
+                let labels = crate::labelplace::BasemapLabels::new(self.pane_vtiles[idx].labels_for_view(&vis));
+                self.vlabel_cache[idx] = Some(((vis.clone(), gen), Arc::new(labels)));
             }
             // An `Arc` handle, not a deep copy of every visible place name — the cache existed to
             // stop the *lookup* running every frame, but the copy it returned survived it.
             let labels = self
                 .vlabel_cache[idx]
                 .as_ref()
-                .map(|(_, l)| l.clone())
-                .unwrap_or_else(|| Vec::new().into());
+                .map(|(_, l)| l.clone());
             (if is_vector { vis.clone() } else { Vec::new() }, labels, vis)
         };
         // Raster relevance and eviction need the union of this frame's pane covers.
@@ -17420,7 +17414,7 @@ impl HookEchoApp {
                 pinch: ctx.input(|i| i.zoom_delta()), moving: self.gesture_live,
                 tile_zoom: visible_vector.first().map_or(0, |tile| tile.id.0),
                 vector_uploads: new_vector_tiles.len(), raster_uploads: new_tiles.len(),
-                labels: vlabels.len(), prepare_ms: started.elapsed().as_secs_f32() * 1000.0,
+                labels: vlabels.as_ref().map_or(0, |labels| labels.len()), prepare_ms: started.elapsed().as_secs_f32() * 1000.0,
             });
         }
         let warning_overlay = self.pane_warning_mesh(idx, &pane_overlay, cam.zoom);
@@ -17761,7 +17755,7 @@ impl HookEchoApp {
         // City/town labels, overlaid on every basemap. On raster (satellite) the baked-in labels
         // are faint over imagery + echoes, so we draw crisp white text with a solid black halo;
         // vector basemaps use their palette's label colors.
-        if !vlabels.is_empty() {
+        if let Some(vlabels) = vlabels.filter(|labels| labels.len() > 0) {
             let (text_col, halo_col, big) = if is_vector {
                 let st = crate::basemap_style::style(basemap.vector_palette().unwrap_or_default());
                 (
@@ -17779,37 +17773,7 @@ impl HookEchoApp {
             let z = cam.zoom;
             let blue_regional = basemap.vector_palette() == Some(crate::basemap_style::Palette::Blue)
                 && z < 9.0;
-            // Repeat route shields from regional zoom; collision placement still prevents overlap.
-            let repeat_shields = z >= 5.0;
-            let label_key = |l: &crate::vector_tiles::PlaceLabel| {
-                let key = crate::labelplace::key(&l.name);
-                if repeat_shields && l.shield != crate::vector_tiles::RoadShield::None {
-                    key ^ l.world[0].to_bits().rotate_left(32) ^ l.world[1].to_bits()
-                } else {
-                    key
-                }
-            };
-            let mut labels: Vec<&crate::vector_tiles::PlaceLabel> =
-                vlabels.iter().filter(|l| {
-                    let returning = self.labels.was_shown(label_key(l));
-                    // Different enter/leave thresholds prevent a label toggling at its minzoom.
-                    l.visible_stable(z, returning)
-                        && !(blue_regional && l.shield != crate::vector_tiles::RoadShield::None)
-                        && (!(self.gesture_live
-                            && self.settings.map_quality == crate::settings::MapQuality::Auto)
-                            || returning || l.city || l.priority() <= 1)
-                        && (vp.0 >= 600.0 || l.priority() <= 2 || z >= 12.0)
-                }).collect();
-            // Labels already on screen are offered their slot before newcomers of the same
-            // importance; without that a name at the edge of a collision wins and loses on
-            // alternate frames, which is exactly the flicker you see while panning.
-            labels.sort_by_key(|l| {
-                (
-                    l.priority(),
-                    !self.labels.was_shown(label_key(l)),
-                    l.rank,
-                )
-            });
+            let moving_auto = self.gesture_live && self.settings.map_quality == crate::settings::MapQuality::Auto;
             let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
             // Four diagonal passes make a solid outline with half the painter work of the old
             // eight-way halo.
@@ -17820,24 +17784,26 @@ impl HookEchoApp {
                 egui::vec2(-1.0, -1.0),
             ];
             let mut placed_shields: Vec<(&str, crate::vector_tiles::RoadShield, egui::Pos2)> = Vec::new();
-            for l in labels {
-                if (l.shield == crate::vector_tiles::RoadShield::None || !repeat_shields)
-                    && !seen.insert(l.name.as_str())
+            for (key, l, returning) in vlabels.draw_order() {
+                if place_label_budget.exhausted() { break; }
+                let is_shield = l.shield != crate::vector_tiles::RoadShield::None;
+                if self.labels.was_shown(key) != returning
+                    || !l.visible_stable(z, returning) || (blue_regional && is_shield)
+                    || (moving_auto && !returning && !l.city && l.priority() > 1)
+                    || (vp.0 < 600.0 && l.priority() > 2 && z < 12.0)
                 {
                     continue;
                 }
                 let (sx, sy) = cam.world_to_screen((l.world[0], l.world[1]), vp);
                 let p = egui::pos2(prect.left() + sx, prect.top() + sy);
-                if !prect.contains(p) {
+                if !prect.contains(p) || (!is_shield && !seen.insert(l.name.as_str())) {
                     continue;
                 }
                 // Stable cap: returning labels are offered first and a gesture does not
                 // suddenly reduce their allowance. Weather warnings keep their separate pass.
-                let is_shield = l.shield != crate::vector_tiles::RoadShield::None;
                 if is_shield && placed_shields.iter().any(|(name, shield, position)| {
                     *name == l.name && *shield == l.shield && position.distance(p) < if z < 8.0 { 160.0 } else { 220.0 }
                 }) { continue; }
-                if place_label_budget.exhausted() { break; }
                 if !place_label_budget.take(is_shield) { continue; }
                 place_label_work += 1;
                 if l.shield != crate::vector_tiles::RoadShield::None {
@@ -17859,7 +17825,7 @@ impl HookEchoApp {
                         egui::vec2((galley.size().x + pad).max(height), height),
                     );
                     if !self.labels.place(
-                        label_key(l),
+                        key,
                         r.expand(3.0),
                         crate::labelplace::Priority::Place,
                     ) {
@@ -17968,7 +17934,7 @@ impl HookEchoApp {
                 let galley = painter.layout_no_wrap(l.name.clone(), font, text_col);
                 let r = egui::Rect::from_min_size(p, galley.size()).expand(4.0);
                 if !self.labels.place(
-                    label_key(l),
+                    key,
                     r,
                     crate::labelplace::Priority::Place,
                 ) {
@@ -18215,12 +18181,8 @@ impl HookEchoApp {
 
         let (before, after) = self.overlays.split_at(self.alert_overlay_index);
         let features = crate::field_atlas::Features([before, &pane_overlay.alerts, after]);
-        if self.field_atlas[idx].draw(ui, idx, pane_overlay.revision, features, prect, cam,
-            crate::theme::overlay_stroke_scale(self.settings.theme)) {
-            if let Some(previous) = self.field_atlas_open_pane.replace(idx).filter(|previous| *previous != idx) {
-                self.field_atlas[previous].dismiss_list();
-            }
-        }
+        self.field_atlas[idx].draw(ui, idx, pane_overlay.revision, features, prect, cam,
+            crate::theme::overlay_stroke_scale(self.settings.theme));
 
         // Storm-cell dots + SCIT forecast tracks.
         if self.filters.show_cells && self.cells_site.as_deref() == view.site.as_deref() {
@@ -19629,6 +19591,7 @@ impl HookEchoApp {
         }
 
         // Fixed distance reference and the actual loaded-scan edge have separate switches.
+        let mut scan_boundary_site = None;
         if view.show_radar && (self.show_range_rings || self.show_scan_boundary) {
             if let Some(site) = view.displayed_station().or(view.site.as_deref()).and_then(wxdata::sites::site_by_id) {
                 let origin = [site.longitude as f64, site.latitude as f64];
@@ -19673,8 +19636,10 @@ impl HookEchoApp {
                         let boundary: Vec<_> = (0..=120)
                             .map(|i| crate::geo::destination_point(origin, i as f64 * 3.0, extent))
                             .collect();
-                        let edge = egui::Color32::from_rgb(75, 170, 255);
-                        crate::geo::paint_path(&painter, &cam, prect, &boundary, egui::Stroke::new(1.4, edge));
+                        for stroke in radar_ring_strokes() {
+                            crate::geo::paint_path(&painter, &cam, prect, &boundary, stroke);
+                        }
+                        scan_boundary_site = Some(site.id);
                         if cam.zoom >= 5.0 {
                             let top = crate::geo::destination_point(origin, 0.0, extent);
                             painter.text(
@@ -19682,7 +19647,7 @@ impl HookEchoApp {
                                 egui::Align2::CENTER_BOTTOM,
                                 format!("Display extent {:.0} km", extent),
                                 egui::FontId::proportional(11.0),
-                                edge,
+                                egui::Color32::from_rgb(163, 210, 236),
                             );
                         }
                     }
@@ -19751,7 +19716,8 @@ impl HookEchoApp {
                 let p = egui::pos2(prect.left() + sx, prect.top() + sy);
                 if !prect.contains(p) { continue; }
                 let selected = current == Some(s.id);
-                let bright = selected || hovered == Some(s.id) || strong.contains(s.id);
+                let focused = focus == Some(s.id);
+                let bright = selected || focused || strong.contains(s.id);
                 // TDWR sites are omitted from the wide-area NEXRAD spacing pass above. At a
                 // city-scale zoom, do not leave their opt-in map layer as almost invisible dots.
                 let tdwr = wxdata::sites::network(s.id) == wxdata::sites::Network::Tdwr;
@@ -19765,36 +19731,20 @@ impl HookEchoApp {
                     wxdata::radar_status::Availability::Stale => egui::Color32::from_rgb(218, 99, 49),
                     wxdata::radar_status::Availability::NotOperating => egui::Color32::from_rgb(211, 65, 75),
                     _ if tdwr && !selected => egui::Color32::from_rgb(20, 149, 178),
+                    _ if focused => egui::Color32::from_rgb(121, 198, 252),
                     _ => egui::Color32::from_rgb(31, 108, 212),
                 };
+                if focused {
+                    let target = radar_site_pill(p, prect, selected);
+                    paint_radar_site_focus(&painter, p, s.id, target, color, scan_boundary_site != Some(s.id));
+                    continue;
+                }
                 painter.circle_filled(p, if prominent { 5.4 } else { 2.4 },
                     if prominent { color }
                     else { color.gamma_multiply(0.55) });
                 if prominent {
                     painter.circle_stroke(p, 5.4, egui::Stroke::new(1.4, color.gamma_multiply(0.85)));
                     painter.circle_filled(p, 1.5, egui::Color32::WHITE);
-                }
-                if focus == Some(s.id) {
-                    // A screen-space guide, not a claim about radar coverage.
-                    for n in (0..72).step_by(2) {
-                        let angle = |i: usize| i as f32 * std::f32::consts::TAU / 72.0;
-                        let point = |i: usize| p + 83.0 * egui::vec2(angle(i).cos(), angle(i).sin());
-                        painter.line_segment([point(n), point(n + 1)],
-                            egui::Stroke::new(1.1, egui::Color32::from_rgb(110, 204, 255)));
-                    }
-                    painter.circle_stroke(p, 15.0, egui::Stroke::new(1.6, egui::Color32::from_rgb(105, 192, 255)));
-                    if selected {
-                        let pill = radar_site_pill(p, prect, true);
-                        painter.rect_filled(pill, 13.0, egui::Color32::from_rgb(31, 108, 212));
-                        painter.text(pill.center(), egui::Align2::CENTER_CENTER, s.id,
-                            egui::FontId::monospace(13.0), egui::Color32::WHITE);
-                    } else {
-                        let badge = egui::Rect::from_min_size(p + egui::vec2(12.0, -18.0), egui::vec2(52.0, 24.0));
-                        painter.rect_filled(badge, 8.0, egui::Color32::from_rgb(16, 41, 62));
-                        painter.rect_stroke(badge, 8.0, egui::Stroke::new(1.0, egui::Color32::from_rgb(105, 192, 255)), egui::StrokeKind::Inside);
-                        painter.text(badge.center(), egui::Align2::CENTER_CENTER, s.id,
-                            egui::FontId::monospace(12.0), egui::Color32::WHITE);
-                    }
                 }
             }
         }
@@ -23737,6 +23687,37 @@ fn paint_scan_progress(
     }
 }
 
+fn radar_ring_strokes() -> [egui::Stroke; 2] {
+    [
+        egui::Stroke::new(2.8, egui::Color32::from_rgba_unmultiplied(16, 34, 49, 186)),
+        egui::Stroke::new(1.2, egui::Color32::from_rgba_unmultiplied(124, 184, 222, 217)),
+    ]
+}
+
+fn paint_radar_site_focus(
+    painter: &egui::Painter, site: egui::Pos2, id: &str, target: egui::Rect,
+    status: egui::Color32, locator: bool,
+) {
+    use egui::{Color32, Stroke};
+    if locator {
+        // A screen-space locator; the optional geodesic scan boundary takes its place.
+        for stroke in radar_ring_strokes() {
+            painter.circle_stroke(site, 83.0, stroke);
+        }
+    }
+    painter.circle_stroke(site, 11.0, Stroke::new(1.0, Color32::from_rgb(145, 197, 227)));
+    painter.circle_filled(site, 6.0, Color32::from_rgb(18, 37, 54));
+    painter.circle(site, 4.0, status, Stroke::new(1.3, Color32::from_rgb(215, 242, 255)));
+
+    let text = Color32::from_rgb(224, 242, 255);
+    let galley = painter.layout_no_wrap(id.to_owned(), egui::FontId::monospace(12.0), text);
+    let anchor = egui::pos2(target.left() + 3.0, target.center().y);
+    let badge = egui::Align2::LEFT_CENTER.anchor_size(anchor, galley.size() + egui::vec2(12.0, 6.0));
+    painter.rect(badge, 4.0, Color32::from_rgb(18, 35, 50),
+        Stroke::new(1.0, Color32::from_rgb(85, 116, 136)), egui::StrokeKind::Inside);
+    painter.galley(badge.min + egui::vec2(6.0, 3.0), galley, text);
+}
+
 fn radar_site_pill(site: egui::Pos2, map: egui::Rect, selected: bool) -> egui::Rect {
     let dy = if selected && site.y > map.bottom() - 110.0 {
         -75.0 // Keep the selected site visible above the playback bar.
@@ -26768,26 +26749,6 @@ impl eframe::App for HookEchoApp {
         if !self.obs_mode {
             self.chase_hud(ctx);
         }
-        if let Some(pane) = self.field_atlas_open_pane.filter(|pane| *pane < self.views.len()) {
-            let prepared = self.prepare_pane_overlay(pane, self.pane_warning_frame(pane));
-            let (before, after) = self.overlays.split_at(self.alert_overlay_index);
-            let features = crate::field_atlas::Features([before, &prepared.alerts, after]);
-            let feature = self.field_atlas[pane].show_list(ctx, prepared.revision, features)
-                .and_then(|i| features.get(i));
-            if let Some(f) = feature {
-                if let Some(info) = &f.alert {
-                    self.detail = None;
-                    self.warning_popup = Some(ui::warning_window::WarningPopup {
-                        cards: vec![ui::warning_window::WarnCard { info: info.clone(), color: f.stroke }],
-                        selected: Some(0),
-                    });
-                } else {
-                    self.warning_popup = None;
-                    self.detail = Some(Detail { title:f.title.clone(), body:f.detail.clone(),
-                        color:f.stroke, image:None, link:None, stream:None });
-                }
-            }
-        }
         if let Some(popup) = &mut self.warning_popup {
             if !ui::warning_window::show(ctx, popup, &mut self.popovers) {
                 self.warning_popup = None;
@@ -28195,6 +28156,27 @@ mod tests {
         let pill = super::radar_site_pill(site, map, true);
         assert!(pill.bottom() < map.bottom() - 110.0);
         assert!(super::radar_site_pill(site, map, false).contains(site + egui::vec2(20.0, 0.0)));
+    }
+
+    #[test]
+    fn fine_line_site_focus_keeps_the_status_dot_and_omits_the_locator_over_a_scan_edge() {
+        let site = egui::pos2(200.0, 200.0);
+        let target = super::radar_site_pill(site, egui::Rect::EVERYTHING, true);
+        let status = egui::Color32::from_rgb(211, 65, 75);
+        for locator in [true, false] {
+            let ctx = egui::Context::default();
+            let draw = ctx.run_ui(Default::default(), |ui| {
+                super::paint_radar_site_focus(ui.painter(), site, "KFWS", target, status, locator);
+            });
+            let circles: Vec<_> = draw.shapes.iter().filter_map(|s| match &s.shape {
+                egui::Shape::Circle(circle) => Some(circle), _ => None,
+            }).collect();
+            assert_eq!(circles.iter().filter(|c| c.radius == 83.0).count(), if locator { 2 } else { 0 });
+            assert!(circles.iter().any(|c| c.radius == 11.0 && c.center == site));
+            assert!(circles.iter().any(|c| c.fill == status && c.center == site));
+            assert!(draw.shapes.iter().any(|s| matches!(&s.shape,
+                egui::Shape::Rect(badge) if target.contains_rect(badge.rect) && badge.rect.width() < target.width())));
+        }
     }
 
     #[test]

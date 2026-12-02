@@ -78,6 +78,7 @@ lru.workspace = true
 lyon = "1.0.19"
 mvt-reader = "2.4"
 geo-types = "0.7"
+i_overlay = "9.2.1"
 flate2.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 glam = { version = "0.29", features = ["bytemuck"] }

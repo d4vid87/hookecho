@@ -14,6 +14,8 @@ const OUTLOOK_BASE: &str = "https://www.spc.noaa.gov/products/outlook";
 /// (no hazard split, no categorical risk — that far out SPC forecasts a single severe
 /// probability, or says predictability is too low and means it).
 const OUTLOOK_EXPER_BASE: &str = "https://www.spc.noaa.gov/products/exper/day4-8";
+/// Lavender boundary for SPC mesoscale discussions.
+pub const DISCUSSION_RGB: [u8; 3] = [209, 161, 255];
 const MD_URL: &str = "https://mapservices.weather.noaa.gov/vector/rest/services/outlooks/spc_mesoscale_discussion/MapServer/0/query?where=1%3D1&outFields=*&f=geojson";
 
 /// Watch polygons (tornado and severe thunderstorm) from the same map service the MDs come from,
@@ -227,6 +229,7 @@ fn strip_wmo_header(text: &str) -> &str {
 /// Parse an SPC Mesoscale Discussion GeoJSON payload into features paired with the URL of each
 /// one's bulletin text, which the payload itself does not carry.
 pub fn parse_md(json: &str) -> anyhow::Result<Vec<(GeoFeature, Option<String>)>> {
+    let [r, g, b] = DISCUSSION_RGB;
     let mut out = Vec::new();
     for_each_feature(json, |geom, props| {
         let str_of = |k: &str| props.get(k).and_then(|v| v.as_str()).unwrap_or("");
@@ -247,8 +250,8 @@ pub fn parse_md(json: &str) -> anyhow::Result<Vec<(GeoFeature, Option<String>)>>
             out.push((
                 GeoFeature {
                     rings: poly,
-                    fill: [189, 104, 255, 48],
-                    stroke: [227, 170, 255, 245],
+                    fill: [r, g, b, 0],
+                    stroke: [r, g, b, 167],
                     kind: FeatureKind::MesoDiscussion,
                     title: title.clone(),
                     detail: detail.clone(),
@@ -581,8 +584,8 @@ mod tests {
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].0.title, "Mesoscale Discussion MD 2032");
         assert_eq!(out[0].0.kind, FeatureKind::MesoDiscussion);
-        assert_eq!(out[0].0.stroke, [227, 170, 255, 245]);
-        assert_eq!(out[0].0.fill, [189, 104, 255, 48]);
+        assert_eq!(out[0].0.stroke, [209, 161, 255, 167]);
+        assert_eq!(out[0].0.fill, [209, 161, 255, 0]);
         assert_eq!(
             out[0].1.as_deref(),
             Some("https://www.spc.noaa.gov/products/md/md2032.txt")

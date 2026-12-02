@@ -50,6 +50,40 @@ pub fn key(s: &str) -> LabelKey {
     h
 }
 
+/// Tile coverage owns the rank order. Only previous-frame visibility changes during a zoom.
+#[derive(Default)]
+pub(crate) struct BasemapLabels {
+    tiers: [Vec<(LabelKey, crate::vector_tiles::PlaceLabel)>; 4],
+}
+
+impl BasemapLabels {
+    pub fn new(labels: Vec<crate::vector_tiles::PlaceLabel>) -> Self {
+        let mut ranked = Self::default();
+        for label in labels {
+            let mut id = key(&label.name);
+            if label.shield != crate::vector_tiles::RoadShield::None {
+                id ^= label.world[0].to_bits().rotate_left(32) ^ label.world[1].to_bits();
+            }
+            ranked.tiers[usize::from(label.priority())].push((id, label));
+        }
+        for tier in &mut ranked.tiers {
+            tier.sort_by_key(|(_, label)| label.rank);
+        }
+        ranked
+    }
+
+    pub fn len(&self) -> usize {
+        self.tiers.iter().map(Vec::len).sum()
+    }
+
+    pub fn draw_order(&self) -> impl Iterator<Item = (LabelKey, &crate::vector_tiles::PlaceLabel, bool)> {
+        self.tiers.iter().flat_map(|tier| {
+            tier.iter().map(|(id, label)| (*id, label, true))
+                .chain(tier.iter().map(|(id, label)| (*id, label, false)))
+        })
+    }
+}
+
 #[derive(Default)]
 pub struct Placer {
     taken: Vec<egui::Rect>,
@@ -107,6 +141,34 @@ mod tests {
 
     fn r(x: f32, y: f32) -> egui::Rect {
         egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(10.0, 10.0))
+    }
+
+    #[test]
+    fn cached_basemap_order_keeps_priorities_stickiness_and_distinct_shield_anchors() {
+        use crate::vector_tiles::{PlaceLabel, RoadShield};
+        let label = |name: &str, rank, city, shield, x| PlaceLabel {
+            world: [x, 0.5], name: name.into(), rank, city, shield, min_zoom: 0.0,
+        };
+        let labels = BasemapLabels::new(vec![
+            label("Main St", 160, false, RoadShield::None, 0.5),
+            label("35", 100, false, RoadShield::Interstate, 0.4),
+            label("Dallas", 1, true, RoadShield::None, 0.5),
+            label("Fort Worth", 2, true, RoadShield::None, 0.5),
+            label("35", 100, false, RoadShield::Interstate, 0.6),
+        ]);
+        let mut placer = Placer::default();
+        for (id, item, first_pass) in labels.draw_order() {
+            if first_pass && (item.name == "Fort Worth" || item.world[0] == 0.6) {
+                assert!(placer.place(id, r(item.world[0] as f32 * 1_000.0, 0.0), Priority::Place));
+            }
+        }
+        placer.begin();
+        let names: Vec<_> = labels.draw_order()
+            .filter(|(id, _, returning)| placer.was_shown(*id) == *returning)
+            .map(|(_, item, _)| (item.name.as_str(), item.world[0]))
+            .collect();
+        assert_eq!(names, [("Fort Worth", 0.5), ("Dallas", 0.5), ("35", 0.6),
+            ("35", 0.4), ("Main St", 0.5)]);
     }
 
     #[test]

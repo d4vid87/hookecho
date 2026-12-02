@@ -72,6 +72,71 @@ mod rainfall_border_tests {
     }
 
     #[test]
+    fn discussion_rim_fades_into_the_footprint_and_leaves_holes_clear() {
+        use crate::settings::Theme;
+        for zoom in [4.75, 9.0, 18.0] {
+            let origin = lonlat_to_world(-81.0, 26.0);
+            let wpp = 1.0 / (256.0 * 2f64.powf(zoom));
+            let ring = |lo, hi| {
+                [(lo, lo), (lo, hi), (hi, hi), (hi, lo), (lo, lo)]
+                    .map(|(x, y)| {
+                        let (lon, lat) = crate::render::mercator::world_to_lonlat(
+                            origin.0 + x * wpp,
+                            origin.1 + y * wpp,
+                        );
+                        [lon, lat]
+                    })
+                    .to_vec()
+            };
+            let mut md = square("Mesoscale Discussion MD 2478");
+            md.kind = FeatureKind::MesoDiscussion;
+            md.fill[3] = 0;
+            // Same winding on purpose; both ring orientations occur in saved GeoJSON.
+            md.rings = vec![ring(0.0, 100.0), ring(40.0, 60.0)];
+            let features = std::slice::from_ref(&md);
+            for theme in [Theme::Dark, Theme::HighContrast] {
+                let meshes = [
+                    build_map_with_theme(features, zoom, theme, 0.0),
+                    build_with_theme(features, zoom, theme),
+                ];
+                for mesh in meshes {
+                    let alpha_at = |x: f64, y: f64| {
+                        mesh.indices
+                            .chunks_exact(3)
+                            .find_map(|tri| {
+                                let edge = |a: usize, b: usize| {
+                                    let [ax, ay] = mesh.vertices[tri[a] as usize].precise_world();
+                                    let [bx, by] = mesh.vertices[tri[b] as usize].precise_world();
+                                    (bx - ax) * (origin.1 + y * wpp - ay)
+                                        - (by - ay) * (origin.0 + x * wpp - ax)
+                                };
+                                let sides = [edge(0, 1), edge(1, 2), edge(2, 0)];
+                                (sides.iter().all(|v| *v >= 0.0) || sides.iter().all(|v| *v <= 0.0))
+                                    .then(|| mesh.vertices[tri[0] as usize].color[3])
+                            })
+                            .unwrap_or(0.0)
+                    };
+                    let scale = f64::from(crate::theme::overlay_stroke_scale(theme));
+                    let [trace, middle, inner] =
+                        [0.8, 3.0, 6.0].map(|depth| alpha_at(depth * scale, 26.3));
+                    assert!(
+                        trace > middle && middle > inner && inner > 0.0,
+                        "{zoom} {theme:?}: {trace}, {middle}, {inner}"
+                    );
+                    assert_eq!(alpha_at(-0.2, 26.3), 0.0, "no exterior halo");
+                    assert_eq!(alpha_at(21.0, 26.3), 0.0, "clear interior");
+                    assert_eq!(alpha_at(40.2, 51.0), 0.0, "no tint inside a hole");
+                    assert_eq!(
+                        alpha_at(39.2, 51.0),
+                        trace,
+                        "hole rim belongs to the footprint"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn date_line_mesh_has_two_short_planar_copies_and_one_globe_copy() {
         let mut f = square("Pacific warning");
         f.rings = vec![vec![[179.0, 50.0], [-179.0, 50.0], [-179.0, 52.0], [179.0, 52.0]]];
@@ -132,7 +197,8 @@ pub fn build_with_theme(
     build_polygons(features, zoom, theme, false, None)
 }
 
-/// Interactive map boundaries are painted in screen space by Field Atlas.
+/// Field Atlas paints interactive boundaries in screen space except for the discussion
+/// rim, which shares one clipped mesh with the headless renderer.
 /// Headless exports retain their existing complete GPU outlines.
 pub fn build_map_with_theme(features: &[GeoFeature], zoom: f64, theme: crate::settings::Theme, ero_border_px: f32) -> OverlayGeom {
     build_polygons(features, zoom, theme, true, Some(ero_border_px))
@@ -148,32 +214,36 @@ fn build_polygons(features: &[GeoFeature], zoom: f64, theme: crate::settings::Th
     let fill_opts = FillOptions::default().with_tolerance(stroke_w * 0.5);
     for f in features {
         let origin = f.rings.iter().flatten().next().map_or((0.0, 0.0), |p| lonlat_to_world(p[0], p[1]));
-        let path = feature_path(f, origin);
-        let atlas_style = atlas.then(|| crate::field_atlas::style(f)).flatten();
-        let base_fill = atlas_style.map_or(f.fill, |s| [s.rgb[0], s.rgb[1], s.rgb[2], s.fill]);
-        let (fill_rgba, stroke_rgba) = high_contrast_feature_colors(base_fill, f.stroke, theme);
-        let fill = color(fill_rgba);
-        let stroke = color(stroke_rgba);
+        let mut buf = VertexBuffers::new();
+        if f.kind == wxdata::overlay::FeatureKind::MesoDiscussion {
+            discussion_rim(f, origin, zoom, theme, &mut fill_tess, &mut buf);
+        } else {
+            let path = feature_path(f, origin);
+            let atlas_style = atlas.then(|| crate::field_atlas::style(f)).flatten();
+            let base_fill = atlas_style.map_or(f.fill, |s| [s.rgb[0], s.rgb[1], s.rgb[2], s.fill]);
+            let (fill_rgba, stroke_rgba) = high_contrast_feature_colors(base_fill, f.stroke, theme);
+            let fill = color(fill_rgba);
+            let stroke = color(stroke_rgba);
 
-        let mut buf: VertexBuffers<OverlayVertex, u32> = VertexBuffers::new();
-        let _ = fill_tess.tessellate_path(
-            &path,
-            &fill_opts,
-            &mut BuffersBuilder::new(&mut buf, |v: FillVertex| OverlayVertex::new([origin.0 + v.position().x as f64, origin.1 + v.position().y as f64], fill, [0.0; 3])),
-        );
-        if atlas_style.is_none() {
-            let ero = f.kind == wxdata::overlay::FeatureKind::Outlook && f.title.starts_with("ERO D");
-            let border_px = if ero { ero_border_px.unwrap_or(1.6) } else { 1.6 };
-            if border_px > 0.0 {
-                let width = (border_px * scale / (256.0 * 2f64.powf(zoom)) as f32).max(f32::MIN_POSITIVE);
-                let opts = StrokeOptions::default()
-                    .with_line_width(width)
-                    .with_tolerance(width * 0.5);
-                let _ = stroke_tess.tessellate_path(
-                    &path,
-                    &opts,
-                    &mut BuffersBuilder::new(&mut buf, |v: StrokeVertex| OverlayVertex::new([origin.0 + v.position().x as f64, origin.1 + v.position().y as f64], stroke, [0.0; 3])),
-                );
+            let _ = fill_tess.tessellate_path(
+                &path,
+                &fill_opts,
+                &mut BuffersBuilder::new(&mut buf, |v: FillVertex| OverlayVertex::new([origin.0 + v.position().x as f64, origin.1 + v.position().y as f64], fill, [0.0; 3])),
+            );
+            if atlas_style.is_none() {
+                let ero = f.kind == wxdata::overlay::FeatureKind::Outlook && f.title.starts_with("ERO D");
+                let border_px = if ero { ero_border_px.unwrap_or(1.6) } else { 1.6 };
+                if border_px > 0.0 {
+                    let width = (border_px * scale / (256.0 * 2f64.powf(zoom)) as f32).max(f32::MIN_POSITIVE);
+                    let opts = StrokeOptions::default()
+                        .with_line_width(width)
+                        .with_tolerance(width * 0.5);
+                    let _ = stroke_tess.tessellate_path(
+                        &path,
+                        &opts,
+                        &mut BuffersBuilder::new(&mut buf, |v: StrokeVertex| OverlayVertex::new([origin.0 + v.position().x as f64, origin.1 + v.position().y as f64], stroke, [0.0; 3])),
+                    );
+                }
             }
         }
         // Only seam-crossing features need a second planar mesh. The globe already wraps.
@@ -194,6 +264,102 @@ fn build_polygons(features: &[GeoFeature], zoom: f64, theme: crate::settings::Th
         append(&mut geom, buf);
     }
     geom
+}
+
+/// Three disjoint inward bands leave the radar untouched on both sides of the rim.
+fn discussion_rim(
+    feature: &GeoFeature,
+    origin: (f64, f64),
+    zoom: f64,
+    theme: crate::settings::Theme,
+    tessellator: &mut FillTessellator,
+    buffer: &mut VertexBuffers<OverlayVertex, u32>,
+) {
+    use i_overlay::core::fill_rule::FillRule;
+    use i_overlay::float::simplify::SimplifyShape;
+    use i_overlay::mesh::float::outline::offset::OutlineOffset;
+    use i_overlay::mesh::float::style::{LineJoin, OutlineStyle};
+
+    let ppw = 256.0 * 2f64.powf(zoom);
+    let contours: Vec<Vec<[f64; 2]>> = feature
+        .rings
+        .iter()
+        .map(|ring| {
+            wxdata::overlay::continuous_longitudes(ring, origin.0 * 360.0 - 180.0)
+                .iter()
+                .map(|&[lon, lat]| {
+                    let (x, y) = lonlat_to_world(lon, lat);
+                    [(x - origin.0) * ppw, (y - origin.1) * ppw]
+                })
+                .collect()
+        })
+        .collect();
+    // GeoJSON and older saved geometry can wind either way. Normalize holes before
+    // offsetting so their rims occupy the surrounding discussion footprint.
+    let footprint = contours.simplify_shape(FillRule::EvenOdd);
+    // A small discussion at continental zoom should still have a clear window.
+    let bounds = contours.iter().flatten().fold(
+        [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ],
+        |[left, top, right, bottom], &[x, y]| {
+            [left.min(x), top.min(y), right.max(x), bottom.max(y)]
+        },
+    );
+    let short_side = (bounds[2] - bounds[0]).min(bounds[3] - bounds[1]);
+    let width_scale =
+        f64::from(crate::theme::overlay_stroke_scale(theme)).min(short_side * 0.22 / 7.5);
+    let mut outer = footprint.clone();
+    for (depth, alpha, contrast_alpha) in [(1.7, 167, 245), (4.0, 65, 90), (7.5, 23, 32)] {
+        if outer.is_empty() {
+            break;
+        }
+        let inset = footprint
+            .outline(&OutlineStyle::new(-depth * width_scale).line_join(LineJoin::Round(0.3)));
+        let mut path = Path::builder();
+        for ring in outer.iter().chain(&inset).flatten() {
+            if let Some((first, rest)) = ring.split_first() {
+                let point = |p: &[f64; 2]| lyon::math::point(p[0] as f32, p[1] as f32);
+                path.begin(point(first));
+                for p in rest {
+                    path.line_to(point(p));
+                }
+                path.end(true);
+            }
+        }
+        let [r, g, b] = wxdata::spc::DISCUSSION_RGB;
+        let rgba = color([
+            r,
+            g,
+            b,
+            if crate::theme::is_high_contrast(theme) {
+                contrast_alpha
+            } else {
+                alpha
+            },
+        ]);
+        // Even-odd fill of the two nested perimeters yields only the band between them,
+        // including where erosion splits a narrow peninsula or enlarges a hole.
+        let _ = tessellator.tessellate_path(
+            &path.build(),
+            &FillOptions::even_odd(),
+            &mut BuffersBuilder::new(&mut *buffer, |v: FillVertex| {
+                let p = v.position();
+                OverlayVertex::new(
+                    [
+                        origin.0 + f64::from(p.x) / ppw,
+                        origin.1 + f64::from(p.y) / ppw,
+                    ],
+                    rgba,
+                    [0.0; 3],
+                )
+            }),
+        );
+        outer = inset;
+    }
 }
 
 /// Append tessellated placefile line/polygon geometry to `geom` (text/icons are drawn by the
