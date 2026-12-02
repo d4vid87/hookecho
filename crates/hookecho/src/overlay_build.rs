@@ -72,6 +72,18 @@ mod rainfall_border_tests {
     }
 
     #[test]
+    fn interactive_warning_overlays_do_not_tint_the_radar() {
+        use crate::settings::Theme;
+        let mut warning = square("Tornado Warning");
+        warning.kind = FeatureKind::Warning;
+        let features = std::slice::from_ref(&warning);
+        for theme in [Theme::Dark, Theme::HighContrast] {
+            let mesh = build_map_with_theme(features, 9.0, theme, 0.0);
+            assert!(mesh.indices.is_empty());
+        }
+    }
+
+    #[test]
     fn discussion_rim_fades_into_the_footprint_and_leaves_holes_clear() {
         use crate::settings::Theme;
         for zoom in [4.75, 9.0, 18.0] {
@@ -220,8 +232,12 @@ fn build_polygons(features: &[GeoFeature], zoom: f64, theme: crate::settings::Th
         if f.kind == wxdata::overlay::FeatureKind::MesoDiscussion {
             discussion_rim(f, origin, zoom, theme, &mut fill_tess, &mut buf);
         } else {
-            let path = feature_path(f, origin);
             let atlas_style = atlas.then(|| crate::field_atlas::style(f)).flatten();
+            if atlas_style.is_some_and(|style| style.fill == 0) {
+                // Field Atlas draws the outline. Transparent fills need no GPU geometry.
+                continue;
+            }
+            let path = feature_path(f, origin);
             let base_fill = atlas_style.map_or(f.fill, |s| [s.rgb[0], s.rgb[1], s.rgb[2], s.fill]);
             let (fill_rgba, stroke_rgba) = high_contrast_feature_colors(base_fill, f.stroke, theme);
             let fill = color(fill_rgba);

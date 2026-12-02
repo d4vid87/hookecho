@@ -33,7 +33,7 @@ Radar appearance offers individual resets for smoothing, precision, range-folded
 
 On Dark Streets, the wide overview shows city names and major roads. Interstate shields appear around zoom 6, followed by local street detail as you zoom closer.
 
-Adjacent or overlapping advisories share an outer contour. A faint inner line marks where a different advisory type begins or ends. Advisory names appear at zoom 9. Warnings have a stronger outline, watches use dashes, and emergencies keep their double outline and label. Select an area at any zoom to inspect the individual bulletins, or open **Alerts** to browse them.
+Adjacent or overlapping advisories share an outer contour. On the overview map, advisory and watch boundaries use simpler lines. Zoom in to see full detail and the faint dividers between advisory types. Advisory names appear at zoom 9. At storm scale, warnings have bold outlines with clear interiors so the radar remains visible. Tornado warnings are red. Emergencies use a double magenta outline and a label. Watches use dashes. Select an area at any zoom to inspect the individual bulletins, or open **Alerts** to browse them.
 
 SPC mesoscale discussions have a translucent lavender rim just inside the boundary, leaving the center clear for radar. Zoom in for individual labels and tropical forecast timestamps.
 

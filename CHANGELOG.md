@@ -8,6 +8,14 @@ Tested `main` builds publish as immutable main releases. Named entries below
 record major updates; versioned entries match GitHub tags. Older releases stay
 available for rollback.
 
+## Bold warning contours - 2026-12-02 (rolling release)
+
+- Draw storm-scale warnings with bold, unfilled boundaries so reflectivity stays
+  visible through the warning. Tornado warnings are bright red. Tornado and flash
+  flood emergencies use a double magenta outline.
+- Simplify watch and advisory contours at regional and national zoom. Use shared
+  edges where areas overlap and retain the original geometry for selecting bulletins.
+
 ## Clearer radar overlays and smoother maps - 2026-12-01 (rolling release)
 
 - Give SPC mesoscale discussions a translucent lavender inner rim and a compact

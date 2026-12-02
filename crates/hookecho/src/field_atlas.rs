@@ -39,26 +39,27 @@ pub fn style(f: &GeoFeature) -> Option<Style> {
         {
             ([255, 255, 255], 4, Some((1.5, 5.0)))
         }
-        FeatureKind::Warning if emergency => ([255, 118, 213], 10, None),
-        FeatureKind::Warning if event == "Flash Flood Warning" => ([57, 255, 20], 8, None),
+        FeatureKind::Warning if emergency => ([255, 47, 225], 0, None),
+        FeatureKind::Warning if event == "Tornado Warning" => ([255, 49, 53], 0, None),
+        FeatureKind::Warning if event == "Flash Flood Warning" => ([57, 255, 20], 0, None),
         FeatureKind::Warning
             if f.alert
                 .as_ref()
                 .map_or(f.title.as_str(), |a| a.event.as_str())
                 == "Flood Warning" =>
         {
-            ([0, 160, 90], 8, None)
+            ([0, 160, 90], 0, None)
         }
         FeatureKind::Warning if event == "Severe Thunderstorm Warning" =>
-            ([255, 225, 40], 8, None),
+            ([255, 225, 40], 0, None),
         FeatureKind::Warning if event == "Freeze Warning" =>
-            ([f.stroke[0], f.stroke[1], f.stroke[2]], 8, None),
+            ([f.stroke[0], f.stroke[1], f.stroke[2]], 0, None),
         FeatureKind::Warning
             if matches!(event, "Red Flag Warning" | "Extreme Heat Warning" | "Excessive Heat Warning") =>
         {
-            ([f.stroke[0], f.stroke[1], f.stroke[2]], 8, None)
+            ([f.stroke[0], f.stroke[1], f.stroke[2]], 0, None)
         }
-        FeatureKind::Warning => ([255, 117, 93], 8, None),
+        FeatureKind::Warning => ([255, 117, 93], 0, None),
         FeatureKind::Watch | FeatureKind::WatchBox if event.starts_with("Tornado Watch") => {
             ([230, 40, 40], 6, Some((5.0, 5.0)))
         }
@@ -128,7 +129,7 @@ fn clip_segment(a: Pos2, b: Pos2, clip: Rect) -> Option<[Pos2; 2]> {
     Some([if lo == 0.0 { a } else { a + d * lo }, if hi == 1.0 { b } else { a + d * hi }])
 }
 
-/// Quiet Contour keeps hazard outlines legible without a wide white halo over the radar.
+/// Draw hazard outlines without a halo obscuring the radar.
 pub fn boundary(painter: &Painter, points: &[Pos2], clip: Rect, style: Style, scale: f32) {
     let mut shapes = Vec::new();
     boundary_shapes(&mut shapes, points, clip, style, scale);
@@ -180,13 +181,50 @@ fn contour_strokes(kind: FeatureKind, style: Style, local: bool, scale: f32) -> 
             let width = if local { 1.25 } else { 0.9 };
             Some((None, Stroke::new(width * scale, color.gamma_multiply(alpha))))
         }
+        FeatureKind::Watch | FeatureKind::WatchBox => {
+            let alpha = if local || scale > 1.0 { 1.0 } else { 0.65 };
+            let casing = local.then(|| Stroke::new(3.8 * scale, INK));
+            let width = if local { 1.8 } else { 1.0 };
+            Some((casing, Stroke::new(width * scale, color.gamma_multiply(alpha))))
+        }
         FeatureKind::Warning if !style.emergency => {
-            let casing = local.then(|| Stroke::new(3.2 * scale, INK));
-            let width = if local { 1.8 } else { 1.65 };
+            let casing = local.then(|| Stroke::new(4.4 * scale, INK));
+            let width = if local { 3.0 } else { 1.65 };
             Some((casing, Stroke::new(width * scale, color)))
         }
         _ => None,
     }
+}
+
+/// Simplify in screen points, after removing county seams and clipping the visible runs.
+fn simplify_contour(points: Vec<Pos2>, tolerance: f32) -> Vec<Pos2> {
+    if tolerance <= 0.0 || points.len() < 4 {
+        return points;
+    }
+    let mut result = vec![points[0]];
+    let mut runs = vec![(0, points.len() - 1)];
+    let tolerance_sq = tolerance * tolerance;
+    while let Some((first, last)) = runs.pop() {
+        let start = points[first];
+        let delta = points[last] - start;
+        let length_sq = delta.length_sq();
+        let farthest = (first + 1..last).filter_map(|i| {
+            let t = if length_sq == 0.0 { 0.0 } else {
+                ((points[i] - start).dot(delta) / length_sq).clamp(0.0, 1.0)
+            };
+            let error = points[i].distance_sq(start + delta * t);
+            (error > tolerance_sq).then_some((i, error))
+        }).max_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((mid, _)) = farthest {
+            runs.extend([(mid, last), (first, mid)]);
+        } else {
+            result.push(points[last]);
+        }
+    }
+    if points.first() == points.last() && result.len() < 4 {
+        return points;
+    }
+    result
 }
 
 /// Join only contiguous clipped edges. Passing separate paths to egui keeps gaps open at
@@ -195,14 +233,23 @@ fn contour_paths(
     shapes: &mut Vec<Shape>,
     edges: impl Iterator<Item = [Pos2; 2]>,
     (casing, stroke): (Option<Stroke>, Stroke),
+    dash: Option<(f32, f32)>,
+    tolerance: f32,
 ) {
     let mut finish = |points: &mut Vec<Pos2>| {
         if points.len() < 2 { return; }
         // The last edge already returns to the first vertex. Egui's open stroker bevels
         // sharp turns; its closed stroker can extend an acute miter far outside the polygon.
-        let path = std::mem::take(points);
-        if let Some(casing) = casing { shapes.push(Shape::line(path.clone(), casing)); }
-        shapes.push(Shape::line(path, stroke));
+        let path = simplify_contour(std::mem::take(points), tolerance);
+        if let Some((length, gap)) = dash {
+            if let Some(casing) = casing {
+                Shape::dashed_line_many(&path, casing, length, gap, shapes);
+            }
+            Shape::dashed_line_many(&path, stroke, length, gap, shapes);
+        } else {
+            if let Some(casing) = casing { shapes.push(Shape::line(path.clone(), casing)); }
+            shapes.push(Shape::line(path, stroke));
+        }
     };
     let mut points = Vec::new();
     for [a, b] in edges {
@@ -550,6 +597,8 @@ impl Cache {
             clip_segment(a, b, key.clip.expand(8.0 * key.scale.max(1.0)))
         };
         let mut advisories = Some(&self.advisories);
+        let tolerance = ((INDIVIDUAL_LABEL_ZOOM - key.zoom) * 0.7).clamp(0.0, 1.75) as f32;
+        let divider_opacity = ((key.zoom - 5.5) / 1.5).clamp(0.0, 1.0) as f32;
         for p in &self.prepared {
             let local = key.zoom >= INDIVIDUAL_LABEL_ZOOM;
             let show_label = if p.kind == FeatureKind::Advisory {
@@ -560,6 +609,7 @@ impl Cache {
             if p.kind == FeatureKind::Advisory {
                 if let Some(paths) = advisories.take() {
                     for path in paths {
+                        if path.interior && divider_opacity == 0.0 { continue; }
                         let [x0, y0, x1, y1] = path.bounds;
                         if y1 < lo.1 || y0 > hi.1 { continue; }
                         let copies = if key.globe {
@@ -568,18 +618,29 @@ impl Cache {
                             let copy = if x0 < 0.0 { Some(1.0) } else if x1 > 1.0 { Some(-1.0) } else { None };
                             [Some(0.0), copy]
                         };
-                        let stroke = path.stroke(local, key.scale);
+                        let mut stroke = path.stroke(local, key.scale);
+                        if path.interior {
+                            stroke.color = stroke.color.gamma_multiply(divider_opacity);
+                        } else if tolerance > 0.0 && key.scale <= 1.0 {
+                            stroke.color = stroke.color.gamma_multiply(1.0 - 0.18 * tolerance);
+                        }
                         for shift in copies.into_iter().flatten() {
                             if x1 + shift < lo.0 || x0 + shift > hi.0 { continue; }
                             let edges = path.points.windows(2).filter_map(|e|
                                 project_edge((e[0].0 + shift, e[0].1), (e[1].0 + shift, e[1].1)));
-                            contour_paths(&mut shapes, edges, (None, stroke));
+                            contour_paths(&mut shapes, edges, (None, stroke), None, tolerance);
                         }
                     }
                 }
                 if !show_label { continue; }
             }
             let contour = contour_strokes(p.kind, p.style, local, key.scale);
+            let dash = if matches!(p.kind, FeatureKind::Watch | FeatureKind::WatchBox) {
+                p.style.dash.map(|(length, gap)| (length * key.scale, gap * key.scale))
+            } else {
+                None
+            };
+            let tolerance = if p.kind == FeatureKind::Warning { 0.0 } else { tolerance };
             for (ring, shift) in p.rings.iter().flat_map(|ring| {
                 if key.globe {
                     let center = (ring.bounds[0] + ring.bounds[2]) * 0.5;
@@ -618,7 +679,7 @@ impl Cache {
                         project_edge(start, end)
                     });
                     if let Some(strokes) = contour {
-                        contour_paths(&mut shapes, edges, strokes);
+                        contour_paths(&mut shapes, edges, strokes, dash, tolerance);
                     } else {
                         let stroke = Stroke::new(1.1 * key.scale, p.style.color());
                         for edge in edges {
@@ -922,7 +983,8 @@ mod tests {
         assert_eq!(md.fill, 0);
         assert!(md.mesoscale);
         assert!(md.dash.is_none());
-        assert!(watch.fill < warning.fill);
+        assert_eq!(warning.fill, 0);
+        assert!(watch.fill > 0);
         assert!(style(&feature(FeatureKind::Outlook)).is_none());
         let mut flood = feature(FeatureKind::Warning);
         flood.title = "Flood Warning".into();
@@ -958,8 +1020,12 @@ mod tests {
             !style(&alert).unwrap().emergency,
             "PDS is not an emergency designation"
         );
+        assert_eq!(style(&alert).unwrap().rgb, [255, 49, 53]);
         alert.alert.as_mut().unwrap().headline = "Tornado Emergency".into();
-        assert!(style(&alert).unwrap().emergency);
+        let emergency = style(&alert).unwrap();
+        assert!(emergency.emergency);
+        assert_eq!(emergency.rgb, [255, 47, 225]);
+        assert_eq!(emergency.fill, 0);
         alert.alert.as_mut().unwrap().headline = "Flash Flood Emergency".into();
         assert!(style(&alert).unwrap().emergency);
         alert.kind = FeatureKind::Watch;
@@ -1030,10 +1096,65 @@ mod tests {
         let advisory = feature(FeatureKind::Advisory);
         let strokes = contour_strokes(advisory.kind, style(&advisory).unwrap(), false, 1.0).unwrap();
         let mut shapes = Vec::new();
-        contour_paths(&mut shapes, [[a,b], [b,b], [b,c], [c,a], [d,e]].into_iter(), strokes);
+        contour_paths(&mut shapes, [[a,b], [b,b], [b,c], [c,a], [d,e]].into_iter(), strokes, None, 0.0);
         assert_eq!(shapes.len(), 2);
         assert!(matches!(&shapes[0], Shape::Path(p) if !p.closed && p.points == [a,b,c,a]));
         assert!(matches!(&shapes[1], Shape::Path(p) if !p.closed && p.points == [d,e]));
+    }
+
+    #[test]
+    fn overview_contours_remove_small_zigzags_and_keep_tiny_closed_warning_areas() {
+        let a = egui::pos2(0.0, 0.0);
+        let z = egui::pos2(12.0, 0.6);
+        let b = egui::pos2(24.0, 0.0);
+        let c = egui::pos2(24.0, 14.0);
+        assert_eq!(simplify_contour(vec![a, z, b, c, a], 1.5), [a, b, c, a]);
+        let tiny = vec![a, egui::pos2(1.0, 0.0), egui::pos2(0.0, 1.0), a];
+        assert_eq!(simplify_contour(tiny.clone(), 1.5), tiny);
+    }
+
+    #[test]
+    fn watch_dashes_continue_through_short_edges_instead_of_restarting() {
+        let pts = (0..=20).map(|i| egui::pos2(i as f32, 0.0)).collect::<Vec<_>>();
+        let mut shapes = Vec::new();
+        let stroke = Stroke::new(1.0, Color32::WHITE);
+        contour_paths(&mut shapes, pts.windows(2).map(|p| [p[0], p[1]]),
+            (None, stroke), Some((5.0, 5.0)), 1.5);
+        assert!(matches!(&shapes[..], [Shape::LineSegment { points: first, .. },
+            Shape::LineSegment { points: second, .. }]
+            if first[0].x == 0.0 && first[1].x == 5.0 && second[0].x == 10.0 && second[1].x == 15.0));
+    }
+
+    #[test]
+    fn advisory_dividers_return_on_zoom_without_changing_bulletin_coverage() {
+        use crate::render::mercator::{lonlat_to_world, Camera};
+        let advisory = |title: &str, west, east| {
+            let mut f = feature(FeatureKind::Advisory);
+            f.title = title.into();
+            f.rings = vec![vec![[west, 38.0], [east, 38.0], [east, 40.0], [west, 40.0]]];
+            f
+        };
+        let pair = [
+            advisory("Wind Advisory", -115.0, -112.0),
+            advisory("Blowing Dust Advisory", -113.0, -110.0),
+        ];
+        assert!(pair.iter().all(|f| f.contains(-112.5, 39.0)));
+        let clip = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let ctx = egui::Context::default();
+        let mut cache = Cache::default();
+        for (zoom, has_divider) in [(4.69, false), (7.1, true)] {
+            let cam = Camera::at_lonlat(-112.5, 39.0, zoom);
+            let (x, y) = cam.world_to_screen(lonlat_to_world(-112.0, 39.0), (800.0, 600.0));
+            let divider = Rect::from_center_size(egui::pos2(x, y), egui::vec2(2.0, 2.0));
+            let _ = ctx.run_ui(Default::default(), |ui| {
+                cache.draw(ui, 0, 1, Features([&pair, &[], &[]]), clip, cam, 1.0);
+            });
+            let mesh = &cache.panes[&0].mesh;
+            assert!(!mesh.vertices.is_empty(), "still draws the outer contour");
+            assert_eq!(mesh.triangles().any(|tri| {
+                Rect::from_points(&tri.map(|i| mesh.vertices[i as usize].pos)).intersects(divider)
+            }), has_divider);
+        }
     }
 
     #[test]
@@ -1047,7 +1168,7 @@ mod tests {
         let output = ctx.run_ui(Default::default(), |ui| {
             let mut shapes = Vec::new();
             contour_paths(&mut shapes, [[a,b],[b,c],[c,a]].into_iter(),
-                (Some(Stroke::new(3.2, INK)), Stroke::new(1.8, Color32::WHITE)));
+                (Some(Stroke::new(3.2, INK)), Stroke::new(1.8, Color32::WHITE)), None, 0.0);
             ui.painter().with_clip_rect(clip).extend(shapes);
         });
         let meshes = ctx.tessellate(output.shapes, 1.0);
@@ -1079,29 +1200,27 @@ mod tests {
             let contrast = contour_strokes(FeatureKind::Advisory, advisory, local, 2.2).unwrap().1;
             assert!(contrast.width > outline.width);
             assert_eq!(contrast.color, advisory.color());
-            assert!(contour_strokes(FeatureKind::Watch, watch, local, 1.0).is_none());
+            let (watch_casing, watch_outline) = contour_strokes(FeatureKind::Watch, watch, local, 1.0).unwrap();
+            assert_eq!(watch_casing.is_some(), local);
+            if !local {
+                assert!(watch_outline.width < warning_outline.width && watch_outline.color.a() < warning_outline.color.a());
+            }
             assert!(contour_strokes(FeatureKind::Warning, Style { emergency: true, ..warning }, local, 1.0).is_none());
         }
     }
 
     #[test]
-    fn quiet_contour_keeps_warning_edges_thin_and_scales_for_high_contrast() {
-        let clip = Rect::from_min_max(Pos2::ZERO, egui::pos2(100.0, 100.0));
-        let points = [egui::pos2(10.0, 10.0), egui::pos2(90.0, 10.0)];
+    fn warning_contours_are_bold_at_storm_scale_and_keep_the_radar_clear() {
         let mut warning = feature(FeatureKind::Warning);
         for event in ["Severe Thunderstorm Warning", "Tornado Warning", "Flash Flood Warning",
             "Flood Warning", "Freeze Warning", "Winter Storm Warning", "High Wind Warning"] {
             warning.title = event.into();
             for scale in [0.5, 1.0, crate::theme::overlay_stroke_scale(crate::settings::Theme::HighContrast)] {
-                let mut shapes = Vec::new();
                 let style = style(&warning).unwrap();
-                boundary_shapes(&mut shapes, &points, clip, style, scale);
-                let strokes: Vec<_> = shapes.iter().filter_map(|shape| match shape {
-                    Shape::LineSegment { stroke, .. } => Some(*stroke),
-                    _ => None,
-                }).collect();
-                assert_eq!(strokes, [Stroke::new(3.8 * scale, INK), Stroke::new(1.8 * scale, style.color())]);
-                assert_eq!(style.fill, 8, "normal warnings have a three-percent tint");
+                let (casing, outline) = contour_strokes(warning.kind, style, true, scale).unwrap();
+                assert_eq!(casing, Some(Stroke::new(4.4 * scale, INK)));
+                assert_eq!(outline, Stroke::new(3.0 * scale, style.color()));
+                assert_eq!(style.fill, 0);
             }
         }
     }
