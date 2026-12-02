@@ -21,6 +21,7 @@ available for rollback.
   the Alerts control.
 - Reuse basemap labels and fallback tiles during pan and zoom. Keep interstate
   shields out of the broad overview and bring in road detail as you zoom closer.
+- Include the geometry dependencies in Flatpak’s offline build source list.
 - Refresh HookEcho’s website and GitHub media with the updated interface.
 
 ## Reliability and responsiveness - 2026-11-18 (rolling release)
