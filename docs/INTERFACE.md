@@ -2,7 +2,7 @@
 
 HookEcho opens in **Radar**: one map with compact playback controls. Select **Layout** in the bottom dock to choose **Radar**, **Chase**, **National overview**, or **Analysis**. Analysis opens the Analyst workbench for comparing products. Menu and search stay at the upper left; the radar site and product have their own controls over the map.
 
-![Current Radar layout with its compact playback dock](shots/radar-mode.jpg?v=20261111)
+![Current Radar layout with its compact playback dock](shots/radar-mode.jpg?v=20261202)
 
 *Current interface captured November 11, 2026, replaying KTLX on May 20, 2013; not current weather.*
 
@@ -49,7 +49,7 @@ Outline meshes are cached per pane and viewport. New feeds, camera changes, scal
 4. Enable **Maps** or **Time** to link pane positions or timeline selection. Open **Inspector** to view values and actual source times.
 5. Select **Layout → Radar** to restore the previous single-map view. Select **Layout → Analysis** again to resume the analysis arrangement.
 
-![Four-pane Analyst Workstation with the inspector open](shots/analyst-mode.jpg?v=20261111)
+![Four-pane Analyst Workstation with the inspector open](shots/analyst-mode.jpg?v=20261202)
 
 The app remembers each mode's site, camera, product, overlays, thresholds (including disabled thresholds), active pane, links, and selected live or archive time for the current session. It does not keep extra inactive renderers or downloads running. Save a workspace in Tools if you need the arrangement after restarting. Ordinary single-pane workspaces open in Radar; multi-pane and explicitly analyst workspaces open in Analyst. Older workspace files remain readable.
 
@@ -63,6 +63,6 @@ To send the arrangement to someone else, open **Share** or search for **Share li
 
 On a phone, layout choices remain available in the compact controls and sections open in a sheet. The menu header stays fixed while content scrolls, and the pane picker lets you move between analyst panes.
 
-![Archived radar playback with the current compact controls](shots/radar-mode.gif?v=20261111)
+![Archived radar playback with the current compact controls](shots/radar-mode.gif?v=20261202)
 
 For the first scan and playback controls, start with the [user guide](GUIDE.md). The [website guide](https://hookecho.io/docs/radar-and-analyst/) covers the same workflow for browser users.

@@ -9,7 +9,7 @@ const group = process.argv[3] || 'all';
 const base = (process.env.HOOKECHO_BASE_URL || 'https://app.hookecho.io').replace(/\/$/, '');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const scenes = {
-  moore: 'KTLX,-97.36,35.40,9.9,2013-05-20T20:15:00Z',
+  moore: 'KTLX,-97.41,35.38,10.1,2013-05-20T20:31:10Z',
   tuscaloosa: 'KBMX,-87.55,33.20,9.3,2011-04-27T22:10:00Z',
   elreno: 'KTLX,-97.99,35.55,10.4,2013-05-31T23:10:00Z',
   mayfield: 'KPAH,-88.64,36.74,9.3,2021-12-11T03:30:00Z',
@@ -20,21 +20,21 @@ const scenes = {
 fs.mkdirSync(out, {recursive: true});
 const report = {capturedAt: new Date().toISOString(), base, viewport: {width: 1600, height: 1000}, scenes: {}, failures: []};
 let browser, page, clickTarget;
-async function open(scene) {
+async function open(scene, alignmentTolerance = null) {
   if (page) await page.close();
   page = await browser.newPage();
   await page.setViewport({...report.viewport, deviceScaleFactor: 1});
   await page.setBypassServiceWorker(true);
   const {installUiTargets} = await import('../web/fixtures/ui.mjs');
   await installUiTargets(page);
-  await page.evaluateOnNewDocument(() => {
+  await page.evaluateOnNewDocument(alignmentTolerance => {
     Object.defineProperty(navigator, 'gpu', {value: undefined});
     localStorage.clear();
     localStorage.setItem('hookecho-settings', JSON.stringify({setup_done: true,
       default_site: 'KTLX', radar_workspace: true, reduce_motion: true, ui_scale: 1,
-      hints_seen: ['info_links', 'panes'],
+      hints_seen: ['info_links', 'panes'], alignment_tolerance_minutes: alignmentTolerance,
       overlays_on: ['Alerts', 'RadarSites'], show_warning_summary: false, live_loop_frames: 10}));
-  });
+  }, alignmentTolerance);
   page.on('pageerror', error => report.failures.push(error.message));
   await page.goto(`${base}/#goto=${scene}`, {waitUntil: 'domcontentloaded'});
   await page.waitForFunction(() => !document.getElementById('boot'), {timeout: 90000});
@@ -105,7 +105,7 @@ async function run(name, task) {
       await run('radar', async () => {
         await open(scenes.moore); await frames('radar', 9);
         await clickTarget(page, 'Full playback controls'); await capture('playback');
-        await open(scenes.moore); await page.mouse.click(775, 518); await wait(1800); await capture('warning-detail');
+        await open(scenes.moore); await page.mouse.click(811, 506); await wait(1800); await capture('warning-detail');
       });
       await run('analyst', async () => {
         await open(scenes.moore); await command('Tornado analysis'); await wait(18000);
@@ -160,12 +160,12 @@ async function run(name, task) {
           let location = scenes[scene];
           if (name === 'hrrr' || name === 'qpe') {
             const hour = Math.floor(Date.now() / 3600000) * 3600000 - (name === 'qpe' ? 3600000 : 0);
-            // Radar replay snaps forward to a scan. Start QPE just before the valid hour
-            // so the nearest frame stays within the layer's four-minute matching limit.
-            const target = name === 'qpe' ? hour - 3 * 60 * 1000 : hour;
+            // Radar replay can select the preceding scan at the target hour.
+            // Aim just after the valid hour to show the nearest compatible scan.
+            const target = hour + 60 * 1000;
             location = location.split(',').slice(0, 4).join(',') + ',' + new Date(target).toISOString();
           }
-          await open(location);
+          await open(location, name === 'hrrr' ? 8 : null);
           if (name === 'fronts') {
             await clickTarget(page, 'Choose map layout and pane count');
             await clickTarget(page, 'National overview');

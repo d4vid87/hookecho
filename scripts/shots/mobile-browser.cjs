@@ -10,7 +10,7 @@ const root = path.resolve(__dirname, '../..');
 const shots = path.join(root, 'docs/shots/mobile');
 const frames = '/tmp/hookecho-mobile-frames';
 const origin = process.env.HOOKECHO_CAPTURE_ORIGIN || 'https://app.hookecho.io';
-const scene = '#goto=KTLX,-97.36,35.40,9.9,2013-05-20T20:15:00Z,bm:dark';
+const scene = '#goto=KTLX,-97.41,35.38,10.1,2013-05-20T20:31:10Z,bm:dark';
 
 (async () => {
   fs.mkdirSync(shots, { recursive: true });

@@ -19,7 +19,7 @@ You should now see the map, a radar timestamp, and the colour scale. An empty
 map can mean dry weather; check the timestamp before assuming data is missing.
 If the first scan never appears, use [Troubleshooting](/docs/troubleshooting/).
 
-![HookEcho Radar mode showing reflectivity and playback during the archived Moore storm](/shots/radar-mode-20261111.webp?v=20261201)
+![HookEcho Radar mode showing reflectivity and playback during the archived Moore storm](/shots/radar-mode-20261111.webp?v=20261202)
 
 *KTLX archive replay from May 20, 2013, recaptured December 1, 2026; this is not live weather.*
 

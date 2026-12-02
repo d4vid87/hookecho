@@ -14,7 +14,7 @@ Start with one storm and a question. Use **Analyst** to compare products, check 
 4. Use **Options** to link maps and time. Open **Inspector** for values and the actual source time.
 5. Keep the same geographic feature in view as you inspect each pane. Select **Layout → Radar** for a single-map overview.
 
-![Actual HookEcho four-pane Analyst workspace](/shots/analyst-mode-20261111.webp?v=20261201)
+![Actual HookEcho four-pane Analyst workspace](/shots/analyst-mode-20261111.webp?v=20261202)
 
 *KTLX archive replay from May 20, 2013, recaptured December 1, 2026; not current weather. Reflectivity, velocity, CC, and ZDR provide different measurements.*
 

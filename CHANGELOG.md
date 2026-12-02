@@ -15,6 +15,8 @@ available for rollback.
   flood emergencies use a double magenta outline.
 - Simplify watch and advisory contours at regional and national zoom. Use shared
   edges where areas overlap and retain the original geometry for selecting bulletins.
+- Refresh the website and GitHub galleries, including the desktop and phone demos
+  and all twelve radar lesson cards.
 
 ## Clearer radar overlays and smoother maps - 2026-12-01 (rolling release)
 
