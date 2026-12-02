@@ -2,7 +2,7 @@
 title: "Archive: HookEcho v0.12.0 beta interface announcement"
 description: "The August 2026 interface announcement, preserved for reference. HookEcho 0.12.0 is now the current stable release."
 date: 2026-08-26
-image: /shots/layers.jpg?v=20261111
+image: /shots/layers.jpg?v=20261201
 ---
 
 > Historical announcement from August 26, 2026. HookEcho **0.12.0** is now the

@@ -102,7 +102,9 @@ mod rainfall_border_tests {
                 for mesh in meshes {
                     let alpha_at = |x: f64, y: f64| {
                         mesh.indices
-                            .chunks_exact(3)
+                            .as_chunks::<3>()
+                            .0
+                            .iter()
                             .find_map(|tri| {
                                 let edge = |a: usize, b: usize| {
                                     let [ax, ay] = mesh.vertices[tri[a] as usize].precise_world();

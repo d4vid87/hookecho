@@ -33,7 +33,7 @@ const jsonld = {
         <track kind="captions" srclang="en" label="English" src={replay.captions} />
         <a href={replay.video}>Download the Moore radar replay (MP4)</a>
       </video>
-      <figcaption>Archived {station} reflectivity, 3:16–3:50 p.m. CDT (20:16–20:50 UTC). This brief recording has no audio.</figcaption>
+      <figcaption>Archived {station} reflectivity, 3:17–3:51 p.m. CDT (20:17–20:51 UTC). This brief recording has no audio.</figcaption>
     </figure>
 
     <div class="actions">
@@ -47,9 +47,9 @@ const jsonld = {
       <h2 id="transcript">Visual transcript</h2>
       <p>The map is centered on the Oklahoma City area. The blue {station} marker identifies the Twin Lakes radar, and the time in the lower left advances as the scans play.</p>
       <ol class="transcript">
-        <li><strong>0:00–0:01.5</strong> · The first three reflectivity scans show the storm over the metro around 3:16–3:25 p.m. CDT. A red outline marks an archived tornado warning.</li>
-        <li><strong>0:01.5–0:03</strong> · From 3:29 to 3:38 p.m. CDT, the band of stronger radar returns extends east across the metro.</li>
-        <li><strong>0:03–0:04.5</strong> · By 3:42–3:50 p.m. CDT, the storm has moved farther east of Moore. Later scans continue after the tornado lifted.</li>
+        <li><strong>0:00–0:01.5</strong> · The first three reflectivity scans show the storm over the metro around 3:17–3:25 p.m. CDT. A red outline marks an archived tornado warning.</li>
+        <li><strong>0:01.5–0:03</strong> · From 3:30 to 3:38 p.m. CDT, the band of stronger radar returns extends east across the metro.</li>
+        <li><strong>0:03–0:04.5</strong> · By 3:42–3:51 p.m. CDT, the storm has moved farther east of Moore. Later scans continue after the tornado lifted.</li>
       </ol>
 
       <h2>Read the radar</h2>
@@ -62,7 +62,7 @@ const jsonld = {
         <dt>Radar archive</dt>
         <dd><a href={`/radar/${station.toLowerCase()}/`}>{station} Twin Lakes</a> · NOAA NEXRAD Level II on AWS</dd>
         <dt>Interface capture</dt>
-        <dd><time datetime={replay.captureDate}>November 11, 2026</time> · HookEcho web build <a href={`https://github.com/d4vid87/hookecho/tree/${replay.version}`}><code>{replay.version}</code></a></dd>
+        <dd><time datetime={replay.captureDate}>December 1, 2026</time> · HookEcho web build <a href={`https://github.com/d4vid87/hookecho/tree/${replay.version}`}><code>{replay.version}</code></a></dd>
       </dl>
       <p><a href="/updates/">Follow HookEcho updates and radar replays</a></p>
     </section>

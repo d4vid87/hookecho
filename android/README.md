@@ -25,6 +25,8 @@ creation.
 
 ## Build locally
 
+[See the native Android gallery](../docs/technical-reference.md#native-android-captures) for the radar, layer controls, and alerts on a phone-sized screen.
+
 Prerequisites:
 
 - Android SDK + NDK r26d (`26.3.11579264`, matching release CI); set `ANDROID_HOME` and `ANDROID_NDK_HOME`

@@ -30,7 +30,7 @@ async function open(scene) {
   await page.evaluateOnNewDocument(() => {
     Object.defineProperty(navigator, 'gpu', {value: undefined});
     localStorage.clear();
-    localStorage.setItem('hookecho-settings', JSON.stringify({setup_done: true, seeded_workspaces: true,
+    localStorage.setItem('hookecho-settings', JSON.stringify({setup_done: true,
       default_site: 'KTLX', radar_workspace: true, reduce_motion: true, ui_scale: 1,
       hints_seen: ['info_links', 'panes'],
       overlays_on: ['Alerts', 'RadarSites'], show_warning_summary: false, live_loop_frames: 10}));
@@ -130,7 +130,7 @@ async function run(name, task) {
       });
       await run('spc', async () => {
         await open(scenes.national); await clickTarget(page, 'SPC convective outlook');
-        await wait(1200); await page.mouse.click(205, 400); await wait(10000); await capture('national-to-local/spc');
+        await wait(1200); await page.mouse.click(414, 334); await wait(10000); await capture('national-to-local/spc');
       });
       await run('layouts', async () => {
         await open(scenes.moore); await clickTarget(page, 'Choose map layout and pane count');
@@ -160,10 +160,19 @@ async function run(name, task) {
           let location = scenes[scene];
           if (name === 'hrrr' || name === 'qpe') {
             const hour = Math.floor(Date.now() / 3600000) * 3600000 - (name === 'qpe' ? 3600000 : 0);
-            location = location.split(',').slice(0, 4).join(',') + ',' + new Date(hour).toISOString();
+            // Radar replay snaps forward to a scan. Start QPE just before the valid hour
+            // so the nearest frame stays within the layer's four-minute matching limit.
+            const target = name === 'qpe' ? hour - 3 * 60 * 1000 : hour;
+            location = location.split(',').slice(0, 4).join(',') + ',' + new Date(target).toISOString();
           }
           await open(location);
+          if (name === 'fronts') {
+            await clickTarget(page, 'Choose map layout and pane count');
+            await clickTarget(page, 'National overview');
+            await wait(2500);
+          }
           if (name === 'layers') { await page.keyboard.press('l'); await wait(1800); }
+          else if (name === 'fronts') { await wait(18000); }
           else if (label) { await command(label); await wait(['hrrr', 'qpe'].includes(name) ? 40000 : 18000);
             if (name !== 'verify') { await dismissPanel(); }
           }

@@ -109,9 +109,9 @@ assert watch_path in pages, "Missing the dedicated Moore watch page"
 watch_html = (dist / watch_path).read_text()
 assert 'rel="canonical" href="' + watch_url + '"' in watch_html
 video = json.loads(re.search(r'<script type="application/ld\+json">([^<]+)</script>', watch_html)[1])
-assert video["@type"] == "VideoObject" and video["contentUrl"].endswith("/moore-2013-single.mp4")
+assert video["@type"] == "VideoObject" and urlsplit(video["contentUrl"]).path.endswith("/moore-2013-single.mp4")
 assert "transcript" in pages[watch_path].ids and 'kind="captions"' in watch_html
-assert video["contentUrl"] in pages[watch_path].media or urlsplit(video["contentUrl"]).path in pages[watch_path].media
+assert video["contentUrl"] in {urljoin(watch_url, media) for media in pages[watch_path].media}
 sitemap_ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9", "video": "http://www.google.com/schemas/sitemap-video/1.1"}
 video_sitemap = ElementTree.parse(dist / "sitemap-video.xml")
 assert video_sitemap.findtext("sm:url/sm:loc", namespaces=sitemap_ns) == watch_url

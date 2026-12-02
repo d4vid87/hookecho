@@ -8,6 +8,21 @@ Tested `main` builds publish as immutable main releases. Named entries below
 record major updates; versioned entries match GitHub tags. Older releases stay
 available for rollback.
 
+## Clearer radar overlays and smoother maps - 2026-12-01 (rolling release)
+
+- Give SPC mesoscale discussions a translucent lavender inner rim and a compact
+  discussion label, leaving radar and the map visible through the center.
+- Mark the selected radar site with a fine continuous ring. When enabled, the
+  loaded scan boundary takes its place and shows the actual displayed extent.
+- Draw adjacent and overlapping advisories with a shared outer edge and a
+  quieter divider between hazard types. Click the overlap to read each bulletin.
+  Warnings retain stronger contours and emergencies keep their double outlines.
+- Remove regional alert-count badges from the map. Browse current bulletins from
+  the Alerts control.
+- Reuse basemap labels and fallback tiles during pan and zoom. Keep interstate
+  shields out of the broad overview and bring in road detail as you zoom closer.
+- Refresh HookEcho’s website and GitHub media with the updated interface.
+
 ## Reliability and responsiveness - 2026-11-18 (rolling release)
 
 - Reserve Android alert checks for every saved location before sampling their

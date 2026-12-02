@@ -20,15 +20,15 @@ If HookEcho is useful to you, please [give the project a star](https://github.co
 
 <a id="screenshots"></a>
 
-![Current Radar view stepping through a KTLX archive replay](shots/radar-mode.gif?v=20261111)
+![Current Radar view stepping through a KTLX archive replay](shots/radar-mode.gif?v=20261201)
 
-<sub>**Radar Zeta — KTLX, May 20, 2013.** Recaptured November 11, 2026 over an archived storm; not live weather.</sub>
+<sub>**Radar Zeta — KTLX, May 20, 2013.** Recaptured December 1, 2026 over an archived storm; not live weather.</sub>
 
-![Analyst Workstation advancing four linked radar products](shots/analyst-mode.gif?v=20261111)
+![Analyst Workstation advancing four linked radar products](shots/analyst-mode.gif?v=20261201)
 
 <sub>**Analyst mode.** Linked four-pane comparison with an inspector. Radar restores the earlier single-map view.</sub>
 
-![HRRR 10 m wind drawn as drifting particles across the CONUS](shots/wind.gif?v=20261111)
+![HRRR 10 m wind drawn as drifting particles across the CONUS](shots/wind.gif?v=20261201)
 
 <sub>**Animated wind.** HRRR 10 m wind as drifting particles coloured by speed —
 built from NOAA's free GRIB grids, so it needs no API key.</sub>
@@ -103,7 +103,7 @@ explains mode sessions and workspace persistence.
 
 | Radar mode | Analyst Workstation |
 |---|---|
-| ![Single map with the current compact playback dock](shots/radar-mode.jpg?v=20261111) | ![Four products with the inspector](shots/analyst-mode.jpg?v=20261111) |
+| ![Single map with the current compact playback dock](shots/radar-mode.jpg?v=20261201) | ![Four products with the inspector](shots/analyst-mode.jpg?v=20261201) |
 
 Radar times read in **the selected radar's local time**, not Zulu — a KEPZ pane
 shows MDT while a KTLX pane shows CDT, side by side. Settings → Units puts it
@@ -112,7 +112,7 @@ back to UTC if you'd rather work in Zulu.
 Advanced product settings remain collapsed until requested. The Tools section
 provides search for less common fields and actions.
 
-[See the current product library](shots/products.jpg?v=20261111).
+[See the current product library](shots/products.jpg?v=20261201).
 
 Search a place in the panel and it flies there, with a **Save marker** button
 if you want to keep it. Markers are what the warning, lightning and rain-arrival
@@ -122,7 +122,7 @@ alerts watch. Tap one on the map to rename or remove it.
 
 *Storm screenshots are historic events replayed through the app's own archive
 timeline — the same scrubbing you'd do live. Forecast and national layers are
-live data, captured as they came in. Captures use the current dark map and Quiet Contour boundaries. Other basemaps
+live data, captured as they came in. Captures use the current dark map and Shared edge advisory boundaries. Other basemaps
 ship too, including satellite imagery.*
 
 ### Watching a storm
@@ -134,7 +134,7 @@ the adjacent inbound and outbound velocities below reveal strong rotation; radar
 
 | Reflectivity | Raw velocity |
 |---|---|
-| ![A classic supercell with a hook echo](shots/reflectivity.jpg?v=20261111) | ![Raw base velocity showing a rotation couplet in the El Reno storm](shots/velocity.jpg?v=20261111) |
+| ![A classic supercell with a hook echo](shots/reflectivity.jpg?v=20261201) | ![Raw base velocity showing a rotation couplet in the El Reno storm](shots/velocity.jpg?v=20261201) |
 | <sub>KBMX — Tuscaloosa, AL, 27 Apr 2011</sub> | <sub>KTLX — El Reno, OK, 31 May 2013</sub> |
 
 Split the window into four panes and give each one its own product, cameras
@@ -146,14 +146,14 @@ the storm in profile, core and overhang and all.
 
 | Four products at once | Derived hail signal |
 |---|---|
-| ![The same storm in reflectivity, velocity, correlation coefficient and differential reflectivity](shots/alltilts.jpg?v=20261111) | ![VIL density derived from an archived storm volume](shots/derived.jpg?v=20261111) |
+| ![The same storm in reflectivity, velocity, correlation coefficient and differential reflectivity](shots/alltilts.jpg?v=20261201) | ![VIL density derived from an archived storm volume](shots/derived.jpg?v=20261201) |
 | <sub>KTLX — Moore, OK, 20 May 2013</sub> | <sub>KPAH — Mayfield, KY, 11 December 2021</sub> |
 
 Every screenshot in this section is a replay. The timeline reaches back to June
 1991, so any archived storm loads the same way the live one does — a supercell
 from fifteen years ago, or a hurricane coming ashore:
 
-![Hurricane Ian's eyewall coming ashore over southwest Florida](shots/tropical.jpg?v=20261111)
+![Hurricane Ian's eyewall coming ashore over southwest Florida](shots/tropical.jpg?v=20261201)
 
 <sub>**KTBW 0.5° reflectivity — Hurricane Ian, 28 September 2022.**</sub>
 
@@ -164,7 +164,7 @@ including the reports nobody warned for (the red dots on the map). The
 arbitration is the Iowa Environmental Mesonet's, so the numbers agree with the
 published ones instead of being a private opinion.
 
-![Warning verification for Norman, OK on 20 May 2013](shots/verify.jpg?v=20261111)
+![Warning verification for Norman, OK on 20 May 2013](shots/verify.jpg?v=20261201)
 
 <sub>**KTLX — 20 May 2013.** OUN's warnings scored against that day's reports.</sub>
 
@@ -178,12 +178,12 @@ force at that moment.
 
 | Storm attributes | Archived warning reader |
 |---|---|
-| ![The storm attributes table listing tracked cells](shots/stormtable.jpg?v=20261111) | ![Archived Tuscaloosa tornado warning details in the current app](shots/alerts.jpg?v=20261111) |
-| <sub>KILX — Illinois · November 11, 2026</sub> | <sub>BMX tornado warning · April 27, 2011 · expired today</sub> |
+| ![The storm attributes table listing tracked cells](shots/stormtable.jpg?v=20261201) | ![Archived Tuscaloosa tornado warning details in the current app](shots/alerts.jpg?v=20261201) |
+| <sub>KYUX — Yuma, Arizona · December 1, 2026</sub> | <sub>BMX tornado warning · April 27, 2011 · expired today</sub> |
 
-[Selected-cell detail capture](shots/cellconsole.jpg?v=20261111).
+[Selected-cell detail capture](shots/cellconsole.jpg?v=20261201).
 
-![An archived tornado warning over the Moore storm](shots/warning-detail.jpg?v=20261111)
+![An archived tornado warning over the Moore storm](shots/warning-detail.jpg?v=20261201)
 
 <sub>**Archived tornado warning reader.** KTLX — May 20, 2013. The IEM archive summary describes the historical warning; it is expired today.</sub>
 
@@ -193,10 +193,9 @@ HRRR future radar rides the timeline's forecast tail, so scrubbing past the
 present keeps going into the model. It is labeled the whole time it is on —
 model output should never be mistaken for something a radar actually saw.
 
-![Current HookEcho layout displaying the HRRR one-hour forecast reflectivity field](shots/hrrr.jpg?v=20261111)
+![Current HookEcho layout displaying the HRRR one-hour forecast reflectivity field](shots/hrrr.jpg?v=20261201)
 
-<sub>**HRRR forecast layer.** Recorded one-hour forecast initialized at 17:00 UTC
-on November 11, 2026, valid at 18:00 UTC. This is model output, not a radar observation.</sub>
+<sub>**HRRR forecast layer.** The recorded one-hour forecast is valid at 7:00 p.m. CST on December 1, 2026.</sub>
 
 Any point on the map gives you the plain NWS forecast for that spot, and the WPC
 surface analysis draws the national weather map — fronts with their proper pips,
@@ -204,7 +203,7 @@ highs and lows with pressures.
 
 | Surface analysis | Point forecast |
 |---|---|
-| ![Radar Zeta national view after enabling surface analysis](shots/fronts.jpg?v=20261111) | ![A seven-day forecast for a clicked point](shots/forecast.jpg?v=20261111) |
+| ![Radar Zeta national view after enabling surface analysis](shots/fronts.jpg?v=20261201) | ![A seven-day forecast for a clicked point](shots/forecast.jpg?v=20261201) |
 | <sub>WPC surface analysis enabled; no front lines visible in this capture</sub> | <sub>Recorded NWS point forecast; SPC risk summary unavailable in this panel</sub> |
 
 Also on the forecast tail: **rotation tracks** (HRRR max updraft-helicity swaths
@@ -219,8 +218,8 @@ happening here" — plus rainfall accumulated over the last hour or day.
 
 | National mosaic | 24-hour rainfall |
 |---|---|
-| ![MRMS composite reflectivity across the continental US](shots/mrms.jpg?v=20261111) | ![Current HookEcho displaying recorded 24-hour precipitation accumulation over northern Illinois](shots/qpe.jpg?v=20261111) |
-| <sub>MRMS composite reflectivity, live</sub> | <sub>Recorded 24-hour accumulation over northern Illinois · November 11, 2026 at 17:00 UTC</sub> |
+| ![MRMS composite reflectivity across the continental US](shots/mrms.jpg?v=20261201) | ![Current HookEcho displaying recorded 24-hour precipitation accumulation over southern California](shots/qpe.jpg?v=20261201) |
+| <sub>MRMS composite reflectivity on December 1, 2026</sub> | <sub>Recorded 24-hour accumulation over southern California · December 1, 2026</sub> |
 
 There is also a **multi-radar mosaic** built the other way round: instead of a
 national 1 km product, every radar covering your view contributes its own base
@@ -229,7 +228,7 @@ sites join without a seam. It shows which radars it used and how old the oldest
 scan in it is, because radars scan on their own schedules and a composite is
 never one instant.
 
-![Base reflectivity from neighboring radars composited across central Illinois](shots/mosaic.jpg?v=20261111)
+![Base reflectivity from neighboring radars composited near Yuma, Arizona](shots/mosaic.jpg?v=20261201)
 
 <sub>Neighboring radars, one picture — live N0B composite</sub>
 
@@ -308,7 +307,7 @@ layer draws its own scale and units.
 
 ### Products computed from the volume itself
 
-![VIL density over the Mayfield supercell, computed from an archived 2021 volume](shots/derived.jpg?v=20261111)
+![VIL density over the Mayfield supercell, computed from an archived 2021 volume](shots/derived.jpg?v=20261201)
 
 <sub>VIL density over the Mayfield, KY supercell — computed here from the 11 Dec
 2021 volume, four years after it was recorded.</sub>
@@ -460,30 +459,30 @@ clearing a cache costs the next fetch and nothing else.
 ### On your phone
 
 These captures show the current responsive web app in a 430 × 932 phone viewport,
-recorded on November 11, 2026. They are browser captures, not native Android device tests.
+recorded on December 1, 2026. They are browser captures, not native Android device tests.
 
-![Current HookEcho mobile browser replaying archived Moore radar](shots/mobile/hero.gif?v=20261111)
+![Current HookEcho mobile browser replaying archived Moore radar](shots/mobile/hero.gif?v=20261201)
 
 <sub>**Mobile browser.** KTLX reflectivity from May 20, 2013, with the current
-compact controls and Quiet Contour warning boundaries.</sub>
+compact controls and the current warning boundaries.</sub>
 
-![Current compact HookEcho radar controls in a mobile browser](shots/mobile/radar-mode.jpg?v=20261111)
+![Current compact HookEcho radar controls in a mobile browser](shots/mobile/radar-mode.jpg?v=20261201)
 
 **Current compact layout.** Playback and map controls stay close to the radar.
 The site picker sorts nearby radar sites first.
 
-[Map](shots/mobile/map.jpg?v=20261111) · [Layers](shots/mobile/layers.jpg?v=20261111) · [Alerts](shots/mobile/alerts.jpg?v=20261111) · [More tools](shots/mobile/more.jpg?v=20261111)
+[Map](shots/mobile/map.jpg?v=20261201) · [Layers](shots/mobile/layers.jpg?v=20261201) · [Alerts](shots/mobile/alerts.jpg?v=20261201) · [More tools](shots/mobile/more.jpg?v=20261201)
 
 #### Native Android captures
 
-<img src="shots/android/map.jpg?v=20261111" alt="Current native Android HookEcho interface replaying archived Moore radar with Quiet Contour warnings" width="320">
+<img src="shots/android/map.jpg?v=20261201" alt="Current native Android HookEcho interface replaying archived Moore radar with the current warning boundaries" width="320">
 
-Recorded November 11, 2026 in an Android 15 / API 35 Pixel 7 emulator, using an
+Recorded December 1, 2026 in an Android 15 / API 35 Pixel 7 emulator, using an
 x86_64 debug-signed APK with release-optimized Rust code. These show the actual
 native Radar Focus layout and Quiet Shelf menus, replaying KTLX on May 20, 2013.
 They do not represent physical-device or signed-release validation.
 
-[Playback GIF](shots/android/hero.gif?v=20261111) · [Layers](shots/android/layers.jpg?v=20261111) · [Alerts](shots/android/alerts.jpg?v=20261111) · [More tools](shots/android/more.jpg?v=20261111)
+[Playback GIF](shots/android/hero.gif?v=20261201) · [Layers](shots/android/layers.jpg?v=20261201) · [Alerts](shots/android/alerts.jpg?v=20261201) · [More tools](shots/android/more.jpg?v=20261201)
 
 The native Android build shares the radar data and renderer and also includes:
 
@@ -985,7 +984,7 @@ cargo run --release -- --headless-rules KTLX                # would your alert r
 cargo test
 ```
 
-The mode screenshots and clips above were recaptured on November 11, 2026
+The mode screenshots and clips above were recaptured on December 1, 2026
 from the current app over real archive and live data. The scientific gallery
 uses the same current code; capture commands and provenance are documented in [`scripts/shots/README.md`](../scripts/shots/README.md).
 
