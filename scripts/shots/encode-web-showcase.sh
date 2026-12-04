@@ -16,9 +16,9 @@ encode_poster() {
   magick "$frames/$1/02.png" -strip -quality 85 "$showcase/$2.webp"
 }
 encode_gif() {
-  local scene="$1" output="$2" width="$3" fps="${4:-2}"
+  local scene="$1" output="$2" width="$3" fps="${4:-2}" last_frame="${5:-}"
   ffmpeg -y -loglevel error -framerate "$fps" -i "$frames/$scene/%02d.png" \
-    -filter_complex "scale=$width:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=3" \
+    -filter_complex "scale=$width:-1:flags=lanczos${last_frame},split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=3" \
     -loop 0 "$output"
 }
 still() {
@@ -29,10 +29,39 @@ still() {
   done
 }
 
+encode_design() {
+  local site_shots="$repo/site/public/shots" margin="$frames/map-margin.png"
+  still "$margin" warning-detail
+  still "$frames/map-overlays.png" map-overlays
+  still "$frames/dispatch-board.png" dispatch-board
+  magick "$margin" -strip -quality 85 "$site_shots/map-margin.webp"
+  magick "$shots/map-overlays.jpg" -strip -quality 85 "$site_shots/map-overlays.webp"
+  magick "$frames/alerts-guide.png" -strip -quality 85 "$site_shots/alerts-guide.webp"
+  ffmpeg -y -loglevel error -loop 1 -i "$margin" -t 3 -r 30 -c:v libx264 -preset medium -crf 21 \
+    -pix_fmt yuv420p -movflags +faststart "$showcase/national-to-local/map-margin.mp4"
+}
+
+case "${2:-}" in
+  design) encode_design; exit ;;
+  education)
+    for input in "$frames"/education/*.png; do
+      test -s "$input"
+      name="$(basename "$input" .png)"
+      # Keep the source and date inside cards syndicated independently of the site.
+      label="$(jq -r --arg slug "$name" '.[$slug].link | split("#goto=")[1] | split(",") | "ARCHIVE / \(.[0]) / \(.[4][:10]) UTC"' "$repo/site/dist/radar-education.json")"
+      magick "$input" -background '#101b2a' -gravity north -splice 0x54 \
+        -gravity northwest -font "$repo/web/fonts/Hack-Regular.ttf" -pointsize 23 -fill '#f5d893' -annotate +23+12 "$label" \
+        -strip -sampling-factor 4:2:0 -quality 82 "$repo/site/public/education/$name.jpg"
+    done
+    exit
+    ;;
+esac
+
 # Preserve the complete 1600×1000 app viewport. Every control remains visible.
 encode_mp4 radar moore-2013-single
 encode_poster radar moore-2013-single
-encode_gif radar "$showcase/moore-2013-single.gif" 900
+end_hold=',tpad=stop_mode=clone:stop_duration=1.875'
+encode_gif radar "$showcase/moore-2013-single.gif" 900 8 "$end_hold"
 encode_mp4 radar radar-playback-20261016
 encode_mp4 analyst moore-2013-four
 encode_poster analyst moore-2013-four
@@ -43,9 +72,9 @@ for product in reflectivity velocity correlation differential; do
   encode_poster "product-$product" "moore-2013-$product"
 done
 
-encode_gif radar "$shots/radar-mode.gif" 900
+encode_gif radar "$shots/radar-mode.gif" 900 8 "$end_hold"
 encode_gif analyst "$shots/analyst-mode.gif" 900
-encode_gif radar "$shots/hero.gif" 1100
+encode_gif radar "$shots/hero.gif" 1100 8 "$end_hold"
 encode_gif wind "$shots/wind.gif" 700 5
 still "$frames/radar/02.png" radar-mode
 still "$frames/analyst/02.png" analyst-mode
@@ -87,3 +116,4 @@ cp "$site_shots/radar-mode-20261111.webp" "$site_shots/hookecho-poster.webp"
 for width in 640 1280; do
   magick "$shots/reflectivity.jpg" -resize "${width}x" -quality 84 "$site_shots/reflectivity-$width.webp"
 done
+encode_design

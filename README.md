@@ -4,7 +4,7 @@
 
 **Free weather radar. A complete set of tools to look closer.**
 
-Follow rain and storms with national MRMS radar, Storm Prediction Center outlooks, flexible layouts, and four-tilt comparisons. Use the menu to find weather layers, observations, forecasts, and analysis tools.
+Follow rain and storms with national MRMS radar, Storm Prediction Center outlooks, flexible layouts, and four-tilt comparisons. Open Dispatch Board to find views and weather tools. Read a bulletin in Map Margin while the radar stays in sight.
 
 No account. No ads. No API key. Free and open source.
 
@@ -13,11 +13,11 @@ global composite coverage where available. Saved map locations stay in place; ea
 its product type and observation time. South Korea is available when a server operator configures
 KMA access. See [coverage, source limitations and setup](docs/worldwide-radar.md).
 
-[Open live radar](https://app.hookecho.io/) · [Download the app](https://github.com/d4vid87/hookecho/releases) · [Visit the website](https://hookecho.io/) · [Get help](https://github.com/d4vid87/hookecho/issues)
+[Open live radar](https://app.hookecho.io/) · [Download the app](https://github.com/d4vid87/hookecho/releases) · [What's new](https://hookecho.io/changelog/) · [Visit the website](https://hookecho.io/) · [Get help](https://github.com/d4vid87/hookecho/issues)
 
-![National to local: current HookEcho menu, MRMS, SPC, layouts, and four tilts](docs/shots/national-to-local/tour.gif?v=20261202)
+![HookEcho tour showing national MRMS, Dispatch Board, SPC outlooks, layouts and four radar tilts](docs/shots/national-to-local/tour.gif?v=20261204)
 
-*A recorded tour that leads with MRMS and SPC before moving into storm detail. Real interface screenshots captured December 2, 2026. Storm views use the KTLX archive from May 20, 2013; MRMS and SPC show conditions at capture time.*
+*A recorded tour that leads with MRMS and SPC before moving into storm detail. Real interface screenshots captured December 4, 2026. Storm views use the KTLX archive from May 20, 2013; MRMS and SPC show conditions at capture time.*
 
 [Watch the 2013 Moore tornado radar replay](https://hookecho.io/watch/moore-2013/) · [Try four radar lessons](https://hookecho.io/storms/#radar-lessons) · [Follow HookEcho updates and RSS](https://hookecho.io/updates/)
 
@@ -27,45 +27,55 @@ For Home Assistant weather displays and automations, [follow StormDesk](https://
 
 ## Explore the highlights
 
-### Menu & features
+### Dispatch Board
 
-**Find the tool. Keep the map.** Search weather layers, observations, forecast models, and analysis tools. Open storm attributes, alerts, and map controls from one organized menu.
+Find radar views, weather layers, places, and settings in one directory. Open Weather Alerts to choose a bulletin, or open Search to find an individual tool or location.
 
-![HookEcho menu with searchable categories and severe-weather tools](docs/shots/national-to-local/features.png?v=20261202)
+![Dispatch Board showing Views, Weather, Places and Settings over national radar](docs/shots/national-to-local/features.png?v=20261204)
 
-*Current HookEcho menu · captured December 2, 2026 · national radar view.*
+*Dispatch Board over national radar, captured December 4, 2026.*
+
+[See Dispatch Board over the Moore replay](docs/shots/dispatch-board.jpg?v=20261204).
+
+### Map Margin
+
+Choose a weather alert from Dispatch Board or select its boundary on the map. The panel keeps the affected area, timing, available hazard details, and source bulletin in view while you check the radar. On narrow screens, it opens as a bottom sheet.
+
+![Map Margin showing an archived tornado warning beside the Moore radar view](docs/shots/warning-detail.jpg?v=20261204)
+
+*Archived KTLX radar and warning polygon from May 20, 2013.*
 
 ### MRMS national radar
 
 **Start with the whole country.** Use the Multi-Radar / Multi-Sensor mosaic to follow rain and storms across the United States, then switch to a radar site for a closer look.
 
-![HookEcho national overview displaying the MRMS reflectivity mosaic](docs/shots/national-to-local/mrms.png?v=20261202)
+![HookEcho national overview displaying the MRMS reflectivity mosaic](docs/shots/national-to-local/mrms.png?v=20261204)
 
-*MRMS national reflectivity · December 2, 2026 · conditions at capture time.*
+*MRMS national reflectivity · December 4, 2026 · conditions at capture time.*
 
 ### Storm Prediction Center
 
 **Put the outlook on the map.** View SPC Day 1–3 convective outlooks. For Day 1, compare categorical risk with tornado, wind, and hail probabilities.
 
-![HookEcho SPC outlook library with day and hazard controls beside the national map](docs/shots/national-to-local/spc.png?v=20261202)
+![HookEcho SPC outlook library with day and hazard controls beside the national map](docs/shots/national-to-local/spc.png?v=20261204)
 
-*SPC Day 1 categorical outlook · December 2, 2026 · conditions at capture time.*
+*SPC Day 1 categorical outlook · December 4, 2026 · conditions at capture time.*
 
 ### Flexible layouts
 
 **Choose the view for the job.** Move between Radar, Chase, National overview, and Analysis. Work with one, two, or four panes, and link map positions and timelines when comparing scans.
 
-![HookEcho navigation showing Radar, Chase, National overview, Analysis, and comparison layouts](docs/shots/national-to-local/layouts.png?v=20261202)
+![HookEcho navigation showing Radar, Chase, National overview, Analysis, and comparison layouts](docs/shots/national-to-local/layouts.png?v=20261204)
 
-*Current HookEcho layout menu · December 2, 2026 · archived KTLX backdrop.*
+*Current HookEcho layout menu · December 4, 2026 · archived KTLX backdrop.*
 
 ### Compare four tilts
 
 **Look above the lowest scan.** Show four reflectivity tilts together to examine storm structure at different elevations. Four tilts and four radar products answer different questions.
 
-![Actual Compare 4 tilts view with four populated reflectivity panes](docs/shots/national-to-local/four-tilts.png?v=20261202)
+![Actual Compare 4 tilts view with four populated reflectivity panes](docs/shots/national-to-local/four-tilts.png?v=20261204)
 
-*Compare 4 tilts · KTLX archive, May 20, 2013 · captured December 2, 2026.*
+*Compare 4 tilts · KTLX archive, May 20, 2013 · captured December 4, 2026.*
 
 ## Radar products and playback
 
@@ -73,7 +83,7 @@ Step through radar scans or play a loop. Compare reflectivity, velocity, correla
 
 The selected radar site has a fine ring. SPC mesoscale discussions leave the center clear, and overlapping advisories share an outer edge. Select an overlap to read the bulletins that cover that point. In storm views, bright outlines mark warnings and leave the radar visible inside.
 
-![HookEcho map showing a red tornado warning and a yellow severe thunderstorm warning over the archived Moore storm](docs/shots/map-overlays.jpg?v=20261202)
+![HookEcho map showing a red tornado warning and a yellow severe thunderstorm warning over the archived Moore storm](docs/shots/map-overlays.jpg?v=20261204)
 
 [Read the analysis guide](https://hookecho.io/docs/storm-analysis/) · [See the full feature reference](https://hookecho.io/features/)
 
@@ -81,11 +91,12 @@ The selected radar site has a fine ring. SPC mesoscale discussions leave the cen
 
 Keep the map visible and open the controls when you need them. Use the browser app or install the Android build.
 
-<img src="docs/shots/mobile/map.jpg?v=20261202" alt="Current HookEcho mobile browser layout with the current warning boundaries" width="320">
+<img src="docs/shots/mobile/map.jpg?v=20261204" alt="HookEcho mobile browser replaying archived Moore radar" width="285">
+<img src="docs/shots/mobile/alerts.jpg?v=20261204" alt="Map Margin in the phone browser while reading an archived warning" width="285">
 
-*Mobile browser capture · December 2, 2026 · archived KTLX radar. This is the responsive web app, not a native Android device recording.*
+*Mobile browser captures of archived KTLX radar, December 4, 2026.*
 
-[Native Android gallery](docs/technical-reference.md#native-android-captures) · Captured separately in an Android 15 emulator on December 2, 2026.
+[Native Android gallery](docs/technical-reference.md#native-android-captures) · Captured separately in an Android 15 emulator on December 4, 2026.
 
 [Phone instructions](https://hookecho.io/docs/on-your-phone/)
 
@@ -167,7 +178,7 @@ main map.
 - **Tools and search:** find the product catalog, map tools, and saved workspaces.
 - **Main menu:** open Settings and the other weather layers.
 
-![Current HookEcho Radar layout and compact playback controls over a historic storm](docs/shots/radar-mode.jpg?v=20261202)
+![Current HookEcho Radar layout and compact playback controls over a historic storm](docs/shots/radar-mode.jpg?v=20261204)
 
 ## Made for different kinds of weather watchers
 

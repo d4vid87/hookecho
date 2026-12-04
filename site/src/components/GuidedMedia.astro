@@ -15,8 +15,8 @@ const { src, poster, alt, cues, eager = false, phone = false } = Astro.props;
   <div class="guided-frame">
     <img src={poster} alt={alt} loading={eager ? "eager" : "lazy"} decoding="async" />
     <video muted loop playsinline preload="none" aria-hidden="true">
-      <source data-src={`${src}.webm?v=20261202`} type="video/webm" />
-      <source data-src={`${src}.mp4?v=20261202`} type="video/mp4" />
+      <source data-src={`${src}.webm?v=20261204`} type="video/webm" />
+      <source data-src={`${src}.mp4?v=20261204`} type="video/mp4" />
     </video>
     <p class="guided-callout" aria-hidden="true">{cues[0]?.text}</p>
   </div>
@@ -31,8 +31,8 @@ const { src, poster, alt, cues, eager = false, phone = false } = Astro.props;
   <dialog aria-label="Enlarged weather demonstration">
     <button type="button" class="dialog-close" data-action="close">Close</button>
     <video muted loop playsinline controls poster={poster} aria-label={alt}>
-      <source data-src={`${src}.webm?v=20261202`} type="video/webm" />
-      <source data-src={`${src}.mp4?v=20261202`} type="video/mp4" />
+      <source data-src={`${src}.webm?v=20261204`} type="video/webm" />
+      <source data-src={`${src}.mp4?v=20261204`} type="video/mp4" />
     </video>
   </dialog>
 </figure>

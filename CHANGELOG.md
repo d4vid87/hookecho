@@ -1,12 +1,32 @@
 # Changelog
 
-Notable changes per release, newest first. Every tagged release's body on GitHub
-is this file's matching section, extracted by `.github/workflows/release.yml` —
-so **write the section before pushing the tag**, or the release job fails.
+Release notes for the browser, desktop, and Android apps. See the
+[latest downloads](https://github.com/d4vid87/hookecho/releases/latest) or
+[browse the release history](https://hookecho.io/changelog/).
 
-Tested `main` builds publish as immutable main releases. Named entries below
-record major updates; versioned entries match GitHub tags. Older releases stay
-available for rollback.
+## Map Margin, Dispatch Board, and radar playback - 2026-12-04
+
+### Alerts and navigation
+
+- **Map Margin** keeps the radar visible while you read a watch, warning, or
+  advisory. Review the affected area, expiration, and available hazard details,
+  then expand the source bulletin. The panel opens from the right on desktop
+  and from the bottom on phones.
+- **Dispatch Board** groups the main menu into Views, Weather, Places, and
+  Settings. Open it from the map to switch workspaces, find alerts and overlays,
+  manage saved places, or adjust radar and display settings.
+
+### Radar playback
+
+- New profiles default to **8 frames per second** for radar, MRMS, satellite,
+  and forecast loops. The newest available frame holds for **two seconds**
+  before a loop restarts. Existing profiles keep their saved speeds and loop
+  lengths.
+- The full viewer requests up to 14 recent station scans for new profiles,
+  subject to availability and the device's radar memory budget. Timed layers
+  stage the next image so the current one stays visible during loading.
+- HookEcho Lite uses the same cadence for its six-scan loop and keeps loaded
+  scans available as new scans arrive.
 
 ## Aurora Glass playback controls - 2026-12-03 (rolling release)
 

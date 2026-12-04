@@ -2,63 +2,86 @@
 import { getCollection, render } from "astro:content";
 import Base from "../layouts/Base.astro";
 
-// One file, so take the one entry rather than hard-coding whatever id the loader derives from
-// the path.
 const [entry] = await getCollection("changelog");
-const { Content } = await render(entry);
+const { Content, headings } = await render(entry);
+const releases = headings.filter(({ depth }) => depth === 2);
+const latest = releases[0];
+const date = latest.text.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
+const label = (title: string) => title.replace(/ - \d{4}-\d{2}-\d{2}.*$/, "");
+const displayDate = date && new Intl.DateTimeFormat("en-US", {
+  dateStyle: "long", timeZone: "UTC",
+}).format(new Date(date));
 ---
 
 <Base
-  title="Changelog | HookEcho"
-  description="Every notable change in every HookEcho release, newest first — the same text that becomes each release's notes on GitHub."
+  title="HookEcho release notes"
+  description="See what changed in HookEcho, from navigation and weather alerts to radar playback, and browse the release history for web, desktop, and Android."
 >
   <article class="wrap log">
-    <p class="eyebrow">Changelog</p>
-    <h1>What has shipped.</h1>
-    <p class="lede">
-      This is the repository's own CHANGELOG.md, rendered at build time. It is the same text that
-      becomes each release's notes on GitHub and each
-      <a href="/blog/">release post</a>, so the three cannot disagree.
-    </p>
-    <div class="prose"><Content /></div>
-    <p class="dim">
-      <a href="https://github.com/d4vid87/hookecho/releases">Every release, with its downloads</a> ·
-      <a href="/download/">Get the current version</a> · <a href="/roadmap/">What comes next</a>
-    </p>
+    <header class="intro">
+      <p class="eyebrow">Release history</p>
+      <h1>What’s new in HookEcho</h1>
+      <p>Changes across the browser, desktop, and Android apps.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="/download/">Download HookEcho</a>
+        <a class="btn" href="https://github.com/d4vid87/hookecho/releases">GitHub releases</a>
+      </div>
+    </header>
+    <div class="featured">
+      <div>
+        {date && <time class="eyebrow" datetime={date}>{displayDate}</time>}
+        <p class="feature-title"><a href={`#${latest.slug}`}>{label(latest.text)}</a></p>
+        <a href={`#${latest.slug}`}>Read the release notes ↓</a>
+      </div>
+      <img src="/shots/map-margin.webp" alt="HookEcho with the Map Margin alert panel next to the radar" decoding="async" />
+    </div>
+    <div class="release-grid">
+      <nav aria-label="Recent releases">
+        <h2>Recent releases</h2>
+        <ol>
+          {releases.slice(0, 10).map(({ slug, text }) => <li><a href={`#${slug}`}>{label(text)}</a></li>)}
+        </ol>
+        <a href="https://github.com/d4vid87/hookecho/blob/main/CHANGELOG.md">View source on GitHub</a>
+      </nav>
+      <div class="prose"><Content /></div>
+    </div>
   </article>
 </Base>
 
 <style>
-  /* A wash of the brand ramp behind the opening block, so every page starts as the same
-     product rather than a bare column of text. */
-  :global(section:first-of-type) {
-    background-image: var(--mesh);
-    background-repeat: no-repeat;
-    background-size: 100% 22rem;
+  .log { padding-block: clamp(2rem, 5vw, 4rem); }
+  .intro { max-width: 52rem; margin-bottom: 2rem; }
+  .intro h1 { margin: .28em 0 .22em; }
+  .intro > p:not(.eyebrow) { color: var(--text-dim); }
+  .actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1.15rem; }
+  .featured {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); align-items: center;
+    border: 1px solid var(--stroke); border-radius: var(--radius); overflow: hidden; background: var(--surface-1);
   }
-  .log { max-width: 820px; padding-bottom: 4rem; }
-  .lede { color: var(--text-dim); max-width: 62ch; }
-  .dim { color: var(--text-dim); margin-top: 2.5rem; }
-  /* The file opens with its own "# Changelog" heading and a note about the release workflow that
-     only means something to someone editing the file. Hide both; the page has its own. */
-  .prose :global(h1),
-  .prose :global(h1 + p),
-  .prose :global(h1 + p + p) { display: none; }
-  .prose :global(h2) {
-    margin-top: 2.6rem;
-    padding-top: 1.2rem;
-    border-top: 1px solid var(--stroke);
-    font-size: 1.35rem;
-  }
-  .prose :global(h3) { margin-top: 1.6rem; font-size: 1.02rem; color: var(--text-dim); }
+  .featured > div { padding: clamp(1rem, 4vw, 2rem); }
+  .featured img { display: block; width: 100%; height: 100%; max-height: 19rem; object-fit: cover; object-position: right center; }
+  .feature-title { font-size: clamp(1.45rem, 2.6vw, 2.15rem); font-weight: 650; line-height: 1.15; margin: .45em 0 .7em; }
+  .feature-title a { color: var(--text); text-decoration: none; }
+  .feature-title a:hover { text-decoration: underline; }
+  .release-grid { display: grid; grid-template-columns: minmax(10rem, 15rem) minmax(0, 1fr); gap: 2.5rem; align-items: start; margin-top: 2.75rem; }
+  nav { border-left: 1px solid var(--stroke); padding: 0 0 .4rem 1rem; }
+  nav h2 { font-size: 1rem; margin: 0 0 .7rem; }
+  nav ol { list-style: none; padding: 0; margin: 0 0 1rem; }
+  nav li { line-height: 1.35; margin-block: 0 .65rem; }
+  nav a { font-size: .875rem; }
+  .prose { min-width: 0; }
+  .prose :global(h1), .prose :global(h1 + p) { display: none; }
+  .prose :global(h2) { margin: 2.35rem 0 .8rem; padding-top: 1.15rem; border-top: 1px solid var(--stroke); font-size: 1.45rem; scroll-margin-top: 95px; }
+  .prose :global(h2:first-of-type) { margin-top: 0; padding-top: 0; border: 0; color: var(--text); }
+  .prose :global(h3) { margin-top: 1.35rem; font-size: 1.02rem; }
   .prose :global(ul) { padding-left: 1.2rem; max-width: var(--measure); }
-  .prose :global(li) { margin-bottom: 0.5rem; }
+  .prose :global(li) { margin-bottom: .55rem; }
   .prose :global(p) { max-width: var(--measure); }
-  .prose :global(:not(pre) > code) {
-    background: var(--surface-1);
-    border: 1px solid var(--stroke);
-    border-radius: 5px;
-    padding: 0.1em 0.35em;
-    font-size: 0.9em;
+  .prose :global(:not(pre) > code) { background: var(--surface-1); border: 1px solid var(--stroke); border-radius: 5px; padding: .1em .3em; font-size: .9em; overflow-wrap: anywhere; }
+  @media (max-width: 730px) {
+    .featured, .release-grid { grid-template-columns: 1fr; }
+    .featured img { height: auto; max-height: none; }
+    .release-grid { gap: 1.55rem; }
+    nav ol { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
   }
 </style>

@@ -7,6 +7,8 @@ const assert = require('node:assert/strict');
 const out = path.resolve(process.argv[2] || '/tmp/hookecho-showcase');
 const group = process.argv[3] || 'all';
 const base = (process.env.HOOKECHO_BASE_URL || 'https://app.hookecho.io').replace(/\/$/, '');
+const hardware = process.env.HOOKECHO_CAPTURE_GPU === '1';
+const settleMs = Number(process.env.HOOKECHO_CAPTURE_SETTLE_MS ?? 16000);
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const scenes = {
   moore: 'KTLX,-97.41,35.38,10.1,2013-05-20T20:31:10Z',
@@ -18,37 +20,57 @@ const scenes = {
   national: 'KILX,-95.0,38.2,5.0,thr:16,bm:dark',
 };
 fs.mkdirSync(out, {recursive: true});
-const report = {capturedAt: new Date().toISOString(), base, viewport: {width: 1600, height: 1000}, scenes: {}, failures: []};
+const viewport = group === 'phone' ? {width: 430, height: 932} : {width: 1600, height: 1000};
+const report = {capturedAt: new Date().toISOString(), base, viewport, scenes: {}, failures: []};
 let browser, page, clickTarget;
-async function open(scene, alignmentTolerance = null) {
+async function open(scene, alignmentTolerance = null, overlays = ['Alerts', 'RadarSites']) {
   if (page) await page.close();
   page = await browser.newPage();
   await page.setViewport({...report.viewport, deviceScaleFactor: 1});
   await page.setBypassServiceWorker(true);
   const {installUiTargets} = await import('../web/fixtures/ui.mjs');
   await installUiTargets(page);
-  await page.evaluateOnNewDocument(alignmentTolerance => {
+  await page.evaluateOnNewDocument(({alignmentTolerance, overlays}) => {
     Object.defineProperty(navigator, 'gpu', {value: undefined});
     localStorage.clear();
     localStorage.setItem('hookecho-settings', JSON.stringify({setup_done: true,
       default_site: 'KTLX', radar_workspace: true, reduce_motion: true, ui_scale: 1,
       hints_seen: ['info_links', 'panes'], alignment_tolerance_minutes: alignmentTolerance,
-      overlays_on: ['Alerts', 'RadarSites'], show_warning_summary: false, live_loop_frames: 10}));
-  }, alignmentTolerance);
+      overlays_on: overlays, show_warning_summary: false, live_loop_frames: 14}));
+  }, {alignmentTolerance, overlays});
   page.on('pageerror', error => report.failures.push(error.message));
   await page.goto(`${base}/#goto=${scene}`, {waitUntil: 'domcontentloaded'});
   await page.waitForFunction(() => !document.getElementById('boot'), {timeout: 90000});
   // The checkpoint only receives a scan timestamp after a real volume has loaded.
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('hookecho.recovery.v1'))?.session.panes[0]?.time,
     {timeout: 90000});
-  await wait(16000); // Allow map tiles, archived warning geometry and neighbour scans to finish.
+  await wait(settleMs); // Allow map tiles and archived warning geometry to finish.
   await page.evaluate(() => document.getElementById('dismiss-install')?.click());
-  await page.mouse.move(1550, 800);
+  await page.mouse.move(viewport.width - 4, 400);
 }
 async function command(label) {
   await page.keyboard.down('Control'); await page.keyboard.press('k'); await page.keyboard.up('Control');
   await wait(600); await page.keyboard.type(label, {delay: 20}); await wait(700);
   await page.keyboard.press('Enter'); await wait(1800);
+}
+async function waitForArchivePaint(scene, station) {
+  await page.evaluate(async () => {
+    const glue = performance.getEntriesByType('resource').find(entry =>
+      /\/dist\/hookecho-[a-f0-9]+\.js$/.test(new URL(entry.name).pathname))?.name;
+    const {radar_trace} = await import(glue);
+    globalThis.captureRadarTrace = () => JSON.parse(radar_trace());
+  });
+  const [, , , , time, product] = scene.split(',');
+  const moment = {REF: 'Reflectivity', VEL: 'Velocity', CC: 'CorrelationCoefficient'}[product];
+  assert(moment, `Unexpected archive product ${product}`);
+  await page.waitForFunction((station, time, moment) => {
+    const events = globalThis.captureRadarTrace();
+    const paint = events.findLast(event => event.stage === 'paint_recorded' && event.details.pane === 0);
+    const upload = events.find(event => event.stage === 'upload_requested' && event.details.token === paint?.details.token);
+    const details = upload?.details;
+    return details?.site === station && details.moment === moment &&
+      Math.abs(Date.parse(details.display_time) - Date.parse(time)) < 12 * 60000;
+  }, {timeout: 100000}, station, time, moment);
 }
 async function dismissPanel() {
   const state = await page.evaluate(() => ({
@@ -99,7 +121,9 @@ async function run(name, task) {
 (async () => {
   ({clickTarget} = await import('../web/fixtures/ui.mjs'));
   browser = await puppeteer.launch({headless: true, executablePath: process.env.CHROME_BIN || '/usr/bin/chromium',
-    args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader']});
+    args: ['--no-sandbox', '--use-gl=angle', ...(hardware
+      ? ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=gl', '--ozone-platform=wayland']
+      : ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'])]});
   try {
     if (group === 'all' || group === 'core') {
       await run('radar', async () => {
@@ -120,6 +144,73 @@ async function run(name, task) {
       await run('attributes', async () => {
         await open(scenes.live); await command('Storm attributes…'); await wait(8000); await dismissPanel();
         await capture('stormtable'); await frames('attributes', 6, async () => {});
+      });
+    }
+    if (group === 'all' || group === 'design') {
+      await run('dispatch-board', async () => {
+        await open(scenes.moore);
+        await clickTarget(page, 'Open workspace menu');
+        await capture('dispatch-board');
+        assert(report.scenes['dispatch-board'].controls.includes('Weather Alerts'));
+      });
+      await run('map-margin', async () => {
+        await open(scenes.moore);
+        await page.mouse.click(811, 506);
+        await page.waitForFunction(() => globalThis.__hookechoUiTargets.controls['Open alert bulletin']?.length,
+          {timeout: 15000});
+        await capture('map-margin');
+      });
+      await run('map-overlays', async () => { await open(scenes.moore); await capture('map-overlays'); });
+      await run('alerts-guide', async () => { await open(scenes.moore, null, ['RadarSites']); await capture('alerts-guide'); });
+    }
+    if (group === 'education') {
+      const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, '../../site/dist/radar-education.json'), 'utf8'));
+      for (const [slug, record] of Object.entries(catalog)) {
+        await run(slug, async () => {
+          const scene = new URL(record.link).hash.replace(/^#goto=/, '');
+          await open(scene);
+          await waitForArchivePaint(scene, record.station);
+          await capture(`education/${slug}`);
+          const session = report.scenes[`education/${slug}`].checkpoint?.session;
+          const pane = session?.panes[0];
+          assert.equal(session?.workspace.panes[0].site, record.station, `Selected station for ${slug}`);
+          assert(Math.abs(Date.parse(pane.time) - Date.parse(scene.split(',')[4])) < 12 * 60000, `Archive time for ${slug}`);
+        });
+      }
+    }
+    if (group === 'phone') {
+      await run('phone', async () => {
+        await open(scenes.moore);
+        await capture('mobile/map');
+        await clickTarget(page, 'Open map menu');
+        await capture('mobile/more');
+        assert(report.scenes['mobile/more'].controls.includes('Weather Alerts'));
+        await clickTarget(page, 'Close workspace menu');
+        await clickTarget(page, 'Layers');
+        await capture('mobile/layers');
+        await page.keyboard.press('Escape');
+        // The compact layout can reserve the bottom of the viewport for History.
+        // Capture a hit on the visible archived warning boundary above that dock.
+        let opened = false;
+        for (const [x, y] of [[100, 484], [269, 457], [185, 494]]) {
+          await page.mouse.click(x, y);
+          await wait(550);
+          opened = await page.evaluate(() => !!globalThis.__hookechoUiTargets.controls['Open alert bulletin']?.length);
+          if (opened) break;
+        }
+        assert(opened, 'The archived warning opened its bulletin sheet');
+        await capture('mobile/alerts');
+        await clickTarget(page, 'Close alert panel');
+        await frames('mobile-loop', 10, async i => {
+          if (i < 9) await page.keyboard.press('ArrowRight');
+        }, 1200, 400);
+        const times = new Set(Object.entries(report.scenes).filter(([name]) => name.startsWith('mobile-loop/'))
+          .map(([, state]) => state.checkpoint?.session.panes[0]?.time));
+        assert(times.size > 1, 'Phone replay moved through different radar scans');
+        fs.writeFileSync(path.join(out, 'mobile-loop', 'capture.json'), JSON.stringify({
+          capturedAt: report.capturedAt, platform: 'mobile web', viewport, base, scene: scenes.moore,
+          frames: 10, distinctScans: times.size,
+        }, null, 2) + '\n');
       });
     }
     if (group === 'all' || group === 'tour') {
@@ -165,7 +256,7 @@ async function run(name, task) {
             const target = hour + 60 * 1000;
             location = location.split(',').slice(0, 4).join(',') + ',' + new Date(target).toISOString();
           }
-          await open(location, name === 'hrrr' ? 8 : null);
+          await open(location, ['hrrr', 'qpe'].includes(name) ? 8 : null);
           if (name === 'fronts') {
             await clickTarget(page, 'Choose map layout and pane count');
             await clickTarget(page, 'National overview');

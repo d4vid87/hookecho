@@ -6,11 +6,11 @@ order: 2
 
 HookEcho opens in **Radar** mode: one map and a timeline. **Analyst** is an optional workbench for comparing products and inspecting their data. Open **Layout** in the playback dock and select **Analysis** to compare four products; choose **Layout → Radar** to return to one map.
 
-![Radar mode replaying the archived Moore storm](/shots/radar-mode-20261111.webp?v=20261202)
+![Radar mode replaying the archived Moore storm](/shots/radar-mode-20261111.webp?v=20261204)
 
 The fine ring identifies the selected station. SPC mesoscale discussions leave the center clear, and adjacent or overlapping advisories use a shared outer edge. Select an overlap to read each bulletin.
 
-![SPC discussion rim, KFWS station ring, and shared wind and dust advisory edge in HookEcho](/shots/map-overlays.webp?v=20261202)
+![SPC discussion rim, KFWS station ring, and shared wind and dust advisory edge in HookEcho](/shots/map-overlays.webp?v=20261204)
 
 *KTLX archive replay from May 20, 2013, recaptured December 1, 2026; it is not current weather.*
 
@@ -35,7 +35,7 @@ Open Settings from the main menu. Press **Ctrl+S** to open and focus search from
 4. Use **Options** for linked maps and time. Open **Inspector** for product values and the actual source time.
 5. Select **Layout → Radar** to return to one map. Select **Layout → Analysis** again to resume the multi-pane arrangement.
 
-![Analyst mode with four radar products](/shots/analyst-mode-20261111.webp?v=20261202)
+![Analyst mode with four radar products](/shots/analyst-mode-20261111.webp?v=20261204)
 
 *KTLX archive replay from May 20, 2013, recaptured December 1, 2026. The panes show reflectivity, velocity, correlation coefficient, and differential reflectivity.*
 

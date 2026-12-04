@@ -16,4 +16,5 @@ ffmpeg -y -loglevel error -framerate 2 -i "$frames/%02d.png" -frames:v 10 \
   -filter_complex 'split[a][b];[a]palettegen=max_colors=192[p];[b][p]paletteuse=dither=bayer:bayer_scale=3' \
   -loop 0 "$docs/hero.gif"
 magick "$frames/00.png" -quality 88 "$site/phone-current-poster.webp"
+cp "$site/phone-current-poster.webp" "$site/phone-poster.webp"
 ffprobe -v error -select_streams v:0 -show_entries stream=width,height,nb_frames -of json "$site/phone-current.mp4"
