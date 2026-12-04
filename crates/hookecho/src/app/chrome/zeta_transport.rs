@@ -262,13 +262,10 @@ impl HookEchoApp {
                                     ui.weak("Limits the live loop; archive frames remain available.");
                                 })
                                 .response.named("Live radar loop frame count");
-                            egui::containers::menu::MenuButton::new(egui::RichText::new(ph::CLOCK_COUNTER_CLOCKWISE).color(accent))
-                                .config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside))
-                                .ui(ui, |ui| {
-                                ui.set_min_width(260.0);
-                                ui.strong("History & playback");
-                                ui.label("Archive date (UTC)");
-                                let result = super::scrubber::history_controls(ui, &mut self.views[idx].timeline, &mut loop_frames, max_loop,
+                            let history = ui.button(egui::RichText::new(ph::CLOCK_COUNTER_CLOCKWISE).color(accent))
+                                .named("Open radar history and playback settings");
+                            super::scrubber::history_popup(&history, false, |ui| {
+                                let result = super::scrubber::history_controls(ui, &site, &mut self.views[idx].timeline, &mut loop_frames, max_loop,
                                     #[cfg(target_arch = "wasm32")] &mut radar_memory_mib,
                                 );
                                 if result.go_live { action = Some(PaletteAction::GoLive); }
@@ -277,7 +274,7 @@ impl HookEchoApp {
                                     save_pack |= result.save_pack;
                                     if result.load_pack.is_some() { load_pack = result.load_pack; }
                                 }
-                            }).0.named("Open radar history and playback settings").on_hover_text("History & playback");
+                            });
                             self.radar_product_controls(ui, true);
                             }
                             if !radar_visible {

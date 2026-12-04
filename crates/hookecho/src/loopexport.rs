@@ -591,7 +591,7 @@ mod tests {
             assert_eq!(frame_delay_ms(0.5, format), 2_000);
             assert_eq!(frame_delay_ms(4.0, format), 250);
             assert_eq!(frame_delay_ms(20.0, format), 50);
-            assert_eq!(frame_delay_ms(f32::NAN, format), 250);
+            assert_eq!(frame_delay_ms(f32::NAN, format), 1_000);
         }
     }
 

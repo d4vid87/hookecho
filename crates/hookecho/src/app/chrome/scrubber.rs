@@ -49,6 +49,7 @@ impl HookEchoApp {
 
     pub(crate) fn scrubber(&mut self, ctx: &egui::Context) {
         crate::prof_scope!("scrubber");
+        self.sync_animation_speed(ctx);
         if self.worldwide_view() { self.worldwide_transport(ctx); return; }
         let view = &self.views[self.active];
         if view.basemap.ndfd_layer().is_some() && !view.show_radar && view.fields_on.is_empty() {
@@ -60,7 +61,8 @@ impl HookEchoApp {
             return;
         }
         use egui_phosphor::regular as ph;
-        if cfg!(target_os = "android") && !self.analyst_open {
+        #[cfg(target_os = "android")]
+        if !self.analyst_open {
             self.signal_scrubber(ctx);
             return;
         }
@@ -122,7 +124,7 @@ impl HookEchoApp {
             .as_deref()
             .is_some_and(|site| wxdata::sites::is_nexrad(site) || wxdata::tdwr::is_tdwr(site));
         let mut go_head = false;
-        let mut history_popup = None;
+        let mut history_popup_id = None;
         // Offline chase packs are a browser-only idea: on desktop the volumes are already on disk.
         #[cfg(target_arch = "wasm32")]
         let mut save_pack = false;
@@ -324,12 +326,11 @@ impl HookEchoApp {
                     // Right-click the badge, or use the calendar button, for archive and playback
                     // settings. Both open this one existing menu.
                     let timeline_popup = egui::Popup::default_response_id(&badge);
-                    history_popup = Some(timeline_popup);
-                    egui::Popup::context_menu(&badge)
-                        .anchor(&badge)
-                        .align(egui::RectAlign::TOP_START)
-                        .show(|ui| {
-                            ui.set_min_width(240.0);
+                    history_popup_id = Some((timeline_popup, ui.data(|d| d.get_temp::<bool>(timeline_popup)).unwrap_or(false)));
+                    history_popup(&badge, true, |ui| {
+                        let result = history_controls(ui, &site, t, &mut loop_frames, max_loop,
+                            #[cfg(target_arch = "wasm32")] &mut radar_memory_mib,
+                        );
                         if dvr > 1 {
                             ui.label(
                                 egui::RichText::new(format!("\u{27f2} {dvr}"))
@@ -349,16 +350,13 @@ impl HookEchoApp {
                             );
                         }
 
-                            let result = history_controls(ui, t, &mut loop_frames, max_loop,
-                                #[cfg(target_arch = "wasm32")] &mut radar_memory_mib,
-                            );
-                            go_head |= result.go_live;
-                            #[cfg(target_arch = "wasm32")]
-                            {
-                                save_pack |= result.save_pack;
-                                if result.load_pack.is_some() { load_pack = result.load_pack; }
-                            }
-                        });
+                        go_head |= result.go_live;
+                        #[cfg(target_arch = "wasm32")]
+                        {
+                            save_pack |= result.save_pack;
+                            if result.load_pack.is_some() { load_pack = result.load_pack; }
+                        }
+                    });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         // "15.1y ago" next to an ARCHIVE 04/27 badge is the same fact twice, and
                         // on a phone the two of them plus the clock overrun the row and draw on
@@ -388,8 +386,10 @@ impl HookEchoApp {
                     *rect = rect.union(row.response.rect);
                 }
                 let actions = ui.horizontal(|ui| {
-                    if let Some(popup) = history_popup {
-                        if ui.add_sized([88.0, 44.0], egui::Button::new("History")).named("Open radar history and playback settings").clicked() { egui::Popup::toggle_id(ui.ctx(), popup); }
+                    if let Some((popup, was_open)) = history_popup_id {
+                        if ui.add_sized([88.0, 44.0], egui::Button::new("History")).named("Open radar history and playback settings").clicked() {
+                            ui.data_mut(|d| d.insert_temp(popup, !was_open));
+                        }
                     }
                     if (!t.following || t.cut_playback) && ui.add_sized([132.0, 44.0], egui::Button::new("Return to live")).named("Follow the latest radar scan").clicked() { go_head = true; }
                 });
@@ -458,7 +458,12 @@ impl HookEchoApp {
 
     /// The compact transport used by the Android Signal Deck. It controls the same timeline as
     /// the desktop transport; only its presentation changes.
+    #[cfg(target_os = "android")]
     fn signal_scrubber(&mut self, ctx: &egui::Context) {
+        let site = self.views[self.active].site.clone().unwrap_or_else(|| "No site".into());
+        let max_loop = self.live_loop_limit(self.active);
+        let mut loop_frames = self.settings.live_loop_frames;
+        let was_cut_playback = self.views[self.active].timeline.cut_playback;
         let retained_station = self.views[self.active].retained_station.clone();
         let before_transport = (
             self.views[self.active].timeline.playhead,
@@ -614,19 +619,17 @@ impl HookEchoApp {
                             {
                                 go_head = true;
                             }
-                            ui.menu_button("History", |ui| {
-                                ui.label("Archive date (UTC)");
-                                if let Some(date) = archive_day_input(ui, t.date) {
-                                    t.date = date.clamp(
-                                        wxdata::level2::ARCHIVE_START,
-                                        Utc::now().date_naive(),
-                                    );
-                                    t.following = t.date >= Utc::now().date_naive();
-                                }
+                            let history = ui.button("History").named("Open radar history and playback settings");
+                            history_popup(&history, false, |ui| {
+                                go_head |= history_controls(ui, &site, t, &mut loop_frames, max_loop).go_live;
                             });
                         });
                     });
             });
+        self.settings.live_loop_frames = loop_frames;
+        if was_cut_playback && !self.views[self.active].timeline.cut_playback {
+            self.views[self.active].cut_selection = None;
+        }
         self.mobile_occlusion.push(area.response.rect);
         self.tour_anchors.timeline = Some(area.response.rect);
         if go_head {
@@ -872,104 +875,324 @@ pub(super) struct HistoryActions {
     pub load_pack: Option<std::sync::Arc<crate::webcache::Pack>>,
 }
 
-/// One history menu shared by the existing scrubber and radar workspace.
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[test]
+fn opening_history_preserves_saved_speeds_outside_the_slider_range() {
+    let ctx = egui::Context::default();
+    for speed in [0.5, 20.0] {
+        let mut timeline = crate::timeline::Timeline::default();
+        timeline.speed = speed;
+        let mut frames = 6;
+        let _ = ctx.run_ui(Default::default(), |ui| {
+            history_controls(ui, "KTLX", &mut timeline, &mut frames, 250);
+        });
+        assert_eq!(timeline.speed, speed);
+    }
+}
+
+const HISTORY_LAVENDER: egui::Color32 = egui::Color32::from_rgb(210, 187, 255);
+const HISTORY_WELL: egui::Color32 = egui::Color32::from_rgb(34, 37, 53);
+const HISTORY_EDGE: egui::Color32 = egui::Color32::from_rgb(66, 68, 87);
+
+fn toggle_history_popup(ctx: &egui::Context, id: egui::Id) {
+    ctx.data_mut(|d| {
+        let open = d.get_temp_mut_or_insert_with(id, || false);
+        *open = !*open;
+    });
+}
+
+/// Keep the History surface open while its native calendar uses egui's shared popup slot.
+pub(super) fn history_popup(button: &egui::Response, secondary: bool, contents: impl FnOnce(&mut egui::Ui)) {
+    let ctx = &button.ctx;
+    let id = egui::Popup::default_response_id(button);
+    let clicked = if secondary { button.secondary_clicked() } else { button.clicked() };
+    if clicked {
+        toggle_history_popup(ctx, id);
+    }
+    let mut open = ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    if !open {
+        return;
+    }
+    let mut popup = egui::Popup::menu(button);
+    if secondary {
+        popup = popup.align(egui::RectAlign::TOP_START);
+    }
+    let close = egui::PopupCloseBehavior::CloseOnClickOutside;
+    #[cfg(not(target_arch = "wasm32"))]
+    let close = {
+        let calendar = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("history-calendar")));
+        let pointer = ctx.pointer_interact_pos().and_then(|p| ctx.layer_id_at(p));
+        if calendar.is_some_and(|calendar| {
+            ctx.read_response(calendar).is_some()
+                && pointer.is_some_and(|layer| layer.id == calendar || egui::Popup::is_id_open(ctx, layer.id))
+        }) {
+            egui::PopupCloseBehavior::IgnoreClicks
+        } else {
+            close
+        }
+    };
+    let panel = popup
+        .open_bool(&mut open)
+        .layout(egui::Layout::top_down(egui::Align::Min))
+        .close_behavior(close)
+        .style(|style: &mut egui::Style| {
+            let visuals = &mut style.visuals;
+            *visuals = egui::Visuals::dark();
+            visuals.window_fill = egui::Color32::from_rgb(32, 30, 49);
+            visuals.window_stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(108, 89, 127));
+            visuals.menu_corner_radius = egui::CornerRadius::same(17);
+            visuals.weak_text_color = Some(egui::Color32::from_rgb(180, 178, 198));
+            visuals.widgets.noninteractive.fg_stroke.color = egui::Color32::from_rgb(242, 244, 252);
+            visuals.widgets.noninteractive.bg_stroke.color = HISTORY_EDGE;
+            visuals.widgets.inactive.weak_bg_fill = HISTORY_WELL;
+            visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, HISTORY_EDGE);
+            visuals.widgets.hovered.weak_bg_fill = egui::Color32::from_rgb(58, 53, 74);
+            visuals.widgets.hovered.bg_stroke.color = HISTORY_LAVENDER;
+            visuals.selection.bg_fill = egui::Color32::from_rgb(68, 64, 87);
+            visuals.selection.stroke = egui::Stroke::new(1.0, HISTORY_LAVENDER);
+            visuals.extreme_bg_color = HISTORY_WELL;
+            for widget in
+                [&mut visuals.widgets.inactive, &mut visuals.widgets.hovered, &mut visuals.widgets.active]
+            {
+                widget.corner_radius = egui::CornerRadius::same(6);
+            }
+            style.spacing.menu_margin = egui::Margin::ZERO;
+            style.spacing.button_padding = egui::vec2(7.0, 3.0);
+        })
+        .show(|ui| {
+            let screen = ui.ctx().content_rect().size();
+            let width = (screen.x - 18.0).clamp(1.0, 363.0);
+            ui.set_width(width);
+            let background = ui.painter().add(egui::Shape::Noop);
+            let card = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(14, 12)).show(ui, |ui| {
+                ui.set_width((width - 28.0).max(1.0));
+                ui.spacing_mut().interact_size.y =
+                    if compact(ui.ctx()) || ui.input(|i| i.has_touch_screen()) { 44.0 } else { 30.0 };
+                ui.spacing_mut().item_spacing = egui::vec2(5.0, 7.0);
+                let max_height = (screen.y - 44.0).max(64.0);
+                ui.set_max_height(max_height);
+                egui::ScrollArea::vertical()
+                    .max_height(max_height)
+                    .auto_shrink([false, true])
+                    .show(ui, contents);
+            });
+            let key = egui::Id::new("history-plum-gradient");
+            let texture = ui.data(|d| d.get_temp::<egui::TextureHandle>(key)).unwrap_or_else(|| {
+                let gradient =
+                    egui::ColorImage::from_rgb([2, 2], &[41, 36, 59, 33, 31, 49, 31, 30, 47, 24, 28, 41]);
+                let texture = ui.ctx().load_texture("History surface", gradient, egui::TextureOptions::LINEAR);
+                ui.data_mut(|d| d.insert_temp(key, texture.clone()));
+                texture
+            });
+            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+            ui.painter().set(
+                background,
+                egui::epaint::RectShape::filled(card.response.rect, 16, egui::Color32::WHITE)
+                    .with_texture(texture.id(), uv),
+            );
+        });
+    ctx.data_mut(|d| d.insert_temp(id, open));
+    if let Some(panel) = panel {
+        crate::ui::a11y::record_target(&panel.response, "History & playback menu");
+    }
+}
+
 #[inline(never)]
 pub(super) fn history_controls(
     ui: &mut egui::Ui,
+    site: &str,
     t: &mut crate::timeline::Timeline,
     loop_frames: &mut usize,
     max_loop: usize,
     #[cfg(target_arch = "wasm32")] radar_memory_mib: &mut usize,
 ) -> HistoryActions {
+    use egui::{Button, RichText};
+    use egui_phosphor::regular as ph;
+
     let mut result = HistoryActions::default();
+    let height = ui.spacing().interact_size.y;
+    let station =
+        wxdata::sites::site_by_id(site).map_or_else(|| site.to_owned(), |s| format!("{site}  ·  {}", s.city));
     ui.horizontal(|ui| {
-        ui.label("Date:");
-        if ui
-            .add_enabled(
-                t.date > wxdata::level2::ARCHIVE_START,
-                egui::Button::new(egui_phosphor::regular::CARET_LEFT),
-            )
-            .clicked()
-        {
-            if let Some(d) = t.date.pred_opt() {
-                t.date = d;
-                t.following = false;
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.label(RichText::new(station).size(12.0).strong().color(HISTORY_LAVENDER));
+            ui.label(RichText::new("History & playback").strong().size(23.0));
+        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .add_sized([height, height], Button::new(ph::X).frame(false))
+                .named("Close history and playback")
+                .clicked()
+            {
+                ui.close();
             }
-        }
-        // The carets are still the fastest way to step a day, but they
-        // were the *only* way: reaching a storm from years back meant
-        // thousands of clicks. The archive runs to June 1991.
-        let today = chrono::Utc::now().date_naive();
-        if let Some(d) = archive_day_input(ui, t.date) {
-            // Clamp rather than trust the input: neither a calendar
-            // widget nor a typed string knows where the archive starts
-            // or that the future is empty.
-            t.date = d.clamp(wxdata::level2::ARCHIVE_START, today);
-            t.following = t.date >= today;
-        }
-        let is_today = t.date >= chrono::Utc::now().date_naive();
-        if ui
-            .add_enabled(
-                !is_today,
-                egui::Button::new(egui_phosphor::regular::CARET_RIGHT),
-            )
-            .clicked()
-        {
-            if let Some(d) = t.date.succ_opt() {
-                t.date = d;
-            }
-        }
+        });
     });
-    ui.horizontal(|ui| {
-        if ui.button("⏮").on_hover_text("First frame").clicked() {
+    let today = chrono::Utc::now().date_naive();
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Archive date").size(13.0));
+        ui.weak(RichText::new("UTC").monospace().size(10.0));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            let next = ui
+                .add_enabled(t.date < today, Button::new(ph::CARET_RIGHT).min_size(egui::vec2(height, height)))
+                .named("Next archive day")
+                .clicked();
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let calendar = ui.make_persistent_id(Some("archive-day"));
+                ui.data_mut(|d| d.insert_temp(egui::Id::new("history-calendar"), calendar));
+            }
+            let picked = archive_day_input(ui, t.date);
+            let previous = ui
+                .add_enabled(
+                    t.date > wxdata::level2::ARCHIVE_START,
+                    Button::new(ph::CARET_LEFT).min_size(egui::vec2(height, height)),
+                )
+                .named("Previous archive day")
+                .clicked();
+            if let Some(day) = picked {
+                t.date = day.clamp(wxdata::level2::ARCHIVE_START, today);
+                t.following = t.date == today;
+            } else if previous {
+                t.date = t.date.pred_opt().unwrap_or(t.date);
+                t.following = false;
+            } else if next {
+                t.date = t.date.succ_opt().unwrap_or(t.date);
+            }
+        });
+    });
+    egui::Frame::new()
+        .fill(egui::Color32::from_rgb(47, 39, 59))
+        .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(80, 68, 94)))
+        .corner_radius(10)
+        .inner_margin(egui::Margin::symmetric(12, 7))
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new("Playback speed")
+                        .size(13.0)
+                        .strong()
+                        .color(egui::Color32::from_rgb(226, 214, 250)),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new("fps").monospace().size(13.0).color(HISTORY_LAVENDER));
+                    ui.label(RichText::new(format!("{}", t.speed)).size(36.0).strong().color(HISTORY_LAVENDER));
+                });
+            });
+            ui.spacing_mut().slider_width = ui.available_width();
+            let widgets = &mut ui.visuals_mut().widgets;
+            widgets.inactive.bg_fill = HISTORY_EDGE;
+            widgets.inactive.fg_stroke = egui::Stroke::new(3.0, HISTORY_LAVENDER);
+            widgets.hovered.bg_fill = HISTORY_LAVENDER;
+            widgets.active.bg_fill = HISTORY_LAVENDER;
+            ui.visuals_mut().selection.bg_fill = HISTORY_LAVENDER;
+            let slider = ui.add(
+                egui::Slider::new(&mut t.speed, 1.0..=15.0)
+                    .clamping(egui::SliderClamping::Edits)
+                    .step_by(0.5)
+                    .trailing_fill(true)
+                    .handle_shape(egui::style::HandleShape::Circle)
+                    .show_value(false),
+            );
+            crate::ui::a11y::record_target(&slider, "Radar playback speed");
+            slider.widget_info(|| egui::WidgetInfo::slider(true, t.speed as f64, "Radar playback speed"));
+            ui.spacing_mut().interact_size.y = 12.0;
+            ui.horizontal(|ui| {
+                ui.weak(RichText::new("1").monospace().size(10.0));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.weak(RichText::new("15 fps").monospace().size(10.0));
+                });
+            });
+        });
+    ui.horizontal_wrapped(|ui| {
+        if ui.add_sized([height, height], Button::new(ph::SKIP_BACK)).named("First radar frame").clicked() {
             t.go_begin();
         }
-        ui.checkbox(&mut t.loop_enabled, "Loop");
+        let (icon, label) =
+            if t.playing { (ph::PAUSE, "Pause radar history") } else { (ph::PLAY, "Play radar history") };
+        if ui.add_sized([height, height], Button::new(icon).selected(t.playing)).named(label).clicked() {
+            t.toggle_play();
+        }
+        if ui
+            .add(Button::new(format!("{} Loop", ph::REPEAT)).selected(t.loop_enabled))
+            .named_toggle("Loop radar playback", t.loop_enabled)
+            .clicked()
+        {
+            t.loop_enabled = !t.loop_enabled;
+        }
+        let count = ui.menu_button(format!("{} frames", (*loop_frames).clamp(2, max_loop)), |ui| {
+            ui.spacing_mut().interact_size.y = height;
+            egui::ScrollArea::vertical().max_height(220.0).show_rows(ui, height, max_loop - 1, |ui, rows| {
+                for row in rows {
+                    let count = row + 2;
+                    if ui.selectable_value(loop_frames, count, format!("{count} frames")).clicked() {
+                        ui.close();
+                    }
+                }
+            });
+        });
+        count
+            .response
+            .named("Live loop frame count")
+            .on_hover_text("How many of the newest radar volumes to cycle through when live");
+        let mut cuts = t.cut_playback;
+        let response = ui.checkbox(&mut cuts, RichText::new("Play radar cuts").size(12.0));
+        crate::ui::a11y::record_target(&response, "Play radar cuts");
+        if response
+            .on_hover_text(
+                "Step through completed sweeps in collection order, including repeated low-level cuts",
+            )
+            .changed()
+        {
+            t.enable_cut_playback(cuts);
+        }
     });
-    let mut cut_playback = t.cut_playback;
-    if ui
-        .checkbox(&mut cut_playback, "Play radar cuts")
-        .on_hover_text(
-            "Step through completed sweeps in collection order, including repeated low-level cuts",
-        )
-        .changed()
-    {
-        t.enable_cut_playback(cut_playback);
-    }
-    ui.add(
-        egui::Slider::new(&mut t.speed, 1.0..=15.0)
-            .suffix(" fps")
-            .show_value(true),
-    );
-    ui.add(
-        egui::DragValue::new(loop_frames)
-            .range(2..=max_loop)
-            .suffix(" frames"),
-    )
-    .on_hover_text("How many of the newest volumes ▶ cycles through when live");
     #[cfg(target_arch = "wasm32")]
     browser_radar_memory_controls(ui, radar_memory_mib, max_loop);
-    #[cfg(target_arch = "wasm32")]
-    {
-        ui.separator();
+    ui.separator();
+    ui.horizontal_wrapped(|ui| {
+        #[cfg(target_arch = "wasm32")]
         if ui
-            .button("Save this loop offline")
-            .on_hover_text(
-                "Keep this loop's volumes in the browser so it plays \
-                                         with no signal. Archived volumes only \u{2014} the live \
-                                         head is still being written.",
-            )
+            .add(Button::new(format!("{}  Save loop offline", ph::DOWNLOAD_SIMPLE)).frame(false))
+            .named("Save loop offline")
+            .on_hover_text("Save this loop’s archived volumes in this browser for replay without a signal.")
             .clicked()
         {
             result.save_pack = true;
         }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .add(
+                    Button::new(
+                        RichText::new(format!("{}  Return to live", ph::BROADCAST)).color(HISTORY_LAVENDER),
+                    )
+                    .frame(false),
+                )
+                .named("Return to live")
+                .clicked()
+            {
+                result.go_live = true;
+                ui.close();
+            }
+        });
+    });
+    #[cfg(target_arch = "wasm32")]
+    {
         let packs = crate::webcache::known_packs(ui.ctx());
         for p in packs.iter() {
             ui.horizontal(|ui| {
                 if ui.add_enabled(p.available, egui::Button::new(p.label())).clicked() {
                     result.load_pack = Some(p.clone());
                 }
-                if ui.add_enabled(!crate::webcache::is_saving(), egui::Button::new("\u{d7}").small()).on_hover_text("Delete").clicked() {
+                if ui
+                    .add_enabled(!crate::webcache::is_saving(), egui::Button::new("\u{d7}").small())
+                    .on_hover_text("Delete")
+                    .clicked()
+                {
                     result.load_pack = None;
                     crate::webcache::spawn_remove(p.key(), ui.ctx());
                 }
@@ -986,21 +1209,29 @@ pub(super) fn history_controls(
             ui.weak(msg);
         }
     }
-    if ui.button("Return to live").clicked() {
-        result.go_live = true;
-        ui.close();
-    }
     result
 }
 
 #[cfg(target_arch = "wasm32")]
 pub(super) fn browser_radar_memory_controls(ui: &mut egui::Ui, memory_mib: &mut usize, max_loop: usize) {
-    ui.label("Browser radar memory");
-    ui.horizontal(|ui| {
-        for mib in [192, 384, 768] {
-            ui.selectable_value(memory_mib, mib, format!("{mib} MiB"));
-        }
+    ui.label(egui::RichText::new("Browser radar memory").size(13.0));
+    egui::Frame::new().fill(ui.visuals().extreme_bg_color).inner_margin(3).corner_radius(7).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        let width = (ui.available_width() - 6.0) / 3.0;
+        let height = ui.spacing().interact_size.y;
+        ui.horizontal(|ui| {
+            for mib in [192, 384, 768] {
+                let label = format!("{mib} MiB");
+                let selected = *memory_mib == mib;
+                let button = egui::Button::new(&label).selected(selected).frame(selected);
+                let button = if selected {
+                    button.fill(ui.visuals().selection.bg_fill).stroke(ui.visuals().selection.stroke)
+                } else { button };
+                if ui.add_sized([width.max(54.0), height], button).named_toggle(&label, selected)
+                    .on_hover_text(format!("Up to {max_loop} frames at the current budget. More memory permits longer loops and downloads more data.")).clicked() {
+                    *memory_mib = mib;
+                }
+            }
+        });
     });
-    ui.weak(format!("Up to {max_loop} frames at this station. More memory allows longer loops."));
-    ui.weak("Longer loops download more data and fill in behind the latest scan.");
 }

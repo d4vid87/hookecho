@@ -204,7 +204,7 @@ impl HookEchoApp {
         modes.next().is_none().then(|| first.animation_source())
     }
 
-    fn sync_zeta_animation_speed(&mut self, ctx: &egui::Context) {
+    pub(super) fn sync_animation_speed(&mut self, ctx: &egui::Context) {
         let key = egui::Id::new(("zeta_animation_source", self.active));
         let current = self.zeta_animation_family();
         let previous =
@@ -240,7 +240,6 @@ impl HookEchoApp {
     pub(super) fn zeta_workspace_controls(&mut self, ctx: &egui::Context) {
         use crate::render::FieldLayer as F;
         use egui_phosphor::regular as ph;
-        self.sync_zeta_animation_speed(ctx);
         let menu_id = egui::Id::new(MENU_ID);
         let mut menu_open = ctx.data_mut(|d| d.get_temp::<bool>(menu_id).unwrap_or(false));
         let logo = crate::icon::texture(ctx, 128);
@@ -887,7 +886,7 @@ impl HookEchoApp {
                 self.views[self.active].camera.center = camera.center;
                 self.views[self.active].camera.zoom = camera.zoom;
             }
-            self.sync_zeta_animation_speed(ctx);
+            self.sync_animation_speed(ctx);
             if speeds_before != self.settings.source_animation_speeds {
                 self.request_settings_save();
             }
@@ -902,7 +901,7 @@ impl HookEchoApp {
             }
             self.views[self.active].show_radar = false;
             self.set_basemap(style);
-            self.sync_zeta_animation_speed(ctx);
+            self.sync_animation_speed(ctx);
             self.panel_open = false;
             self.show_alert_panel = false;
             self.drawer.show_search();

@@ -141,7 +141,7 @@ impl Default for Timeline {
             playhead: 0,
             following: true,
             playing: false,
-            speed: 4.0,
+            speed: crate::settings::DEFAULT_PLAYBACK_FPS,
             loop_enabled: true,
             live_window: 10,
             frames_key: None,
@@ -877,6 +877,11 @@ mod tests {
         // Still nothing to pace with an empty frame list, even once "playing".
         t.playing = true;
         assert!(t.time_to_next_frame().is_none());
+    }
+
+    #[test]
+    fn default_playback_advances_one_frame_per_second() {
+        assert_eq!(Timeline::default().frame_interval(), Duration::from_secs(1));
     }
 
     #[test]

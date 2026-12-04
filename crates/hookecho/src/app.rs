@@ -6393,7 +6393,7 @@ impl HookEchoApp {
                         app.analyst_open = snapshot.analyst;
                         for (i, view) in app.views.iter_mut().enumerate() {
                             view.timeline.playing = snapshot.playing.get(i).copied().unwrap_or(false);
-                            view.timeline.speed = snapshot.speed.get(i).copied().unwrap_or(4.0);
+                            view.timeline.speed = snapshot.speed.get(i).copied().unwrap_or(crate::settings::DEFAULT_PLAYBACK_FPS);
                             view.timeline.loop_enabled = snapshot.loop_enabled.get(i).copied().unwrap_or(true);
                         }
                         app.recovery_json = Some(json);
@@ -29185,19 +29185,18 @@ fn archive_day_input(ui: &mut egui::Ui, date: chrono::NaiveDate) -> Option<chron
 /// because a half-typed date is not something the app has any use for.
 #[cfg(target_arch = "wasm32")]
 fn archive_day_input(ui: &mut egui::Ui, date: chrono::NaiveDate) -> Option<chrono::NaiveDate> {
-    let id = egui::Id::new("archive-day-text");
-    let shown = date.format("%Y-%m-%d").to_string();
-    let mut buf: String = ui
-        .data_mut(|d| d.get_temp(id))
-        .unwrap_or_else(|| shown.clone());
-    // Someone else moved the day (a caret, a deep link): follow it rather than argue.
-    if !buf.starts_with(&shown[..4]) && chrono::NaiveDate::parse_from_str(&buf, "%Y-%m-%d").is_ok()
-    {
-        buf = shown.clone();
+    let id = ui.make_persistent_id("archive-day-text");
+    let (previous, mut buf) = ui.data(|d| d.get_temp::<(chrono::NaiveDate, String)>(id))
+        .unwrap_or_else(|| (date, date.to_string()));
+    if previous != date {
+        buf = date.to_string();
     }
+    let padding = ((ui.spacing().interact_size.y - ui.text_style_height(&egui::TextStyle::Monospace)) / 2.0)
+        .ceil().max(0.0) as i8;
     let resp = ui
         .add(
             egui::TextEdit::singleline(&mut buf)
+                .margin(egui::Margin::symmetric(3, padding))
                 .desired_width(84.0)
                 .font(egui::TextStyle::Monospace),
         )
@@ -29205,13 +29204,31 @@ fn archive_day_input(ui: &mut egui::Ui, date: chrono::NaiveDate) -> Option<chron
             "Archive days are UTC days — the S3 buckets are bucketed that way. \
              Type YYYY-MM-DD; the archive starts 1991-06-05.",
         );
-    let out = chrono::NaiveDate::parse_from_str(&buf, "%Y-%m-%d")
-        .ok()
-        .filter(|d| *d != date);
-    ui.data_mut(|d| d.insert_temp(id, buf));
-    // Only commit on a complete, parseable date — otherwise every keystroke mid-typing would
-    // send the timeline somewhere.
-    resp.changed().then_some(out).flatten()
+    crate::ui::a11y::record_target(&resp, "Archive date in UTC");
+    let out = if resp.changed() {
+        parse_archive_day(&buf).filter(|d| *d != date)
+    } else {
+        None
+    };
+    if !resp.has_focus() && out.is_none() {
+        buf = date.to_string();
+    }
+    ui.data_mut(|d| d.insert_temp(id, (date, buf)));
+    out
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn parse_archive_day(input: &str) -> Option<chrono::NaiveDate> {
+    let date = chrono::NaiveDate::parse_from_str(input, "%Y-%m-%d").ok()?;
+    (date.to_string() == input).then_some(date)
+}
+
+#[test]
+fn typed_archive_day_requires_a_complete_utc_date() {
+    assert_eq!(parse_archive_day("2024-02-29"), chrono::NaiveDate::from_ymd_opt(2024, 2, 29));
+    for partial in ["2024", "2024-0", "2024-02-", "2024-02-2", "2024-2-29", "2023-02-29"] {
+        assert_eq!(parse_archive_day(partial), None, "{partial}");
+    }
 }
 
 /// A chrono date as a jiff one, for `egui_extras`'s date picker.

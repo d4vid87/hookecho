@@ -8,6 +8,13 @@ Tested `main` builds publish as immutable main releases. Named entries below
 record major updates; versioned entries match GitHub tags. Older releases stay
 available for rollback.
 
+## Aurora Glass playback controls - 2026-12-03 (rolling release)
+
+- The History & playback menu uses the Aurora Glass design. The selected radar
+  station, archive date, and playback speed are easier to find together.
+- New radar, MRMS, satellite, and forecast loops default to one frame per second.
+  HookEcho honors previously saved speeds for each source.
+
 ## Bold warning contours - 2026-12-02 (rolling release)
 
 - Draw storm-scale warnings with bold, unfilled boundaries so reflectivity stays
