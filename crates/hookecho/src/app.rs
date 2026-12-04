@@ -11940,24 +11940,59 @@ impl HookEchoApp {
     }
 
     fn open_alert_popup(&mut self, id: &str) {
-        let mut seen = std::collections::HashSet::new();
-        let mut cards: Vec<ui::warning_window::WarnCard> = self
+        if let Some(card) = self
             .active_alert_features()
             .iter()
-            .filter_map(|f| f.alert.as_ref().map(|a| (a, f.stroke)))
-            .filter(|(a, _)| a.id == id && seen.insert(a.id.clone()))
-            .map(|(a, color)| ui::warning_window::WarnCard {
-                info: a.clone(),
-                color,
-            })
-            .collect();
-        ui::warning_window::sort_cards(&mut cards);
-        if !cards.is_empty() {
+            .find(|feature| feature.alert.as_ref().is_some_and(|alert| alert.id == id))
+            .and_then(ui::warning_window::WarnCard::from_feature)
+        {
             self.detail = None;
+            if self.show_alert_panel {
+                self.panel_open = false;
+            }
             self.warning_popup = Some(ui::warning_window::WarningPopup {
-                cards,
+                cards: vec![card],
                 selected: Some(0),
             });
+        }
+    }
+
+    fn alert_margin(&mut self, root: &mut egui::Ui) {
+        use ui::warning_window::MarginAction as Action;
+
+        let tz = self.active_tz();
+        let Some(popup) = self.warning_popup.as_mut() else { return };
+        let (action, sheet) = ui::warning_window::show(root, popup, tz);
+        self.mobile_occlusion.extend(sheet);
+        match action {
+            Action::None => {}
+            Action::Close => self.warning_popup = None,
+            Action::AllAlerts => {
+                self.warning_popup = None;
+                self.panel_open = true;
+                self.show_alert_panel = true;
+                self.panel_section = PanelSection::Alerts;
+            }
+            Action::ShowArea((west, south, east, north)) => {
+                use crate::render::mercator::lonlat_to_world;
+                let lo = lonlat_to_world(west, north);
+                let hi = lonlat_to_world(east, south);
+                let panes = pane_rects(root.available_rect_before_wrap(), self.views.len());
+                let viewport = panes.get(self.active).map_or(self.chrome_rect, |rect| *rect);
+                let fit = (f64::from(viewport.width()) / (hi.0 - lo.0).max(1e-8))
+                    .min(f64::from(viewport.height()) / (hi.1 - lo.1).max(1e-8));
+                let view = &mut self.views[self.active];
+                view.camera.center = (((lo.0 + hi.0) / 2.0).rem_euclid(1.0), (lo.1 + hi.1) / 2.0);
+                view.camera.zoom = (fit * 0.75 / 256.0).log2().clamp(1.0, 12.0);
+                view.camera_motion.cancel();
+                view.recenter_on_ready = false;
+                if sheet.is_some() {
+                    self.warning_popup = None;
+                }
+            }
+        }
+        if !matches!(action, Action::None) {
+            root.ctx().request_repaint();
         }
     }
 
@@ -17120,23 +17155,19 @@ impl HookEchoApp {
                                     let mut seen = std::collections::HashSet::new();
                                     let mut cards: Vec<ui::warning_window::WarnCard> = hits
                                         .iter()
-                                        .filter_map(|f| f.alert.as_ref().map(|a| (a, f.stroke)))
-                                        .filter(|(a, _)| seen.insert(a.id.clone()))
-                                        .map(|(a, color)| ui::warning_window::WarnCard {
-                                            info: a.clone(),
-                                            color,
-                                        })
+                                        .filter(|f| f.alert.as_ref().is_some_and(|alert| seen.insert(alert.id.as_str())))
+                                        .filter_map(|feature| ui::warning_window::WarnCard::from_feature(feature))
                                         .collect();
                                     ui::warning_window::sort_cards(&mut cards);
                                     if !cards.is_empty() {
                                         self.detail = None;
-                                        // Open straight to the full bulletin of the top alert; the
-                                        // Back button reveals the stack when polygons overlap.
+                                        // Open the top alert, with the rest of the overlap available inside the margin.
                                         self.warning_popup =
                                             Some(ui::warning_window::WarningPopup {
                                                 cards,
                                                 selected: Some(0),
                                             });
+                                        ctx.request_repaint();
                                     } else if hits
                                         .iter()
                                         .any(|f| f.kind == overlay::FeatureKind::TropicalCone)
@@ -25648,6 +25679,11 @@ impl eframe::App for HookEchoApp {
             || (self.settings.radar_workspace && ctx.data_mut(|d| {
                 d.get_temp::<bool>(egui::Id::new("zeta_workspace_menu")).unwrap_or(false)
             }));
+        if !blocking_surface && self.warning_popup.is_some()
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            self.warning_popup = None;
+        }
         if !blocking_surface && hotkeys::search_requested(ctx) {
             self.apply_action(BindableAction::CommandSearch, ctx);
         }
@@ -25739,6 +25775,8 @@ impl eframe::App for HookEchoApp {
             self.sidebar_focus_search = false;
         }
         if !bare {
+            self.alert_margin(root);
+            self.chrome_rect = root.available_rect_before_wrap();
             // The phone draws its own top strips and back wiring first, and can ask for the rest
             // to be skipped entirely (the hide-all-chrome eye). Desktop draws the window frame
             // first instead: its drag strip covers the top edge, and everything after it takes
@@ -26766,11 +26804,6 @@ impl eframe::App for HookEchoApp {
         self.follow_badge(ctx);
         if !self.obs_mode {
             self.chase_hud(ctx);
-        }
-        if let Some(popup) = &mut self.warning_popup {
-            if !ui::warning_window::show(ctx, popup, &mut self.popovers) {
-                self.warning_popup = None;
-            }
         }
         let tz = self.active_tz();
         if let Some((station_id, (lon, lat))) = self.views[self.active].site.as_deref()

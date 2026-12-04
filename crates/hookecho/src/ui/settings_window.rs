@@ -199,6 +199,11 @@ impl SettingsWindow {
         self.requested_page = Some((Tab::Alerts, AlertTab::Notify));
     }
 
+    pub(crate) fn open_appearance(&mut self) {
+        self.open = true;
+        self.requested_page = Some((Tab::Appearance, AlertTab::default()));
+    }
+
     /// `palettes` is read-only here (for parse-error badges); edits go through `settings` and
     /// the app reloads tables via the settings dirty-diff.
     #[allow(clippy::too_many_arguments)] // Settings and live map filters have separate owners.

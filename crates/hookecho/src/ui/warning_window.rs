@@ -1,18 +1,41 @@
-//! Warning window: a click on a warning/watch polygon opens a stack of alert cards; clicking a
-//! card opens the official bulletin directly in a scrollable glass reading panel.
+//! Map Margin places the bulletin beside the radar on desktop and at the bottom on phones.
 
-use wxdata::overlay::AlertInfo;
+use egui::{Color32, Frame, Margin, RichText, Ui};
+use egui_phosphor::regular as ph;
+use wxdata::overlay::{AlertInfo, FeatureKind, GeoFeature};
+use wxdata::tz::Tz;
 
-/// One card in the stack: the alert plus its polygon stroke color.
+use crate::ui::{a11y::Named as _, m3, style};
+
+type Bounds = (f64, f64, f64, f64);
+
 pub struct WarnCard {
     pub info: AlertInfo,
-    pub color: [u8; 4],
+    color: [u8; 4],
+    bounds: Option<Bounds>,
+    kind: FeatureKind,
 }
 
-/// The open warning popup: deduped alert cards, plus which one is drilled into.
+impl WarnCard {
+    pub(crate) fn from_feature(feature: &GeoFeature) -> Option<Self> {
+        Some(Self {
+            info: feature.alert.as_ref()?.clone(),
+            color: feature.stroke,
+            bounds: feature.bbox(),
+            kind: feature.kind,
+        })
+    }
+}
+
 pub struct WarningPopup {
     pub cards: Vec<WarnCard>,
     pub selected: Option<usize>,
+}
+
+impl Drop for WarningPopup {
+    fn drop(&mut self) {
+        crate::speech::stop_bulletin();
+    }
 }
 
 pub fn sort_cards(cards: &mut [WarnCard]) {
@@ -24,218 +47,378 @@ pub fn sort_cards(cards: &mut [WarnCard]) {
     });
 }
 
-/// Show the warning window. Returns `false` when it should close.
-pub fn show(
-    ctx: &egui::Context,
+#[derive(Default)]
+pub(crate) enum MarginAction {
+    #[default]
+    None,
+    Close,
+    AllAlerts,
+    ShowArea(Bounds),
+}
+
+pub(crate) fn show(
+    root: &mut Ui,
     popup: &mut WarningPopup,
-    popovers: &mut crate::ui::popover::Popovers,
-) -> bool {
-    let mut open = true;
-    let mut close = false;
-    popovers
-        .card(ctx, "warning", egui::Window::new("Weather alerts"))
-        .open(&mut open)
-        .frame(crate::ui::popover::glass_frame(ctx))
-        .collapsible(false)
-        .title_bar(false)
-        .default_size([460.0, 520.0])
-        .show(ctx, |ui| {
+    tz: Option<Tz>,
+) -> (MarginAction, Option<egui::Rect>) {
+    let ctx = root.ctx().clone();
+    let field = root.available_rect_before_wrap();
+    let theme = root.visuals();
+    let surface = theme.panel_fill.to_opaque();
+    let border = theme.window_stroke;
+    let mut action = MarginAction::None;
+    let mut body = |ui: &mut Ui| {
+        action = content(ui, popup, tz);
+    };
+    if ctx.content_rect().width() < 600.0 {
+        let height = (field.height() * 0.64).ceil();
+        let response = egui::Area::new(egui::Id::new("map_margin_sheet"))
+            .order(egui::Order::Foreground)
+            .fade_in(false)
+            .fixed_pos(egui::pos2(field.left(), field.bottom() - height))
+            .show(&ctx, |ui| {
+                Frame::new()
+                    .fill(surface)
+                    .stroke(border)
+                    .corner_radius(egui::CornerRadius {
+                        nw: 14,
+                        ne: 14,
+                        sw: 0,
+                        se: 0,
+                    })
+                    .show(ui, |ui| {
+                        ui.set_width((field.width() - 2.0 * border.width).max(0.0));
+                        ui.set_height((height - 2.0 * border.width).max(0.0));
+                        body(ui);
+                    });
+            });
+        (action, Some(response.response.rect))
+    } else {
+        let width = (field.width() * 0.29).clamp(300.0, 404.0);
+        egui::Panel::right("map_margin")
+            .exact_size(width)
+            .resizable(false)
+            .frame(Frame::new().fill(surface).stroke(border))
+            .show(root, body);
+        (action, None)
+    }
+}
+
+fn band_fill(ui: &Ui) -> Color32 {
+    let visual = ui.visuals();
+    let tint = if visual.dark_mode {
+        Color32::from_rgba_unmultiplied(96, 153, 190, 36)
+    } else {
+        Color32::from_rgba_unmultiplied(47, 88, 124, 24)
+    };
+    m3::blend(visual.panel_fill, tint).to_opaque()
+}
+
+fn caption(ui: &mut Ui, text: &str) {
+    ui.label(RichText::new(text).size(style::FONT_SM).strong().weak());
+}
+
+fn group_label(kind: FeatureKind) -> (&'static str, &'static str) {
+    match kind {
+        FeatureKind::Warning => ("WARNING", ph::WARNING),
+        FeatureKind::Watch | FeatureKind::WatchBox => ("WATCH", ph::CLOCK),
+        FeatureKind::Advisory => ("ADVISORY", ph::INFO),
+        _ => ("BULLETIN", ph::INFO),
+    }
+}
+
+fn category_color(ui: &Ui, color: [u8; 4]) -> Color32 {
+    let color = Color32::from_rgb(color[0], color[1], color[2]);
+    if ui.visuals().dark_mode {
+        m3::blend(color, Color32::from_white_alpha(100))
+    } else {
+        m3::blend(color, Color32::from_black_alpha(165))
+    }
+}
+
+fn content(ui: &mut Ui, popup: &mut WarningPopup, tz: Option<Tz>) -> MarginAction {
+    let mut action = MarginAction::None;
+    let selected = popup.selected.and_then(|i| popup.cards.get(i));
+    let category = selected.map(|card| {
+        let (label, glyph) = group_label(card.kind);
+        (format!("{glyph}  {label}"), category_color(ui, card.color))
+    });
+    let compact = ui.ctx().content_rect().width() < 600.0;
+    let minimum = if compact { 44.0 } else { 30.0 };
+    let available = ui.available_size_before_wrap();
+    let inset = if compact { 14 } else { 18 };
+    Frame::new()
+        .fill(band_fill(ui))
+        .inner_margin(Margin::symmetric(inset, 12))
+        .show(ui, |ui| {
+            ui.set_width((available.x - 2.0 * f32::from(inset)).max(1.0));
             ui.horizontal(|ui| {
-                ui.weak("WEATHER ALERT");
+                if let Some((text, color)) = &category {
+                    ui.label(
+                        RichText::new(text)
+                            .size(style::FONT_SM)
+                            .strong()
+                            .color(*color),
+                    );
+                } else {
+                    caption(ui, "WEATHER ALERTS");
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    close = ui.button("Close ×").clicked();
+                    if ui
+                        .add_sized([minimum, minimum], egui::Button::new(ph::X))
+                        .named("Close alert panel")
+                        .clicked()
+                    {
+                        action = MarginAction::Close;
+                    }
+                    if ui
+                        .add_sized([0.0, minimum], egui::Button::new("‹ All alerts"))
+                        .named("All alerts")
+                        .clicked()
+                    {
+                        action = MarginAction::AllAlerts;
+                    }
                 });
             });
-            match popup.selected {
-                Some(i) if i < popup.cards.len() => {
-                    detail_view(ui, &popup.cards, i, &mut popup.selected)
-                }
-                _ => stack_view(ui, &popup.cards, &mut popup.selected),
+            let title = selected.map_or("Alerts at this point", |card| &card.info.event);
+            ui.add(
+                egui::Label::new(
+                    RichText::new(title)
+                        .size(if compact { 26.0 } else { 30.0 })
+                        .strong(),
+                )
+                .wrap(),
+            );
+            if let Some(source) = selected.and_then(|card| card.info.provenance.as_ref()) {
+                ui.label(
+                    RichText::new(match &source.issuer {
+                        Some(issuer) if issuer != &source.distribution => {
+                            format!("{issuer} · {}", source.distribution)
+                        }
+                        _ => source.distribution.clone(),
+                    })
+                    .small()
+                    .weak(),
+                );
             }
         });
-    open && !close
-}
-
-fn stack_view(ui: &mut egui::Ui, cards: &[WarnCard], selected: &mut Option<usize>) {
-    egui::ScrollArea::vertical().show(ui, |ui| {
-        for (i, card) in cards.iter().enumerate() {
-            let a = &card.info;
-            let resp = egui::Frame::new()
-                .fill(ui.visuals().faint_bg_color)
-                .stroke(egui::Stroke::new(1.0, color32(card.color)))
-                .corner_radius(egui::CornerRadius::same(6))
-                .inner_margin(egui::Margin::same(8))
-                .show(ui, |ui| {
-                    // Colored header strip + event name.
-                    ui.horizontal(|ui| {
-                        let (rect, _) =
-                            ui.allocate_exact_size(egui::vec2(6.0, 16.0), egui::Sense::hover());
-                        ui.painter().rect_filled(rect, 1.0, color32(card.color));
-                        ui.strong(&a.event);
+    if let Some(card) = selected {
+        if card
+            .info
+            .expires
+            .is_some_and(|expires| expires > chrono::Utc::now())
+        {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs(15));
+        }
+        let reading = crate::speech::reading_bulletin();
+        if reading {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(200));
+        }
+        let has_text =
+            !card.info.description.trim().is_empty() || !card.info.instruction.trim().is_empty();
+        let footer = minimum + 20.0;
+        let height = (available.y - (ui.cursor().top() - ui.max_rect().top()) - footer).max(0.0);
+        egui::ScrollArea::vertical()
+            .id_salt((&card.info.id, "map_margin"))
+            .max_height(height)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                Frame::new()
+                    .inner_margin(Margin::symmetric(inset, 13))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width().max(1.0));
+                        if popup.cards.len() > 1
+                            && ui
+                                .button(format!("{} overlapping alerts", popup.cards.len()))
+                                .clicked()
+                        {
+                            crate::speech::stop_bulletin();
+                            popup.selected = None;
+                        }
+                        bulletin_body(ui, &card.info, tz);
                     });
-                    // Summary line: hail · wind · countdown.
-                    let mut bits: Vec<String> = Vec::new();
-                    if let Some(h) = a.max_hail_in {
-                        bits.push(format!("{h:.2}\" hail"));
+            });
+        Frame::new()
+            .fill(band_fill(ui))
+            .inner_margin(Margin::symmetric(inset, 7))
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if let Some(bounds) = card.bounds {
+                        if ui
+                            .add_sized(
+                                [0.0, minimum],
+                                egui::Button::new(format!("{} Show on map", ph::MAP_PIN)),
+                            )
+                            .named("Show on map")
+                            .clicked()
+                        {
+                            action = MarginAction::ShowArea(bounds);
+                        }
                     }
-                    if let Some(w) = &a.max_wind {
-                        bits.push(w.clone());
+                    let label = if reading {
+                        "Stop reading"
+                    } else {
+                        "Read aloud"
+                    };
+                    if has_text
+                        && ui
+                            .add_sized(
+                                [0.0, minimum],
+                                egui::Button::new(format!("{} {label}", ph::SPEAKER_HIGH)),
+                            )
+                            .named(label)
+                            .clicked()
+                    {
+                        if reading {
+                            crate::speech::stop_bulletin();
+                        } else {
+                            crate::speech::read_bulletin(format!(
+                                "{}. {}. {}\n{}",
+                                card.info.event,
+                                card.info.area,
+                                card.info.description,
+                                card.info.instruction
+                            ));
+                        }
                     }
-                    bits.push(countdown(a));
-                    ui.label(bits.join("  ·  "));
-                    if !a.area.is_empty() {
-                        ui.add(
-                            egui::Label::new(egui::RichText::new(&a.area).weak().small())
-                                .truncate(),
-                        );
+                });
+            });
+    } else {
+        egui::ScrollArea::vertical()
+            .id_salt("overlapping_alerts")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                for (i, card) in popup.cards.iter().enumerate() {
+                    let text = format!("{}\n{}", card.info.event, countdown(&card.info));
+                    if ui
+                        .add_sized([ui.available_width(), 50.0], egui::Button::new(text).wrap())
+                        .named(&card.info.event)
+                        .clicked()
+                    {
+                        popup.selected = Some(i);
                     }
-                })
-                .response;
-            if resp.interact(egui::Sense::click()).clicked() {
-                *selected = Some(i);
-            }
-            ui.add_space(4.0);
-        }
-    });
-}
-
-fn detail_view(ui: &mut egui::Ui, cards: &[WarnCard], index: usize, selected: &mut Option<usize>) {
-    let card = &cards[index];
-    let a = &card.info;
-    ui.horizontal(|ui| {
-        if ui.button("‹ All alerts").clicked() {
-            *selected = None;
-        }
-        ui.label(countdown(a));
-    });
-    if cards.len() > 1 {
-        let mut choice = index;
-        egui::ComboBox::from_id_salt("overlapping_alerts")
-            .selected_text(format!("Alert {} of {}", index + 1, cards.len()))
-            .show_ui(ui, |ui| {
-                for (i, item) in cards.iter().enumerate() {
-                    ui.selectable_value(&mut choice, i, &item.info.event);
                 }
             });
-        *selected = Some(choice);
     }
-    ui.add_space(12.0);
-    let icon = if a.event.contains("Statement") {
-        egui_phosphor::regular::INFO
+    action
+}
+
+fn bulletin_body(ui: &mut Ui, alert: &AlertInfo, tz: Option<Tz>) {
+    caption(ui, "AFFECTED AREA");
+    ui.label(if alert.area.is_empty() {
+        "Affected area unavailable"
     } else {
-        egui_phosphor::regular::WARNING
-    };
-    ui.horizontal_wrapped(|ui| {
-        ui.label(
-            egui::RichText::new(icon)
-                .size(28.0)
-                .color(color32(card.color)),
-        );
-        ui.label(egui::RichText::new(&a.event).size(26.0).strong());
+        &alert.area
     });
-    if !a.headline.is_empty() && a.headline != a.event {
-        ui.label(&a.headline);
+
+    let mut measurements = Vec::new();
+    if let Some(hail) = alert.max_hail_in {
+        measurements.push((format!("{hail:.2} in"), "Hail"));
     }
-    egui::Frame::new()
-        .fill(ui.visuals().faint_bg_color)
-        .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
-        .corner_radius(crate::ui::style::RADIUS_SM)
-        .inner_margin(10)
-        .show(ui, |ui| {
-            ui.label(egui::RichText::new("ALERT SUMMARY").small().weak());
-            ui.label(if a.area.is_empty() {
-                "Affected area unavailable"
-            } else {
-                &a.area
+    if let Some(wind) = &alert.max_wind {
+        measurements.push((wind.clone(), "Wind"));
+    }
+    if let Some(detection) = &alert.tornado_detection {
+        measurements.push((detection.clone(), "Tornado detection"));
+    }
+    if let Some(damage) = &alert.damage_threat {
+        measurements.push((damage.clone(), "Damage threat"));
+    }
+    if !measurements.is_empty() {
+        ui.add_space(7.0);
+        Frame::new()
+            .fill(band_fill(ui))
+            .corner_radius(style::RADIUS_SM)
+            .inner_margin(9)
+            .show(ui, |ui| {
+                ui.columns(2, |columns| {
+                    for (i, (value, label)) in measurements.iter().enumerate() {
+                        let column = &mut columns[i % 2];
+                        column.label(RichText::new(value).strong().size(style::FONT_LG));
+                        column.small(*label);
+                    }
+                });
             });
-            ui.label(a.expires.map_or_else(
-                || "Validity unavailable".to_string(),
-                |expires| format!("Valid until {}", expires.format("%b %-d · %H:%M UTC")),
-            ));
-            let mut hazards = Vec::new();
-            if let Some(w) = &a.max_wind {
-                hazards.push(format!("Wind {w}"));
-            }
-            if let Some(h) = a.max_hail_in {
-                hazards.push(format!("Hail {h:.2} in"));
-            }
-            if let Some(d) = &a.damage_threat {
-                hazards.push(format!("Damage {d}"));
-            }
-            ui.label(if hazards.is_empty() {
-                "Hazard details unavailable".to_string()
-            } else {
-                hazards.join(" · ")
-            });
-            ui.label(a.source.as_deref().map_or_else(
-                || "Source details unavailable".to_string(),
-                |source| format!("Source: {source}"),
-            ));
-        });
-    ui.add_space(12.0);
-    ui.separator();
-    if !a.description.is_empty() && ui.button("Read official bulletin aloud").clicked() {
-        crate::speech::enable();
-        crate::speech::speak(&format!(
-            "{}. {}. {}\n{}",
-            a.event, a.area, a.description, a.instruction
+    }
+
+    ui.add_space(8.0);
+    caption(ui, "TIMING");
+    if let Some(sent_at) = alert.sent_at {
+        ui.label(format!(
+            "Issued {}",
+            crate::timefmt::fmt_date_clock(sent_at, tz)
         ));
     }
-    ui.label(egui::RichText::new("Official bulletin").size(18.0).strong());
-    ui.add_space(6.0);
-    egui::ScrollArea::vertical()
-        .id_salt((&a.id, "bulletin"))
-        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
-        // A fixed reading viewport must not grow with the window's previous content size.
-        .max_height((ui.ctx().content_rect().height() * 0.4).clamp(120.0, 360.0))
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            if !a.area.is_empty() {
-                ui.strong(&a.area);
-                ui.add_space(10.0);
-            }
-            ui.horizontal_wrapped(|ui| {
-                if let Some(w) = &a.max_wind {
-                    ui.label(format!("Wind: {w}"));
-                }
-                if let Some(h) = a.max_hail_in {
-                    ui.label(format!("Hail: {h:.2} in"));
-                }
-                if let Some(d) = &a.damage_threat {
-                    ui.label(format!("Damage threat: {d}"));
-                }
-                if let Some(t) = &a.tornado_detection {
-                    ui.label(format!("Tornado: {t}"));
-                }
+    if let Some(expires) = alert.expires {
+        ui.label(format!(
+            "Until {} · {}",
+            crate::timefmt::fmt_date_clock(expires, tz),
+            countdown(alert)
+        ));
+    } else {
+        ui.weak("Expiry unavailable");
+    }
+    if let Some(impact) = impact_excerpt(&alert.description) {
+        ui.add_space(8.0);
+        Frame::new()
+            .fill(band_fill(ui))
+            .corner_radius(style::RADIUS_SM)
+            .inner_margin(9)
+            .show(ui, |ui| {
+                caption(ui, "EXPECTED IMPACT");
+                ui.label(impact);
             });
-            if a.description.is_empty() {
-                ui.weak(
-                    "The source provides the watch area and timing, but no official bulletin text.",
-                );
-                return;
+    }
+    if !alert.instruction.trim().is_empty() {
+        ui.add_space(8.0);
+        caption(ui, "PREPAREDNESS ACTIONS");
+        ui.label(&alert.instruction);
+    }
+    ui.add_space(8.0);
+    ui.separator();
+    // Keep long source text one tap away. Official instructions and impact stay visible above.
+    let disclosure = egui::CollapsingHeader::new("Official bulletin")
+        .id_salt(&alert.id)
+        .show(ui, |ui| {
+            if !alert.headline.trim().is_empty() && alert.headline != alert.event {
+                ui.strong(&alert.headline);
             }
-            let mut body = a.description.clone();
-            if !a.instruction.is_empty() {
-                body.push_str("\n\nPRECAUTIONARY/PREPAREDNESS ACTIONS...\n");
-                body.push_str(&a.instruction);
-            }
-            ui.add(egui::Label::new(egui::RichText::new(body).size(16.0)).wrap());
-            if let Some(source) = &a.source {
-                ui.add_space(10.0);
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(format!("Reported source: {source}")).small(),
-                    )
-                    .wrap(),
-                );
+            if !alert.description.trim().is_empty() {
+                ui.add(egui::Label::new(&alert.description).wrap());
+            } else {
+                ui.weak("The source did not include bulletin text.");
             }
         });
-    ui.separator();
-    ui.weak(if a.description.is_empty() {
-        "Alert metadata · official bulletin unavailable"
-    } else {
-        "Official alert bulletin · source text as issued"
-    });
+    crate::ui::a11y::record_target(&disclosure.header_response, "Open alert bulletin");
+}
+
+/// Read an actual CAP IMPACT/IMPACTS section. Keep other claims in the official text.
+fn impact_excerpt(text: &str) -> Option<&str> {
+    let mut start = None;
+    let mut end = 0;
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        let trimmed = line.trim_start();
+        if start.is_some() && (trimmed.trim().is_empty() || trimmed.starts_with('*')) {
+            break;
+        }
+        if start.is_none() {
+            let field = trimmed.strip_prefix('*').unwrap_or(trimmed).trim_start();
+            if let Some(value) = field
+                .strip_prefix("IMPACTS...")
+                .or_else(|| field.strip_prefix("IMPACT..."))
+            {
+                start = Some(offset + line.len() - value.len());
+            }
+        }
+        offset += line.len();
+        end = offset;
+    }
+    start
+        .map(|start| text[start..end].trim())
+        .filter(|impact| !impact.is_empty())
 }
 
 /// "Expires in N min" / "Expires in H h M min" / "EXPIRED" from the alert expiry.
@@ -255,22 +438,23 @@ pub(crate) fn countdown(a: &AlertInfo) -> String {
     }
 }
 
-fn color32(c: [u8; 4]) -> egui::Color32 {
-    egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], 255)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn warnings_and_statements_show_bulletin_without_expanding() {
-        for event in ["Special Marine Warning", "Special Weather Statement"] {
+    fn warnings_and_statements_expose_actions_when_the_bulletin_is_collapsed() {
+        for (event, kind, width) in [
+            ("Special Marine Warning", FeatureKind::Warning, 1_280.0),
+            ("Special Weather Statement", FeatureKind::Statement, 390.0),
+        ] {
             let ctx = egui::Context::default();
             let mut popup = WarningPopup {
                 selected: Some(0),
                 cards: vec![WarnCard {
                     color: [240, 160, 60, 255],
+                    bounds: Some((0.0, 0.0, 0.1, 0.1)),
+                    kind,
                     info: AlertInfo {
                         id: event.into(),
                         event: event.into(),
@@ -291,19 +475,26 @@ mod tests {
                     },
                 }],
             };
-            let mut popovers = crate::ui::popover::Popovers::default();
             let mut labels = String::new();
             for _ in 0..3 {
                 let output = ctx.run_ui(
                     egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(
                             egui::Pos2::ZERO,
-                            egui::vec2(1280.0, 900.0),
+                            egui::vec2(width, 800.0),
                         )),
                         ..Default::default()
                     },
                     |ui| {
-                        assert!(show(ui.ctx(), &mut popup, &mut popovers));
+                        let before = ui.available_width();
+                        let (action, sheet) = show(ui, &mut popup, None);
+                        assert!(matches!(action, MarginAction::None));
+                        if let Some(sheet) = sheet {
+                            assert_eq!(ui.available_width(), before);
+                            assert!(sheet.top() > 240.0);
+                        } else {
+                            assert!(ui.available_width() < before - 290.0);
+                        }
                     },
                 );
                 labels = output
@@ -319,22 +510,40 @@ mod tests {
                     .join("\n");
             }
             assert!(labels.contains(event), "{labels}");
-            assert!(
-                labels.contains("Official sample bulletin text."),
-                "{labels}"
-            );
+            assert!(labels.contains("Official bulletin"), "{labels}");
             assert!(
                 labels.contains("Sample preparedness instructions."),
                 "{labels}"
             );
             assert!(labels.contains("Expires"), "{labels}");
+            assert!(labels.contains("Show on map"), "{labels}");
+            assert!(labels.contains("Read aloud"), "{labels}");
         }
+    }
+
+    #[test]
+    fn impact_summary_only_uses_an_explicit_impact_block() {
+        let bulletin = "* WHAT...Heavy snow.\n\n* IMPACTS...Travel may be difficult.\nRoads may be closed.\n* WHEN...Tonight.";
+        assert_eq!(
+            impact_excerpt(bulletin),
+            Some("Travel may be difficult.\nRoads may be closed.")
+        );
+        assert_eq!(
+            impact_excerpt("IMPACT...Hail could damage roofs.\n\nSOURCE...Radar."),
+            Some("Hail could damage roofs.")
+        );
+        assert_eq!(
+            impact_excerpt("Travel may be difficult.\n\n* WHEN...Tonight."),
+            None
+        );
     }
 
     #[test]
     fn overlapping_alerts_put_the_highest_priority_first() {
         let card = |event: &str| WarnCard {
             color: [255; 4],
+            bounds: None,
+            kind: FeatureKind::Warning,
             info: AlertInfo {
                 event: event.into(),
                 id: event.into(),

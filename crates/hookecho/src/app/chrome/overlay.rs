@@ -858,6 +858,8 @@ impl HookEchoApp {
         let mut switch_to = None;
         let mut open_settings = false;
         let mut anchor = None;
+        let board_enabled = self.settings.radar_workspace;
+        let board_open = board_enabled && Self::dispatch_board_open(ctx);
         let width = if phone(ctx) {
             (self.chrome_rect.width() - 20.0).max(280.0)
         } else {
@@ -873,10 +875,19 @@ impl HookEchoApp {
                     if phone(ctx) { ui.spacing_mut().interact_size.y = 44.0; }
                     ui.horizontal(|ui| {
                         let menu = ui.button(egui_phosphor::regular::LIST)
-                            .named_toggle("Show or hide the panel", self.panel_open);
+                            .named_toggle(
+                                if board_enabled { "Open map menu" } else { "Show or hide the panel" },
+                                if board_enabled { board_open } else { self.panel_open },
+                            );
                         anchor = Some(menu.rect);
                         if menu.clicked() {
-                            self.panel_open = !self.panel_open;
+                            if board_enabled {
+                                if !self.dismiss_dispatch_board(ctx) {
+                                    self.open_dispatch_board(ctx);
+                                }
+                            } else {
+                                self.panel_open = !self.panel_open;
+                            }
                         }
                         for (label, mode) in [(if self.analyst_open { "← Back to radar" } else { "Radar" }, ViewMode::Radar), ("Analyst", ViewMode::Analyst)] {
                             if ui.selectable_label(self.analyst_open == (mode == ViewMode::Analyst), label)
@@ -960,6 +971,9 @@ impl HookEchoApp {
         if let Some(mode) = switch_to { self.switch_mode(mode, ctx); }
         if open_settings { self.apply_palette(PaletteAction::OpenWindow(AppWindow::Settings), ctx); }
         self.tour_anchors.menu = anchor;
+        if board_enabled {
+            self.dispatch_board(ctx);
+        }
     }
 
     /// Background picker beside the map.

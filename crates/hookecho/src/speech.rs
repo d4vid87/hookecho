@@ -317,6 +317,7 @@ struct SpeechJob {
     priority: Priority,
     tone: Option<(crate::settings::AlertSound, f32)>,
     lines: Vec<String>,
+    bulletin: bool,
 }
 
 impl SpeechJob {
@@ -332,6 +333,7 @@ impl SpeechJob {
                 .into_iter()
                 .flat_map(|line| split_sentences(&line))
                 .collect(),
+            bulletin: false,
         }
     }
 
@@ -397,6 +399,7 @@ fn interrupts_voice(current: Option<Priority>, next: Priority) -> bool {
 struct NativeQueue {
     jobs: std::collections::VecDeque<SpeechJob>,
     priority: Option<Priority>,
+    reading_bulletin: bool,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -427,6 +430,7 @@ fn speech_worker(queue: &SpeechQueue) {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         state.priority = None;
+        state.reading_bulletin = false;
         while state.jobs.is_empty() {
             state = queue
                 .ready
@@ -435,6 +439,7 @@ fn speech_worker(queue: &SpeechQueue) {
         }
         let job = state.jobs.pop_front().expect("queue was not empty");
         state.priority = Some(job.priority);
+        state.reading_bulletin = job.bulletin;
         let epoch = voice_epoch();
         let tone_epoch = crate::audio::tone_epoch();
         drop(state);
@@ -474,6 +479,11 @@ pub(crate) fn announce(
     lines: Vec<String>,
 ) {
     let job = SpeechJob::new(priority, tone, lines);
+    submit(job);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn submit(job: SpeechJob) {
     if job.is_empty() {
         return;
     }
@@ -482,7 +492,7 @@ pub(crate) fn announce(
         .state
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if interrupts_voice(state.priority, priority) { cancel_voice(); }
+    if interrupts_voice(state.priority, job.priority) { cancel_voice(); }
     enqueue(&mut state.jobs, job);
     queue.ready.notify_one();
 }
@@ -495,12 +505,57 @@ pub fn speak(text: &str) {
     announce(Priority::Background, None, vec![text.to_string()]);
 }
 
+pub(crate) fn read_bulletin(text: String) {
+    enable();
+    stop_bulletin();
+    #[cfg(not(target_arch = "wasm32"))]
+    READ_BULLETIN_REQUESTED.store(true, std::sync::atomic::Ordering::Relaxed);
+    let mut job = SpeechJob::new(Priority::Background, None, vec![text]);
+    job.bulletin = true;
+    submit(job);
+}
+
+pub(crate) fn stop_bulletin() {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        // A closed sheet doesn't wait for a native audio worker it never used.
+        if !READ_BULLETIN_REQUESTED.load(std::sync::atomic::Ordering::Relaxed) { return; }
+        let mut state = speech_queue().state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.jobs.retain(|job| !job.bulletin);
+        if std::mem::take(&mut state.reading_bulletin) { cancel_voice(); }
+    }
+    #[cfg(target_arch = "wasm32")]
+    WEB_QUEUE.with(|queue| {
+        let mut state = queue.borrow_mut();
+        state.jobs.retain(|job| !job.bulletin);
+        if std::mem::take(&mut state.reading_bulletin) { cancel_voice(); }
+    });
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+static READ_BULLETIN_REQUESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn reading_bulletin() -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if !READ_BULLETIN_REQUESTED.load(std::sync::atomic::Ordering::Relaxed) { return false; }
+        let state = speech_queue().state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.reading_bulletin || state.jobs.iter().any(|job| job.bulletin)
+    }
+    #[cfg(target_arch = "wasm32")]
+    { WEB_QUEUE.with(|queue| {
+        let state = queue.borrow();
+        state.reading_bulletin || state.jobs.iter().any(|job| job.bulletin)
+    }) }
+}
+
 #[cfg(target_arch = "wasm32")]
 #[derive(Default)]
 struct WebQueue {
     jobs: std::collections::VecDeque<SpeechJob>,
     running: bool,
     priority: Option<Priority>,
+    reading_bulletin: bool,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -518,12 +573,17 @@ pub(crate) fn announce(
     lines: Vec<String>,
 ) {
     let job = SpeechJob::new(priority, tone, lines);
+    submit(job);
+}
+
+#[cfg(target_arch = "wasm32")]
+fn submit(job: SpeechJob) {
     if job.is_empty() {
         return;
     }
     let start = WEB_QUEUE.with(|queue| {
         let mut queue = queue.borrow_mut();
-        if interrupts_voice(queue.priority, priority) {
+        if interrupts_voice(queue.priority, job.priority) {
             cancel_voice();
         }
         enqueue(&mut queue.jobs, job);
@@ -546,6 +606,7 @@ async fn web_speech_worker() {
             let mut queue = queue.borrow_mut();
             let job = queue.jobs.pop_front();
             queue.priority = job.as_ref().map(|job| job.priority);
+            queue.reading_bulletin = job.as_ref().is_some_and(|job| job.bulletin);
             job
         }) else {
             WEB_QUEUE.with(|queue| queue.borrow_mut().running = false);

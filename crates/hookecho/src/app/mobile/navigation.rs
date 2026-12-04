@@ -76,6 +76,8 @@ impl HookEchoApp {
         let mut mode = None;
         let mut product_anchor = None;
         let mut menu_anchor = None;
+        let board_enabled = self.settings.radar_workspace;
+        let board_open = board_enabled && Self::dispatch_board_open(ctx);
         let header = egui::Area::new("mobile_header".into())
             .order(egui::Order::Foreground)
             .fixed_pos(if radar_focus {
@@ -114,19 +116,23 @@ impl HookEchoApp {
                     let menu = ui
                         .add_sized(
                             [48.0, 48.0],
-                            egui::Button::new(if radar_focus { ph::LIST } else { ph::MAP_PIN })
+                            egui::Button::new(if board_enabled || radar_focus { ph::LIST } else { ph::MAP_PIN })
                                 .fill(if radar_focus { Color32::from_rgb(15, 43, 67) } else { ui.visuals().widgets.inactive.bg_fill })
                                 .stroke(if radar_focus { egui::Stroke::new(1.0, Color32::from_rgb(75, 117, 150)) } else { ui.visuals().widgets.inactive.bg_stroke })
                                 .corner_radius(9.0),
                         )
-                        .named(if radar_focus {
+                        .named_toggle(if board_enabled || radar_focus {
                             "Open map menu"
                         } else {
                             "Custom locations"
-                        });
+                        }, board_open);
                     menu_anchor = Some(menu.rect);
                     if menu.clicked() {
-                        if radar_focus {
+                        if board_enabled {
+                            if !self.dismiss_dispatch_board(ctx) {
+                                self.open_dispatch_board(ctx);
+                            }
+                        } else if radar_focus {
                             #[cfg(target_os = "android")]
                             if crate::platform::quiet_shelf::show(
                                 "Tools",
@@ -406,6 +412,9 @@ impl HookEchoApp {
         }
         if let Some(mode) = mode {
             self.switch_mode(mode, ctx);
+        }
+        if board_enabled {
+            self.dispatch_board(ctx);
         }
     }
 
