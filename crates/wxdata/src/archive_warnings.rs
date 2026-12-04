@@ -37,6 +37,9 @@ pub fn parse(json: &str) -> anyhow::Result<Vec<GeoFeature>> {
             .ok()
             .map(|d| d.with_timezone(&chrono::Utc));
         let issue = get("issue");
+        let sent_at = chrono::DateTime::parse_from_rfc3339(issue)
+            .ok()
+            .map(|d| d.with_timezone(&chrono::Utc));
         // eventid arrives as a number or a string depending on the service version.
         let eventid = props
             .get("eventid")
@@ -59,11 +62,12 @@ pub fn parse(json: &str) -> anyhow::Result<Vec<GeoFeature>> {
             id,
             event: event.clone(),
             headline: event.clone(),
-            area: get("wfo").to_string(),
+            // The archive supplies the footprint and issuing office, but no area name.
+            area: String::new(),
             description: detail.clone(),
             instruction: String::new(),
             provenance: Some(crate::overlay::AlertProvenance::new("Iowa Environmental Mesonet", get("wfo"))),
-            sent_at: None,
+            sent_at,
             expires,
             max_hail_in: None,
             max_wind: None,
@@ -230,6 +234,8 @@ mod tests {
         assert_eq!(tor.title, "Tornado Warning");
         let a = tor.alert.as_ref().unwrap();
         assert_eq!(a.id, "OUN-TO-42-2013-05-20T19:56:00+00:00");
+        assert!(a.area.is_empty());
+        assert_eq!(a.sent_at.unwrap().to_rfc3339(), "2013-05-20T19:56:00+00:00");
         assert!(a.expires.is_some());
         assert_eq!(feats[1].title, "Severe Thunderstorm Warning");
     }

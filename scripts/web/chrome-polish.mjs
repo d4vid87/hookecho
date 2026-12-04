@@ -191,7 +191,7 @@ try {
   }
   report.checks.push('Desktop controls share heights and spacing, corner cards stay separate, and narrow/phone controls fit');
 
-  for (const [width, height] of [[1280, 900], [390, 844]]) {
+  for (const [width, height] of [[1280, 900], [390, 844], [320, 540]]) {
     await page.setViewport({width, height});
     await clickTarget(page, width >= 600 ? 'Open workspace menu' : 'Open map menu');
     await targetPoint(page, 'Weather Alerts');
@@ -202,7 +202,16 @@ try {
     contained(alerts, width, height);
     assert(radar.x + radar.w <= alerts.x + 1 && Math.abs(radar.y - alerts.y) < 2,
       'Dispatch Board keeps Views and Weather aligned in separate columns');
-    if (width < 600) assert(alerts.h >= 44, 'Dispatch Board keeps a phone-sized alert target');
+    if (width < 600) {
+      assert(alerts.h >= 44, 'Dispatch Board keeps a phone-sized alert target');
+      await page.mouse.move(alerts.x + alerts.w / 2, alerts.y + alerts.h);
+      await page.mouse.wheel({deltaY: 680});
+      await targetPoint(page, 'Help & Support');
+    }
+    const destinations = await rectangles();
+    for (const name of ['Custom Locations', 'Display Settings', 'Help & Support']) {
+      contained(rect(destinations, name), width, height);
+    }
     await clickTarget(page, 'Close workspace menu');
   }
   report.checks.push('Dispatch Board opens from desktop and phone chrome and keeps both columns reachable');

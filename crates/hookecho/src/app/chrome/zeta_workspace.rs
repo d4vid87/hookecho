@@ -742,6 +742,9 @@ impl HookEchoApp {
                     .inner_margin(egui::Margin::same(if compact { 11 } else { 16 }))
                     .show(ui, |ui| {
                         ui.set_width(width - if compact { 24.0 } else { 34.0 });
+                        // The Area's cached height starts at 400 points and can remain there when
+                        // a scroll area wraps the directory. Size it against the actual viewport.
+                        ui.set_max_height((bounds.bottom() - pos.y - 26.0).max(60.0));
                         ui.horizontal(|ui| {
                             ui.vertical(|ui| {
                                 ui.label(egui::RichText::new("HookEcho").size(11.0).strong().color(egui::Color32::from_rgb(180, 195, 220)));
@@ -953,10 +956,11 @@ impl HookEchoApp {
         #[cfg(target_os = "android")]
         if quick_tools {
             self.dismiss_dispatch_board(ctx);
+            let alert_count = self.alert_badge().0 as i32;
             let view = &self.views[self.active];
             if !crate::platform::quiet_shelf::show(
                 "Tools", view.site.as_deref().unwrap_or("Radar"), view.moment.short_name(),
-                self.alert_badge().0 as i32,
+                alert_count,
             ) {
                 self.panel_section = PanelSection::Tools;
                 self.show_alert_panel = false;
