@@ -193,6 +193,7 @@ try {
 
   for (const [width, height] of [[1280, 900], [390, 844], [320, 540]]) {
     await page.setViewport({width, height});
+    await wait(1200);
     await clickTarget(page, width >= 600 ? 'Open workspace menu' : 'Open map menu');
     await targetPoint(page, 'Weather Alerts');
     const all = await rectangles();
@@ -200,7 +201,8 @@ try {
     const alerts = rect(all, 'Weather Alerts');
     contained(radar, width, height);
     contained(alerts, width, height);
-    assert(radar.x + radar.w <= alerts.x + 1 && Math.abs(radar.y - alerts.y) < 2,
+    assert(radar.x >= 8 && alerts.x + alerts.w <= width - 8
+      && radar.x + radar.w <= alerts.x + 1 && Math.abs(radar.y - alerts.y) < 2,
       'Dispatch Board keeps Views and Weather aligned in separate columns');
     if (width < 600) {
       assert(alerts.h >= 44, 'Dispatch Board keeps a phone-sized alert target');

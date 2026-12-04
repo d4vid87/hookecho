@@ -783,7 +783,7 @@ impl HookEchoApp {
                                         use_standard_layout = true;
                                         }
                                     if self.analyst_open {
-                                        ui.horizontal(|ui| {
+                                        ui.horizontal_wrapped(|ui| {
                                             ui.label("Panes");
                                             for count in [1, 2, 4] {
                                                 if ui.selectable_label(self.views.len() == count, count.to_string()).clicked() {
@@ -821,7 +821,9 @@ impl HookEchoApp {
                                             OverlayToggle::AlertPanel,
                                         ));
                                     }
-                                    egui::CollapsingHeader::new("Weather & map overlays")
+                                    // Collapsing headers extend rather than wrap to their column.
+                                    let overlays = if compact { "Weather & map\noverlays" } else { "Weather & map overlays" };
+                                    egui::CollapsingHeader::new(overlays)
                                         .id_salt("zeta_weather_products")
                                         .show(ui, |ui| {
                                             for (label, mapped) in [
