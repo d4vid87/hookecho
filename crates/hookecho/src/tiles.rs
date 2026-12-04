@@ -1174,6 +1174,20 @@ impl DetailLevel {
     }
 }
 
+/// Leave room for the displayed time and its one successor on every pane. The timed
+/// WMS, GIBS and radar providers use 256 px tiles on the same grid.
+pub(crate) fn fit_playback_cover(
+    cam: &Camera, viewport: (f32, f32), mut visible: Vec<VisibleTile>, pane_count: usize,
+) -> Vec<VisibleTile> {
+    let slots = RASTER_TILE_CACHE.min((RASTER_TILE_BYTES / (256 * 256 * 4)) as usize);
+    let per_frame = (slots / (2 * pane_count.max(1))).max(1);
+    while visible.len() > per_frame {
+        let Some(level) = visible[0].id.0.checked_sub(1) else { break };
+        visible = tile_cover_at_level(cam, viewport, level);
+    }
+    visible
+}
+
 fn tile_cover_at_level(cam: &Camera, viewport_px: (f32, f32), mut z: u8) -> Vec<VisibleTile> {
     let ((west, north), (east, south)) = cam.visible_bounds(viewport_px);
     if cam.globe || cam.pitch_deg != 0.0 || cam.bearing_deg != 0.0 {
@@ -2230,8 +2244,11 @@ impl TileManager {
             crate::render::raster_tile_quads(*style, visible, |id| self.uploaded.contains(id))
                 .into_iter().map(|quad| quad.0)
         }));
+        // A partly uploaded successor must survive until its last tile arrives. During playback
+        // its footprint is capped by fit_playback_cover. Release it on the first frame without
+        // a lookahead so idle panes immediately return to the normal cache budget.
+        self.frame_protected.extend(self.frame_prefetch.drain().filter(|key| self.uploaded.contains(key)));
         let protected = std::mem::take(&mut self.frame_protected);
-        for key in self.frame_prefetch.drain() { self.uploaded.promote(&key); }
         for id in &protected { self.uploaded.promote(id); }
         // Grow to fit a wide (or multi-pane) frame: the cap is a resting size, not a per-frame
         // limit. An evicted tile also drops out of `requested`, so revisiting that area re-fetches
@@ -2952,6 +2969,51 @@ mod tests {
                 }
             } }
         }
+    }
+
+    #[test]
+    fn wide_playback_cover_fits_two_frames_per_pane_before_loading() {
+        let cam = Camera::at_lonlat(-97.0, 32.0, 8.0);
+        let viewport = (4000.0, 2500.0);
+        let fine = tile_cover(&cam, viewport, 18, 1.0);
+        let fine_level = fine[0].id.0;
+        let fitted = fit_playback_cover(&cam, viewport, fine, 4);
+        assert!(fitted[0].id.0 < fine_level);
+        assert!(8 * fitted.len() <= RASTER_TILE_CACHE);
+        assert!(8 * fitted.len() as u64 * 256 * 256 * 4 <= RASTER_TILE_BYTES);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn partially_staged_time_survives_other_visible_panes_until_it_can_be_presented() {
+        let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let mut m = TileManager::new(crate::rt::Spawner::new(rt.handle().clone()));
+        let style = BasemapStyle::GoesEast;
+        let old = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+        let new = old + chrono::Duration::minutes(10);
+        let shown = TileManager::key_at(style, Some(old));
+        let staged = TileManager::key_at(style, Some(new));
+        let bytes = 256 * 256 * 4;
+        // Model other panes already using the budget. Only requested tiles can lift the floor.
+        let pinned = (RASTER_TILE_BYTES / bytes as u64) as u32;
+        m.uploaded.resize(NonZeroUsize::new(pinned as usize + 4).unwrap());
+        for x in 0..pinned {
+            let key = (shown, (10, x, 0));
+            m.uploaded.put(key, bytes);
+            m.frame_protected.insert(key);
+        }
+        let next = (staged, (10, 1, 0));
+        let unrelated = (staged, (10, 300, 0));
+        m.uploaded.put(next, bytes);
+        m.uploaded.put(unrelated, bytes);
+        m.frame_prefetch.insert(next);
+        let evicted = m.evict_excess();
+        assert!(evicted.contains(&unrelated));
+        assert!(m.uploaded.contains(&next));
+        assert!(m.uploaded.contains(&(shown, (10, 0, 0))));
+        m.evict_excess();
+        assert!(m.uploaded.len() <= RASTER_TILE_CACHE);
+        assert!(m.uploaded.iter().map(|(_, bytes)| *bytes as u64).sum::<u64>() <= RASTER_TILE_BYTES);
     }
 
     #[cfg(not(target_arch = "wasm32"))]

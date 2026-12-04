@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+
+test("Lite paints at the scan cadence, holds the newest scan, and retains decoded frames on refresh", async () => {
+  const timers = new Map();
+  const drawn = [];
+  const decoded = [];
+  let now = 0;
+  let sequence = 0;
+  let downloads = 0;
+  let keys = [];
+
+  const viewer = {
+    add_frame(bytes) { decoded.push(bytes[0]); return true; },
+    trim_frames(count) { decoded.splice(0, decoded.length - count); },
+    clear_frames() { decoded.length = 0; },
+    render(_canvas, index) { drawn.push(decoded[index]); },
+  };
+  const label = {};
+  const document = { hidden: false, getElementById: () => label };
+  const context = vm.createContext({
+    document, URLSearchParams, location: { search: "" },
+    mockViewer: viewer, mockCanvas: { clearRect() {}, canvas: {} },
+    listedKeys: () => keys, performance: { now: () => now },
+    setTimeout(callback, ms) {
+      if (ms === 0) {
+        queueMicrotask(callback); // the decoder yielding between scans
+        return 0;
+      }
+      timers.set(++sequence, { due: now + ms, callback });
+      return sequence;
+    },
+    clearTimeout: (id) => timers.delete(id),
+    async fetch(url) {
+      downloads++;
+      return { ok: true, arrayBuffer: async () => Uint8Array.of(Number(url.slice(-2))).buffer };
+    },
+  });
+  const evaluate = (code) => vm.runInContext(code, context);
+  const script = readFileSync(new URL("./lite/app.js", import.meta.url), "utf8");
+  // Use the actual loader and renderer scheduler. Replace only DOM boot, the catalog and WASM.
+  evaluate(script.slice(0, script.lastIndexOf("\nmain().catch(")));
+  evaluate("viewer = mockViewer; ctx = mockCanvas; listKeys = listedKeys");
+  const scan = (second) => "FWS_N0B_2026_12_04_10_00_" + String(second).padStart(2, "0");
+  function nextTimer() {
+    assert.equal(timers.size, 1, "a visible playing loop has exactly one playback timer");
+    return [...timers.entries()][0];
+  }
+  function wake(at) {
+    const [id, { due, callback }] = nextTimer();
+    assert.ok(at >= due);
+    timers.delete(id);
+    now = at;
+    callback();
+  }
+
+  keys = [1, 2, 3].map(scan);
+  await evaluate("loadLoop()");
+  assert.equal(drawn.at(-1), 3);
+  assert.equal(nextTimer()[1].due, 2000);
+  wake(2010);
+  assert.equal(drawn.at(-1), 1);
+  assert.equal(nextTimer()[1].due, 2125, "a late refresh does not cause cumulative drift");
+  wake(2132);
+  assert.equal(drawn.at(-1), 2);
+  evaluate("viewer.render(ctx, state.frame)");
+  assert.equal(drawn.at(-1), 2, "resizing redraws the visible scan");
+
+  keys = [2, 3, 4].map(scan);
+  await evaluate("loadLoop()");
+  assert.equal(downloads, 4, "only the new scan is fetched");
+  assert.deepEqual(decoded, [2, 3, 4], "overlapping decoded frames are reused");
+  assert.equal(drawn.at(-1), 2);
+  wake(2450);
+  assert.equal(drawn.at(-1), 3);
+  assert.equal(nextTimer()[1].due, 2575, "a long stall does not cause a burst of scans");
+
+  evaluate("state.playing = false; schedulePlayback()");
+  assert.equal(timers.size, 0);
+  document.hidden = true;
+  evaluate("state.playing = true; schedulePlayback()");
+  assert.equal(timers.size, 0);
+  document.hidden = false;
+  evaluate("schedulePlayback()");
+  assert.equal(nextTimer()[1].due, 2575);
+
+  keys = [8, 9].map(scan);
+  await evaluate("loadLoop(true)");
+  assert.deepEqual(decoded, [8, 9]);
+  assert.equal(drawn.at(-1), 9, "the new source opens on its newest scan");
+  assert.match(label.textContent, /2\/2$/);
+});

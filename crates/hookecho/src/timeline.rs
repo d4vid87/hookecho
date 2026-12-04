@@ -76,9 +76,10 @@ pub struct Timeline {
 
 struct StationPacing {
     source: Identifier,
-    painted: Option<u64>,
+    painted: bool,
     since: Instant,
     nominal: Option<Instant>,
+    duration: Duration,
 }
 
 pub(crate) struct ExportCursor {
@@ -143,7 +144,7 @@ impl Default for Timeline {
             playing: false,
             speed: crate::settings::DEFAULT_PLAYBACK_FPS,
             loop_enabled: true,
-            live_window: 10,
+            live_window: crate::settings::default_live_loop_frames(),
             frames_key: None,
             #[cfg(target_arch = "wasm32")]
             offline_replay: None,
@@ -457,6 +458,8 @@ impl Timeline {
     /// the first frame.
     pub fn toggle_play(&mut self) {
         self.playing = !self.playing;
+        self.last_advance = self.playing.then(Instant::now);
+        self.clear_station_pacing();
         if self.cut_playback {
             return; // continue from this cut; the volume loop wraps after the last cut
         }
@@ -650,10 +653,11 @@ impl Timeline {
             }
             return advanced;
         }
-        if self.last_advance.is_some_and(|t| t.elapsed() < self.frame_interval()) {
+        let interval = self.frame_interval();
+        if self.last_advance.is_some_and(|t| t.elapsed() < interval) {
             return false;
         }
-        self.last_advance = Some(Instant::now());
+        self.last_advance = Some(cadence_start(self.last_advance, Instant::now(), interval));
         self.cut_index += 1;
         true
     }
@@ -704,7 +708,9 @@ impl Timeline {
     }
 
     fn frame_interval(&self) -> Duration {
-        frame_interval(self.speed, crate::ui::motion::degraded())
+        let wrapping = self.next_volume_from(self.playhead).is_some_and(|next| next < self.playhead)
+            && (!self.cut_playback || self.cut_count > 0 && self.cut_index + 1 >= self.cut_count);
+        playback_duration(self.speed, wrapping)
     }
 
     pub(crate) fn clear_station_pacing(&mut self) {
@@ -718,22 +724,24 @@ impl Timeline {
     ) -> Option<(Duration, Duration)> {
         let source = self.current()?;
         let interval = self.frame_interval();
-        let token = painted.map(|(token, _)| token);
-        if self.station_pacing.as_ref().is_none_or(|pacing| pacing.source != *source || pacing.painted != token) {
-            let since = painted.map_or(now, |(_, at)| at);
+        let base = playback_duration(self.speed, false);
+        if self.station_pacing.as_ref().is_none_or(|pacing| pacing.source != *source || pacing.painted != painted.is_some()) {
+            let since = painted.map_or(now, |(_, at)| self.last_advance.map_or(at, |started| at.max(started)));
             let nominal = self.station_pacing.as_ref().and_then(|previous| {
                 if previous.source == *source {
-                    return previous.painted.is_none().then_some(previous.nominal).flatten();
+                    return (!previous.painted).then_some(previous.nominal).flatten();
                 }
-                previous.painted.map(|_| previous.nominal.unwrap_or(previous.since) + interval)
+                previous.painted.then(|| previous.nominal.unwrap_or(previous.since) + previous.duration)
             });
             let nominal = nominal.filter(|target| painted.is_none()
-                || (since >= *target && since.saturating_duration_since(*target) <= interval / 4));
-            self.station_pacing = Some(StationPacing { source: source.clone(), painted: token, since, nominal });
+                || (since >= *target && since.saturating_duration_since(*target) <= base / 4));
+            self.station_pacing = Some(StationPacing { source: source.clone(), painted: painted.is_some(), since, nominal, duration: interval });
         }
-        let pacing = self.station_pacing.as_ref()?;
+        let pacing = self.station_pacing.as_mut()?;
+        pacing.duration = interval;
         let elapsed = now.saturating_duration_since(pacing.since);
-        let gap = (interval + interval.min(Duration::from_millis(500))).saturating_sub(elapsed);
+        let hold = if painted.is_some() { interval } else { base };
+        let gap = (hold + base.min(Duration::from_millis(500))).saturating_sub(elapsed);
         let regular = if painted.is_some() {
             (pacing.nominal.unwrap_or(pacing.since) + interval).saturating_duration_since(now)
         } else {
@@ -747,7 +755,7 @@ impl Timeline {
         let end = self.frames.len().checked_sub(1)?;
         if let Some((from, to)) = self.replay {
             let to = to.min(end);
-            return Some(if index >= to { from.min(to) } else { index + 1 });
+            return if index >= to { self.loop_enabled.then_some(from.min(to)) } else { Some(index + 1) };
         }
         if index < end {
             Some(index + 1)
@@ -758,11 +766,19 @@ impl Timeline {
         }
     }
 
-    pub(crate) fn next_ready_volume(&self, mut ready: impl FnMut(&Identifier) -> bool) -> Option<usize> {
+    /// A missing last scan makes the last painted scan the visible end of this loop.
+    /// A still-missing current image has nothing to hold.
+    pub(crate) fn wrap_hold_remaining(&self, now: Instant) -> Duration {
+        self.station_pacing.as_ref().filter(|p| p.painted).map_or(Duration::ZERO, |p| {
+            (p.since + END_HOLD).saturating_duration_since(now)
+        })
+    }
+
+    pub(crate) fn next_ready_volume(&self, allow_wrap: bool, mut ready: impl FnMut(&Identifier) -> bool) -> Option<usize> {
         let mut index = self.playhead;
         for _ in 0..self.frames.len() {
             index = self.next_volume_from(index)?;
-            if index == self.playhead { break; }
+            if index == self.playhead || (!allow_wrap && index < self.playhead) { break; }
             if ready(&self.frames[index]) { return Some(index); }
         }
         None
@@ -790,10 +806,25 @@ impl Timeline {
         if self.last_advance.is_some_and(|t| t.elapsed() < interval) {
             return false;
         }
-        self.last_advance = Some(Instant::now());
+        self.last_advance = Some(cadence_start(self.last_advance, Instant::now(), interval));
         self.advance_volume(self.next_volume_from(self.playhead));
         true
     }
+}
+
+pub(crate) const END_HOLD: Duration = Duration::from_secs(2);
+
+/// Hold the final observed frame for two seconds before a loop restarts.
+pub(crate) fn playback_duration(speed: f32, wrapping: bool) -> Duration {
+    let interval = frame_interval(crate::settings::SourceAnimationSpeeds::sanitize(speed), crate::ui::motion::degraded());
+    if wrapping { interval.max(END_HOLD) } else { interval }
+}
+
+/// Absorb a late display refresh without letting missed frames accumulate after a stall.
+pub(crate) fn cadence_start(last: Option<Instant>, now: Instant, interval: Duration) -> Instant {
+    last.map(|at| at + interval)
+        .filter(|due| *due <= now && now.saturating_duration_since(*due) <= Duration::from_millis(32))
+        .unwrap_or(now)
 }
 
 fn frame_interval(speed: f32, degraded: bool) -> std::time::Duration {
@@ -880,8 +911,8 @@ mod tests {
     }
 
     #[test]
-    fn default_playback_advances_one_frame_per_second() {
-        assert_eq!(Timeline::default().frame_interval(), Duration::from_secs(1));
+    fn default_playback_advances_eight_scans_per_second() {
+        assert_eq!(Timeline::default().frame_interval(), Duration::from_millis(125));
     }
 
     #[test]
@@ -915,12 +946,56 @@ mod tests {
     }
 
     #[test]
+    fn terminal_hold_only_applies_before_an_actual_wrap() {
+        let mut t = Timeline { frames: day("KTLX", 5), playhead: 3, replay: Some((1, 3)), ..Default::default() };
+        assert_eq!(t.frame_interval(), Duration::from_secs(2));
+        t.loop_enabled = false;
+        assert_eq!(t.frame_interval(), Duration::from_millis(125));
+        assert_eq!(t.next_volume_from(3), None);
+        t.loop_enabled = true;
+        t.cut_playback = true;
+        t.set_cut_count(2);
+        assert_eq!(t.frame_interval(), Duration::from_millis(125));
+        t.cut_index = 1;
+        assert_eq!(t.frame_interval(), Duration::from_secs(2));
+    }
+
+    #[test]
+    fn terminal_paint_and_wrap_have_separate_deadlines() {
+        let start = Instant::now();
+        let mut t = Timeline { frames: day("KTLX", 2), playing: true, ..Default::default() };
+        t.station_playback_deadlines(start, Some((1, start)));
+        t.playhead = 1;
+        let end = start + Duration::from_millis(125);
+        assert_eq!(t.station_playback_deadlines(end, None).unwrap().0, Duration::from_millis(250));
+        let painted = end + Duration::from_millis(80);
+        assert_eq!(t.station_playback_deadlines(painted, Some((2, painted))).unwrap().0, Duration::from_secs(2));
+        let live_update = painted + Duration::from_secs(1);
+        assert_eq!(t.station_playback_deadlines(live_update, Some((3, live_update))).unwrap().0, Duration::from_secs(1));
+        t.playhead = 0;
+        let wrap = painted + Duration::from_millis(2010);
+        assert_eq!(t.station_playback_deadlines(wrap, Some((4, wrap))).unwrap().0, Duration::from_millis(115));
+    }
+
+    #[test]
+    fn missing_final_scan_holds_the_last_painted_scan_but_accepts_a_late_successor() {
+        let start = Instant::now();
+        let mut t = Timeline { frames: day("KTLX", 4), playhead: 2, playing: true, ..Default::default() };
+        t.station_playback_deadlines(start, Some((11, start)));
+        let wait = t.wrap_hold_remaining(start + Duration::from_millis(250));
+        assert_eq!(wait, Duration::from_millis(1750));
+        assert_eq!(t.next_ready_volume(wait.is_zero(), |id| id == &t.frames[0]), None);
+        assert_eq!(t.next_ready_volume(wait.is_zero(), |id| id == &t.frames[0] || id == &t.frames[3]), Some(3));
+        assert_eq!(t.next_ready_volume(t.wrap_hold_remaining(start + END_HOLD).is_zero(), |id| id == &t.frames[0]), Some(0));
+    }
+
+    #[test]
     fn station_playback_fallback_stays_inside_the_replay_window() {
         let t = Timeline {
             frames: day("KTLX", 6), playhead: 4, replay: Some((2, 4)), ..Default::default()
         };
-        assert_eq!(t.next_ready_volume(|frame| frame == &t.frames[3]), Some(3));
-        assert_eq!(t.next_ready_volume(|frame| frame == &t.frames[5] || frame == &t.frames[4]), None);
+        assert_eq!(t.next_ready_volume(true, |frame| frame == &t.frames[3]), Some(3));
+        assert_eq!(t.next_ready_volume(true, |frame| frame == &t.frames[5] || frame == &t.frames[4]), None);
     }
 
     #[test]
@@ -952,7 +1027,7 @@ mod tests {
         timeline.playhead = 2;
         let stalled = start + Duration::from_millis(975);
         assert_eq!(timeline.station_playback_deadlines(stalled, Some((3, stalled))),
-            Some((Duration::from_millis(250), Duration::from_millis(500))));
+            Some((Duration::from_secs(2), Duration::from_millis(2250))));
     }
 
     #[test]

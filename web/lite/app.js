@@ -18,8 +18,8 @@ const ALERTS =
   encodeURIComponent("Tornado Warning,Severe Thunderstorm Warning,Flash Flood Warning");
 const WARN_MS = 90000;
 const FRAMES = 6; // scans in the loop, ~15 minutes of weather
-const FRAME_MS = 400;
-const DWELL_MS = 1200; // extra time on the newest frame, so the loop reads as "now"
+const FRAME_MS = 125;
+const DWELL_MS = 2000; // total time on the newest scan before wrapping
 const REFRESH_MS = 120000;
 // The CPU paints every pixel of every frame, so the canvas is capped well below a modern desktop
 // window. Full screen makes the map bigger up to this, then stops growing.
@@ -151,7 +151,7 @@ async function goToSite(site) {
   el("site").value = site.id;
   applyView();
   permalink();
-  await Promise.all([loadLoop(), loadWarnings()]);
+  await Promise.all([loadLoop(true), loadWarnings()]);
 }
 
 function applyView() {
@@ -201,7 +201,7 @@ function permalink() {
 
 function showTime() {
   const t = state.times[state.frame];
-  const total = viewer.frame_count();
+  const total = state.times.length;
   el("time").textContent = t
     ? `${t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${state.frame + 1}/${total}`
     : state.loading
@@ -245,70 +245,75 @@ async function listKeys() {
     for (const m of xml.matchAll(/<Key>([^<]+)<\/Key>/g)) keys.push(m[1]);
     if (keys.length >= FRAMES) break;
   }
-  return keys.slice(-FRAMES);
+  return keys.sort().slice(-FRAMES);
 }
 
-async function loadLoop() {
-  if (state.loading) return;
+let loopRequest = 0;
+
+async function loadLoop(sourceChanged = false) {
+  if (state.loading && !sourceChanged) return;
+  const request = ++loopRequest;
+  if (sourceChanged) {
+    stopPlaybackTimer();
+    held.clear();
+    viewer.clear_frames();
+    state.frame = 0;
+    state.times = [];
+    state.keys = [];
+    ctx?.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  }
   state.loading = true;
   showTime();
   try {
     const keys = await listKeys();
-    // Nothing new has landed and every frame is still in hand: the loop already shows this.
-    if (
-      keys.length &&
-      keys.length === state.keys.length &&
-      keys.every((k, i) => k === state.keys[i] && held.has(k))
-    ) {
-      return;
-    }
-    // A frame already held is not fetched again. All the rest at once: fetched one after another
-    // this was six round trips deep, which is most of the wait on a slow link; the decode below is
-    // the same work either way.
-    const inflight = keys.map((key) =>
-      held.has(key)
-        ? Promise.resolve({ key, bytes: held.get(key) })
-        : fetch(`${S3}/${key}`)
-            .then((r) => (r.ok ? r.arrayBuffer() : null))
-            .then((buf) => (buf ? { key, bytes: new Uint8Array(buf) } : null))
-            .catch(() => null),
+    if (request !== loopRequest || keys.length === 0) return;
+
+    // An ordinary refresh just appends new scans. Keep the decoded, painted frames in the
+    // viewer so the old loop can play while the next scan is downloading.
+    const previous = state.keys;
+    const first = previous.indexOf(keys[0]);
+    const suffix = first < 0 ? [] : previous.slice(first);
+    const keep = suffix.every((key, i) => key === keys[i]) ? suffix.length : 0;
+    if (keep === keys.length && first === 0) return;
+    const loaded = keys.slice(0, keep);
+    const downloads = keys.slice(keep).map((key) =>
+      held.has(key) ? Promise.resolve(held.get(key)) : fetch(`${S3}/${key}`)
+        .then((response) => response.ok ? response.arrayBuffer() : null)
+        .then((buffer) => buffer && new Uint8Array(buffer))
+        .catch(() => null)
     );
-    viewer.clear_frames();
-    const times = [];
-    const loaded = [];
-    // Awaited in order, not with Promise.all: the requests are already all in flight, and waiting
-    // for the slowest one before decoding any of them is how the first frame ends up last.
-    for (const pending of inflight) {
-      const item = await pending;
-      if (!item || !viewer.add_frame(item.bytes)) continue;
-      held.set(item.key, item.bytes);
-      loaded.push(item.key);
-      times.push(keyTime(item.key));
-      // Paint the oldest frame the moment it decodes rather than sitting on a blank map for the
-      // length of five more decodes.
-      if (times.length === 1 && ctx) {
+    for (const [i, download] of downloads.entries()) {
+      const bytes = await download;
+      if (request !== loopRequest) return;
+      if (!bytes || !viewer.add_frame(bytes)) continue;
+      const key = keys[keep + i];
+      loaded.push(key);
+      held.set(key, bytes);
+      if (previous.length === 0 && loaded.length === 1 && ctx) {
         state.frame = 0;
-        state.times = times;
+        state.times = [keyTime(key)];
         viewer.render(ctx, 0);
         showTime();
       }
-      // Decoding six scans is a second of solid work on a slow machine. Yielding between them
-      // lets the browser actually put the frame above on screen, and keeps the toolbar clickable
-      // while the rest arrive.
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((resolve) => setTimeout(resolve, 0));
     }
-    state.times = times;
+    if (request !== loopRequest || loaded.length === 0) return;
+    const shown = previous[state.frame];
+    viewer.trim_frames(loaded.length);
     state.keys = loaded;
-    // Anything that slid out of the window, or belongs to the site or product just switched away
-    // from, stops being held — six scans is the whole budget.
-    for (const key of [...held.keys()]) {
+    state.times = loaded.map(keyTime);
+    const retained = loaded.indexOf(shown);
+    state.frame = retained >= 0 && !(hero && !state.playing) ? retained : loaded.length - 1;
+    for (const key of held.keys()) {
       if (!loaded.includes(key)) held.delete(key);
     }
-    state.frame = Math.max(0, times.length - 1);
     if (ctx) viewer.render(ctx, state.frame);
+    schedulePlayback();
   } finally {
-    state.loading = false;
-    showTime();
+    if (request === loopRequest) {
+      state.loading = false;
+      showTime();
+    }
   }
 }
 
@@ -401,17 +406,27 @@ function drawWarnings() {
 
 // --- The loop ---------------------------------------------------------------------------------
 
-function tick() {
-  const total = viewer.frame_count();
-  if (!state.playing || total === 0 || !ctx) {
-    setTimeout(tick, FRAME_MS);
-    return;
-  }
-  const last = state.frame === total - 1;
-  viewer.render(ctx, state.frame);
-  showTime();
-  state.frame = (state.frame + 1) % total;
-  setTimeout(tick, last ? DWELL_MS : FRAME_MS);
+let playbackTimer = null;
+function stopPlaybackTimer() {
+  clearTimeout(playbackTimer);
+  playbackTimer = null;
+}
+
+function schedulePlayback(start = performance.now()) {
+  stopPlaybackTimer();
+  const total = state.keys.length;
+  if (!state.playing || total < 2 || !ctx || document.hidden) return;
+  const interval = state.frame === total - 1 ? DWELL_MS : FRAME_MS;
+  const due = start + interval;
+  playbackTimer = setTimeout(() => {
+    playbackTimer = null;
+    if (document.hidden || !state.playing) return;
+    state.frame = (state.frame + 1) % total;
+    viewer.render(ctx, state.frame);
+    showTime();
+    const now = performance.now();
+    schedulePlayback(now - due <= 32 ? due : now);
+  }, Math.max(0, due - performance.now()));
 }
 
 // Full screen on the whole document element, so the toolbar comes along — a radar with no site
@@ -487,7 +502,6 @@ async function main() {
   for (const p of ["ref", "vel"]) el(p).setAttribute("aria-pressed", String(state.product === p));
   applyView();
   permalink();
-  tick();
   await Promise.all([loadLoop(), loadWarnings()]);
 
   if (hero) {
@@ -534,11 +548,12 @@ async function main() {
       for (const q of ["ref", "vel"]) el(q).setAttribute("aria-pressed", String(q === p));
       viewer.set_product(p); // clears the frames: they are one product's data levels
       permalink();
-      await loadLoop();
+      await loadLoop(true);
     });
   }
   el("play").addEventListener("click", () => {
     state.playing = !state.playing;
+    schedulePlayback();
     el("play").textContent = state.playing ? "Pause" : "Play";
     el("play").setAttribute("aria-pressed", String(state.playing));
   });
@@ -560,7 +575,11 @@ function heroRefreshers() {
     if (document.visibilityState === "visible") loadWarnings();
   }, WARN_MS);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible") return;
+    if (document.hidden) {
+      stopPlaybackTimer();
+      return;
+    }
+    schedulePlayback();
     loadLoop();
     loadWarnings();
   });

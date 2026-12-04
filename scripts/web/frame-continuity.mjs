@@ -20,7 +20,8 @@ try {
   await page.evaluateOnNewDocument(() => {
     Object.defineProperty(navigator, 'gpu', {value: undefined});
     localStorage.setItem('hookecho-settings', JSON.stringify({setup_done: true,
-      seeded_workspaces: true, default_site: 'KDMX', radar_feed: 'ArchiveOnly', live_loop_frames: 1}));
+      seeded_workspaces: true, default_site: 'KDMX', radar_feed: 'ArchiveOnly', live_loop_frames: 1,
+      overlays_on: []})); // Bulletin labels can cover radar pixels when scrubbing an archive.
     let bridge;
     Object.defineProperty(globalThis, '__decodeVolume', {
       configurable: true, get: () => bridge,

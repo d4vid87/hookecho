@@ -73,19 +73,21 @@ for line in open(sys.argv[1]):
     if "radar_draw " in line:
         event = json.loads(line.split("radar_draw ", 1)[1])
         if event["stage"] == "upload_requested":
-            uploads[event["details"]["token"]] = event["object"]
-        elif phase in paints and (name := uploads.get(event["details"]["token"])):
+            uploads[event["details"]["token"]] = (event["object"], event["details"].get("display_time"))
+        elif phase in paints and (upload := uploads.get(event["details"]["token"])):
             seen = paints[phase]
-            if not seen or seen[-1][1] != name:
-                seen.append((event["monotonic_ms"], name))
+            if not seen or seen[-1][1] != upload[0]:
+                seen.append((event["monotonic_ms"], *upload))
 intervals = sorted(t1 - t0 for (t0, a), (t1, b) in zip(rows, rows[1:]) if a[9] and b[9])
 expected = 1000 / int(sys.argv[2])
 def cadence(events):
-    scans = [b[0] - a[0] for a, b in zip(events, events[1:])]
+    transitions = [(b[0] - a[0], b[2] < a[2]) for a, b in zip(events, events[1:]) if a[2] and b[2]]
     return {
-        "distinct_scans": len({name for _, name in events}),
-        "scan_intervals_ms": scans,
-        "within_one_refresh": sum(abs(ms - expected) <= 1000 / 60 for ms in scans) / len(scans) if scans else None,
+        "distinct_scans": len({event[1] for event in events}),
+        "scan_intervals_ms": [ms for ms, _ in transitions],
+        "wrap_intervals_ms": [ms for ms, wrap in transitions if wrap],
+        "within_one_refresh": sum(abs(ms - (2000 if wrap else expected)) <= 1000 / 60
+                                  for ms, wrap in transitions) / len(transitions) if transitions else None,
     }
 print(json.dumps({
     "p95_moving_ms": intervals[math.ceil(.95 * len(intervals)) - 1] if intervals else None,

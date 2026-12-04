@@ -72,7 +72,7 @@ try {
       await page.evaluateOnNewDocument(({speed, count}) => {
         localStorage.setItem('hookecho-settings', JSON.stringify({setup_done: true, seeded_workspaces: true,
           default_site: 'KTLX', radar_feed: 'ArchiveOnly', live_loop_frames: count, pause_while_panning: false,
-          source_animation_speeds: {radar: speed}, mute_alerts: true}));
+          ...(speed === 8 ? {} : {source_animation_speeds: {radar: speed}}), mute_alerts: true}));
         globalThis.__hookechoMapTraceEnabled = true;
         globalThis.motionInputs = [];
         addEventListener('wheel', () => motionInputs.push([performance.now(), globalThis.__hookechoMapTrace?.frames.at(-1)?.[3]]),
@@ -93,7 +93,9 @@ try {
       const cursor = {x: 1060, y: 432};
       await page.mouse.click(cursor.x, cursor.y);
       await page.keyboard.press('Space');
-      const lapMs = records.length * 1000 / speed;
+      const scanMs = 1000 / speed;
+      const lastScanMs = 2000;
+      const lapMs = (records.length - Number(Boolean(missing)) - 1) * scanMs + lastScanMs;
       for (const trial of ['cold', 'warm', 'warm-wheel']) {
         if (trial === 'warm') {
           await page.waitForFunction(expected => {
@@ -167,11 +169,16 @@ try {
         const drawnOrder = paints.map(([, object]) => order.findIndex(time => object.includes(`_${time}_`)));
         const ordered = drawnOrder.every((index, i) => index >= 0
           && (i === 0 || index === (drawnOrder[i - 1] + 1) % order.length));
+        const wrapIntervals = intervals.filter((_, i) => drawnOrder[i + 1] === 0);
+        const withinOneRefresh = intervals.filter((ms, i) => {
+          const expectedMs = drawnOrder[i + 1] === 0 ? lastScanMs : scanMs;
+          return Math.abs(ms - expectedMs) <= 1000 / 60;
+        }).length / intervals.length || 0;
         const {metrics} = await cdp.send('Performance.getMetrics');
         const row = {speed, trial, downloads: requests.volume - downloads, distinct: new Set(paints.map(paint => paint[1])).size,
           ordered, jsHeapBytes: metrics.find(metric => metric.name === 'JSHeapUsedSize')?.value,
           p95MovingMs: sorted[Math.ceil(sorted.length * .95) - 1] ?? null,
-          withinOneRefresh: intervals.filter(ms => Math.abs(ms - 1000 / speed) <= 1000 / 60).length / intervals.length || 0,
+          withinOneRefresh, wrapIntervals,
           paints, intervals, latency, map};
         report.trials.push(row);
         const {paints: _paints, intervals: _intervals, latency: _latency, map: _map, ...summary} = row;
@@ -193,6 +200,8 @@ try {
           assert.equal(row.distinct, records.length);
           assert(row.ordered, 'scan order must be preserved across a wrap');
           assert(row.intervals.length >= 3 * records.length - 1, 'insufficient observed frame transitions');
+          assert(row.wrapIntervals.length >= 2, 'expected multiple end-of-loop holds');
+          assert(row.wrapIntervals.every(ms => Math.abs(ms - lastScanMs) <= 1000 / 30), 'newest scan hold missed its deadline');
           assert(row.withinOneRefresh >= .95, 'scan pacing missed the display deadline');
           if (row.trial === 'warm-wheel') {
             assert(row.map.inputEvents > 0 && row.map.zooms.length > 1, 'wheel burst did not move the map');

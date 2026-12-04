@@ -108,12 +108,23 @@ pub struct Catalog {
     /// Pane-local imagery playback, separate from the radar-volume transport.
     pub playing: bool,
     pub last_advance: Option<wxdata::clock::Instant>,
-    /// Last fully uploaded ECCC frame. Keep its time coupled to its tiles while loading.
-    pub canada_displayed: Option<DateTime<Utc>>,
-    pub canada_skipped_at: Option<wxdata::clock::Instant>,
+    /// Last fully uploaded timed imagery frame. Keep its time coupled to its tiles while loading.
+    pub displayed: Option<DateTime<Utc>>,
+    pub skipped_at: Option<wxdata::clock::Instant>,
 }
 
 impl Catalog {
+    pub fn playback_window(&self, style: crate::tiles::BasemapStyle, now: DateTime<Utc>) -> &[DateTime<Utc>] {
+        if style.ndfd_layer().is_some() {
+            &self.times
+        } else if style == crate::tiles::BasemapStyle::ImergRate && self.hour.is_none() {
+            // Satellite rainfall arrives later than the live radar window.
+            &self.times[self.times.len().saturating_sub(8)..]
+        } else {
+            loop_window(&self.times, now, self.hour)
+        }
+    }
+
     pub fn cancel_request(&mut self) {
         if let Some(handle) = self.abort.take() { handle.abort(); }
         self.rx = None;
@@ -132,7 +143,7 @@ pub fn next_loop_frame(frames: &[DateTime<Utc>], current: Option<DateTime<Utc>>)
 }
 
 /// Return the next frame to present and the one exact time worth fetching ahead.
-pub fn canada_playback(
+pub fn tile_playback(
     frames: &[DateTime<Utc>],
     displayed: Option<DateTime<Utc>>,
     initial: Option<DateTime<Utc>>,
@@ -142,11 +153,15 @@ pub fn canada_playback(
     failed: impl Fn(DateTime<Utc>) -> bool,
 ) -> (Option<DateTime<Utc>>, Option<DateTime<Utc>>) {
     use std::time::Duration;
-    let next = if displayed.is_some() {
-        next_loop_frame(frames, displayed)
-    } else {
-        initial.filter(|time| frames.contains(time)).or_else(|| frames.first().copied())
-    };
+    let requested = initial.filter(|time| frames.contains(time));
+    let next = requested.or_else(|| next_loop_frame(frames, displayed));
+    if let Some(target) = requested {
+        // A scrub followed by Play should still present that selected scan. Keep the
+        // painted frame during the transfer; failed requests can use the normal skip path.
+        if !ready(target) && !failed(target) {
+            return (None, Some(target));
+        }
+    }
     let Some(next) = next else { return (None, None); };
     if elapsed < interval {
         return (None, Some(next));
@@ -163,6 +178,11 @@ pub fn canada_playback(
     if let Some(time) = frames.iter().cycle().skip(start + 1).take(frames.len() - 1)
         .copied().find(|time| Some(*time) != displayed && ready(*time))
     {
+        if displayed.is_some_and(|shown| time < shown) && elapsed < crate::timeline::END_HOLD {
+            // A later advertised scan may still arrive. The last usable scan gets the same
+            // end hold as a fully cached loop, and a forward scan wins as soon as it is ready.
+            return (None, Some(if failed(next) { time } else { next }));
+        }
         return (Some(time), next_loop_frame(frames, Some(time)));
     }
     // Probe the first time still fetching or eligible for a retry if none is ready.
@@ -203,7 +223,7 @@ mod tests {
         let [shown, missing, ready] = frames;
         let interval = Duration::from_secs(1);
         let decision = |elapsed, next_ready| {
-            canada_playback(&frames, Some(shown), None, Duration::from_millis(elapsed), interval,
+            tile_playback(&frames, Some(shown), None, Duration::from_millis(elapsed), interval,
                 |time| time == ready || (next_ready && time == missing), |time| time == missing)
         };
         assert_eq!(decision(999, true), (None, Some(missing)));
@@ -211,9 +231,35 @@ mod tests {
         assert_eq!(decision(1499, false), (None, Some(missing)));
         assert_eq!(decision(1500, false), (Some(ready), Some(shown)));
         assert_eq!(
-            canada_playback(&frames, Some(shown), None, Duration::from_millis(1500), interval, |_| false, |time| time == missing),
+            tile_playback(&frames, Some(shown), None, Duration::from_millis(1500), interval, |_| false, |time| time == missing),
             (None, Some(ready))
         );
+    }
+
+    #[test]
+    fn play_after_manual_seek_prioritizes_the_requested_time_over_the_ordinary_successor() {
+        let frames = [0, 360, 720].map(|s| DateTime::from_timestamp(1_700_000_000 + s, 0).unwrap());
+        let [shown, other, requested] = frames;
+        let delay = std::time::Duration::from_millis(125);
+        let decide = |ready_requested, failed_requested| tile_playback(&frames, Some(shown),
+            Some(requested), std::time::Duration::from_secs(1), delay,
+            |t| t == other || (t == requested && ready_requested), |t| t == requested && failed_requested);
+        assert_eq!(decide(false, false), (None, Some(requested)));
+        assert_eq!(decide(true, false), (Some(requested), Some(shown)));
+        assert_eq!(decide(false, true).0, Some(other));
+    }
+
+    #[test]
+    fn tiled_loop_holds_the_last_usable_frame_when_its_final_tiles_are_missing() {
+        let frames = [0, 360, 720].map(|s| DateTime::from_timestamp(1_700_000_000 + s, 0).unwrap());
+        let [oldest, shown, last] = frames;
+        let decide = |ms, recovered| tile_playback(&frames, Some(shown), None,
+            std::time::Duration::from_millis(ms), std::time::Duration::from_millis(125),
+            |time| time == oldest || (recovered && time == last), |_| false);
+        assert_eq!(decide(250, false), (None, Some(last)));
+        assert_eq!(decide(1999, false), (None, Some(last)));
+        assert_eq!(decide(500, true).0, Some(last));
+        assert_eq!(decide(2000, false).0, Some(oldest));
     }
 
     #[test]
@@ -221,7 +267,7 @@ mod tests {
         use std::time::Duration;
         let frames = [0, 360].map(|s| DateTime::from_timestamp(1_700_000_000 + s, 0).unwrap());
         let [bad, good] = frames;
-        let decision = |elapsed, good_ready| canada_playback(
+        let decision = |elapsed, good_ready| tile_playback(
             &frames, None, Some(bad), Duration::from_millis(elapsed), Duration::from_millis(200),
             |time| time == good && good_ready, |time| time == bad,
         );

@@ -28,7 +28,7 @@ impl AnimationSource {
     }
 }
 
-pub(crate) const DEFAULT_PLAYBACK_FPS: f32 = 1.0;
+pub(crate) const DEFAULT_PLAYBACK_FPS: f32 = 8.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -242,8 +242,8 @@ fn default_volume() -> f32 {
     0.2
 }
 
-fn default_live_loop_frames() -> usize {
-    10
+pub(crate) fn default_live_loop_frames() -> usize {
+    14
 }
 fn default_web_radar_memory_mib() -> usize {
     384
@@ -254,6 +254,7 @@ fn default_web_radar_memory_mib() -> usize {
 fn browser_radar_memory_defaults_and_roundtrips() {
     let legacy = Settings::from_json_lossy("{}");
     assert_eq!(legacy.web_radar_memory_mib, 384);
+    assert_eq!(legacy.live_loop_frames, 14);
     let saved = Settings { web_radar_memory_mib: 768, live_loop_frames: 21, ..Default::default() };
     let loaded = Settings::from_json_lossy(&serde_json::to_string(&saved).unwrap());
     assert_eq!(loaded.web_radar_memory_mib, 768);
@@ -2953,27 +2954,27 @@ mod source_animation_tests {
         assert_eq!(restored, speeds);
     }
     #[test]
-    fn missing_source_speeds_default_to_one_fps_and_saved_choices_survive() {
+    fn missing_source_speeds_default_to_reference_rate_and_saved_choices_survive() {
         use AnimationSource as S;
         let fresh = Settings::from_json_lossy("{}").source_animation_speeds;
-        assert!(S::ALL.into_iter().all(|source| fresh.get(source) == 1.0));
-        let legacy = Settings::from_json_lossy(r#"{"source_animation_speeds":{"radar":4,"satellite":7}}"#).source_animation_speeds;
-        assert_eq!(legacy.get(S::Radar), 4.0);
-        assert_eq!(legacy.get(S::Mrms), 1.0);
+        assert!(S::ALL.into_iter().all(|source| fresh.get(source) == 8.0));
+        let legacy = Settings::from_json_lossy(r#"{"source_animation_speeds":{"radar":1,"satellite":7}}"#).source_animation_speeds;
+        assert_eq!(legacy.get(S::Radar), 1.0);
+        assert_eq!(legacy.get(S::Mrms), 8.0);
         assert_eq!(legacy.get(S::Satellite), 7.0);
-        assert_eq!(legacy.get(S::Forecasts), 1.0);
+        assert_eq!(legacy.get(S::Forecasts), 8.0);
     }
     #[test]
     fn source_speeds_sanitize_nonfinite_and_extremes() {
         let mut speeds = SourceAnimationSpeeds::default();
-        for (input, expected) in [(f32::NAN, 1.0), (f32::INFINITY, 1.0), (f32::NEG_INFINITY, 1.0), (-2.0, 0.5), (35.0, 20.0), (2.5, 2.5)] {
+        for (input, expected) in [(f32::NAN, 8.0), (f32::INFINITY, 8.0), (f32::NEG_INFINITY, 8.0), (-2.0, 0.5), (35.0, 20.0), (2.5, 2.5)] {
             speeds.set(AnimationSource::Mrms, input);
             assert_eq!(speeds.get(AnimationSource::Mrms), expected);
         }
         let loaded: SourceAnimationSpeeds = serde_json::from_str(r#"{"radar":-20,"satellite":100}"#).unwrap();
         assert_eq!(loaded.get(AnimationSource::Radar), 0.5);
         assert_eq!(loaded.get(AnimationSource::Satellite), 20.0);
-        assert_eq!(loaded.get(AnimationSource::Forecasts), 1.0);
+        assert_eq!(loaded.get(AnimationSource::Forecasts), 8.0);
     }
 }
 

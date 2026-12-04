@@ -44,29 +44,6 @@ impl HookEchoApp {
         let active_field = crate::render::FieldLayer::draw_order().rev()
             .find(|field| self.views[idx].fields_on.contains(field));
         let active_mrms = if self.views[idx].show_radar { None } else { active_field };
-        let mrms_interval = std::time::Duration::from_secs_f32(
-            1.0 / crate::settings::SourceAnimationSpeeds::sanitize(self.views[idx].timeline.speed),
-        );
-        let advance_mrms = self.mrms_loops.iter().find(|loop_state| Some(loop_state.layer) == active_mrms)
-            .is_some_and(|loop_state| {
-            loop_state.playing && loop_state.frames.len() > 1
-                && !loop_state.loading && loop_state.error.is_none()
-                && loop_state.last_step.elapsed() >= mrms_interval
-        });
-        if advance_mrms && !self.pause_radar_for_map_input() { if let Some(layer) = active_mrms {
-            let direction = self.mrms_loops.iter().find(|state| state.layer == layer)
-                .map_or(1, |state| if state.reverse_playback { -1 } else { 1 });
-            let next_window = self.mrms_loops.iter().find(|state| state.layer == layer)
-                .filter(|state| state.follow_through_archive && state.requested_at.is_some()
-                    && if direction < 0 { state.index == 0 }
-                       else { state.index + 1 == state.frames.len() })
-                .is_some();
-            if next_window { self.request_mrms_adjacent_window(layer, direction, true); }
-            else { self.step_mrms_loop(layer, direction); }
-        } }
-        if self.mrms_loops.iter().any(|loop_state| Some(loop_state.layer) == active_mrms && loop_state.playing) {
-            ctx.request_repaint_after(mrms_interval.min(std::time::Duration::from_millis(100)));
-        }
         let before = (
             self.views[idx].timeline.playhead,
             self.views[idx].timeline.playing,
@@ -610,7 +587,7 @@ impl HookEchoApp {
         } else if mrms_step != 0 {
             if let Some(layer) = active_mrms {
                 if let Some(loop_state) = self.mrms_loops.iter_mut().find(|loop_state| loop_state.layer == layer) { loop_state.playing = false; }
-                self.step_mrms_loop(layer, mrms_step);
+                self.step_mrms_loop(layer, mrms_step, Instant::now());
             }
         }
         if mrms_boundary_step != 0 {

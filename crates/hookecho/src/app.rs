@@ -4201,7 +4201,7 @@ mod mode_session_tests {
         second.stamp.valid_time += chrono::Duration::minutes(2);
         app.apply_mrms_history_frame(layer, None, 1, first);
         app.apply_mrms_history_frame(layer, None, 1, second);
-        app.step_mrms_loop(layer, -1);
+        app.step_mrms_loop(layer, -1, Instant::now());
         assert!(app.fields[&layer].frame.is_none(), "the display grid must never enter analysis");
         assert_eq!(app.field_probe_at(0, -98.0, 35.0).as_deref(), Some("Preparing measurement"));
         app.region_points = vec![[-97.8, 34.5], [-97.5, 34.9]];
@@ -8613,38 +8613,13 @@ impl HookEchoApp {
         let forecast_now = forecast.then(Utc::now);
         let linked = self.settings.link_satellite_times;
         let composite = self.worldwide_view();
-        let loop_times = if forecast { times.as_slice() }
-        else if self.views[idx].basemap == crate::tiles::BasemapStyle::ImergRate && self.goes[idx].hour.is_none() {
-            // Satellite rainfall is delayed beyond the normal live-radar loop window.
-            &times[times.len().saturating_sub(8)..]
-        } else {
-            crate::satellite_time::loop_window(&times, Utc::now(), self.goes[idx].hour)
-        };
+        let catalog = &self.goes[idx];
+        let loop_times = catalog.playback_window(style, Utc::now());
+        let can_play = loop_times.len() > 1;
         let radar = self.views[idx].displayed_time();
-        let frame_interval = Duration::from_secs_f32(
-            1.0 / self.settings.source_animation_speeds.get(if forecast {
-                crate::settings::AnimationSource::Forecasts
-            } else if composite || canada { crate::settings::AnimationSource::Radar }
-            else { crate::settings::AnimationSource::Satellite })
-        );
-        if self.goes[idx].playing && !canada {
-            if loop_times.len() < 2 || self.goes[idx].imagery_incomplete {
-                self.goes[idx].playing = false;
-            } else {
-                ctx.request_repaint_after(frame_interval);
-                if self.goes[idx].imagery_ready
-                    && self.goes[idx].last_advance.is_none_or(|at| at.elapsed() >= frame_interval)
-                {
-                    let selection = &mut self.views[idx].satellite;
-                    let current = selection.selected_for_pane(&times, radar, forecast_now, linked);
-                    selection.time = crate::satellite_time::next_loop_frame(loop_times, current);
-                    selection.follow_radar = false;
-                    self.goes[idx].last_advance = Some(Instant::now());
-                }
-            }
-        }
         let selected = self.views[idx].satellite.selected_for_pane(&times, radar, forecast_now, linked);
-        let displayed = if canada { self.goes[idx].canada_displayed } else { selected };
+        let present = canada || catalog.playing;
+        let displayed = if present { catalog.displayed } else { selected };
         let tz = self.active_tz();
         let workspace = self.settings.radar_workspace && !chrome::compact(ctx);
         let forecast_only = forecast && !self.views[idx].show_radar && self.views[idx].fields_on.is_empty();
@@ -8664,8 +8639,8 @@ impl HookEchoApp {
                     if workspace {
                         ui.set_max_width((self.chrome_rect.width() - 32.0).clamp(240.0, 480.0));
                     }
-                    let state = if canada && displayed.is_some() {
-                        if self.goes[idx].canada_skipped_at.is_some_and(|at| at.elapsed() < Duration::from_secs(5)) {
+                    let state = if present && displayed.is_some() && self.goes[idx].imagery_ready {
+                        if self.goes[idx].skipped_at.is_some_and(|at| at.elapsed() < Duration::from_secs(5)) {
                             "displayed · skipped incomplete frame"
                         } else if self.goes[idx].imagery_incomplete {
                             "displayed · retrying incomplete tiles"
@@ -8699,7 +8674,7 @@ impl HookEchoApp {
                         let cur =
                             selected.and_then(|time| times.iter().position(|frame| *frame == time));
                         if ui
-                            .add_enabled(loop_times.len() > 1, egui::Button::new(if self.goes[idx].playing { "Pause" } else { "Play" }))
+                            .add_enabled(can_play, egui::Button::new(if self.goes[idx].playing { "Pause" } else { "Play" }))
                             .clicked()
                         {
                             let catalog = &mut self.goes[idx];
@@ -8707,16 +8682,8 @@ impl HookEchoApp {
                             catalog.last_advance = Some(Instant::now());
                             if catalog.playing {
                                 selection.follow_radar = false;
-                                selection.time = if canada {
-                                    displayed.or(selected)
-                                } else { Some(if selected == loop_times.last().copied()
-                                    || !selected.is_some_and(|time| loop_times.contains(&time))
-                                {
-                                    loop_times[0]
-                                } else {
-                                    selected.unwrap()
-                                }) };
-                                ctx.request_repaint_after(frame_interval);
+                                selection.time = selected.or(displayed);
+                                ctx.request_repaint();
                             }
                         }
                         if ui
@@ -8744,7 +8711,7 @@ impl HookEchoApp {
                                 ));
                             }
                         } else {
-                            ui.label(if selected.is_some() && canada {
+                            ui.label(if selected.is_some() && present {
                                 "Loading frame"
                             } else if self.goes[idx].rx.is_some() {
                                 "Loading frame catalog"
@@ -8803,8 +8770,8 @@ impl HookEchoApp {
             if let Some(catalog) = self.goes.get_mut(idx) {
                 catalog.cancel_request();
                 catalog.style = None;
-                catalog.canada_displayed = None;
-                catalog.canada_skipped_at = None;
+                catalog.displayed = None;
+                catalog.skipped_at = None;
             }
             return None;
         }
@@ -8836,8 +8803,8 @@ impl HookEchoApp {
         if changed || refresh {
             catalog.cancel_request();
             if catalog.style != Some(style) {
-                catalog.canada_displayed = None;
-                catalog.canada_skipped_at = None;
+                catalog.displayed = None;
+                catalog.skipped_at = None;
             }
             catalog.style = Some(style);
             catalog.hour = hour;
@@ -8866,63 +8833,76 @@ impl HookEchoApp {
         )
     }
 
-    fn prepare_canada_radar(
+    fn prepare_imagery_playback(
         &mut self, ctx: &egui::Context, idx: usize, style: crate::tiles::BasemapStyle,
         selected: Option<DateTime<Utc>>, visible: &[crate::render::VisibleTile],
     ) -> (Option<DateTime<Utc>>, Option<DateTime<Utc>>) {
         let paused = self.pause_radar_for_map_input();
         let linked = self.settings.link_satellite_times;
         let can_advance = !linked || idx == self.active;
-        let interval = Duration::from_secs_f32(
-            1.0 / self.settings.source_animation_speeds.get(crate::settings::AnimationSource::Radar),
-        );
+        let playing = self.goes.get(if linked { self.active } else { idx }).is_some_and(|catalog| catalog.playing);
+        let source = if style.ndfd_layer().is_some() { crate::settings::AnimationSource::Forecasts }
+            else if style.worldwide_radar() || (style == crate::tiles::BasemapStyle::ImergRate && !self.views[idx].show_radar) { crate::settings::AnimationSource::Radar }
+            else { crate::settings::AnimationSource::Satellite };
+        let speed = self.settings.source_animation_speeds.get(source);
         let catalog = &mut self.goes[idx];
         let now = Instant::now();
-        let was_displayed = catalog.canada_displayed;
+        let was_displayed = catalog.displayed;
         let ready = |time| self.tiles.visible_ready_at(style, Some(time), visible);
         if let Some(time) = selected.filter(|time| ready(*time)) {
-            catalog.canada_displayed = Some(time);
+            catalog.displayed = Some(time);
             if Some(time) != was_displayed {
                 catalog.last_advance = Some(now);
             }
         }
-        let displayed = catalog.canada_displayed;
+        let displayed = catalog.displayed;
         let pending = selected.filter(|time| Some(*time) != displayed);
-        if !catalog.playing || !can_advance {
-            return (displayed, pending);
+        if linked && selected.is_none() {
+            // The linked catalog has no sufficiently close time. Do not retain a stale image.
+            catalog.displayed = None;
+            return (None, None);
         }
-        let times = crate::satellite_time::loop_window(&catalog.times, Utc::now(), catalog.hour);
+        if !playing {
+            return if style.is_canada_radar() { (displayed, pending) } else { (selected, None) };
+        }
+        if !can_advance { return (displayed, pending); }
+        let times = catalog.playback_window(style, Utc::now());
         if times.len() < 2 {
             catalog.playing = false;
             return (displayed, pending);
         }
+        let terminal = times.last().copied();
+        let interval = crate::timeline::playback_duration(speed, pending.is_none() && displayed.is_some() && displayed == terminal);
         let elapsed = if paused { Duration::ZERO } else {
             catalog.last_advance.map_or(Duration::ZERO, |at| now.saturating_duration_since(at))
         };
-        let (next, lookahead) = crate::satellite_time::canada_playback(times, displayed, pending,
+        let (next, lookahead) = crate::satellite_time::tile_playback(times, displayed, pending,
             elapsed, interval, ready, |time| self.tiles.visible_failed_at(style, Some(time), visible));
         // Tile completions repaint immediately. Wake on each pacing boundary even if the feed stalls.
         let extra = interval.min(Duration::from_millis(500));
-        let wake = if next.is_some() || elapsed < interval {
-            interval.saturating_sub(if next.is_some() { Duration::ZERO } else { elapsed })
+        let wake = if let Some(next) = next {
+            let next_duration = crate::timeline::playback_duration(speed, Some(next) == terminal);
+            let start = crate::timeline::cadence_start(catalog.last_advance, now, interval);
+            (start + next_duration).saturating_duration_since(now)
+        } else if elapsed < interval {
+            interval - elapsed
         } else if elapsed < interval + extra {
             (interval + extra).saturating_sub(elapsed)
+        } else if elapsed < crate::timeline::END_HOLD {
+            extra.min(crate::timeline::END_HOLD - elapsed)
         } else {
             extra
         };
         ctx.request_repaint_after(wake);
         if let Some(time) = next {
-            let expected = if displayed.is_some() {
-                crate::satellite_time::next_loop_frame(times, displayed)
-            } else {
-                pending.filter(|time| times.contains(time)).or_else(|| times.first().copied())
-            };
+            let expected = pending.filter(|time| times.contains(time))
+                .or_else(|| crate::satellite_time::next_loop_frame(times, displayed));
             if expected != Some(time) {
-                catalog.canada_skipped_at = Some(now);
+                catalog.skipped_at = Some(now);
                 ctx.request_repaint_after(Duration::from_secs(5));
             }
-            catalog.canada_displayed = Some(time);
-            catalog.last_advance = Some(now);
+            catalog.displayed = Some(time);
+            catalog.last_advance = Some(crate::timeline::cadence_start(catalog.last_advance, now, interval));
             self.views[idx].satellite.follow_radar = false;
             self.views[idx].satellite.time = Some(time);
             if linked && self.views.len() > 1 {
@@ -8930,7 +8910,7 @@ impl HookEchoApp {
                 ctx.request_repaint();
             }
         }
-        (catalog.canada_displayed, lookahead)
+        (catalog.displayed, lookahead)
     }
 
     /// Open the gpsd stream and enter chase mode. Shared by the Chase tab's connect button,
@@ -15108,8 +15088,10 @@ impl HookEchoApp {
             self.views[idx].cancel_next_display();
             return None;
         }
+        let wrap_wait = pane.timeline.wrap_hold_remaining(now);
+        let allow_wrap = first < pane.timeline.playhead || wrap_wait.is_zero();
         let mut destination = if gap_due.is_zero() {
-            pane.timeline.next_ready_volume(|id| pane.next_display_frame() == Some(id.name())).unwrap_or(first)
+            pane.timeline.next_ready_volume(allow_wrap, |id| pane.next_display_frame() == Some(id.name())).unwrap_or(first)
         } else { first };
         let mut ready = self.prepare_station_display(idx, destination, ctx);
         if !due.is_zero() { return Some(due); }
@@ -15121,7 +15103,7 @@ impl HookEchoApp {
         if ready != Some(true) && (destination == first || ready.is_none()) {
             let pane = &self.views[idx];
             let unavailable = &pane.timeline.frames[destination];
-            let fallback = pane.timeline.next_ready_volume(|id| {
+            let fallback = pane.timeline.next_ready_volume(allow_wrap, |id| {
                 let name = id.name();
                 id != unavailable
                     && (pane.has_decoded_frame(name) || self.scan_cache.contains(name))
@@ -15134,7 +15116,8 @@ impl HookEchoApp {
         }
         if ready != Some(true) {
             self.views[idx].buffering = true;
-            return Some(Duration::from_millis(500));
+            let retry = Duration::from_millis(500);
+            return Some(if allow_wrap { retry } else { retry.min(wrap_wait) });
         }
         let pane = &mut self.views[idx];
         pane.buffering = false;
@@ -17225,15 +17208,20 @@ impl HookEchoApp {
                 .clamp(0.0, bias_cap) as f64
         };
         let selected_time = self.prepare_satellite_pane(idx, pane_style);
-        let canada = pane_style.is_canada_radar();
-        let visible = if is_raster && (!pane_style.timed() || selected_time.is_some()
-            || (canada && self.goes[idx].canada_displayed.is_some())) {
-            self.views[idx].tile_detail.cover(&cam, vp, self.tiles.max_z(pane_style), raster_bias)
+        let timed = pane_style.timed();
+        let visible = if is_raster && (!timed || selected_time.is_some()
+            || self.goes[idx].displayed.is_some()) {
+            let cover = self.views[idx].tile_detail.cover(&cam, vp, self.tiles.max_z(pane_style), raster_bias);
+            let controller = if self.settings.link_satellite_times { self.active } else { idx };
+            let canada_transition = pane_style.is_canada_radar() && self.goes[idx].displayed != selected_time;
+            if timed && (canada_transition || self.goes.get(controller).is_some_and(|catalog| catalog.playing)) {
+                crate::tiles::fit_playback_cover(&cam, vp, cover, self.views.len())
+            } else { cover }
         } else {
             Vec::new()
         };
-        let (satellite_time, lookahead) = if canada && !visible.is_empty() {
-            self.prepare_canada_radar(ctx, idx, pane_style, selected_time, &visible)
+        let (satellite_time, lookahead) = if timed && !visible.is_empty() {
+            self.prepare_imagery_playback(ctx, idx, pane_style, selected_time, &visible)
         } else {
             (selected_time, None)
         };
@@ -20591,13 +20579,41 @@ impl HookEchoApp {
         }
     }
 
-    fn step_mrms_loop(&mut self, layer: crate::render::FieldLayer, delta: isize) {
+    fn advance_mrms_playback(&mut self, ctx: &egui::Context) {
+        let pane = &self.views[self.active];
+        if pane.show_radar || self.mrms_loops.is_empty() { return; }
+        let active_mrms = crate::render::FieldLayer::draw_order().rev().find(|field| pane.fields_on.contains(field));
+        if let Some(state) = self.mrms_loops.iter().find(|state| Some(state.layer) == active_mrms
+            && state.playing && state.frames.len() > 1 && !state.loading && state.error.is_none())
+        {
+            let edge = if state.reverse_playback { state.index == 0 } else { state.index + 1 == state.frames.len() };
+            let continue_archive = edge && state.follow_through_archive && state.requested_at.is_some();
+            let interval = crate::timeline::playback_duration(pane.timeline.speed, edge && !continue_archive);
+            let now = Instant::now();
+            let wait = (state.last_step + interval).saturating_duration_since(now);
+            if !wait.is_zero() {
+                ctx.request_repaint_after(wait);
+            } else if !self.pause_radar_for_map_input() {
+                let layer = state.layer;
+                let direction = if state.reverse_playback { -1 } else { 1 };
+                if continue_archive {
+                    self.request_mrms_adjacent_window(layer, direction, true);
+                } else {
+                    let presented_at = crate::timeline::cadence_start(Some(state.last_step), now, interval);
+                    self.step_mrms_loop(layer, direction, presented_at);
+                }
+                ctx.request_repaint();
+            }
+        }
+    }
+
+    fn step_mrms_loop(&mut self, layer: crate::render::FieldLayer, delta: isize, presented_at: Instant) {
         let Some(loop_state) = self.mrms_loops.iter_mut().find(|loop_state| loop_state.layer == layer) else { return; };
         let len = loop_state.frames.len();
         if len == 0 { return; }
         loop_state.index = (loop_state.index as isize + delta).rem_euclid(len as isize) as usize;
         loop_state.follow_newest_history = false;
-        loop_state.last_step = Instant::now();
+        loop_state.last_step = presented_at;
         self.show_mrms_loop_frame(layer);
     }
 
@@ -24955,6 +24971,7 @@ impl eframe::App for HookEchoApp {
         retain_prefetch_sites(&mut book(&self.prefetching), self.views.iter().filter_map(|view| view.site.as_deref()));
         self.poll_messages();
         self.poll_overlays();
+        self.advance_mrms_playback(ctx);
         self.sync_mrms_measurements(ctx);
         // Time-machine warnings + storm reports: swap in archived sets while scrubbed.
         self.sync_archive_warnings(ctx);
