@@ -69,6 +69,21 @@ pub struct MarkerWindow {
 }
 
 impl MarkerWindow {
+    pub(crate) fn open_add(&mut self) {
+        self.open = true;
+        self.adding = true;
+        self.selected = None;
+        self.new_name.clear();
+        self.new_address.clear();
+        self.new_icon = "place".into();
+    }
+
+    pub(crate) fn open_marker(&mut self, id: &str) {
+        self.open = true;
+        self.adding = false;
+        self.selected = Some(id.to_owned());
+    }
+
     /// Return the address to geocode; the app adds and centers the resolved marker.
     #[must_use]
     pub fn show(
@@ -201,11 +216,7 @@ impl MarkerWindow {
                     if ui.add_sized([ui.available_width(), 35.0], primary_button(
                         if self.adding { "Adding a place" } else { "+ Add a place" }
                     )).clicked() {
-                        self.adding = !self.adding;
-                        self.selected = None;
-                        self.new_name.clear();
-                        self.new_address.clear();
-                        self.new_icon = "place".into();
+                        if self.adding { self.adding = false; } else { self.open_add(); }
                     }
                     if self.adding {
                         ui.add_space(10.0);

@@ -233,7 +233,8 @@ gz_bytes="$(gzip -9 -c "web/dist/hookecho_bg-$wasm_hash.wasm" | wc -c)"
 # Radar freshness, replay recovery, and 3D worker changes measure about 5.223 MB gzipped.
 # Shared advisory contours and inward SPC rims measure 5,325,263 bytes with Binaryen 130.
 # Allow 14,737 bytes of build variation. Lite and startup limits stay unchanged.
-budget="${HOOKECHO_WASM_BUDGET:-5340000}"
+# Station Inspector and the Map Margin alert list measure 5.35 MB gzip with Binaryen 130.
+budget="${HOOKECHO_WASM_BUDGET:-5360000}"
 printf 'wasm: %s raw, %s gzipped (budget %s)\n' \
   "$(stat -c%s "web/dist/hookecho_bg-$wasm_hash.wasm")" "$gz_bytes" "$budget"
 if [ "$gz_bytes" -gt "$budget" ]; then

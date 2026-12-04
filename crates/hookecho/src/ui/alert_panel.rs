@@ -63,6 +63,7 @@ mod severity_tests {
 /// One row's data: the alert, its stroke color, and its polygon-center (lon, lat) for fly-to.
 pub struct Row<'a> {
     pub info: &'a AlertInfo,
+    pub kind: wxdata::overlay::FeatureKind,
     pub color: [u8; 4],
     pub center: (f64, f64),
     /// Escalation tier, computed once per row — `escalation()` uppercases the (multi-KB)
@@ -99,6 +100,7 @@ fn rows_matching(
         }
         rows.push(Row {
             info: a,
+            kind: f.kind,
             color: f.stroke,
             center: ((x0 + x1) * 0.5, (y0 + y1) * 0.5),
             esc: wxdata::alerts::escalation(a),
@@ -223,7 +225,7 @@ pub(crate) struct FeedStatus {
     pub failed: bool,
 }
 
-fn feed_notice(
+pub(crate) fn feed_notice(
     last_success: Option<std::time::Duration>,
     freshness: std::time::Duration,
     failed: bool,

@@ -20,7 +20,7 @@ const scenes = {
   national: 'KILX,-95.0,38.2,5.0,thr:16,bm:dark',
 };
 fs.mkdirSync(out, {recursive: true});
-const viewport = group === 'phone' ? {width: 430, height: 932} : {width: 1600, height: 1000};
+const viewport = group.startsWith('phone') ? {width: 430, height: 932} : {width: 1600, height: 1000};
 const report = {capturedAt: new Date().toISOString(), base, viewport, scenes: {}, failures: []};
 let browser, page, clickTarget;
 async function open(scene, alignmentTolerance = null, overlays = ['Alerts', 'RadarSites']) {
@@ -71,6 +71,14 @@ async function waitForArchivePaint(scene, station) {
     return details?.site === station && details.moment === moment &&
       Math.abs(Date.parse(details.display_time) - Date.parse(time)) < 12 * 60000;
   }, {timeout: 100000}, station, time, moment);
+}
+async function openStationInspector(name) {
+  await waitForArchivePaint(scenes.moore + ',REF', 'KTLX');
+  await clickTarget(page, 'Open station inspector');
+  await capture(name);
+  for (const label of ['Station radar', 'Compare products', 'Around this station', 'Other views & tools']) {
+    assert(report.scenes[name].controls.includes(label), `Missing ${label} in ${name}`);
+  }
 }
 async function dismissPanel() {
   const state = await page.evaluate(() => ({
@@ -146,13 +154,24 @@ async function run(name, task) {
         await capture('stormtable'); await frames('attributes', 6, async () => {});
       });
     }
-    if (group === 'all' || group === 'design') {
-      await run('dispatch-board', async () => {
+    if (['all', 'design', 'tour', 'inspector'].includes(group)) {
+      await run('station-inspector', async () => {
         await open(scenes.moore);
-        await clickTarget(page, 'Open workspace menu');
-        await capture('dispatch-board');
-        assert(report.scenes['dispatch-board'].controls.includes('Weather Alerts'));
+        await openStationInspector('national-to-local/features');
+        await clickTarget(page, 'Close station inspector');
+        await page.mouse.click(811, 506);
+        await page.waitForFunction(() => globalThis.__hookechoUiTargets.controls['Open alert bulletin']?.length,
+          {timeout: 15000});
+        await clickTarget(page, 'Open station inspector');
+        await clickTarget(page, 'Around this station');
+        await capture('station-inspector');
+        assert(report.scenes['station-inspector'].controls.includes('Open alert bulletin'));
+        for (const label of ['Weather alerts', 'Weather & map overlays', 'Custom locations', 'Storm chasers', 'Sensors', 'Chase']) {
+          assert(report.scenes['station-inspector'].controls.includes(label), `Missing ${label} beside Map Margin`);
+        }
       });
+    }
+    if (group === 'all' || group === 'design') {
       await run('map-margin', async () => {
         await open(scenes.moore);
         await page.mouse.click(811, 506);
@@ -178,14 +197,16 @@ async function run(name, task) {
         });
       }
     }
+    if (group === 'phone-inspector') {
+      await open(scenes.moore);
+      await openStationInspector('mobile/more');
+    }
     if (group === 'phone') {
       await run('phone', async () => {
         await open(scenes.moore);
         await capture('mobile/map');
-        await clickTarget(page, 'Open map menu');
-        await capture('mobile/more');
-        assert(report.scenes['mobile/more'].controls.includes('Weather Alerts'));
-        await clickTarget(page, 'Close workspace menu');
+        await openStationInspector('mobile/more');
+        await clickTarget(page, 'Close station inspector');
         await clickTarget(page, 'Layers');
         await capture('mobile/layers');
         await page.keyboard.press('Escape');
@@ -217,7 +238,6 @@ async function run(name, task) {
       await run('national', async () => {
         await open(scenes.national); await clickTarget(page, 'National mosaic (MRMS)'); await wait(20000);
         await frames('national', 6, async () => {}); await capture('national-to-local/mrms');
-        await clickTarget(page, 'Open workspace menu'); await capture('national-to-local/features');
       });
       await run('spc', async () => {
         await open(scenes.national); await clickTarget(page, 'SPC convective outlook');

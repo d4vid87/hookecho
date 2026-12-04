@@ -22,7 +22,7 @@ const summary = 'Show warning details and controls';
 const transport = ['Previous frame', 'Pause', 'Next frame', 'Choose map layout and pane count',
   'National mosaic (MRMS)', 'SPC convective outlook', 'Customize toolbar shortcuts',
   'Radar opacity', 'Map tools', 'Full playback controls'];
-const top = ['Open workspace menu', 'Return to live radar', 'Weather source mode',
+const top = ['Open station inspector', 'Return to live radar', 'Weather source mode',
   'Search places and tools', 'Select radar station', 'Map projection', 'Open alerts'];
 
 async function rectangles() {
@@ -76,11 +76,9 @@ function separate(a, b, gap = 0) {
   `${a.name} overlaps ${b.name}`);
 }
 async function openAlertSettings() {
-  await clickTarget(page, 'Open workspace menu');
-  await clickTarget(page, 'Radar Settings');
-  // Reopening Settings keeps its page during a session; reload returns to Settings home.
-  const all = await rectangles();
-  if (!all['Floating warning summary']) await clickTarget(page, 'Alerts');
+  await clickTarget(page, 'Open station inspector');
+  await clickTarget(page, 'Other views & tools');
+  await clickTarget(page, 'Notifications');
 }
 async function summaryVisible(visible) {
   await page.waitForFunction(({name, visible}) =>
@@ -88,14 +86,8 @@ async function summaryVisible(visible) {
   {timeout: 15000}, {name: summary, visible});
 }
 async function closeSettings() {
-  await clickTarget(page, 'Close');
-  // The recovery checkpoint is throttled to once per second; wait for the closed drawer
-  // to reach that snapshot before reloading, not just the public URL (which omits drawers).
-  await page.waitForFunction(() => {
-    const saved = JSON.parse(localStorage.getItem('hookecho.recovery.v1') ?? 'null');
-    return saved && !globalThis.__hookechoUiTargets?.controls.Close?.length
-      && !saved.session.workspace.chrome?.drawer;
-  }, {timeout: 15000});
+  await clickTarget(page, 'Close station inspector');
+  await page.waitForFunction(() => !globalThis.__hookechoUiTargets?.controls['Close station inspector']?.length);
 }
 async function pinShortcut(label, key) {
   await clickTarget(page, 'Customize toolbar shortcuts');
@@ -164,7 +156,7 @@ try {
       for (let j = i + 1; j < controls.length; j++) separate(controls[i], controls[j], 5);
     }
     if (width >= 600) {
-      for (const [left, right] of [['Open workspace menu', 'Return to live radar'],
+      for (const [left, right] of [['Open station inspector', 'Return to live radar'],
         ['Return to live radar', 'Weather source mode'], ['Weather source mode', 'Search places and tools'],
         ['Previous frame', all.Pause ? 'Pause' : 'Play'], [all.Pause ? 'Pause' : 'Play', 'Next frame'],
         ['National mosaic (MRMS)', 'SPC convective outlook']]) {
@@ -194,29 +186,37 @@ try {
   for (const [width, height] of [[1280, 900], [390, 844], [320, 540]]) {
     await page.setViewport({width, height});
     await wait(1200);
-    await clickTarget(page, width >= 600 ? 'Open workspace menu' : 'Open map menu');
-    await targetPoint(page, 'Weather Alerts');
+    await clickTarget(page, 'Open station inspector');
+    await targetPoint(page, 'Station radar');
     const all = await rectangles();
-    const radar = rect(all, 'Radar');
-    const alerts = rect(all, 'Weather Alerts');
-    contained(radar, width, height);
-    contained(alerts, width, height);
-    assert(radar.x >= 8 && alerts.x + alerts.w <= width - 8
-      && radar.x + radar.w <= alerts.x + 1 && Math.abs(radar.y - alerts.y) < 2,
-      'Dispatch Board keeps Views and Weather aligned in separate columns');
-    if (width < 600) {
-      assert(alerts.h >= 44, 'Dispatch Board keeps a phone-sized alert target');
-      await page.mouse.move(alerts.x + alerts.w / 2, alerts.y + alerts.h);
-      await page.mouse.wheel({deltaY: 680});
-      await targetPoint(page, 'Help & Support');
+    assert(!all['HookEcho layout'] && !all['Weather alerts'], 'The station root reveals four primary routes');
+    for (const name of ['Station radar', 'Compare products', 'Around this station', 'Other views & tools']) {
+      const r = rect(all, name);
+      contained(r, width, height);
+      if (width < 600) assert(r.h >= 44, `${name} has a phone-sized touch target`);
     }
-    const destinations = await rectangles();
-    for (const name of ['Custom Locations', 'Display Settings', 'Help & Support']) {
-      contained(rect(destinations, name), width, height);
+    await clickTarget(page, 'Station radar');
+    await clickTarget(page, 'Radar products');
+    await targetPoint(page, 'Back in station inspector');
+    await clickTarget(page, 'Back in station inspector');
+    await targetPoint(page, 'History & playback');
+    await clickTarget(page, 'Back in station inspector');
+    await clickTarget(page, 'Around this station');
+    await clickTarget(page, 'Weather alerts');
+    await targetPoint(page, 'Close alert panel');
+    const paired = await rectangles();
+    for (const name of ['Warning', 'Watch', 'Advisory']) contained(rect(paired, name), width, height);
+    await clickTarget(page, 'Advisory');
+    if (width >= 600) {
+      separate(rect(paired, 'Weather alerts'), rect(paired, 'Close alert panel'));
+    } else {
+      assert(!paired['Weather alerts'], 'Phone gives Map Margin the inspector sheet');
     }
-    await clickTarget(page, 'Close workspace menu');
+    await clickTarget(page, 'Close alert panel');
+    await targetPoint(page, 'Weather alerts');
+    await clickTarget(page, 'Close station inspector');
   }
-  report.checks.push('Dispatch Board opens from desktop and phone chrome and keeps both columns reachable');
+  report.checks.push('Station Inspector opens on desktop and phone, drills into radar products, and preserves navigation across Map Margin');
 
   await page.setViewport({width: 1464, height: 1029});
   await wait(1000);

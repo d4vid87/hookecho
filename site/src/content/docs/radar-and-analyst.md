@@ -14,18 +14,22 @@ The fine ring identifies the selected station. SPC mesoscale discussions leave t
 
 *KTLX archive replay from May 20, 2013, recaptured December 1, 2026; it is not current weather.*
 
-## Use the short menu
+## Open Station Inspector
 
-The map keeps the main controls within reach:
+Open the map menu to see the selected station. **Station radar** opens its controls. **Compare products** opens the pane tools. Choose **Around this station** for local weather, places and sensors, or **Other views & tools** for analysis, settings and help.
+
+![Station Inspector and Map Margin beside the archived Moore storm](/shots/station-inspector.webp?v=20261204-si)
+
+The map also keeps these controls within reach:
 
 | Section | What you will find |
 | --- | --- |
 | **Layout** in the playback dock | Radar, Chase, National overview, Analysis, and pane layouts. |
 | **MRMS / SPC** in the playback dock | National radar and Storm Prediction Center outlook controls. |
-| **Menu and search** | Weather layers, custom locations, point forecasts, storm attributes, sensors, and settings. |
+| **Search** | Find a product, tool or place by name. |
 | **Alerts** badge | The available weather alerts and their details. |
 
-Open Settings from the main menu. Press **Ctrl+S** to open and focus search from anywhere. **Escape** dismisses open menus; it does not change modes.
+Press **Ctrl+S** to focus search. In Station Inspector, **Back** or **Escape** returns to the previous menu.
 
 ## Compare a storm in Analyst
 

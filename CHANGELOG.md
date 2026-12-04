@@ -4,6 +4,22 @@ Release notes for the browser, desktop, and Android apps. See the
 [latest downloads](https://github.com/d4vid87/hookecho/releases/latest) or
 [browse the release history](https://hookecho.io/changelog/).
 
+## Station Inspector - 2026-12-04
+
+- Open the map menu to see the selected radar station. **Station radar** opens
+  its products and playback controls. **Compare products** brings up the
+  comparison tools.
+- **Around this station** groups weather alerts, overlays, locations, chasers
+  and sensors. **Other views & tools** holds worldwide and national radar,
+  analysis, settings and help.
+- On desktop, read a bulletin in **Map Margin** alongside the Station Inspector.
+  On a phone, closing the alert sheet returns you to the inspector page you
+  opened it from.
+- Choose whether to show warning, watch and advisory areas independently on
+  the map.
+- Set how long playback holds the newest frame before restarting a loop, from
+  **0 to 5 seconds**. The default remains **2 seconds**.
+
 ## Map Margin, Dispatch Board, and radar playback - 2026-12-04
 
 ### Alerts and navigation

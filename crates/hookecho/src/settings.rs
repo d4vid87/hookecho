@@ -28,6 +28,8 @@ impl AnimationSource {
     }
 }
 
+pub(crate) const DEFAULT_PLAYBACK_HOLD_MS: u32 = 2_000;
+
 pub(crate) const DEFAULT_PLAYBACK_FPS: f32 = 8.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -298,6 +300,8 @@ pub struct Settings {
     /// Saved playback rates applied when the workspace changes source family.
     #[serde(default)]
     pub source_animation_speeds: SourceAnimationSpeeds,
+    /// Minimum time to show the last available frame before wrapping.
+    pub playback_hold_ms: u32,
     /// UI density (spacing/type token table). Comfortable by default; Compact restores the
     /// pre-0.12 pro-dense desktop metrics.
     pub density: Density,
@@ -1468,6 +1472,7 @@ impl Default for Settings {
             map_details: crate::basemap_style::MapDetailSettings::default(),
             pause_while_panning: false,
             source_animation_speeds: SourceAnimationSpeeds::default(),
+            playback_hold_ms: DEFAULT_PLAYBACK_HOLD_MS,
             density: Density::default(),
             accent: None,
             reduce_motion: false,
@@ -1695,6 +1700,10 @@ impl Settings {
     ///
     /// ponytail: quadratic in the number of keys on the error path. It runs once, on a file that
     /// is already broken.
+    pub(crate) fn playback_end_hold(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(u64::from(self.playback_hold_ms.min(5_000)))
+    }
+
     fn from_json_lossy(text: &str) -> Self {
         match serde_json::from_str::<Self>(text) {
             Ok(v) => return v,
@@ -2435,6 +2444,7 @@ mod tests {
             map_details: crate::basemap_style::MapDetailSettings::default(),
             pause_while_panning: false,
             source_animation_speeds: SourceAnimationSpeeds::default(),
+            playback_hold_ms: DEFAULT_PLAYBACK_HOLD_MS,
             presets: vec!["KTLX".to_string(), "KOUN".to_string()],
             recent_sites: vec!["KTLX".to_string()],
             palettes: BTreeMap::from([("REF".to_string(), "/tmp/foo.pal".to_string())]),

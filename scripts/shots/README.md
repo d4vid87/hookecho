@@ -1,6 +1,6 @@
 # HookEcho media capture
 
-The desktop media set uses the Radar Zeta layout in reproducible archive scenes, live weather scenes, and browser captures of the deployed web app. The native Android media shows Radar Focus with Dispatch Board and is captured separately. Review each image before committing: a successful screenshot command does not prove that radar data or a panel populated.
+The desktop media set uses the Radar Zeta layout in reproducible archive scenes, live weather scenes, and browser captures of the deployed web app. The native Android media shows Radar Focus with Station Inspector and is captured separately. Review each image before committing: a successful screenshot command does not prove that radar data or a panel populated.
 
 ```sh
 ./scripts/shots/shoot.sh archive   # desktop archive stills and hero GIF
@@ -13,7 +13,7 @@ node scripts/shots/capture-web-showcase.cjs /tmp/hookecho-showcase phone
 ./scripts/shots/encode-android-showcase.sh
 ```
 
-`shoot.sh` runs the release binary under nested Xvfb with a scratch profile. Historic scenes use `HOOKECHO_GOTO`. Check that live scenes contain the advertised data. Web captures use archived KTLX for reproducible playback and active feeds for MRMS, storm attributes, and model layers. The `design` group captures Dispatch Board and Map Margin. The `education` group uses the built site's `dist/radar-education.json` to match every lesson's camera and archive time. Encode just those two groups with the optional matching second argument to `encode-web-showcase.sh`. Set `HOOKECHO_BASE_URL` to the candidate web app and `HOOKECHO_CAPTURE_GPU=1` in a hardware-backed Wayland session for the web capture. Source scenes are documented in `site/DEMO_CAPTURE.md`.
+`shoot.sh` runs the release binary under nested Xvfb with a scratch profile. Historic scenes use `HOOKECHO_GOTO`. Check that live scenes contain the advertised data. Web captures use archived KTLX for reproducible playback and active feeds for MRMS, storm attributes, and model layers. The `design` group captures Station Inspector and Map Margin. The `education` group uses the built site's `dist/radar-education.json` to match every lesson's camera and archive time. For a focused menu refresh, `inspector` captures the desktop menu and alert panel, and `phone-inspector` captures the compact menu. The encoder accepts `design`, `education`, `inspector` and `tour` as its optional second argument. Set `HOOKECHO_BASE_URL` to the candidate web app and `HOOKECHO_CAPTURE_GPU=1` in a hardware-backed Wayland session for the web capture. Source scenes are documented in `site/DEMO_CAPTURE.md`.
 
 The mobile-web set uses a 430×932 browser viewport and the real May 20, 2013 KTLX archive. Convert the `phone` group's `mobile/` stills to JPGs in `docs/shots/mobile/`. The encoder keeps the entire viewport and writes the `phone-current` videos, poster, and mobile GIF from `mobile-loop/`. Captions identify whether the media came from a browser or the native Android app.
 

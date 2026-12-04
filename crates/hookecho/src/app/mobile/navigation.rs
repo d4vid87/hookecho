@@ -76,8 +76,8 @@ impl HookEchoApp {
         let mut mode = None;
         let mut product_anchor = None;
         let mut menu_anchor = None;
-        let board_enabled = self.settings.radar_workspace;
-        let board_open = board_enabled && Self::dispatch_board_open(ctx);
+        let inspector_enabled = self.settings.radar_workspace;
+        let inspector_open = inspector_enabled && Self::station_inspector_open(ctx);
         let header = egui::Area::new("mobile_header".into())
             .order(egui::Order::Foreground)
             .fixed_pos(if radar_focus {
@@ -116,22 +116,22 @@ impl HookEchoApp {
                     let menu = ui
                         .add_sized(
                             [48.0, 48.0],
-                            egui::Button::new(if board_enabled || radar_focus { ph::LIST } else { ph::MAP_PIN })
+                            egui::Button::new(if inspector_enabled || radar_focus { ph::LIST } else { ph::MAP_PIN })
                                 .fill(if radar_focus { Color32::from_rgb(15, 43, 67) } else { ui.visuals().widgets.inactive.bg_fill })
                                 .stroke(if radar_focus { egui::Stroke::new(1.0, Color32::from_rgb(75, 117, 150)) } else { ui.visuals().widgets.inactive.bg_stroke })
                                 .corner_radius(9.0),
                         )
-                        .named_toggle(if board_enabled || radar_focus {
+                        .named_toggle(if inspector_enabled {
+                            "Open station inspector"
+                        } else if radar_focus {
                             "Open map menu"
                         } else {
                             "Custom locations"
-                        }, board_open);
+                        }, inspector_open);
                     menu_anchor = Some(menu.rect);
                     if menu.clicked() {
-                        if board_enabled {
-                            if !self.dismiss_dispatch_board(ctx) {
-                                self.open_dispatch_board(ctx);
-                            }
+                        if inspector_enabled {
+                            self.toggle_station_inspector(ctx);
                         } else if radar_focus {
                             #[cfg(target_os = "android")]
                             if crate::platform::quiet_shelf::show(
@@ -150,6 +150,9 @@ impl HookEchoApp {
                         }
                     }
                 });
+                if inspector_enabled && (inspector_open || self.map_margin_open()) && self.chrome_rect.height() < 640.0 {
+                    return;
+                }
                 self.radar_identity_controls(ui);
                 if radar_focus {
                     ui.horizontal(|ui| {
@@ -223,7 +226,9 @@ impl HookEchoApp {
         self.tour_anchors.product = product_anchor;
         self.tour_anchors.menu = menu_anchor;
 
+        let station_sheet = inspector_enabled && (Self::station_inspector_open(ctx) || self.map_margin_open());
         if radar_focus
+            && !station_sheet
             && !self.panel_open
             && !crate::platform::quiet_shelf_open()
             && (alert_count > 0 || signal_alert.is_some())
@@ -267,7 +272,7 @@ impl HookEchoApp {
             self.mobile_occlusion.push(beacon.response.rect);
         }
 
-        if radar_focus || !cfg!(target_os = "android") || self.analyst_open {
+        if !station_sheet && (radar_focus || !cfg!(target_os = "android") || self.analyst_open) {
             let bottom = self.chrome_rect.bottom() - 4.0;
             let destinations = egui::Area::new("mobile_destinations".into())
                 .order(egui::Order::Foreground)
@@ -347,7 +352,9 @@ impl HookEchoApp {
                                         PanelSection::Tools => "Tools",
                                     };
                                     if ui.add(button).named(name).clicked() {
-                                        if radar_focus && label == "Forecast" {
+                                        if inspector_enabled && section == PanelSection::Alerts {
+                                            open_alerts = true;
+                                        } else if radar_focus && label == "Forecast" {
                                             action = Some(PaletteAction::Tool(MapTool::Forecast));
                                         } else if radar_focus && label == "Places" {
                                             action =
@@ -398,7 +405,9 @@ impl HookEchoApp {
             self.mobile_occlusion.push(destinations.response.rect);
             self.tour_anchors.menu = Some(destinations.response.rect);
         }
-        if open_alerts {
+        if open_alerts && inspector_enabled {
+            self.open_station_alerts();
+        } else if open_alerts {
             #[cfg(target_os = "android")]
             if crate::platform::quiet_shelf::show("Alerts", &site, product, alert_count as i32) {
                 return;
@@ -413,8 +422,8 @@ impl HookEchoApp {
         if let Some(mode) = mode {
             self.switch_mode(mode, ctx);
         }
-        if board_enabled {
-            self.dispatch_board(ctx);
+        if inspector_enabled {
+            self.station_inspector(ctx);
         }
     }
 

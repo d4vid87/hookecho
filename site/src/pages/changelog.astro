@@ -33,7 +33,7 @@ const displayDate = date && new Intl.DateTimeFormat("en-US", {
         <p class="feature-title"><a href={`#${latest.slug}`}>{label(latest.text)}</a></p>
         <a href={`#${latest.slug}`}>Read the release notes ↓</a>
       </div>
-      <img src="/shots/map-margin.webp" alt="HookEcho with the Map Margin alert panel next to the radar" decoding="async" />
+      <img src="/shots/station-inspector.webp?v=20261204-si" alt="The Around this station submenu and Map Margin bulletin alongside the Moore radar replay" decoding="async" />
     </div>
     <div class="release-grid">
       <nav aria-label="Recent releases">
@@ -59,7 +59,7 @@ const displayDate = date && new Intl.DateTimeFormat("en-US", {
     border: 1px solid var(--stroke); border-radius: var(--radius); overflow: hidden; background: var(--surface-1);
   }
   .featured > div { padding: clamp(1rem, 4vw, 2rem); }
-  .featured img { display: block; width: 100%; height: 100%; max-height: 19rem; object-fit: cover; object-position: right center; }
+  .featured img { display: block; width: 100%; height: 100%; max-height: 19rem; object-fit: contain; background: var(--surface-1); }
   .feature-title { font-size: clamp(1.45rem, 2.6vw, 2.15rem); font-weight: 650; line-height: 1.15; margin: .45em 0 .7em; }
   .feature-title a { color: var(--text); text-decoration: none; }
   .feature-title a:hover { text-decoration: underline; }

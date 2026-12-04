@@ -361,6 +361,8 @@ fn short_place_name(s: &str) -> &str {
 pub struct OverlayFilters {
     pub show_alerts: bool,
     pub alert_cats: [bool; 6],
+    /// Map visibility of warning, watch and advisory polygons, respectively.
+    pub alert_areas: [bool; 3],
     /// SPC categorical outlook day (0 = off, else 1–3).
     pub outlook_day: u8,
     /// Day-1 outlook hazard: categorical risk, or a tornado/wind/hail probability grid.
@@ -410,11 +412,24 @@ pub struct OverlayFilters {
     pub show_zdr_columns: bool,
 }
 
+impl OverlayFilters {
+    fn shows_alert_area(&self, kind: wxdata::overlay::FeatureKind) -> bool {
+        use wxdata::overlay::FeatureKind;
+        match kind {
+            FeatureKind::Warning => self.alert_areas[0],
+            FeatureKind::Watch | FeatureKind::WatchBox => self.alert_areas[1],
+            FeatureKind::Advisory => self.alert_areas[2],
+            _ => true,
+        }
+    }
+}
+
 impl Default for OverlayFilters {
     fn default() -> Self {
         Self {
             show_alerts: true,
             alert_cats: [true; 6],
+            alert_areas: [true; 3],
             outlook_day: 0, // SPC outlook off by default; user opts in from Layer options
             outlook_kind: wxdata::spc::OutlookKind::Categorical,
             fire_weather_day: 0,
@@ -896,6 +911,20 @@ enum DisplayedOverlayFrame {
     Live,
     WaitingForScan,
     Scan(i64),
+}
+
+#[derive(PartialEq)]
+struct AlertListKey {
+    frame: DisplayedOverlayFrame,
+    bounds: (f64, f64, f64, f64),
+    overlays: u64,
+    archive: u64,
+}
+
+struct VisibleAlerts {
+    key: AlertListKey,
+    entries: Vec<ui::warning_window::AlertListEntry>,
+    escalation: u8,
 }
 
 #[derive(Default)]
@@ -4811,7 +4840,8 @@ pub struct HookEchoApp {
     /// Transient "follow ended" note `(text, shown-at)`; renders in the follow badge slot ~5 s.
     follow_notice: Option<(String, Instant)>,
     /// Open "Active Warnings" window (clicked warning/watch polygons).
-    warning_popup: Option<ui::warning_window::WarningPopup>,
+    warning_popup: Option<ui::warning_window::AlertMargin>,
+    visible_alerts: Option<VisibleAlerts>,
     /// Bounded, session-local history and unresolved radar errors across panes.
     radar_issues: chrome::RadarIssueLog,
     /// Search text in the mobile navigation drawer's registry list.
@@ -4826,7 +4856,7 @@ pub struct HookEchoApp {
     cell_trends: std::collections::HashMap<String, Vec<ui::cell_window::CellSample>>,
     /// Last `ui_scale` pushed to egui, to tell slider changes apart from keyboard zoom.
     ui_scale_applied: f32,
-    /// Android: whether we've asked for the soft keyboard (tracks egui's wants_keyboard_input).
+    /// Android: whether the focused text editor has requested the soft keyboard.
     ime_shown: bool,
     /// Android: clipboard text read via JNI, queued for injection as an egui Paste event.
     pending_paste: Option<String>,
@@ -5193,6 +5223,8 @@ pub struct HookEchoApp {
     last_tap: Option<(f64, egui::Pos2)>,
     /// Preserve the first click's station if loading recenters the map before the second click.
     last_site_tap: Option<(usize, &'static str)>,
+    /// Wait for the double-click window before opening chrome over a station marker.
+    station_inspector_due: Option<f64>,
     /// Touch: the anchor of a double-tap-drag zoom in progress (`None` = a drag pans).
     tap_zoom: Option<egui::Pos2>,
     /// Rects covered by floating chrome this frame. Raw wheel/pinch input must not
@@ -5460,15 +5492,17 @@ fn analyst_preset(preset: u8) -> Option<([Moment; 4], [Option<crate::render::Fie
     })
 }
 
-/// Split `r` into `n` pane rects: 1 full, 2 side-by-side, 3–4 in a 2×2 grid.
-fn pane_rects(r: egui::Rect, n: usize) -> Vec<egui::Rect> {
+const COMPARE_ORIENTATION: &str = "two_pane_stacked";
+
+/// Two panes follow the viewport aspect ratio unless an orientation is selected.
+fn pane_rects(r: egui::Rect, n: usize, stacked: Option<bool>) -> Vec<egui::Rect> {
     let gap = 2.0;
     match n {
         0 | 1 => vec![r],
         2 => {
             // Stack top/bottom when the viewport is taller than wide (portrait phone), else split
             // left/right (wide desktop). Gives the horizontal split the user wants on mobile.
-            if r.height() >= r.width() {
+            if stacked.unwrap_or(r.height() >= r.width()) {
                 let h = (r.height() - gap) / 2.0;
                 vec![
                     egui::Rect::from_min_size(r.min, egui::vec2(r.width(), h)),
@@ -5967,6 +6001,7 @@ impl HookEchoApp {
             follow_cell: None,
             follow_notice: None,
             warning_popup: None,
+            visible_alerts: None,
             radar_issues: Default::default(),
             hrrr_layer_hour: std::collections::HashMap::new(),
             storm_cells: Vec::new(),
@@ -6214,6 +6249,7 @@ impl HookEchoApp {
             mobile_chrome_hidden: false,
             last_tap: None,
             last_site_tap: None,
+            station_inspector_due: None,
             tap_zoom: None,
             mobile_occlusion: Vec::new(),
             last_gesture_end: None,
@@ -8279,7 +8315,7 @@ impl HookEchoApp {
         hit.map(|s| s.id)
     }
 
-    fn try_pick_site(&mut self, idx: usize, pos: egui::Pos2, cam: crate::render::mercator::Camera,
+    fn try_pick_site(&mut self, ctx: &egui::Context, idx: usize, pos: egui::Pos2, cam: crate::render::mercator::Camera,
         prect: egui::Rect, vp: (f32, f32)) -> bool {
         let hit = self.radar_site_at(idx, pos, cam, prect, vp);
         self.last_site_tap = hit.map(|site| (idx, site));
@@ -8289,6 +8325,13 @@ impl HookEchoApp {
                 self.cell_popup = None;
                 self.warning_popup = None;
                 self.detail = None;
+                true
+            }
+            Some(_) if self.settings.radar_workspace => {
+                self.active = idx;
+                let delay = ctx.options(|o| o.input_options.max_double_click_delay);
+                self.station_inspector_due = Some(ctx.input(|i| i.time) + delay);
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(delay));
                 true
             }
             _ => false,
@@ -8872,24 +8915,25 @@ impl HookEchoApp {
             return (displayed, pending);
         }
         let terminal = times.last().copied();
-        let interval = crate::timeline::playback_duration(speed, pending.is_none() && displayed.is_some() && displayed == terminal);
+        let end_hold = self.settings.playback_end_hold();
+        let interval = crate::timeline::playback_duration(speed, pending.is_none() && displayed.is_some() && displayed == terminal, end_hold);
         let elapsed = if paused { Duration::ZERO } else {
             catalog.last_advance.map_or(Duration::ZERO, |at| now.saturating_duration_since(at))
         };
         let (next, lookahead) = crate::satellite_time::tile_playback(times, displayed, pending,
-            elapsed, interval, ready, |time| self.tiles.visible_failed_at(style, Some(time), visible));
+            crate::satellite_time::TilePacing { elapsed, interval, end_hold }, ready, |time| self.tiles.visible_failed_at(style, Some(time), visible));
         // Tile completions repaint immediately. Wake on each pacing boundary even if the feed stalls.
         let extra = interval.min(Duration::from_millis(500));
         let wake = if let Some(next) = next {
-            let next_duration = crate::timeline::playback_duration(speed, Some(next) == terminal);
+            let next_duration = crate::timeline::playback_duration(speed, Some(next) == terminal, end_hold);
             let start = crate::timeline::cadence_start(catalog.last_advance, now, interval);
             (start + next_duration).saturating_duration_since(now)
         } else if elapsed < interval {
             interval - elapsed
         } else if elapsed < interval + extra {
             (interval + extra).saturating_sub(elapsed)
-        } else if elapsed < crate::timeline::END_HOLD {
-            extra.min(crate::timeline::END_HOLD - elapsed)
+        } else if elapsed < end_hold {
+            extra.min(end_hold - elapsed)
         } else {
             extra
         };
@@ -11090,15 +11134,25 @@ impl HookEchoApp {
         Some((lon - dlon, lat - dlat, lon + dlon, lat + dlat))
     }
 
-    /// Open the warning popup on the alert with `id` (from the alerts panel), showing its bulletin.
-    /// Floating Layers panel (desktop): a right-edge glass card holding the searchable registry.
-    /// Android hosts the same body in the quick-layers sheet (see `app::mobile`).
-    /// Active alerts in the current view — the bell's badge count and its urgency colour.
+    fn alerts_in_view(&mut self) -> &VisibleAlerts {
+        let key = AlertListKey {
+            frame: self.archive_warning_frame(),
+            bounds: self.view_bounds(),
+            overlays: self.overlay_gen,
+            archive: self.archive_warning_generation,
+        };
+        if self.visible_alerts.as_ref().is_none_or(|cached| cached.key != key) {
+            let rows = ui::alert_panel::rows_in_view(self.active_alert_features(), key.bounds);
+            let escalation = rows.first().map_or(0, |row| row.esc);
+            let entries = rows.into_iter().map(ui::warning_window::AlertListEntry::from).collect();
+            self.visible_alerts = Some(VisibleAlerts { key, entries, escalation });
+        }
+        self.visible_alerts.as_ref().expect("visible alerts populated")
+    }
+
     fn alert_badge(&mut self) -> (usize, u8) {
-        let bounds = self.view_bounds();
-        let rows = crate::ui::alert_panel::rows_in_view(self.active_alert_features(), bounds);
-        let max_esc = rows.iter().map(|r| r.esc).max().unwrap_or(0);
-        (rows.len(), max_esc)
+        let alerts = self.alerts_in_view();
+        (alerts.entries.len(), alerts.escalation)
     }
 
     /// Thin right-edge colorbar: the active pane's moment scale, docked so it never covers the map.
@@ -11939,6 +11993,16 @@ impl HookEchoApp {
         }
     }
 
+    fn map_margin_open(&self) -> bool { self.warning_popup.is_some() }
+
+    fn close_map_margin(&mut self) { self.warning_popup = None; }
+
+    fn open_station_alerts(&mut self) {
+        self.detail = None;
+        if self.show_alert_panel { self.panel_open = false; }
+        self.warning_popup = Some(ui::warning_window::AlertMargin::Directory);
+    }
+
     fn open_alert_popup(&mut self, id: &str) {
         if let Some(card) = self
             .active_alert_features()
@@ -11950,10 +12014,10 @@ impl HookEchoApp {
             if self.show_alert_panel {
                 self.panel_open = false;
             }
-            self.warning_popup = Some(ui::warning_window::WarningPopup {
+            self.warning_popup = Some(ui::warning_window::AlertMargin::Bulletin(ui::warning_window::WarningPopup {
                 cards: vec![card],
                 selected: Some(0),
-            });
+            }));
         }
     }
 
@@ -11961,14 +12025,32 @@ impl HookEchoApp {
         use ui::warning_window::MarginAction as Action;
 
         let tz = self.active_tz();
-        let Some(popup) = self.warning_popup.as_mut() else { return };
-        let (action, sheet) = ui::warning_window::show(root, popup, tz);
+        let (action, sheet) = match self.warning_popup.as_mut() {
+            None => return,
+            Some(ui::warning_window::AlertMargin::Bulletin(popup)) => ui::warning_window::show(root, popup, tz),
+            Some(ui::warning_window::AlertMargin::Directory) => {
+                let bounds = self.view_bounds();
+                let frame = self.archive_warning_frame();
+                let archive = frame != DisplayedOverlayFrame::Live;
+                let notice = if archive {
+                    self.archive_warning_notice(frame).map(str::to_owned)
+                } else {
+                    let health = self.request_health(RequestLane::Feed("Weather alerts"));
+                    ui::alert_panel::feed_notice(health.last_success, health.freshness_window,
+                        health.error.is_some(), self.alert_coverage.covers(bounds))
+                };
+                ui::warning_window::directory(root, &self.alerts_in_view().entries, archive, notice.as_deref())
+            }
+        };
         self.mobile_occlusion.extend(sheet);
         match action {
             Action::None => {}
             Action::Close => self.warning_popup = None,
-            Action::AllAlerts => {
+            Action::AllAlerts => self.open_station_alerts(),
+            Action::OpenBulletin(ref id) => self.open_alert_popup(id),
+            Action::AlertControls => {
                 self.warning_popup = None;
+                self.close_station_inspector(root.ctx(), false);
                 self.panel_open = true;
                 self.show_alert_panel = true;
                 self.panel_section = PanelSection::Alerts;
@@ -11977,7 +12059,7 @@ impl HookEchoApp {
                 use crate::render::mercator::lonlat_to_world;
                 let lo = lonlat_to_world(west, north);
                 let hi = lonlat_to_world(east, south);
-                let panes = pane_rects(root.available_rect_before_wrap(), self.views.len());
+                let panes = pane_rects(root.available_rect_before_wrap(), self.views.len(), root.ctx().data(|d| d.get_temp(egui::Id::new(COMPARE_ORIENTATION))));
                 let viewport = panes.get(self.active).map_or(self.chrome_rect, |rect| *rect);
                 let fit = (f64::from(viewport.width()) / (hi.0 - lo.0).max(1e-8))
                     .min(f64::from(viewport.height()) / (hi.1 - lo.1).max(1e-8));
@@ -12514,7 +12596,14 @@ impl HookEchoApp {
         }
     }
 
-    /// The alert features for the active pane's displayed radar time.
+    fn archive_warning_notice(&self, frame: DisplayedOverlayFrame) -> Option<&'static str> {
+        frame.notice(&self.arch_warns, match frame {
+            DisplayedOverlayFrame::Scan(scan) if self.arch_warning_requests.wanted.get(&scan)
+                .is_some_and(|request| request.retry_at.is_some()) => Some(scan),
+            _ => None,
+        })
+    }
+
     fn active_alert_features(&self) -> &[GeoFeature] {
         self.pane_alert_features(self.active)
     }
@@ -13806,7 +13895,7 @@ impl HookEchoApp {
         if self.filters.show_mds {
             v.extend(self.md_features.iter().cloned());
         }
-        if self.filters.show_watches {
+        if self.filters.show_watches && self.filters.shows_alert_area(wxdata::overlay::FeatureKind::WatchBox) {
             v.extend(self.watch_features.iter().cloned());
         }
         if (1..=4).contains(&self.filters.wssi_day) {
@@ -15024,6 +15113,7 @@ impl HookEchoApp {
         } else {
             wanted_window
         };
+        self.views[idx].timeline.end_hold = self.settings.playback_end_hold();
         self.views[idx].timeline.live_window = if station_playback { wanted_window } else { ready };
 
         // The browser demo opens playing. A single frozen frame is indistinguishable from a broken
@@ -16494,6 +16584,7 @@ impl HookEchoApp {
         let double_click_zoom = quiet && map_input && self.tool == MapTool::Interrogate
             && response.double_clicked_by(egui::PointerButton::Primary);
         if double_click_zoom {
+            self.station_inspector_due = None;
             if let Some(pos) = response.interact_pointer_pos() {
                 let cursor = (pos.x - prect.left(), pos.y - prect.top());
                 let prior_site = self.last_site_tap.take()
@@ -16765,7 +16856,7 @@ impl HookEchoApp {
                 let picked_site = marker_hit.is_none()
                     && tool == MapTool::Interrogate
                     && self.show_radar_sites
-                    && self.try_pick_site(idx, pos, cam, prect, vp);
+                    && self.try_pick_site(ctx, idx, pos, cam, prect, vp);
                 // A camera site under an interrogate click wins over everything below it: the
                 // markers are sparse, so a tap on one is never ambiguous.
                 let cam_site = (marker_hit.is_none()
@@ -17163,10 +17254,10 @@ impl HookEchoApp {
                                         self.detail = None;
                                         // Open the top alert, with the rest of the overlap available inside the margin.
                                         self.warning_popup =
-                                            Some(ui::warning_window::WarningPopup {
+                                            Some(ui::warning_window::AlertMargin::Bulletin(ui::warning_window::WarningPopup {
                                                 cards,
                                                 selected: Some(0),
-                                            });
+                                            }));
                                         ctx.request_repaint();
                                     } else if hits
                                         .iter()
@@ -20619,7 +20710,7 @@ impl HookEchoApp {
         {
             let edge = if state.reverse_playback { state.index == 0 } else { state.index + 1 == state.frames.len() };
             let continue_archive = edge && state.follow_through_archive && state.requested_at.is_some();
-            let interval = crate::timeline::playback_duration(pane.timeline.speed, edge && !continue_archive);
+            let interval = crate::timeline::playback_duration(pane.timeline.speed, edge && !continue_archive, self.settings.playback_end_hold());
             let now = Instant::now();
             let wait = (state.last_step + interval).saturating_duration_since(now);
             if !wait.is_zero() {
@@ -25673,12 +25764,23 @@ impl eframe::App for HookEchoApp {
         // listening for the next keypress.
         // Modal dialogs, popups and the workspace drawer own keyboard input until dismissed.
         // In particular, Escape must not also hide the entire map chrome underneath them.
+        if let Some(due) = self.station_inspector_due {
+            let (now, interrupted) = ctx.input(|i| (i.time,
+                !i.focused || i.pointer.any_pressed() || i.smooth_scroll_delta != egui::Vec2::ZERO
+                    || i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. }))));
+            if interrupted || !self.settings.radar_workspace {
+                self.station_inspector_due = None;
+            } else if now >= due {
+                self.station_inspector_due = None;
+                if self.last_site_tap.is_some_and(|(idx, site)| idx == self.active && self.views[idx].site.as_deref() == Some(site)) {
+                    self.open_station_inspector(ctx);
+                }
+            }
+        }
         let blocking_surface = ctx.memory(|m| m.top_modal_layer().is_some())
             || egui::Popup::is_any_open(ctx)
             || chrome::open_history_menu(ctx).is_some()
-            || (self.settings.radar_workspace && ctx.data_mut(|d| {
-                d.get_temp::<bool>(egui::Id::new("zeta_workspace_menu")).unwrap_or(false)
-            }));
+            || (self.settings.radar_workspace && Self::station_inspector_open(ctx));
         if !blocking_surface && self.warning_popup.is_some()
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
         {
@@ -25766,7 +25868,7 @@ impl eframe::App for HookEchoApp {
         self.mobile_occlusion.clear();
         ctx.data_mut(|d| d.remove::<usize>(egui::Id::new("workspace_imagery_timebar_pane")));
         let mut workspace_imagery_bar_handled = false;
-        if !self.panel_open { self.drawer.resume(); }
+        if !self.panel_open && !Self::station_inspector_open(ctx) { self.drawer.resume(); }
         self.refresh_priority_overlays(ctx);
         self.drawer.begin_frame(ctx);
         if self.panel_open && !blocking_surface && !self.capture_key
@@ -25794,6 +25896,7 @@ impl eframe::App for HookEchoApp {
                 else { self.search_pill(ctx); }
                 self.panel(ctx, root);
                 self.workbench_inspector(ctx, root);
+                let station_sheet = phone_layout && self.settings.radar_workspace && self.reserve_station_sheet(root);
                 // The analyst docks reserve map width. Center the transport and map chips in
                 // the remaining viewport rather than underneath either dock.
                 self.chrome_rect = root.available_rect_before_wrap();
@@ -25803,7 +25906,7 @@ impl eframe::App for HookEchoApp {
                 let comparison_capture = self.views.len() > 1
                     && (self.share_card.is_some() || self.share_card_capture_frames > 0);
                 let site_picker_on_phone = phone_layout && self.site_dialog.is_some();
-                if !comparison_capture && !site_picker_on_phone { self.scrubber(ctx); }
+                if !comparison_capture && !site_picker_on_phone && (!station_sheet || self.chrome_rect.height() > 255.0) { self.scrubber(ctx); }
                 if self.settings.radar_workspace && !phone_layout {
                     self.goes_time_bar(ctx);
                     workspace_imagery_bar_handled = true;
@@ -25975,6 +26078,7 @@ impl eframe::App for HookEchoApp {
         if previous_optional_alerts.is_some_and(|previous| previous != self.settings.optional_alert_events) {
             self.alert_features.retain(|feature| alerts::event_enabled(&feature.title, &self.settings.optional_alert_events));
             self.arch_warns.clear();
+            self.visible_alerts = None;
             self.rebuild_overlays();
             self.fetch_alerts(ctx);
         }
@@ -26979,7 +27083,7 @@ impl eframe::App for HookEchoApp {
             let rects = if solo {
                 vec![full; n]
             } else {
-                pane_rects(full, n)
+                pane_rects(full, n, ctx.data(|d| d.get_temp(egui::Id::new(COMPARE_ORIENTATION))))
             };
             self.pane_bounds = rects.clone();
 
@@ -27190,7 +27294,7 @@ impl eframe::App for HookEchoApp {
         // text fields, and float a Paste button (the system clipboard is unreachable from the
         // soft keyboard otherwise — egui gets the text as a Paste event next frame).
         if cfg!(target_os = "android") {
-            let wants = ctx.egui_wants_keyboard_input();
+            let wants = ctx.output(|output| output.ime.is_some());
             if wants != self.ime_shown {
                 crate::platform::show_soft_input(wants);
                 self.ime_shown = wants;

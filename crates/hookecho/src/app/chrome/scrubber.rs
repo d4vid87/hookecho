@@ -169,7 +169,7 @@ impl HookEchoApp {
             .constrain_to(self.chrome_rect)
             .anchor(
                 if corner { egui::Align2::RIGHT_BOTTOM } else if phone_landscape { egui::Align2::LEFT_BOTTOM } else { egui::Align2::CENTER_BOTTOM },
-                egui::vec2(if corner { -super::clearview::CORNER_RIGHT } else if phone_landscape { 10.0 } else { 0.0 }, if cfg!(target_os = "android") && narrow && !self.analyst_open { -80.0 } else if narrow { -84.0 } else { -super::clearview::CORNER_BOTTOM }),
+                egui::vec2(if corner { -super::clearview::CORNER_RIGHT } else if phone_landscape { 10.0 } else { 0.0 }, if narrow && self.settings.radar_workspace && (Self::station_inspector_open(ctx) || self.map_margin_open()) { -6.0 } else if cfg!(target_os = "android") && narrow && !self.analyst_open { -80.0 } else if narrow { -84.0 } else { -super::clearview::CORNER_BOTTOM }),
             )
             .show(ctx, |ui| {
                 crate::ui::style::glass(ui, 255)
@@ -482,7 +482,7 @@ impl HookEchoApp {
         let area = egui::Area::new(egui::Id::new("signal_scrubber"))
             .order(egui::Order::Foreground)
             .constrain_to(self.chrome_rect)
-            .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -46.0))
+            .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, if self.settings.radar_workspace && (Self::station_inspector_open(ctx) || self.map_margin_open()) { -6.0 } else { -46.0 }))
             .show(ctx, |ui| {
                 egui::Frame::new()
                     .fill(egui::Color32::from_rgb(14, 38, 60))

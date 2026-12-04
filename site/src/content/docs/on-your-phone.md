@@ -16,24 +16,18 @@ The map opens with controls closed. Tap the radar name above the map to change
 its product, site, tilt, or threshold. The timeline stays above the bottom
 navigation so you can scrub without opening a menu.
 
-The bottom bar opens one focused sheet at a time. Tap its destination again,
-tap **×**, or swipe the handle down to return to the map:
+Tap the map menu to open **Station Inspector** above the bottom edge.
+**Station radar** opens the products and playback for the selected station.
+**Around this station** opens local weather layers, saved places, sensors and
+weather alerts. Choose an alert to read its bulletin in **Map Margin** while
+the radar stays visible above it.
 
-- **Radar** has the site, product, tilt, threshold, and advanced settings.
-- **Layers** has storm tracks, MRMS, storm attributes, and the SPC outlook.
-  Tap the selected outlook day again to remove it.
-- **Alerts** shows the warning count and list. New warnings never open the
-  sheet automatically; the map warning switch is inside Alerts.
-- **More** has Analyst, saved locations, workspaces, Settings, and the
-  walkthrough.
-
-Search and custom locations are one tap from the buttons above the map.
 On Android, the system Back gesture closes search or the open sheet before
 leaving HookEcho.
 
 - **Long-press** the map to inspect what's under your finger.
 - **Double-tap and drag** up or down to zoom with one hand.
-- **Open Analyst from More** to use presets and linked panes. Pane tabs show
+- **Open Other views & tools → Analysis** to use presets and linked panes. Pane tabs show
   one map at a time on a phone. Tap **Back to Radar** to restore your radar view.
 - The app buzzes on scrubber ticks, sheet snaps, and new warnings.
 

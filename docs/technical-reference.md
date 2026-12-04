@@ -471,7 +471,7 @@ compact controls and the current warning boundaries.</sub>
 **Current compact layout.** Playback and map controls stay close to the radar.
 The site picker sorts nearby radar sites first.
 
-[Map](shots/mobile/map.jpg?v=20261204) · [Layers](shots/mobile/layers.jpg?v=20261204) · [Alerts](shots/mobile/alerts.jpg?v=20261204) · [More tools](shots/mobile/more.jpg?v=20261204)
+[Map](shots/mobile/map.jpg?v=20261204) · [Layers](shots/mobile/layers.jpg?v=20261204) · [Alerts](shots/mobile/alerts.jpg?v=20261204) · [Station Inspector](shots/mobile/more.jpg?v=20261204-si)
 
 #### Native Android captures
 
@@ -479,10 +479,10 @@ The site picker sorts nearby radar sites first.
 
 Recorded December 4, 2026 in an Android 15 / API 35 Pixel 7 emulator, using an
 x86_64 debug-signed APK with release-optimized Rust code. These show the actual
-native Radar Focus layout, Dispatch Board, and Map Margin over the KTLX archive from May 20, 2013.
+native Radar Focus layout, Station Inspector, and Map Margin over the KTLX archive from May 20, 2013.
 They do not represent physical-device or signed-release validation.
 
-[Playback GIF](shots/android/hero.gif?v=20261204) · [Layers](shots/android/layers.jpg?v=20261204) · [Alerts](shots/android/alerts.jpg?v=20261204) · [More tools](shots/android/more.jpg?v=20261204)
+[Playback GIF](shots/android/hero.gif?v=20261204) · [Layers](shots/android/layers.jpg?v=20261204-si) · [Alerts](shots/android/alerts.jpg?v=20261204) · [Station Inspector](shots/android/more.jpg?v=20261204-si)
 
 The native Android build shares the radar data and renderer and also includes:
 

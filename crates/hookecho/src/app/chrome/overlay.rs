@@ -129,11 +129,7 @@ impl HookEchoApp {
             });
             ui::alert_panel::FeedStatus {
                 archived: frame != DisplayedOverlayFrame::Live,
-                archive_notice: frame.notice(&self.arch_warns, match frame {
-                    DisplayedOverlayFrame::Scan(scan) if self.arch_warning_requests.wanted.get(&scan)
-                        .is_some_and(|request| request.retry_at.is_some()) => Some(scan),
-                    _ => None,
-                }),
+                archive_notice: self.archive_warning_notice(frame),
                 view_covered: self.alert_coverage.covers(bounds),
                 saved_places_covered,
                 last_success: health.last_success,
@@ -858,8 +854,8 @@ impl HookEchoApp {
         let mut switch_to = None;
         let mut open_settings = false;
         let mut anchor = None;
-        let board_enabled = self.settings.radar_workspace;
-        let board_open = board_enabled && Self::dispatch_board_open(ctx);
+        let inspector_enabled = self.settings.radar_workspace;
+        let inspector_open = inspector_enabled && Self::station_inspector_open(ctx);
         let width = if phone(ctx) {
             (self.chrome_rect.width() - 20.0).max(280.0)
         } else {
@@ -876,15 +872,13 @@ impl HookEchoApp {
                     ui.horizontal(|ui| {
                         let menu = ui.button(egui_phosphor::regular::LIST)
                             .named_toggle(
-                                if board_enabled { "Open map menu" } else { "Show or hide the panel" },
-                                if board_enabled { board_open } else { self.panel_open },
+                                if inspector_enabled { "Open station inspector" } else { "Show or hide the panel" },
+                                if inspector_enabled { inspector_open } else { self.panel_open },
                             );
                         anchor = Some(menu.rect);
                         if menu.clicked() {
-                            if board_enabled {
-                                if !self.dismiss_dispatch_board(ctx) {
-                                    self.open_dispatch_board(ctx);
-                                }
+                            if inspector_enabled {
+                                self.toggle_station_inspector(ctx);
                             } else {
                                 self.panel_open = !self.panel_open;
                             }
@@ -971,8 +965,8 @@ impl HookEchoApp {
         if let Some(mode) = switch_to { self.switch_mode(mode, ctx); }
         if open_settings { self.apply_palette(PaletteAction::OpenWindow(AppWindow::Settings), ctx); }
         self.tour_anchors.menu = anchor;
-        if board_enabled {
-            self.dispatch_board(ctx);
+        if inspector_enabled {
+            self.station_inspector(ctx);
         }
     }
 

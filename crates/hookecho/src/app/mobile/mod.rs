@@ -134,7 +134,7 @@ impl super::HookEchoApp {
     fn mobile_has_dismissable(&self) -> bool {
         self.marker_popup.is_some()
             || self.detail.is_some()
-            || self.warning_popup.is_some()
+            || self.map_margin_open()
             || self.cell_popup.is_some()
             || self.xsection.is_some()
             || self.site_dialog.is_some()
@@ -182,10 +182,9 @@ impl super::HookEchoApp {
                 $(if $opt.is_some() { $opt = None; return; })*
             };
         }
+        clear!(self.marker_popup, self.detail);
+        if self.map_margin_open() { self.close_map_margin(); return; }
         clear!(
-            self.marker_popup,
-            self.detail,
-            self.warning_popup,
             self.cell_popup,
             self.xsection,
             self.site_dialog,
@@ -235,14 +234,16 @@ impl super::HookEchoApp {
         if (browser_back && !cfg!(target_os = "android")) || crate::platform::take_back_pressed() {
             if let Some(id) = super::chrome::open_history_menu(ctx) {
                 ctx.data_mut(|d| d.insert_temp(id, false));
-            } else if !self.dismiss_dispatch_board(ctx) {
+            } else if self.map_margin_open() {
+                self.close_map_margin();
+            } else if !self.station_inspector_back(ctx) {
                 self.mobile_back();
             }
         }
         // Tell Android whether we would consume the next gesture. With nothing open the callback
         // is disabled and the OS gets to draw its live home-screen preview as the user drags.
         crate::platform::set_back_consumed(super::chrome::open_history_menu(ctx).is_some()
-            || Self::dispatch_board_open(ctx) || self.mobile_has_dismissable());
+            || Self::station_inspector_open(ctx) || self.mobile_has_dismissable());
 
         let content = ctx.content_rect();
         let inset_top = (content.top() - ctx.viewport_rect().top()).max(0.0);

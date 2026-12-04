@@ -29,11 +29,16 @@ still() {
   done
 }
 
+encode_inspector() {
+  still "$frames/station-inspector.png" station-inspector
+  magick "$frames/station-inspector.png" -strip -quality 85 "$repo/site/public/shots/station-inspector.webp"
+}
+
 encode_design() {
   local site_shots="$repo/site/public/shots" margin="$frames/map-margin.png"
   still "$margin" warning-detail
   still "$frames/map-overlays.png" map-overlays
-  still "$frames/dispatch-board.png" dispatch-board
+  encode_inspector
   magick "$margin" -strip -quality 85 "$site_shots/map-margin.webp"
   magick "$shots/map-overlays.jpg" -strip -quality 85 "$site_shots/map-overlays.webp"
   magick "$frames/alerts-guide.png" -strip -quality 85 "$site_shots/alerts-guide.webp"
@@ -41,8 +46,32 @@ encode_design() {
     -pix_fmt yuv420p -movflags +faststart "$showcase/national-to-local/map-margin.mp4"
 }
 
+encode_tour() {
+  # An 18-second sequence of six actual app states, each held for three seconds.
+  # Individual chapters use the same full-size source still; captions call this a screenshot tour.
+  local tour="$frames/tour-concat.txt"
+  : > "$tour"
+  for item in 'mrms mrms' 'features menu' 'spc spc' 'layouts layouts' 'four-tilts tilts'; do
+    read -r name clip <<< "$item"
+    input="$frames/national-to-local/$name.png"
+    cp "$input" "$shots/national-to-local/$name.png"
+    cp "$input" "$showcase/national-to-local/$name.png"
+    ffmpeg -y -loglevel error -loop 1 -i "$input" -t 3 -r 30 -c:v libx264 -preset medium -crf 21 \
+      -pix_fmt yuv420p -movflags +faststart "$showcase/national-to-local/$clip.mp4"
+    printf "file '%s'\nduration 3\n" "$input" >> "$tour"
+  done
+  printf "file '%s'\nduration 3\nfile '%s'\n" "$frames/radar/02.png" "$frames/radar/02.png" >> "$tour"
+  ffmpeg -y -loglevel error -safe 0 -f concat -i "$tour" -t 18 -r 30 -c:v libx264 -preset medium -crf 21 \
+    -pix_fmt yuv420p -movflags +faststart "$showcase/national-to-local/tour.mp4"
+  ffmpeg -y -loglevel error -safe 0 -f concat -i "$tour" -t 18 \
+    -filter_complex 'fps=2,scale=1100:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=3' \
+    -loop 0 "$shots/national-to-local/tour.gif"
+}
+
 case "${2:-}" in
   design) encode_design; exit ;;
+  inspector) encode_inspector; exit ;;
+  tour) encode_tour; exit ;;
   education)
     for input in "$frames"/education/*.png; do
       test -s "$input"
@@ -85,25 +114,7 @@ for name in reflectivity velocity tropical layers products verify derived fronts
   still "$frames/$name.png" "$name"
 done
 
-# An 18-second sequence of six actual app states, each held for three seconds.
-# Individual chapters use the same full-size source still; captions call this a screenshot tour.
-tour="$frames/tour-concat.txt"
-: > "$tour"
-for item in 'mrms mrms' 'features menu' 'spc spc' 'layouts layouts' 'four-tilts tilts'; do
-  read -r name clip <<< "$item"
-  input="$frames/national-to-local/$name.png"
-  cp "$input" "$shots/national-to-local/$name.png"
-  cp "$input" "$showcase/national-to-local/$name.png"
-  ffmpeg -y -loglevel error -loop 1 -i "$input" -t 3 -r 30 -c:v libx264 -preset medium -crf 21 \
-    -pix_fmt yuv420p -movflags +faststart "$showcase/national-to-local/$clip.mp4"
-  printf "file '%s'\nduration 3\n" "$input" >> "$tour"
-done
-printf "file '%s'\nduration 3\nfile '%s'\n" "$frames/radar/02.png" "$frames/radar/02.png" >> "$tour"
-ffmpeg -y -loglevel error -safe 0 -f concat -i "$tour" -t 18 -r 30 -c:v libx264 -preset medium -crf 21 \
-  -pix_fmt yuv420p -movflags +faststart "$showcase/national-to-local/tour.mp4"
-ffmpeg -y -loglevel error -safe 0 -f concat -i "$tour" -t 18 \
-  -filter_complex 'fps=2,scale=1100:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=3' \
-  -loop 0 "$shots/national-to-local/tour.gif"
+encode_tour
 echo 'Encoded current desktop showcase, complete gallery, and screenshot tour.'
 
 # Keep optimized posters and legacy incoming URLs aligned with the source captures.

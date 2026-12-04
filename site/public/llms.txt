@@ -21,7 +21,7 @@ Key facts, because they are the ones most often got wrong about this kind of app
 ## Docs
 
 - [Getting started](https://hookecho.io/docs/getting-started/): the ten-second start.
-- [Radar and Analyst modes](https://hookecho.io/docs/radar-and-analyst/): short menu sections, linked panes, and returning to the original radar map.
+- [Radar and Analyst modes](https://hookecho.io/docs/radar-and-analyst/): Station Inspector, linked panes, and returning to the original radar map.
 - [Install](https://hookecho.io/docs/install/): per-platform artifacts.
 - [Reading the radar](https://hookecho.io/docs/reading-the-radar/): reflectivity, velocity and CC in plain language.
 - [Alerts and notifications](https://hookecho.io/docs/alerts-and-notifications/)

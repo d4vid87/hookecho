@@ -38,6 +38,7 @@ pub struct Timeline {
     pub playing: bool,
     /// Playback rate in frames/second.
     pub speed: f32,
+    pub end_hold: Duration,
     pub loop_enabled: bool,
     /// How many newest frames the live loop cycles over (synced from settings each frame).
     pub live_window: usize,
@@ -143,6 +144,7 @@ impl Default for Timeline {
             following: true,
             playing: false,
             speed: crate::settings::DEFAULT_PLAYBACK_FPS,
+            end_hold: Duration::from_millis(crate::settings::DEFAULT_PLAYBACK_HOLD_MS.into()),
             loop_enabled: true,
             live_window: crate::settings::default_live_loop_frames(),
             frames_key: None,
@@ -710,7 +712,7 @@ impl Timeline {
     fn frame_interval(&self) -> Duration {
         let wrapping = self.next_volume_from(self.playhead).is_some_and(|next| next < self.playhead)
             && (!self.cut_playback || self.cut_count > 0 && self.cut_index + 1 >= self.cut_count);
-        playback_duration(self.speed, wrapping)
+        playback_duration(self.speed, wrapping, self.end_hold)
     }
 
     pub(crate) fn clear_station_pacing(&mut self) {
@@ -724,7 +726,7 @@ impl Timeline {
     ) -> Option<(Duration, Duration)> {
         let source = self.current()?;
         let interval = self.frame_interval();
-        let base = playback_duration(self.speed, false);
+        let base = playback_duration(self.speed, false, self.end_hold);
         if self.station_pacing.as_ref().is_none_or(|pacing| pacing.source != *source || pacing.painted != painted.is_some()) {
             let since = painted.map_or(now, |(_, at)| self.last_advance.map_or(at, |started| at.max(started)));
             let nominal = self.station_pacing.as_ref().and_then(|previous| {
@@ -770,7 +772,7 @@ impl Timeline {
     /// A still-missing current image has nothing to hold.
     pub(crate) fn wrap_hold_remaining(&self, now: Instant) -> Duration {
         self.station_pacing.as_ref().filter(|p| p.painted).map_or(Duration::ZERO, |p| {
-            (p.since + END_HOLD).saturating_duration_since(now)
+            (p.since + self.end_hold).saturating_duration_since(now)
         })
     }
 
@@ -812,12 +814,10 @@ impl Timeline {
     }
 }
 
-pub(crate) const END_HOLD: Duration = Duration::from_secs(2);
-
-/// Hold the final observed frame for two seconds before a loop restarts.
-pub(crate) fn playback_duration(speed: f32, wrapping: bool) -> Duration {
+/// Observe the selected end hold before wrapping to the first frame.
+pub(crate) fn playback_duration(speed: f32, wrapping: bool, end_hold: Duration) -> Duration {
     let interval = frame_interval(crate::settings::SourceAnimationSpeeds::sanitize(speed), crate::ui::motion::degraded());
-    if wrapping { interval.max(END_HOLD) } else { interval }
+    if wrapping { interval.max(end_hold) } else { interval }
 }
 
 /// Absorb a late display refresh without letting missed frames accumulate after a stall.
@@ -835,6 +835,18 @@ fn frame_interval(speed: f32, degraded: bool) -> std::time::Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn end_hold_only_extends_the_last_frame_and_respects_saved_preferences() {
+        let mut timeline = Timeline { frames: day("KTLX", 3), playhead: 2, ..Default::default() };
+        assert_eq!(timeline.frame_interval(), Duration::from_secs(2));
+        timeline.end_hold = Duration::ZERO;
+        assert_eq!(timeline.frame_interval(), Duration::from_millis(125));
+        timeline.end_hold = Duration::from_secs(4);
+        assert_eq!(timeline.frame_interval(), Duration::from_secs(4));
+        timeline.playhead = 1;
+        assert_eq!(timeline.frame_interval(), Duration::from_millis(125));
+    }
 
     #[test]
     fn cut_steps_follow_each_volume_and_reverse_into_its_last_cut() {
@@ -986,7 +998,7 @@ mod tests {
         assert_eq!(wait, Duration::from_millis(1750));
         assert_eq!(t.next_ready_volume(wait.is_zero(), |id| id == &t.frames[0]), None);
         assert_eq!(t.next_ready_volume(wait.is_zero(), |id| id == &t.frames[0] || id == &t.frames[3]), Some(3));
-        assert_eq!(t.next_ready_volume(t.wrap_hold_remaining(start + END_HOLD).is_zero(), |id| id == &t.frames[0]), Some(0));
+        assert_eq!(t.next_ready_volume(t.wrap_hold_remaining(start + t.end_hold).is_zero(), |id| id == &t.frames[0]), Some(0));
     }
 
     #[test]

@@ -4,7 +4,7 @@
 
 **Free weather radar. A complete set of tools to look closer.**
 
-Follow rain and storms with national MRMS radar, Storm Prediction Center outlooks, flexible layouts, and four-tilt comparisons. Open Dispatch Board to find views and weather tools. Read a bulletin in Map Margin while the radar stays in sight.
+Follow rain and storms with national MRMS radar, Storm Prediction Center outlooks, flexible layouts, and four-tilt comparisons. Open Station Inspector to see the products, alerts and tools for the selected radar. Read a bulletin in Map Margin while the radar stays in sight.
 
 No account. No ads. No API key. Free and open source.
 
@@ -15,7 +15,7 @@ KMA access. See [coverage, source limitations and setup](docs/worldwide-radar.md
 
 [Open live radar](https://app.hookecho.io/) · [Download the app](https://github.com/d4vid87/hookecho/releases) · [What's new](https://hookecho.io/changelog/) · [Visit the website](https://hookecho.io/) · [Get help](https://github.com/d4vid87/hookecho/issues)
 
-![HookEcho tour showing national MRMS, Dispatch Board, SPC outlooks, layouts and four radar tilts](docs/shots/national-to-local/tour.gif?v=20261204)
+![HookEcho tour showing national MRMS, Station Inspector, SPC outlooks, layouts and four radar tilts](docs/shots/national-to-local/tour.gif?v=20261204-si)
 
 *A recorded tour that leads with MRMS and SPC before moving into storm detail. Real interface screenshots captured December 4, 2026. Storm views use the KTLX archive from May 20, 2013; MRMS and SPC show conditions at capture time.*
 
@@ -27,19 +27,19 @@ For Home Assistant weather displays and automations, [follow StormDesk](https://
 
 ## Explore the highlights
 
-### Dispatch Board
+### Station Inspector
 
-Find radar views, weather layers, places, and settings in one directory. Open Weather Alerts to choose a bulletin, or open Search to find an individual tool or location.
+Open the map menu to inspect the selected radar. Start with **Station radar** or **Compare products**. Use **Around this station** for alerts, overlays and saved places, or **Other views & tools** for regional coverage, settings and help.
 
-![Dispatch Board showing Views, Weather, Places and Settings over national radar](docs/shots/national-to-local/features.png?v=20261204)
+![Station Inspector showing the selected KTLX radar and its four main choices](docs/shots/national-to-local/features.png?v=20261204-si)
 
-*Dispatch Board over national radar, captured December 4, 2026.*
+*Station Inspector over the May 20, 2013 Moore replay, captured December 4, 2026.*
 
-[See Dispatch Board over the Moore replay](docs/shots/dispatch-board.jpg?v=20261204).
+[See the station submenu beside a Map Margin bulletin](docs/shots/station-inspector.jpg?v=20261204-si).
 
 ### Map Margin
 
-Choose a weather alert from Dispatch Board or select its boundary on the map. The panel keeps the affected area, timing, available hazard details, and source bulletin in view while you check the radar. On narrow screens, it opens as a bottom sheet.
+Choose a weather alert from **Around this station** or select its boundary on the map. The panel keeps the affected area, timing, available hazard details, and source bulletin in view while you check the radar. On narrow screens, it opens as a bottom sheet.
 
 ![Map Margin showing an archived tornado warning beside the Moore radar view](docs/shots/warning-detail.jpg?v=20261204)
 

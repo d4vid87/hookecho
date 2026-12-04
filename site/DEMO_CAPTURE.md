@@ -1,6 +1,8 @@
 # HookEcho media capture · December 4, 2026
 
-The website and GitHub galleries use the December 4 HookEcho release with Dispatch Board, Map Margin, and the updated playback cadence. The core replay captures use source revision `1293f9d4`. Desktop navigation and alert-detail captures use `1470839a`, and the compact phone menu uses `2021bc8f`. Desktop frames came from the local WASM build and real weather feeds in a 1600 × 1000 viewport. The responsive web showcase uses a 430 × 932 viewport.
+The Station Inspector images use the December 4 release candidate and the May 20, 2013 KTLX archive. The desktop captures show the station navigation and the local tools beside an archived Map Margin bulletin in a 1600 × 1000 viewport. The phone menu was captured separately at 430 × 932 in the browser and in the native Android emulator. The native layers image shows the Weather & map overlays submenu.
+
+The other scenes retain their original capture provenance. The core replay uses source revision `1293f9d4`, the earlier Map Margin and Android release images use `1470839a`, and the December 4 desktop tour combines the Station Inspector capture with the existing MRMS, SPC, layout, four-tilt and radar stills.
 
 ## Scenes and provenance
 
@@ -10,7 +12,7 @@ The website and GitHub galleries use the December 4 HookEcho release with Dispat
 - The national view, MRMS, SPC and model captures show conditions or source availability at capture time on December 4, 2026. The regional mosaic and storm attributes show the KDGX radar area in Mississippi.
 - The map-overlay screenshot shows tornado and severe thunderstorm warning outlines over the Moore archive. Map Margin shows an issued and expired tornado warning from the Iowa Environmental Mesonet archive. The Alerts guide draws illustrative boundaries over a separate capture of the same scan with operational alerts hidden.
 - `phone-current` media and `docs/shots/mobile` show the archived Moore storm through the current mobile web interface.
-- `android-current` media, `docs/shots/android`, and the Fastlane phone screenshots show Radar Focus, Dispatch Board, and Map Margin in the native app over the same Moore archive. They were recorded in an Android 15 / API 35 Pixel 7 emulator, using a debug-signed x86_64 APK with release-optimized Rust 1.98.0 code from `1470839a`. The 1080 × 2400 captures were cropped to the 1080 × 2208 app area and resized to 540 × 1104 for stills and movies, or 420 × 859 for the GIF and poster.
+- `android-current` media, `docs/shots/android`, and the Fastlane phone screenshots show Radar Focus, Station Inspector, and Map Margin in the native app over the same Moore archive. They were recorded in an Android 15 / API 35 Pixel 7 emulator, using debug-signed x86_64 APKs with release-optimized Rust 1.98.0 code. The 1080 × 2400 captures were cropped to the 1080 × 2208 app area and resized to 540 × 1104 for stills and movies, or 420 × 859 for the GIF and poster.
 
 ## Outputs
 

@@ -154,6 +154,7 @@ impl HookEchoApp {
     }
     pub(crate) fn map_alert_visible(&self, feature: &GeoFeature, at: chrono::DateTime<Utc>) -> bool {
         alerts::event_enabled(&feature.title, &self.settings.optional_alert_events)
+            && self.filters.shows_alert_area(feature.kind)
             && self.filters.alert_cats[alerts::category(&feature.title).index()]
             && priority::map_visible(feature, at)
     }

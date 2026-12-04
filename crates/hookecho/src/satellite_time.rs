@@ -142,17 +142,23 @@ pub fn next_loop_frame(frames: &[DateTime<Utc>], current: Option<DateTime<Utc>>)
     Some(frames[i.map_or(0, |i| (i + 1) % frames.len())])
 }
 
+pub(crate) struct TilePacing {
+    pub elapsed: std::time::Duration,
+    pub interval: std::time::Duration,
+    pub end_hold: std::time::Duration,
+}
+
 /// Return the next frame to present and the one exact time worth fetching ahead.
-pub fn tile_playback(
+pub(crate) fn tile_playback(
     frames: &[DateTime<Utc>],
     displayed: Option<DateTime<Utc>>,
     initial: Option<DateTime<Utc>>,
-    elapsed: std::time::Duration,
-    interval: std::time::Duration,
+    pacing: TilePacing,
     ready: impl Fn(DateTime<Utc>) -> bool,
     failed: impl Fn(DateTime<Utc>) -> bool,
 ) -> (Option<DateTime<Utc>>, Option<DateTime<Utc>>) {
     use std::time::Duration;
+    let TilePacing { elapsed, interval, end_hold } = pacing;
     let requested = initial.filter(|time| frames.contains(time));
     let next = requested.or_else(|| next_loop_frame(frames, displayed));
     if let Some(target) = requested {
@@ -178,7 +184,7 @@ pub fn tile_playback(
     if let Some(time) = frames.iter().cycle().skip(start + 1).take(frames.len() - 1)
         .copied().find(|time| Some(*time) != displayed && ready(*time))
     {
-        if displayed.is_some_and(|shown| time < shown) && elapsed < crate::timeline::END_HOLD {
+        if displayed.is_some_and(|shown| time < shown) && elapsed < end_hold {
             // A later advertised scan may still arrive. The last usable scan gets the same
             // end hold as a fully cached loop, and a forward scan wins as soon as it is ready.
             return (None, Some(if failed(next) { time } else { next }));
@@ -216,6 +222,10 @@ pub fn loop_window(
 mod tests {
     use super::*;
 
+    fn clock(elapsed: std::time::Duration, interval: std::time::Duration) -> TilePacing {
+        TilePacing { elapsed, interval, end_hold: std::time::Duration::from_secs(2) }
+    }
+
     #[test]
     fn canada_plays_the_ready_successor_or_holds_for_one_capped_interval() {
         use std::time::Duration;
@@ -223,7 +233,7 @@ mod tests {
         let [shown, missing, ready] = frames;
         let interval = Duration::from_secs(1);
         let decision = |elapsed, next_ready| {
-            tile_playback(&frames, Some(shown), None, Duration::from_millis(elapsed), interval,
+            tile_playback(&frames, Some(shown), None, clock(Duration::from_millis(elapsed), interval),
                 |time| time == ready || (next_ready && time == missing), |time| time == missing)
         };
         assert_eq!(decision(999, true), (None, Some(missing)));
@@ -231,7 +241,7 @@ mod tests {
         assert_eq!(decision(1499, false), (None, Some(missing)));
         assert_eq!(decision(1500, false), (Some(ready), Some(shown)));
         assert_eq!(
-            tile_playback(&frames, Some(shown), None, Duration::from_millis(1500), interval, |_| false, |time| time == missing),
+            tile_playback(&frames, Some(shown), None, clock(Duration::from_millis(1500), interval), |_| false, |time| time == missing),
             (None, Some(ready))
         );
     }
@@ -242,7 +252,7 @@ mod tests {
         let [shown, other, requested] = frames;
         let delay = std::time::Duration::from_millis(125);
         let decide = |ready_requested, failed_requested| tile_playback(&frames, Some(shown),
-            Some(requested), std::time::Duration::from_secs(1), delay,
+            Some(requested), clock(std::time::Duration::from_secs(1), delay),
             |t| t == other || (t == requested && ready_requested), |t| t == requested && failed_requested);
         assert_eq!(decide(false, false), (None, Some(requested)));
         assert_eq!(decide(true, false), (Some(requested), Some(shown)));
@@ -254,7 +264,7 @@ mod tests {
         let frames = [0, 360, 720].map(|s| DateTime::from_timestamp(1_700_000_000 + s, 0).unwrap());
         let [oldest, shown, last] = frames;
         let decide = |ms, recovered| tile_playback(&frames, Some(shown), None,
-            std::time::Duration::from_millis(ms), std::time::Duration::from_millis(125),
+            clock(std::time::Duration::from_millis(ms), std::time::Duration::from_millis(125)),
             |time| time == oldest || (recovered && time == last), |_| false);
         assert_eq!(decide(250, false), (None, Some(last)));
         assert_eq!(decide(1999, false), (None, Some(last)));
@@ -268,7 +278,7 @@ mod tests {
         let frames = [0, 360].map(|s| DateTime::from_timestamp(1_700_000_000 + s, 0).unwrap());
         let [bad, good] = frames;
         let decision = |elapsed, good_ready| tile_playback(
-            &frames, None, Some(bad), Duration::from_millis(elapsed), Duration::from_millis(200),
+            &frames, None, Some(bad), clock(Duration::from_millis(elapsed), Duration::from_millis(200)),
             |time| time == good && good_ready, |time| time == bad,
         );
         assert_eq!(decision(399, false), (None, Some(bad)));

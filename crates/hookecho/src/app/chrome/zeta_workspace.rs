@@ -5,7 +5,7 @@ use super::*;
 use crate::ui::a11y::Named as _;
 
 const ACCENT: egui::Color32 = egui::Color32::from_rgb(247, 202, 50);
-const MENU_ID: &str = "zeta_workspace_menu";
+const MENU_ID: &str = "station_inspector_page";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SourceMode {
@@ -150,57 +150,68 @@ fn regional_mrms_camera(action: PaletteAction) -> Option<crate::render::mercator
     Some(crate::render::mercator::Camera::at_lonlat(lon, lat, zoom))
 }
 
-fn workspace_style(ui: &mut egui::Ui) {
-    ui.visuals_mut().override_text_color = Some(egui::Color32::from_rgb(237, 240, 245));
-    ui.visuals_mut().selection.bg_fill = ACCENT.gamma_multiply(0.25);
-    ui.visuals_mut().selection.stroke = egui::Stroke::new(1.0, ACCENT);
-    ui.visuals_mut().widgets.inactive.bg_fill = egui::Color32::from_rgb(24, 33, 47);
-    ui.visuals_mut().widgets.hovered.bg_fill = egui::Color32::from_rgb(43, 52, 65);
-    ui.spacing_mut().interact_size.y = 36.0;
-    ui.spacing_mut().button_padding = egui::vec2(10.0, 7.0);
+const MINT: egui::Color32 = egui::Color32::from_rgb(167, 223, 204);
+const MUTED: egui::Color32 = egui::Color32::from_rgb(172, 193, 202);
+
+#[path = "station_pages.rs"]
+mod station_pages;
+use station_pages::Page;
+
+enum Nav {
+    Page(Page),
+    Close,
+    Alerts,
+}
+
+type InspectorTrail = Vec<(Page, Option<egui::Id>)>;
+
+fn inspector_bounds(map: egui::Rect, compact: bool, home: bool, compare: bool) -> egui::Rect {
+    if compact {
+        let height = map.height() * 0.60;
+        // Keep the four home actions thumb-sized, leaving a map on shorter screens.
+        let height = if home { height.max(355.0).min(map.height() * 0.72) } else { height };
+        return egui::Rect::from_min_max(egui::pos2(map.left(), map.bottom() - height), map.max);
+    }
+    let inset = 12.0;
+    let preferred = if home { 255.0 } else if compare { 364.0 } else { 298.0 };
+    let width = (map.width() - 2.0 * inset).max(1.0).min(preferred);
+    let top = (map.height() * 0.15).min(98.0);
+    egui::Rect::from_min_max(
+        egui::pos2(map.right() - inset - width, map.top() + top),
+        egui::pos2(map.right() - inset, map.bottom() - inset),
+    )
+}
+
+fn inspector_style(ui: &mut egui::Ui, compact: bool) {
+    // This dark map surface is also used over the light basemap.
+    *ui.visuals_mut() = egui::Visuals::dark();
+    ui.visuals_mut().override_text_color = Some(egui::Color32::from_rgb(237, 245, 245));
+    ui.visuals_mut().selection.bg_fill = egui::Color32::from_rgb(44, 72, 72);
+    ui.visuals_mut().selection.stroke = egui::Stroke::new(1.0, MINT);
+    ui.visuals_mut().widgets.inactive.bg_fill = egui::Color32::from_rgb(28, 48, 62);
+    ui.visuals_mut().widgets.hovered.bg_fill = egui::Color32::from_rgb(40, 62, 75);
+    ui.spacing_mut().interact_size.y = if compact { 44.0 } else { 34.0 };
+    ui.spacing_mut().button_padding = egui::vec2(7.0, 4.0);
+    ui.spacing_mut().item_spacing = egui::vec2(6.0, 3.0);
 }
 
 fn menu_row(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
-    use egui_phosphor::regular as ph;
-    let icon = match label {
-        "Radar" => ph::BROADCAST,
-        "Worldwide radar" => ph::GLOBE,
-        "Chase" => ph::COMPASS,
-        "National overview" => ph::MAP_TRIFOLD,
-        "Analysis" => ph::CROSSHAIR,
-        "Compare radar products" => ph::COLUMNS,
-        "HookEcho layout" => ph::LAYOUT,
-        "Weather Alerts" => ph::WARNING,
-        "Custom Locations" => ph::MAP_PIN,
-        "Sensors" => ph::RADIO,
-        "Notifications" => ph::BELL,
-        "Display Settings" => ph::SUN,
-        "Radar Settings" => ph::GEAR,
-        "Help & Support" => ph::QUESTION,
-        "Quick tools" => ph::WRENCH,
-        _ => "",
-    };
-    let size = if super::compact(ui.ctx()) { 12.5 } else { 14.0 };
-    let text = if icon.is_empty() { label.to_owned() } else { format!("{icon}  {label}") };
-    let button = egui::Button::new(egui::RichText::new(text).size(size))
+    let text = egui::RichText::new(label).size(14.0);
+    let text = if label == "Station radar" { text.color(MINT).strong() } else { text };
+    let button = egui::Button::new(text)
+        .right_text(if selected { egui_phosphor::regular::CHECK } else { egui_phosphor::regular::CARET_RIGHT })
         .wrap()
         .min_size(egui::vec2(ui.available_width(), ui.spacing().interact_size.y))
-        .selected(selected)
         .frame_when_inactive(selected)
-        .corner_radius(6.0);
-    ui.add(button).named_toggle(label, selected)
+        .corner_radius(5.0);
+    let response = ui.add(button).named_toggle(label, selected);
+    if response.clicked() { response.request_focus(); }
+    response
 }
 
 fn section(ui: &mut egui::Ui, label: &str) {
     ui.separator();
-    ui.add_space(4.0);
-    ui.label(
-        egui::RichText::new(label)
-            .size(11.0)
-            .strong()
-            .color(egui::Color32::from_rgb(188, 206, 244)),
-    );
-    ui.add_space(3.0);
+    ui.label(egui::RichText::new(label).size(12.0).strong().color(MUTED));
 }
 
 impl HookEchoApp {
@@ -251,7 +262,7 @@ impl HookEchoApp {
 
     pub(super) fn zeta_workspace_controls(&mut self, ctx: &egui::Context) {
         use egui_phosphor::regular as ph;
-        let menu_open = Self::dispatch_board_open(ctx);
+        let menu_open = Self::station_inspector_open(ctx);
         let active_modes: Vec<_> = SourceMode::ALL
             .into_iter()
             .filter(|mode| {
@@ -282,11 +293,10 @@ impl HookEchoApp {
                 crate::ui::style::zeta_glass(ui).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         if crate::ui::style::zeta_chip(ui, ph::LIST, crate::ui::style::ZETA_CONTROL_HEIGHT, menu_open)
-                            .named_toggle("Open workspace menu", menu_open)
+                            .named_toggle("Open station inspector", menu_open)
                             .clicked()
-                            && !self.dismiss_dispatch_board(ctx)
                         {
-                            self.open_dispatch_board(ctx);
+                            self.toggle_station_inspector(ctx);
                         }
                         if crate::ui::style::zeta_chip(ui, ph::POWER, crate::ui::style::ZETA_CONTROL_HEIGHT, false)
                             .named("Return to live radar").clicked() {
@@ -579,7 +589,7 @@ impl HookEchoApp {
                             .min_size(egui::vec2(108.0, crate::ui::style::ZETA_CONTROL_HEIGHT))
                             .stroke(egui::Stroke::new(1.0, if has_alerts { accent.gamma_multiply(0.35) } else { ui.visuals().widgets.inactive.bg_stroke.color }));
                         if ui.add(button).named("Open alerts").clicked() {
-                            action = Some(PaletteAction::ToggleOverlay(OverlayToggle::AlertPanel));
+                            self.open_station_alerts();
                         }
                     });
                 });
@@ -642,379 +652,218 @@ impl HookEchoApp {
         if let Some(action) = action {
             self.apply_workspace_menu_action(action, ctx);
         }
-        self.dispatch_board(ctx);
+        self.station_inspector(ctx);
     }
 
-    pub(in crate::app) fn dispatch_board_open(ctx: &egui::Context) -> bool {
-        ctx.data_mut(|d| d.get_temp::<bool>(egui::Id::new(MENU_ID)).unwrap_or(false))
+    pub(in crate::app) fn station_inspector_open(ctx: &egui::Context) -> bool {
+        ctx.data(|d| d.get_temp::<Page>(egui::Id::new(MENU_ID)).is_some())
     }
 
-    pub(in crate::app) fn open_dispatch_board(&mut self, ctx: &egui::Context) {
-        let previous = (self.panel_open, self.drawer.is_open());
+    pub(in crate::app) fn open_station_inspector(&mut self, ctx: &egui::Context) {
+        if super::compact(ctx) && self.map_margin_open() {
+            self.close_map_margin();
+        }
+        if !Self::station_inspector_open(ctx) {
+            let launcher = ctx.memory(|memory| memory.focused());
+            ctx.data_mut(|d| {
+                d.insert_temp(egui::Id::new("station_inspector_return"), (self.panel_open, launcher));
+                d.insert_temp(egui::Id::new("zeta_display_open"), false);
+            });
+            self.panel_open = false;
+            self.drawer.show_search();
+        }
         ctx.data_mut(|d| {
-            d.insert_temp(egui::Id::new("zeta_menu_previous_surface"), previous);
-            d.insert_temp(egui::Id::new("zeta_display_open"), false);
-            d.insert_temp(egui::Id::new(MENU_ID), true);
+            d.insert_temp(egui::Id::new(MENU_ID), Page::Home);
+            d.remove::<InspectorTrail>(egui::Id::new("station_inspector_trail"));
+            d.insert_temp(egui::Id::new("station_inspector_focus"), true);
         });
-        self.panel_open = false;
-        self.drawer.show_search();
+        ctx.request_repaint();
     }
 
-    pub(in crate::app) fn dismiss_dispatch_board(&mut self, ctx: &egui::Context) -> bool {
-        if !Self::dispatch_board_open(ctx) {
+    pub(in crate::app) fn close_station_inspector(&mut self, ctx: &egui::Context, restore: bool) {
+        let previous = ctx.data_mut(|d| {
+            d.remove::<Page>(egui::Id::new(MENU_ID));
+            d.remove::<InspectorTrail>(egui::Id::new("station_inspector_trail"));
+            d.remove::<bool>(egui::Id::new("station_inspector_focus"));
+            d.remove_temp::<(bool, Option<egui::Id>)>(egui::Id::new("station_inspector_return"))
+        });
+        if let Some((panel, launcher)) = previous.filter(|_| restore) {
+            self.panel_open = panel;
+            self.drawer.resume();
+            if let Some(id) = launcher {
+                ctx.memory_mut(|m| m.request_focus(id));
+            }
+        }
+        ctx.request_repaint();
+    }
+
+    pub(in crate::app) fn toggle_station_inspector(&mut self, ctx: &egui::Context) {
+        if super::compact(ctx) && self.map_margin_open() {
+            self.close_map_margin();
+            if Self::station_inspector_open(ctx) {
+                ctx.request_repaint();
+                return;
+            }
+        }
+        if Self::station_inspector_open(ctx) {
+            self.close_station_inspector(ctx, true);
+        } else {
+            self.open_station_inspector(ctx);
+        }
+    }
+
+    pub(in crate::app) fn station_inspector_back(&mut self, ctx: &egui::Context) -> bool {
+        if !Self::station_inspector_open(ctx) {
             return false;
         }
         let previous = ctx.data_mut(|d| {
-            d.insert_temp(egui::Id::new(MENU_ID), false);
-            d.remove_temp::<(bool, bool)>(egui::Id::new("zeta_menu_previous_surface"))
+            let trail = d.get_temp_mut_or_default::<InspectorTrail>(egui::Id::new("station_inspector_trail"));
+            let parent = trail.pop()?;
+            d.insert_temp(egui::Id::new(MENU_ID), parent.0);
+            Some(parent)
         });
-        if let Some((panel, drawer)) = previous {
-            self.panel_open = panel;
-            if drawer {
-                self.drawer.resume();
-            }
+        if let Some((_, focus)) = previous {
+            if let Some(id) = focus { ctx.memory_mut(|m| m.request_focus(id)); }
+            ctx.request_repaint();
+        } else {
+            self.close_station_inspector(ctx, true);
         }
         true
     }
 
-    pub(in crate::app) fn dispatch_board(&mut self, ctx: &egui::Context) {
-        use crate::render::FieldLayer as F;
-        use egui_phosphor::regular as ph;
-        if !Self::dispatch_board_open(ctx) {
-            return;
-        }
-        let bounds = self.chrome_rect.intersect(ctx.content_rect());
-        let compact = super::compact(ctx);
-        let backdrop = egui::Area::new("zeta_workspace_backdrop".into())
-            .order(egui::Order::Foreground)
-            .fixed_pos(bounds.min)
-            .constrain_to(bounds)
-            .movable(false)
-            .show(ctx, |ui| {
-                let (rect, response) = ui.allocate_exact_size(bounds.size(), egui::Sense::click());
-                ui.painter().rect_filled(rect, 0.0, egui::Color32::from_black_alpha(44));
-                response.named("Dismiss workspace menu")
-            });
-        if backdrop.inner.clicked() || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
-            self.dismiss_dispatch_board(ctx);
-            return;
-        }
-        self.mobile_occlusion.push(backdrop.response.rect);
+    pub(in crate::app) fn reserve_station_sheet(&self, root: &mut egui::Ui) -> bool {
+        let ctx = root.ctx();
+        let sheet = if self.map_margin_open() { "map_margin_sheet" }
+            else if Self::station_inspector_open(ctx) { "station_inspector" }
+            else { return false };
+        let Some(rect) = ctx.memory(|m| m.area_rect(egui::Id::new(sheet))) else { return false };
+        let height = (root.available_rect_before_wrap().bottom() - rect.top())
+            .clamp(0.0, root.available_height());
+        // Keep the selected station and playback in the visible map above the touch sheet.
+        egui::Panel::bottom("station_sheet_space").exact_size(height).resizable(false)
+            .frame(egui::Frame::NONE).show(root, |_| {});
+        true
+    }
 
-        let pos = bounds.center_top() + egui::vec2(0.0, if compact { 14.0 } else { 39.0 });
-        let width = (bounds.width() - 24.0).clamp(80.0, 650.0);
+    pub(in crate::app) fn station_inspector(&mut self, ctx: &egui::Context) {
+        use egui_phosphor::regular as ph;
+        let Some(page) = ctx.data(|d| d.get_temp::<Page>(egui::Id::new(MENU_ID))) else { return };
+        let compact = super::compact(ctx);
+        let bounds = self.chrome_rect.intersect(ctx.content_rect());
+        if !egui::Popup::is_any_open(ctx) && super::open_history_menu(ctx).is_none()
+            && ctx.memory(|m| m.top_modal_layer().is_none())
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            if self.map_margin_open() && (compact || ctx.pointer_hover_pos().is_some_and(|p| p.x > bounds.right())) {
+                self.close_map_margin();
+            } else {
+                self.station_inspector_back(ctx);
+            }
+            return;
+        }
+        if compact && self.map_margin_open() { return; }
+
+        let panel = inspector_bounds(bounds, compact, page == Page::Home, page == Page::Compare);
+        let mut nav = None;
+        let mut back = false;
         let mut close = false;
-        let mut action = None;
-        let mut outlook_focus = None;
-        let mut display = false;
-        let mut spotter_settings = false;
-        let mut stream_dashboard = false;
-        let mut notification_settings = false;
-        let mut return_to_radar = false;
-        let mut worldwide = false;
-        let mut workspace_choice = None;
-        let mut compare_panes = None;
-        let mut use_standard_layout = false;
-        #[cfg(target_os = "android")]
-        let mut quick_tools = false;
-        let entries = self.palette_entries();
-        let board = egui::Area::new("zeta_dispatch_board".into())
+        let entering = ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::new("station_inspector_focus")).unwrap_or(false));
+        let area = egui::Area::new("station_inspector".into())
             .order(egui::Order::Foreground)
+            .fixed_pos(panel.min)
             .constrain_to(bounds)
-            .fixed_pos(pos)
-            .pivot(egui::Align2::CENTER_TOP)
             .movable(false)
             .show(ctx, |ui| {
-                workspace_style(ui);
-                ui.visuals_mut().selection.bg_fill = egui::Color32::from_rgb(42, 58, 82);
-                ui.spacing_mut().item_spacing.y = 2.0;
-                ui.spacing_mut().item_spacing.x = 12.0;
-                ui.spacing_mut().interact_size.y = if compact { 44.0 } else { 33.0 };
-                ui.spacing_mut().button_padding = egui::vec2(if compact { 4.0 } else { 8.0 }, 4.0);
-                egui::Frame::new()
-                    .fill(egui::Color32::from_rgb(24, 35, 49))
-                    .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(86, 99, 125)))
-                    .corner_radius(12)
-                    .shadow(egui::Shadow {
-                        offset: [0, 8], blur: 22, spread: 0,
-                        color: egui::Color32::from_black_alpha(140),
-                    })
-                    .inner_margin(egui::Margin::same(if compact { 11 } else { 16 }))
+                inspector_style(ui, compact);
+                let inset: i8 = if compact { 14 } else { 12 };
+                let body = panel.size() - egui::vec2(2.0, 2.0) * (f32::from(inset) + 1.0);
+                let frame = egui::Frame::new()
+                    .fill(egui::Color32::from_rgb(20, 36, 49))
+                    .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(65, 84, 98)))
+                    .corner_radius(if compact { 3 } else { 10 })
+                    .shadow(egui::Shadow { offset: [0, 4], blur: 14, spread: 0, color: egui::Color32::from_black_alpha(92) })
+                    .inner_margin(egui::Margin::same(inset))
                     .show(ui, |ui| {
-                        ui.set_width(width - if compact { 24.0 } else { 34.0 });
-                        // The Area's cached height starts at 400 points and can remain there when
-                        // a scroll area wraps the directory. Size it against the actual viewport.
-                        ui.set_max_height((bounds.bottom() - pos.y - 26.0).max(60.0));
+                        ui.set_width(body.x.max(1.0));
+                        // An Area reuses its last measured height. Let a deeper menu grow beyond the root card.
+                        ui.set_max_height(body.y.max(1.0));
+                        let body_top = ui.cursor().top();
+                        if compact { ui.set_min_height(body.y.max(1.0)); }
                         ui.horizontal(|ui| {
-                            ui.vertical(|ui| {
-                                ui.label(egui::RichText::new("HookEcho").size(11.0).strong().color(egui::Color32::from_rgb(180, 195, 220)));
-                                ui.label(egui::RichText::new("Directory").size(if compact { 23.0 } else { 27.0 }).strong());
-                            });
+                            let station = self.views[self.active].site.as_deref();
+                            if page != Page::Home {
+                                let button = ui.button(format!("{} Back", ph::CARET_LEFT)).named("Back in station inspector");
+                                if entering { button.request_focus(); }
+                                back = button.clicked();
+                            }
+                            ui.label(egui::RichText::new(if page == Page::Home { "Station inspector" } else { station.unwrap_or("Station inspector") })
+                                .size(12.0).strong().color(MUTED));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                let height = ui.spacing().interact_size.y;
-                                close = ui.add_sized([height, height], egui::Button::new(ph::X))
-                                    .named("Close workspace menu").clicked();
+                                let size = ui.spacing().interact_size.y;
+                                let button = ui.add_sized([size, size], egui::Button::new(ph::X)).named("Close station inspector");
+                                if entering && page == Page::Home { button.request_focus(); }
+                                close = button.clicked();
                             });
                         });
-                        ui.add_space(8.0);
-                        egui::ScrollArea::vertical()
-                            .id_salt("directory")
-                            .auto_shrink([false, true])
-                            .max_height((bounds.bottom() - pos.y - 87.0).max(34.0))
+                        ui.separator();
+                        let header = ui.cursor().top() - body_top;
+                        egui::ScrollArea::vertical().id_salt(("station_inspector_page", page))
+                            .auto_shrink([false, true]).max_height((body.y - header - 4.0).max(25.0))
                             .show(ui, |ui| {
-                                ui.columns(2, |columns| {
-                                    let ui = &mut columns[0];
-                                    section(ui, "VIEWS");
-                                    if menu_row(ui, "Radar", !self.analyst_open && self.active_workspace.is_none() && !self.worldwide_view()).clicked() {
-                                        return_to_radar = true;
-                                    }
-                                    if menu_row(ui, "Worldwide radar", self.worldwide_view()).clicked() { worldwide = true; }
-                                    for name in ["Chase", "National overview", "Analysis"] {
-                                        if let Some(index) = self.settings.workspaces.iter().position(|ws| ws.name == name) {
-                                            if menu_row(ui, name, self.active_workspace.as_deref() == Some(name)).clicked() {
-                                                workspace_choice = Some(index);
-                                            }
+                                if page == Page::Home {
+                                    let station = self.views[self.active].site.as_deref();
+                                    let location = station.and_then(wxdata::sites::site_by_id).map(|s| s.city);
+                                    ui.horizontal(|ui| {
+                                        let (r, _) = ui.allocate_exact_size(egui::vec2(36.0, 40.0), egui::Sense::hover());
+                                        for radius in [15.0, 7.0] {
+                                            ui.painter().circle_stroke(r.center(), radius, egui::Stroke::new(1.0, MINT.gamma_multiply(0.65)));
                                         }
-                                    }
-                                    if menu_row(ui, "Compare radar products", self.analyst_open && self.active_workspace.is_none()).clicked() {
-                                        compare_panes = Some(if self.analyst_open { self.views.len() } else { 2 });
-                                    }
-                                    if menu_row(ui, "HookEcho layout", false).on_hover_text("Switch back to the standard layout").clicked() {
-                                        use_standard_layout = true;
-                                        }
-                                    if self.analyst_open {
-                                        ui.horizontal_wrapped(|ui| {
-                                            ui.label("Panes");
-                                            for count in [1, 2, 4] {
-                                                if ui.selectable_label(self.views.len() == count, count.to_string()).clicked() {
-                                                    if count == 1 { return_to_radar = true; }
-                                                    else { compare_panes = Some(count); }
-                                                }
-                                            }
+                                        ui.painter().circle_filled(r.center(), 2.2, MINT);
+                                        ui.vertical(|ui| {
+                                            ui.label(egui::RichText::new("SELECTED STATION").size(10.0).strong().color(MUTED));
+                                            ui.label(egui::RichText::new(station.unwrap_or("Choose a station")).size(if station.is_some() { 27.0 } else { 19.0 }).strong());
+                                            if let Some(city) = location { ui.label(egui::RichText::new(city).size(13.0).color(MUTED)); }
                                         });
-                                        ui.checkbox(&mut self.link_cameras, "Link map positions");
-                                        ui.checkbox(&mut self.link_times, "Link timelines");
-                                        if self.link_times {
-                                            let mut limited = self.settings.linked_time_limit_seconds.is_some();
-                                            if ui.checkbox(&mut limited, "Limit linked radar time difference").changed() {
-                                                self.settings.linked_time_limit_seconds = limited.then_some(120);
-                                                self.request_settings_save();
-                                            }
-                                            if let Some(seconds) = &mut self.settings.linked_time_limit_seconds {
-                                                ui.label("Maximum difference (seconds)");
-                                                if ui.add_sized([ui.available_width().min(216.0), 22.0], egui::Slider::new(seconds, 0..=1800)).changed() {
-                                                    self.request_settings_save();
-                                                }
-                                            }
-                                        }
-                                        ui.checkbox(&mut self.analyst_inspector_open, "Show inspector");
-                                        ui.separator();
-                                    }
-                                    let ui = &mut columns[1];
-                                    section(ui, "WEATHER");
-                                    if menu_row(ui, "Weather Alerts", self.show_alert_panel || self.warning_popup.is_some())
-                                        .clicked()
-                                    {
-                                        self.warning_popup = None;
-                                        self.show_alert_panel = false;
-                                        action = Some(PaletteAction::ToggleOverlay(
-                                            OverlayToggle::AlertPanel,
-                                        ));
-                                    }
-                                    // Collapsing headers extend rather than wrap to their column.
-                                    let overlays = if compact { "Weather & map\noverlays" } else { "Weather & map overlays" };
-                                    egui::CollapsingHeader::new(overlays)
-                                        .id_salt("zeta_weather_products")
-                                        .show(ui, |ui| {
-                                            for (label, mapped) in [
-                                                ("Mesoscale discussions", PaletteAction::ToggleOverlay(OverlayToggle::Mds)),
-                                                ("Severe weather outlooks", PaletteAction::OpenOutlooks),
-                                                ("Tropical cyclones", PaletteAction::ToggleOverlay(OverlayToggle::Tropical)),
-                                                ("Hydrological outlooks", PaletteAction::OpenOutlooks),
-                                                ("Fire weather outlooks", PaletteAction::OpenOutlooks),
-                                                ("Winter weather outlooks", PaletteAction::OpenOutlooks),
-                                                ("Climate outlooks", PaletteAction::OpenOutlooks),
-                                                ("METAR observations", PaletteAction::ToggleOverlay(OverlayToggle::Metar)),
-                                                ("Weather warnings (including marine)", PaletteAction::ToggleOverlay(OverlayToggle::Alerts)),
-                                                ("Surface fronts", PaletteAction::ToggleOverlay(OverlayToggle::Fronts)),
-                                                ("Local storm reports", PaletteAction::ToggleOverlay(OverlayToggle::StormReports)),
-                                                ("Lightning detection (GLM)", PaletteAction::ToggleOverlay(OverlayToggle::GlmLightning)),
-                                                ("Power outages", PaletteAction::ToggleOverlay(OverlayToggle::Outages)),
-                                                ("Storm tracks", PaletteAction::ToggleOverlay(OverlayToggle::Tracks)),
-                                                ("SPC Outlook", PaletteAction::ToggleOutlook),
-                                                ("MRMS reflectivity", PaletteAction::ToggleField(F::Mrms)),
-                                                ("Layer manager", PaletteAction::OpenWindow(AppWindow::LayerManager)),
-                                            ] {
-                                                let on = entries.iter()
-                                                    .find(|entry| entry.action == mapped)
-                                                    .and_then(|entry| entry.on)
-                                                    .unwrap_or(false);
-                                                if menu_row(ui, label, on).clicked() {
-                                                    action = Some(mapped);
-                                                    if mapped == PaletteAction::OpenOutlooks {
-                                                        outlook_focus = Some(match label {
-                                                            "Hydrological outlooks" => "rainfall",
-                                                            "Fire weather outlooks" => "fire",
-                                                            "Winter weather outlooks" => "winter",
-                                                            "Climate outlooks" => "climate",
-                                                            _ => "severe",
-                                                        });
-                                                    }
-                                                }
-                                            }
-                                        });
-                                    egui::CollapsingHeader::new("Storm Chasers")
-                                        .id_salt("zeta_storm_chasers")
-                                        .show(ui, |ui| {
-                                            if menu_row(ui, "Chaser list", self.show_chaser_dashboard).clicked() {
-                                                action = Some(PaletteAction::OpenWindow(AppWindow::StormChasers));
-                                            }
-                                            if menu_row(ui, "Public camera streams", self.show_stream_dashboard).clicked() {
-                                                stream_dashboard = true;
-                                            }
-                                            if menu_row(ui, "Spotter Network settings", false)
-                                                .clicked()
-                                            {
-                                                spotter_settings = true;
-                                            }
-                                            for (label, mapped) in [
-                                                (
-                                                    "Spotter Network positions",
-                                                    PaletteAction::ToggleOverlay(
-                                                        OverlayToggle::Spotters,
-                                                    ),
-                                                ),
-                                                (
-                                                    "Weather & highway cameras",
-                                                    PaletteAction::ToggleOverlay(
-                                                        OverlayToggle::Webcams,
-                                                    ),
-                                                ),
-                                                (
-                                                    "Live station cards",
-                                                    PaletteAction::ToggleOverlay(
-                                                        OverlayToggle::Stations,
-                                                    ),
-                                                ),
-                                                (
-                                                    "Chase replay",
-                                                    PaletteAction::OpenWindow(
-                                                        AppWindow::ChaseReplay,
-                                                    ),
-                                                ),
-                                            ] {
-                                                let on = entries
-                                                    .iter()
-                                                    .find(|entry| entry.action == mapped)
-                                                    .and_then(|entry| entry.on)
-                                                    .unwrap_or(false);
-                                                if menu_row(ui, label, on).clicked() {
-                                                    action = Some(mapped);
-                                                }
-                                            }
-                                        });
-                                });
-                                ui.add_space(12.0);
-                                ui.columns(2, |columns| {
-                                    let ui = &mut columns[0];
-                                    section(ui, "PLACES");
-                                    if menu_row(ui, "Custom Locations", false).clicked() {
-                                        action =
-                                            Some(PaletteAction::OpenWindow(AppWindow::Markers));
-                                    }
-                                    if menu_row(ui, "Sensors", self.show_sensors).clicked() {
-                                        action = Some(PaletteAction::ToggleOverlay(
-                                            OverlayToggle::Sensors,
-                                        ));
-                                    }
-                                    let ui = &mut columns[1];
-                                    section(ui, "SETTINGS");
-                                    if menu_row(ui, "Notifications", false).clicked() {
-                                        notification_settings = true;
-                                    }
-                                    if menu_row(ui, "Display Settings", false).clicked() {
-                                        display = true;
-                                    }
-                                    if menu_row(ui, "Radar Settings", false).clicked() {
-                                        action =
-                                            Some(PaletteAction::OpenWindow(AppWindow::Settings));
-                                    }
-                                    if menu_row(ui, "Help & Support", false).clicked() {
-                                        action = Some(PaletteAction::OpenWindow(AppWindow::Help));
-                                    }
-                                    #[cfg(target_os = "android")]
-                                    if compact && menu_row(ui, "Quick tools", false).clicked() {
-                                        quick_tools = true;
-                                    }
-                                });
+                                    });
+                                    ui.add_space(4.0);
+                                } else {
+                                    ui.label(egui::RichText::new(page.title()).size(21.0).strong());
+                                    ui.add_space(4.0);
+                                }
+                                nav = page.show(self, ui);
                             });
-                    });
+                    }).response.rect;
+                if compact {
+                    ui.painter().hline(frame.x_range().shrink(4.0), frame.top()+1.0, egui::Stroke::new(2.0, MINT));
+                } else {
+                    ui.painter().vline(frame.left()+1.5, frame.y_range().shrink(7.0), egui::Stroke::new(2.5, MINT));
+                }
             });
-        self.mobile_occlusion.push(board.response.rect);
+        self.mobile_occlusion.push(area.response.rect);
         if close {
-            self.dismiss_dispatch_board(ctx);
-            return;
-        }
-        #[cfg(target_os = "android")]
-        if quick_tools {
-            self.dismiss_dispatch_board(ctx);
-            let alert_count = self.alert_badge().0 as i32;
-            let view = &self.views[self.active];
-            if !crate::platform::quiet_shelf::show(
-                "Tools", view.site.as_deref().unwrap_or("Radar"), view.moment.short_name(),
-                alert_count,
-            ) {
-                self.panel_section = PanelSection::Tools;
-                self.show_alert_panel = false;
-                self.panel_open = true;
+            self.close_station_inspector(ctx, true);
+        } else if back {
+            self.station_inspector_back(ctx);
+        } else if let Some(nav) = nav {
+            match nav {
+                Nav::Page(next) if next != page => {
+                    let focus = ctx.memory(|m| m.focused());
+                    ctx.data_mut(|d| {
+                        let trail = d.get_temp_mut_or_default::<InspectorTrail>(egui::Id::new("station_inspector_trail"));
+                        if let Some(index) = trail.iter().position(|(p, _)| *p == next) {
+                            trail.truncate(index);
+                        } else {
+                            trail.push((page, focus));
+                        }
+                        d.insert_temp(egui::Id::new(MENU_ID), next);
+                        d.insert_temp(egui::Id::new("station_inspector_focus"), true);
+                    });
+                }
+                Nav::Page(_) => {}
+                Nav::Close => self.close_station_inspector(ctx, false),
+                Nav::Alerts => self.open_station_alerts(),
             }
-            return;
-        }
-        if !(use_standard_layout || worldwide || return_to_radar || workspace_choice.is_some()
-            || compare_panes.is_some() || stream_dashboard || spotter_settings
-            || notification_settings || display || action.is_some()) {
-            return;
-        }
-        ctx.data_mut(|d| {
-            d.insert_temp(egui::Id::new(MENU_ID), false);
-            d.remove::<(bool, bool)>(egui::Id::new("zeta_menu_previous_surface"));
-        });
-        if use_standard_layout {
-            self.settings.radar_workspace = false;
-            self.request_settings_save();
-        } else if worldwide {
-            self.open_worldwide_radar(ctx);
-        } else if return_to_radar {
-            self.return_to_radar(ctx);
-        } else if let Some(index) = workspace_choice {
-            self.activate_workspace_view(index, ctx);
-        } else if let Some(count) = compare_panes {
-            self.compare_radar_products(count, ctx);
-        } else if stream_dashboard {
-            self.show_stream_dashboard = true;
-            self.dotcam_last_fetch = None;
             ctx.request_repaint();
-        } else if spotter_settings {
-            self.show_spotters = true;
-            self.panel_open = true;
-            self.show_alert_panel = false;
-            self.panel_section = PanelSection::Tools;
-            self.sidebar_focus_search = false;
-            self.drawer.show_search();
-            ctx.data_mut(|d| {
-                d.insert_temp(egui::Id::new("quick_launch_home"), false);
-                d.insert_temp(egui::Id::new("panel_settings_page"), Some("Spotters"));
-            });
-        } else if notification_settings {
-            self.settings_window.open_notifications();
-        } else if display {
-            if compact { self.settings_window.open_appearance(); }
-            else { ctx.data_mut(|d| d.insert_temp(egui::Id::new("zeta_display_open"), true)); }
-        } else if let Some(action) = action {
-            if let Some(focus) = outlook_focus {
-                ctx.data_mut(|d| d.insert_temp(egui::Id::new("outlook_menu_focus"), focus));
-            }
-            self.apply_workspace_menu_action(action, ctx);
         }
     }
 
@@ -1046,6 +895,24 @@ impl HookEchoApp {
 mod source_tests {
     use super::*;
     use crate::render::FieldLayer as F;
+
+    #[test]
+    fn station_inspector_leaves_space_for_map_margin_and_phone_controls() {
+        let map = egui::Rect::from_min_size(egui::pos2(20.0, 10.0), egui::vec2(670.0, 805.0));
+        for (home, compare) in [(true, false), (false, false), (false, true)] {
+            let inspector = inspector_bounds(map, false, home, compare);
+            assert!(map.contains_rect(inspector));
+            assert_eq!(inspector.right(), map.right() - 12.0);
+            assert!(inspector.top() >= map.top() + 90.0);
+        }
+        let phone = egui::Rect::from_min_size(egui::pos2(0.0, 34.0), egui::vec2(390.0, 810.0));
+        let sheet = inspector_bounds(phone, true, true, false);
+        assert_eq!(sheet.x_range(), phone.x_range());
+        assert_eq!(sheet.bottom(), phone.bottom());
+        assert!(sheet.top() > phone.top() + 300.0);
+        let small = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(320.0, 540.0));
+        assert!(inspector_bounds(small, true, true, false).height() >= 355.0);
+    }
 
     fn field_entry(field: F) -> PaletteEntry {
         PaletteEntry {

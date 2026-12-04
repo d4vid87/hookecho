@@ -2,8 +2,10 @@ import puppeteer from 'puppeteer';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {fixtureRadar} from './fixtures/radar.mjs';
+import {installUiTargets, targetPoint} from './fixtures/ui.mjs';
 
 // Browser viewport checks; these do not replace physical-phone usability testing.
+const base = process.env.HOOKECHO_BASE_URL ?? 'http://127.0.0.1:8765/';
 const output = process.env.HOOKECHO_USABILITY_OUTPUT ?? 'outputs/usability';
 await fs.mkdir(output, {recursive: true});
 const browser = await puppeteer.launch({
@@ -15,7 +17,15 @@ const report = {checks: [], errors: []};
 try {
   const page = await browser.newPage();
   await page.setBypassServiceWorker(true);
-  await fixtureRadar(page);
+  await installUiTargets(page);
+  await fixtureRadar(page, {
+    emptyOverlays: true,
+    vector: true,
+    vectorResponse: () => ({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({tiles: [new URL(base).origin + '/vector-fixture/{z}/{x}/{y}.pbf']}),
+    }),
+  });
   page.on('pageerror', error => report.errors.push(error.message));
   await page.evaluateOnNewDocument(() => {
     Object.defineProperty(navigator, 'gpu', {value: undefined});
@@ -26,7 +36,7 @@ try {
   });
   for (const [width, height] of [[390, 844], [320, 568]]) {
     await page.setViewport({width, height, deviceScaleFactor: 1});
-    await page.goto(process.env.HOOKECHO_BASE_URL ?? 'http://127.0.0.1:8765/', {waitUntil: 'domcontentloaded'});
+    await page.goto(base, {waitUntil: 'domcontentloaded'});
     await page.waitForFunction(() => !document.getElementById('boot'), {timeout: 90000});
     await page.evaluate(() => {
       const event = new Event('beforeinstallprompt', {cancelable: true});
@@ -52,7 +62,7 @@ try {
   }
   await page.setViewport({width: 1280, height: 800, deviceScaleFactor: 1});
   const openMap = async (scenario, lon, lat, zoom) => {
-    const url = new URL(process.env.HOOKECHO_BASE_URL ?? 'http://127.0.0.1:8765/');
+    const url = new URL(base);
     // A new document avoids reloading whatever permalink the previous scene just saved.
     url.searchParams.set('usability', scenario);
     url.hash = `goto=KDMX,${lon},${lat},${zoom},thr:16,bm:dark,proj:merc,pitch:0,brg:0`;
@@ -104,7 +114,11 @@ try {
       {id: 'KTLX', lon: -97.2778, lat: 35.3331, pill: false},
       {id: 'KDMX', lon: -93.7228, lat: 41.7311, pill: true},
     ]) {
-      await openMap(`station-${target.id}-${radarWorkspace}`, target.lon - 7, target.lat, 5.1);
+      // The selected pill sits where the inspector will open. A double-click must finish
+      // zooming before the first click can put the inspector under the pointer.
+      const inspectorPill = radarWorkspace && target.pill;
+      await openMap(`station-${target.id}-${radarWorkspace}`, target.lon - (inspectorPill ? 16 : 7),
+        target.lat - (inspectorPill ? 3.6 : 0), 5.1);
       await new Promise(resolve => setTimeout(resolve, 2000));
       const point = await page.evaluate(({lon, lat, pill}) => {
         const f = globalThis.__hookechoMapTrace.frames.at(-1);
@@ -113,9 +127,21 @@ try {
         return {x: (1280 - f[6]) / 2 + f[6] / 2 + (world[0] - f[4]) * scale + (pill ? 45 : 0),
           y: (800 - f[7]) / 2 + f[7] / 2 + (world[1] - f[5]) * scale, world};
       }, target);
+      if (radarWorkspace && target.pill) {
+        await page.mouse.click(point.x, point.y);
+        await targetPoint(page, 'Station radar');
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !globalThis.__hookechoUiTargets.controls['Close station inspector']);
+        await new Promise(resolve => setTimeout(resolve, 750));
+        report.checks.push({selectedStationOpenedInspector: target.id});
+      }
       await page.mouse.click(point.x, point.y, {count: 2, delay: 60});
       await page.waitForFunction(() => Math.abs(globalThis.__hookechoMapTrace.frames.at(-1)[3] - 20) < 0.001,
         {timeout: 15000});
+      if (inspectorPill) {
+        assert.equal(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Close station inspector'])), false,
+          'the single-click inspector must yield to station double-click zoom');
+      }
       const f = await page.evaluate(() => globalThis.__hookechoMapTrace.frames.at(-1));
       assert(Math.abs(f[4] - point.world[0]) < 1e-6 && Math.abs(f[5] - point.world[1]) < 1e-6,
         'maximum zoom must be centered on the chosen station');

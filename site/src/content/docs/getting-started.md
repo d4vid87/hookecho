@@ -27,9 +27,9 @@ If the first scan never appears, use [Troubleshooting](/docs/troubleshooting/).
 
 The app is a full-bleed map with three main controls over it:
 
-- **Menu and search**, top-left. Find weather overlays, places, forecasts, storm
-  attributes, and Settings in the menu. Use **Layout** in the bottom dock to
-  choose Radar, Chase, National overview, or Analysis.
+- **Station Inspector** opens from the map menu. Choose **Station radar** for
+  products and playback, **Around this station** for weather alerts and layers,
+  or **Other views & tools** for settings. Search can also find a tool by name.
 - **The colour scale**, on the map edge, shows what the selected product means.
 - **Playback**, along the bottom: the radar's clock and play controls. Expand
   the controls for the full time track, then select LIVE to return to the newest scan.
@@ -69,7 +69,7 @@ actually in force at the moment you're parked on, not today's.
 
 ## Next
 
-- [Radar and Analyst modes](/docs/radar-and-analyst/) — the four menu sections, pane presets, and returning to your radar view.
+- [Radar and Analyst modes](/docs/radar-and-analyst/) — Station Inspector, pane presets, and returning to your radar view.
 - [Install it](/docs/install/) on your other machines.
 - [Reading the radar](/docs/reading-the-radar/) — what the colours mean.
 - [Join the Discord](https://discord.gg/VNMW2Gyg4V) if you get stuck or want to

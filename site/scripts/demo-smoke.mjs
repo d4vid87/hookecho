@@ -38,7 +38,7 @@ try {
   await desktop.waitForFunction(() => document.querySelector('[data-stage="single"] video')?.currentTime > 1.7);
   await desktop.locator('#analyst [data-action="play"]').click();
   for (const [label, poster] of [
-    ["Menu & features", "features.png"], ["MRMS national radar", "mrms.png"],
+    ["Station Inspector", "features.png"], ["Map Margin", "map-margin.webp"], ["MRMS national radar", "mrms.png"],
     ["Storm Prediction Center", "spc.png"], ["Flexible layouts", "layouts.png"],
     ["Compare four tilts", "four-tilts.png"],
   ]) {

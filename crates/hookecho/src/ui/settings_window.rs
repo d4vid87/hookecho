@@ -800,7 +800,7 @@ fn human_bytes(bytes: usize) -> String {
     }
 }
 
-fn units_tab(ui: &mut egui::Ui, settings: &mut Settings) {
+pub(crate) fn units_tab(ui: &mut egui::Ui, settings: &mut Settings) {
     ui.label("Velocity / spectrum width");
     ui.horizontal_wrapped(|ui| {
         for u in VelocityUnit::ALL {
@@ -1892,7 +1892,7 @@ fn alert_delivery_settings(ui: &mut egui::Ui, settings: &mut Settings) {
 /// Deliberately the escalated path: the emergency tone and a catastrophic tornado warning, which
 /// is the one worth knowing works. The home marker's name is borrowed so the relation clause
 /// sounds like it will on the night.
-fn speak_test(settings: &Settings) {
+pub(crate) fn speak_test(settings: &Settings) {
     crate::speech::enable();
     let home = settings
         .markers

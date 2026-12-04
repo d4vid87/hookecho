@@ -8,18 +8,18 @@ HookEcho opens in **Radar**: one map with compact playback controls. Select **La
 
 ## Find a control
 
-Open the main menu to see Dispatch Board. Its four groups organize views, weather, places, and settings.
+Open the map menu to inspect the selected station. Four choices lead to the controls used with that radar.
 
-![Dispatch Board over the archived Moore radar view](shots/dispatch-board.jpg?v=20261204)
-
-| Section | Controls |
+| Station Inspector | What opens |
 | --- | --- |
-| **Radar** | Site and freshness; product, tilt, threshold, advanced product settings, Custom locations. |
-| **Overlays** | Storm tracks, MRMS, storm attributes, SPC outlook. Day 1–3 and the risk legend stay together; click the selected day again to hide the outlook. |
-| **Alerts** | Warning visibility and the alerts in view. The badge shows the count; incoming alerts do not open the section. |
-| **Tools** | Searchable products and tools, plus saved workspaces. |
+| **Station radar** | Radar products, elevation tilts, history and playback. |
+| **Compare products** | Pane and product controls for comparing the radar returns. |
+| **Around this station** | Weather alerts, map overlays, custom locations, storm chasers, sensors and chase tools. |
+| **Other views & tools** | Worldwide radar, national overview, analysis, notifications, display and radar settings, and help. |
 
-Open Settings from Dispatch Board. **Ctrl+S** focuses global search. **Space** plays or pauses radar. **Escape** closes the top panel or toggles the map controls.
+![Station Inspector’s local tools next to a Map Margin bulletin over the Moore radar archive](shots/station-inspector.jpg?v=20261204-si)
+
+**Ctrl+S** focuses global search. **Space** plays or pauses radar.
 
 Select an alert in Weather Alerts or on the map to read it in Map Margin. The desktop panel sits beside the radar. The phone sheet leaves the map visible above it. Open **Official bulletin** for the source text.
 

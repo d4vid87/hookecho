@@ -16,8 +16,8 @@ const features = highlights;
 
   <section class="capabilities" id="showcase">
     <div class="wrap">
-      <div class="section-intro"><p class="eyebrow">Inside HookEcho</p><h2>The features behind the map.</h2><p>Find views in Dispatch Board, read alerts in Map Margin, or follow storms with national radar and four-tilt comparisons.</p></div>
-      <div class="capability-layout" data-feature-showcase data-features={JSON.stringify(features.map(f => ({...f, src: `${f.src}.mp4?v=20261204`})))}>
+      <div class="section-intro"><p class="eyebrow">Inside HookEcho</p><h2>The features behind the map.</h2><p>Explore the selected radar in Station Inspector, read alerts in Map Margin, or follow storms with national radar and four-tilt comparisons.</p></div>
+      <div class="capability-layout" data-feature-showcase data-features={JSON.stringify(features.map(f => ({...f, src: `${f.src}.mp4?v=${f.id === "menu" ? "20261204-si" : "20261204"}`})))}>
         <div class="feature-choices" role="group" aria-label="Explore HookEcho capabilities">
           {features.map((feature, index) => <button type="button" data-feature={index} aria-pressed={index === 0 ? "true" : "false"}><span>{feature.label}</span><strong>{feature.title}</strong><small>{feature.body}</small></button>)}
         </div>

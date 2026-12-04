@@ -27,6 +27,11 @@ impl WarnCard {
     }
 }
 
+pub(crate) enum AlertMargin {
+    Directory,
+    Bulletin(WarningPopup),
+}
+
 pub struct WarningPopup {
     pub cards: Vec<WarnCard>,
     pub selected: Option<usize>,
@@ -54,12 +59,137 @@ pub(crate) enum MarginAction {
     Close,
     AllAlerts,
     ShowArea(Bounds),
+    OpenBulletin(String),
+    AlertControls,
 }
 
 pub(crate) fn show(
     root: &mut Ui,
     popup: &mut WarningPopup,
     tz: Option<Tz>,
+) -> (MarginAction, Option<egui::Rect>) {
+    surface(root, |ui| content(ui, popup, tz))
+}
+
+pub(crate) struct AlertListEntry {
+    id: String,
+    event: String,
+    text: String,
+    kind: FeatureKind,
+}
+
+impl From<crate::ui::alert_panel::Row<'_>> for AlertListEntry {
+    fn from(row: crate::ui::alert_panel::Row<'_>) -> Self {
+        Self {
+            id: row.info.id.clone(),
+            event: row.info.event.clone(),
+            text: format!("{}\n{}", row.info.event, row.info.area),
+            kind: row.kind,
+        }
+    }
+}
+
+pub(crate) fn directory(
+    root: &mut Ui,
+    entries: &[AlertListEntry],
+    archive: bool,
+    notice: Option<&str>,
+) -> (MarginAction, Option<egui::Rect>) {
+    surface(root, |ui| {
+        let mut action = MarginAction::None;
+        let minimum = if ui.ctx().content_rect().width() < 600.0 {
+            44.0
+        } else {
+            30.0
+        };
+        Frame::new()
+            .fill(band_fill(ui))
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.heading("Weather alerts");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .add_sized([minimum, minimum], egui::Button::new(ph::X))
+                            .named("Close alert panel")
+                            .clicked()
+                        {
+                            action = MarginAction::Close;
+                        }
+                    });
+                });
+                ui.weak(if archive {
+                    "In this view · displayed archive scan"
+                } else {
+                    "In this view · live feed"
+                });
+            });
+        Frame::new().inner_margin(10).show(ui, |ui| {
+            ui.spacing_mut().interact_size.y = minimum;
+            let id = ui.make_persistent_id("margin_alert_kind");
+            let mut filter = ui
+                .ctx()
+                .data_mut(|d| d.get_temp::<Option<FeatureKind>>(id).flatten());
+            ui.horizontal_wrapped(|ui| {
+                for (kind, label) in [
+                    (None, "All"),
+                    (Some(FeatureKind::Warning), "Warning"),
+                    (Some(FeatureKind::Watch), "Watch"),
+                    (Some(FeatureKind::Advisory), "Advisory"),
+                ] {
+                    ui.selectable_value(&mut filter, kind, label).named(label);
+                }
+            });
+            ui.ctx().data_mut(|d| d.insert_temp(id, filter));
+            if ui
+                .button("Alert search & controls")
+                .named("Alert search & controls")
+                .clicked()
+            {
+                action = MarginAction::AlertControls;
+            }
+            if let Some(notice) = notice {
+                ui.weak(notice);
+            }
+            let mut shown = 0;
+            egui::ScrollArea::vertical()
+                .id_salt(("margin_alerts", filter.map(|f| f.z())))
+                .show(ui, |ui| {
+                    for row in entries {
+                        if filter.is_some_and(|f| {
+                            f != row.kind
+                                && !(f == FeatureKind::Watch && row.kind == FeatureKind::WatchBox)
+                        }) {
+                            continue;
+                        }
+                        shown += 1;
+                        if ui
+                            .add_sized(
+                                [ui.available_width(), 46.0],
+                                egui::Button::new(&row.text).truncate(),
+                            )
+                            .named(&row.event)
+                            .clicked()
+                        {
+                            action = MarginAction::OpenBulletin(row.id.clone());
+                        }
+                    }
+                    if shown == 0 && notice.is_none() {
+                        ui.weak(if archive {
+                            "No matching archived alerts in this view."
+                        } else {
+                            "No matching alerts in this view from the loaded feed."
+                        });
+                    }
+                });
+        });
+        action
+    })
+}
+
+fn surface(
+    root: &mut Ui,
+    mut contents: impl FnMut(&mut Ui) -> MarginAction,
 ) -> (MarginAction, Option<egui::Rect>) {
     let ctx = root.ctx().clone();
     let field = root.available_rect_before_wrap();
@@ -68,7 +198,7 @@ pub(crate) fn show(
     let border = theme.window_stroke;
     let mut action = MarginAction::None;
     let mut body = |ui: &mut Ui| {
-        action = content(ui, popup, tz);
+        action = contents(ui);
     };
     if ctx.content_rect().width() < 600.0 {
         let height = (field.height() * 0.64).ceil();
