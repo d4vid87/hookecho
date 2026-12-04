@@ -25627,6 +25627,7 @@ impl eframe::App for HookEchoApp {
         // In particular, Escape must not also hide the entire map chrome underneath them.
         let blocking_surface = ctx.memory(|m| m.top_modal_layer().is_some())
             || egui::Popup::is_any_open(ctx)
+            || chrome::open_history_menu(ctx).is_some()
             || (self.settings.radar_workspace && ctx.data_mut(|d| {
                 d.get_temp::<bool>(egui::Id::new("zeta_workspace_menu")).unwrap_or(false)
             }));

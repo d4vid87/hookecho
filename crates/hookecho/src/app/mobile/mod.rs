@@ -233,11 +233,15 @@ impl super::HookEchoApp {
         // Android also delivers this key to the native callback. Handling both closes the sheet
         // before the OS dispatches back, which can send the user out of the app instead.
         if (browser_back && !cfg!(target_os = "android")) || crate::platform::take_back_pressed() {
-            self.mobile_back();
+            if let Some(id) = super::chrome::open_history_menu(ctx) {
+                ctx.data_mut(|d| d.insert_temp(id, false));
+            } else {
+                self.mobile_back();
+            }
         }
         // Tell Android whether we would consume the next gesture. With nothing open the callback
         // is disabled and the OS gets to draw its live home-screen preview as the user drags.
-        crate::platform::set_back_consumed(self.mobile_has_dismissable());
+        crate::platform::set_back_consumed(super::chrome::open_history_menu(ctx).is_some() || self.mobile_has_dismissable());
 
         let content = ctx.content_rect();
         let inset_top = (content.top() - ctx.viewport_rect().top()).max(0.0);

@@ -894,6 +894,35 @@ const HISTORY_LAVENDER: egui::Color32 = egui::Color32::from_rgb(210, 187, 255);
 const HISTORY_WELL: egui::Color32 = egui::Color32::from_rgb(34, 37, 53);
 const HISTORY_EDGE: egui::Color32 = egui::Color32::from_rgb(66, 68, 87);
 
+#[test]
+fn history_owns_escape_before_transport_is_drawn() {
+    let ctx = egui::Context::default();
+    let _ = ctx.run_ui(Default::default(), |ui| {
+        let opener = ui.button("History");
+        let id = egui::Popup::default_response_id(&opener);
+        ui.data_mut(|d| d.insert_temp(id, true));
+        history_popup(&opener, false, |ui| { ui.label("History & playback"); });
+    });
+    let escape = egui::Event::Key {
+        key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let input = egui::RawInput { events: vec![escape], ..Default::default() };
+    let _ = ctx.run_ui(input, |ui| {
+        let opener = ui.button("History");
+        assert_eq!(open_history_menu(ui.ctx()), Some(egui::Popup::default_response_id(&opener)));
+        assert!(!egui::Popup::is_any_open(ui.ctx()));
+        history_popup(&opener, false, |ui| { ui.label("History & playback"); });
+        assert_eq!(open_history_menu(ui.ctx()), None);
+    });
+}
+
+/// Global shortcuts run before the transport draws. Only a visible History menu owns its keys.
+pub(in crate::app) fn open_history_menu(ctx: &egui::Context) -> Option<egui::Id> {
+    let id = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("visible-history-menu")))?;
+    (ctx.data(|d| d.get_temp::<bool>(id)) == Some(true) && ctx.read_response(id).is_some()).then_some(id)
+}
+
 fn toggle_history_popup(ctx: &egui::Context, id: egui::Id) {
     ctx.data_mut(|d| {
         let open = d.get_temp_mut_or_insert_with(id, || false);
@@ -991,7 +1020,10 @@ pub(super) fn history_popup(button: &egui::Response, secondary: bool, contents: 
                     .with_texture(texture.id(), uv),
             );
         });
-    ctx.data_mut(|d| d.insert_temp(id, open));
+    ctx.data_mut(|d| {
+        d.insert_temp(id, open);
+        if open { d.insert_temp(egui::Id::new("visible-history-menu"), id); }
+    });
     if let Some(panel) = panel {
         crate::ui::a11y::record_target(&panel.response, "History & playback menu");
     }

@@ -12,6 +12,8 @@ available for rollback.
 
 - The History & playback menu uses the Aurora Glass design. The selected radar
   station, archive date, and playback speed are easier to find together.
+- Press Escape to close the menu and keep the map controls visible. On mobile,
+  the Back button also closes the menu.
 - New radar, MRMS, satellite, and forecast loops default to one frame per second.
   HookEcho honors previously saved speeds for each source.
 

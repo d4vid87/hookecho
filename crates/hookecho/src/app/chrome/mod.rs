@@ -18,6 +18,7 @@ pub(crate) use overlay::compact;
 mod registry;
 mod radar_identity;
 mod scrubber;
+pub(super) use scrubber::open_history_menu;
 mod state;
 pub(crate) use state::PrimarySurface;
 mod window_frame;
