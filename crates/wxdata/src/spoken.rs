@@ -460,6 +460,8 @@ pub fn demo_alert() -> AlertInfo {
             kt: 40.0,
             points: vec![],
         }),
+        references: Vec::new(),
+        nws_inline: false,
         vtec: None,
     }
 }

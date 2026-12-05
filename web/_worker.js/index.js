@@ -11,6 +11,15 @@ import { handleRegionalRadar } from "./regional-radar.js";
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/web-push/")) {
+      const unavailable = status => new Response(null, {status, headers: {"cache-control": "private, no-store"}});
+      if (!["/web-push/config", "/web-push/subscription", "/web-push/current"].includes(url.pathname)) return unavailable(404);
+      if (url.pathname === "/web-push/subscription" &&
+          (request.headers.get("origin") !== url.origin ||
+           request.headers.get("content-type")?.split(";")[0] !== "application/json")) return unavailable(403);
+      if (!env.HOOK_ECHO_PUSH) return unavailable(503);
+      return env.HOOK_ECHO_PUSH.fetch(request);
+    }
     if (url.pathname.startsWith("/regional-radar/")) return handleRegionalRadar(request, env);
     // The visitor's rough position, straight off the edge, so the app can open on the nearest
     // radar. Never cached — it is a

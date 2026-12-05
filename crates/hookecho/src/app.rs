@@ -7,6 +7,7 @@
 /// drawer / pills / alert dock. Only the chrome differs; the map,
 /// windows, and every data path are shared.
 mod chrome;
+mod local_alerts;
 mod mobile;
 mod request_book;
 #[cfg(any(target_os = "android", test))]
@@ -919,11 +920,13 @@ struct AlertListKey {
     bounds: (f64, f64, f64, f64),
     overlays: u64,
     archive: u64,
+    directory_markers: Option<u64>,
 }
 
 struct VisibleAlerts {
     key: AlertListKey,
     entries: Vec<ui::warning_window::AlertListEntry>,
+    map_count: usize,
     escalation: u8,
 }
 
@@ -5427,6 +5430,7 @@ pub struct HookEchoApp {
     obs_tour_idx: usize,
     /// Highest observed impact tier per VTEC event; ordinary continuations stay silent.
     known_warning_tiers: std::collections::HashMap<String, u8>,
+    local_warnings: local_alerts::LocalWarnings,
     /// False until the first alert fetch seeds `known_warning_tiers` (avoids alerting on startup).
     warnings_seeded: bool,
     spoken_alerts: crate::spoken_alerts::SpokenAlerts,
@@ -6367,6 +6371,7 @@ impl HookEchoApp {
             obs_tour_last: None,
             obs_tour_idx: 0,
             known_warning_tiers,
+            local_warnings: Default::default(),
             warnings_seeded: false,
             spoken_alerts: crate::spoken_alerts::SpokenAlerts::default(),
             spoken_check: None,
@@ -7424,6 +7429,8 @@ impl HookEchoApp {
     }
 
     fn speak_visible_warnings(&mut self) {
+        #[cfg(target_os = "android")]
+        if self.settings.android_vibration_only { return; }
         if self.spoken_check.is_some_and(|at| at.elapsed().as_secs_f32() < 1.0) {
             return;
         }
@@ -7550,8 +7557,20 @@ impl HookEchoApp {
                 }
                 let near_site = site_box.is_some_and(|bx| parts.iter().any(|part| feature_in_box(part, bx)));
                 let relevant = hit.is_some() || zone.is_some() || near_site || !rule_hits.is_empty();
+                #[cfg(target_os = "android")]
+                let escalated = self.known_warning_tiers.contains_key(&a.event_key());
                 if !take_warning_notification(&mut self.known_warning_tiers, a, self.warnings_seeded, relevant) {
                     continue;
+                }
+                #[cfg(target_os = "android")]
+                if self.settings.android_vibration_only && notify_ok
+                    && (urgent || !self.in_quiet_hours())
+                {
+                    if let Some([lon, lat]) = parts.first().and_then(|part| warning_centroid(part)) {
+                        let label = hit.as_ref().map(|(name, _, _)| name.as_str())
+                            .or(zone.as_deref()).unwrap_or(&a.area);
+                        crate::platform::post_tactile_warning(a, label, lon, lat, escalated);
+                    }
                 }
                 if let (Some(z), true) = (zone.as_deref(), notify_ok) {
                     self.notify_alert(
@@ -7618,13 +7637,20 @@ impl HookEchoApp {
                     // Newest wins: one picture per pass, of whatever last warned.
                     self.snapshot_push = Some(format!("{label} — {area}"));
                 }
-                self.banner(label, area);
+                let local_strip = matches!(a.event.as_str(), "Tornado Warning" | "Severe Thunderstorm Warning")
+                    && parts.iter().any(|part| part.alert.as_ref().is_some_and(|alert| alert.nws_inline)
+                        && self.settings.markers.iter().any(|marker| part.contains(marker.lon, marker.lat)));
+                if !local_strip || self.obs_mode || self.embed {
+                    self.banner(label, area);
+                }
                 storm_warning |= notify_ok
                     && matches!(a.event.as_str(), "Tornado Warning" | "Severe Thunderstorm Warning");
                 alerted |= notify_ok;
             }
         }
         self.warnings_seeded = true;
+        #[cfg(target_os = "android")]
+        if self.settings.android_vibration_only { return; }
         if alerted {
             print!("\x07"); // free terminal bell alongside the chime
             use std::io::Write;
@@ -11135,24 +11161,38 @@ impl HookEchoApp {
     }
 
     fn alerts_in_view(&mut self) -> &VisibleAlerts {
+        let directory_open = matches!(self.warning_popup, Some(ui::warning_window::AlertMargin::Directory));
         let key = AlertListKey {
             frame: self.archive_warning_frame(),
             bounds: self.view_bounds(),
             overlays: self.overlay_gen,
             archive: self.archive_warning_generation,
+            directory_markers: directory_open.then(|| local_alerts::marker_key(&self.settings.markers)),
         };
         if self.visible_alerts.as_ref().is_none_or(|cached| cached.key != key) {
-            let rows = ui::alert_panel::rows_in_view(self.active_alert_features(), key.bounds);
-            let escalation = rows.first().map_or(0, |row| row.esc);
-            let entries = rows.into_iter().map(ui::warning_window::AlertListEntry::from).collect();
-            self.visible_alerts = Some(VisibleAlerts { key, entries, escalation });
+            let (entries, map_count, escalation) = if directory_open {
+                let (rows, map_count, escalation) = ui::alert_panel::directory_rows(
+                    self.active_alert_features(), key.bounds, &self.settings.markers,
+                );
+                let entries = rows.into_iter().map(|(row, place)| {
+                    let place = place.map(|index| (index, &self.settings.markers[index]));
+                    let cue = (key.frame == DisplayedOverlayFrame::Live)
+                        .then(|| self.local_warnings.cue(row.info)).flatten();
+                    ui::warning_window::AlertListEntry::new(row, place, cue)
+                }).collect();
+                (entries, map_count, escalation)
+            } else {
+                let rows = ui::alert_panel::rows_in_view(self.active_alert_features(), key.bounds);
+                (Vec::new(), rows.len(), rows.first().map_or(0, |row| row.esc))
+            };
+            self.visible_alerts = Some(VisibleAlerts { key, entries, map_count, escalation });
         }
         self.visible_alerts.as_ref().expect("visible alerts populated")
     }
 
     fn alert_badge(&mut self) -> (usize, u8) {
         let alerts = self.alerts_in_view();
-        (alerts.entries.len(), alerts.escalation)
+        (alerts.map_count, alerts.escalation)
     }
 
     /// Thin right-edge colorbar: the active pane's moment scale, docked so it never covers the map.
@@ -12004,20 +12044,101 @@ impl HookEchoApp {
     }
 
     fn open_alert_popup(&mut self, id: &str) {
-        if let Some(card) = self
-            .active_alert_features()
-            .iter()
-            .find(|feature| feature.alert.as_ref().is_some_and(|alert| alert.id == id))
-            .and_then(ui::warning_window::WarnCard::from_feature)
-        {
-            self.detail = None;
-            if self.show_alert_panel {
-                self.panel_open = false;
+        let live = self.archive_warning_frame() == DisplayedOverlayFrame::Live;
+        let now = Utc::now();
+        if let Some(feature) = self.active_alert_features().iter().find(|feature| {
+            feature.alert.as_ref().is_some_and(|alert| alert.id == id
+                && (!live || alert.expires.is_none_or(|at| at > now)))
+        }) {
+            if let Some(card) = ui::warning_window::WarnCard::from_feature(feature) {
+                if live {
+                    self.acknowledge_local_warning(&card.info.event_key());
+                }
+                self.open_warning_card(card, live);
             }
-            self.warning_popup = Some(ui::warning_window::AlertMargin::Bulletin(ui::warning_window::WarningPopup {
-                cards: vec![card],
-                selected: Some(0),
-            }));
+        }
+    }
+
+    fn acknowledge_local_warning(&mut self, event: &str) {
+        self.local_warnings.acknowledge(event);
+        self.visible_alerts = None;
+    }
+
+    fn open_warning_card(&mut self, card: ui::warning_window::WarnCard, live: bool) {
+        self.detail = None;
+        if self.show_alert_panel {
+            self.panel_open = false;
+        }
+        self.warning_popup = Some(ui::warning_window::AlertMargin::Bulletin(ui::warning_window::WarningPopup {
+            cards: vec![card],
+            selected: Some(0),
+            live,
+            ended: false,
+        }));
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn open_linked_bulletin(&mut self, ctx: &egui::Context) {
+        if self.embed { return; }
+        let Some(window) = web_sys::window() else { return };
+        let Ok(href) = window.location().href() else { return };
+        if !href.contains("bulletin=") { return; }
+        let Ok(mut url) = reqwest::Url::parse(&href) else { return };
+        let Some(id) = url.query_pairs().find(|(name, _)| name == "bulletin")
+            .map(|(_, id)| id.into_owned()) else { return };
+        let health = self.request_health(RequestLane::Feed("Weather alerts"));
+        if health.last_success.is_none() && health.error.is_none() {
+            return;
+        }
+        // Consume the link only after we know whether the feed answered. Keep the rest of the URL.
+        let remaining: Vec<_> = url.query_pairs().filter(|(name, _)| name != "bulletin")
+            .map(|(key, value)| (key.into_owned(), value.into_owned())).collect();
+        url.set_query(None);
+        if !remaining.is_empty() {
+            url.query_pairs_mut().extend_pairs(remaining);
+        }
+        if let Ok(history) = window.history() {
+            let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(url.as_str()));
+        }
+        let now = Utc::now();
+        let id = alerts::cap_id(&id);
+        let active = health.error.is_none() && health.last_success.is_some_and(|age| age <= health.freshness_window);
+        let card = active.then(|| self.alert_features.iter()
+            .filter_map(|feature| feature.alert.as_ref().map(|alert| (feature, alert)))
+            .filter(|(_, alert)| alert.nws_inline && alert.expires.is_some_and(|at| at > now)
+                && (alerts::cap_id(&alert.id) == id || alert.references.iter().any(|prior| prior == id)))
+            .max_by_key(|(_, alert)| alert.sent_at)
+            .and_then(|(feature, _)| ui::warning_window::WarnCard::from_feature(feature))).flatten();
+        if let Some(card) = card {
+            self.acknowledge_local_warning(&card.info.event_key());
+            self.open_warning_card(card, true);
+        } else {
+            self.open_station_alerts();
+            self.toast(ToastKind::Info, if active {
+                "This warning has ended or is no longer available in the live feed."
+            } else {
+                "Could not verify this warning. The live alert feed is unavailable."
+            });
+        }
+        ctx.request_repaint();
+    }
+
+    fn refresh_live_bulletin(&mut self, features: &[GeoFeature]) {
+        let Some(ui::warning_window::AlertMargin::Bulletin(popup)) = &mut self.warning_popup else { return };
+        if !popup.live { return; }
+        let Some(card) = popup.selected.and_then(|i| popup.cards.get_mut(i)) else { return };
+        let id = alerts::cap_id(&card.info.id);
+        let current = features.iter().filter_map(|f| f.alert.as_ref().map(|alert| (f, alert)))
+            .filter(|(_, alert)| alert.id == card.info.id || alert.references.iter().any(|prior| prior == id))
+            .max_by_key(|(_, alert)| alert.sent_at);
+        popup.ended = current.is_none();
+        if let Some((feature, alert)) = current {
+            if alert.id != card.info.id {
+                if let Some(updated) = ui::warning_window::WarnCard::from_feature(feature) {
+                    crate::speech::stop_bulletin();
+                    *card = updated;
+                }
+            }
         }
     }
 
@@ -12039,7 +12160,7 @@ impl HookEchoApp {
                     ui::alert_panel::feed_notice(health.last_success, health.freshness_window,
                         health.error.is_some(), self.alert_coverage.covers(bounds))
                 };
-                ui::warning_window::directory(root, &self.alerts_in_view().entries, archive, notice.as_deref())
+                ui::warning_window::directory(root, &self.alerts_in_view().entries, archive, notice.as_deref(), tz)
             }
         };
         self.mobile_occlusion.extend(sheet);
@@ -12187,7 +12308,14 @@ impl HookEchoApp {
                 OverlayMsg::Alerts(mut f, coverage) => {
                     self.alert_coverage = coverage;
                     f.retain(|feature| alerts::event_enabled(&feature.title, &self.settings.optional_alert_events));
+                    let now = Utc::now();
+                    f.retain(|feature| feature.alert.as_ref()
+                        .is_none_or(|alert| alert.expires.is_none_or(|expires| expires > now)));
+                    self.local_warnings.update(&f, &self.settings.markers, now, self.warnings_seeded);
                     self.detect_new_warnings(&f);
+                    self.refresh_live_bulletin(&f);
+                    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+                    crate::mqtt::publish_local_warnings(self.settings.markers.iter().find(|marker| marker.home), &f, now);
                     crate::alert_snapshot::save(&f);
                     self.alert_features = f;
                 }
@@ -17056,6 +17184,8 @@ impl HookEchoApp {
                             video_url: String::new(),
                             home: false,
                         });
+                        #[cfg(target_arch = "wasm32")]
+                        self.marker_window.open_marker(&self.settings.markers.last().unwrap().id);
                     }
                     MapTool::CrossSection => {
                         if self.xsection_pts.len() >= 2 {
@@ -17257,6 +17387,8 @@ impl HookEchoApp {
                                             Some(ui::warning_window::AlertMargin::Bulletin(ui::warning_window::WarningPopup {
                                                 cards,
                                                 selected: Some(0),
+                                                live: self.archive_warning_frame() == DisplayedOverlayFrame::Live,
+                                                ended: false,
                                             }));
                                         ctx.request_repaint();
                                     } else if hits
@@ -25093,6 +25225,11 @@ impl eframe::App for HookEchoApp {
         retain_prefetch_sites(&mut book(&self.prefetching), self.views.iter().filter_map(|view| view.site.as_deref()));
         self.poll_messages();
         self.poll_overlays();
+        #[cfg(target_arch = "wasm32")]
+        {
+            ui::marker_window::sync_web_push_places(&self.settings.markers);
+            self.open_linked_bulletin(ctx);
+        }
         self.advance_mrms_playback(ctx);
         self.sync_mrms_measurements(ctx);
         // Time-machine warnings + storm reports: swap in archived sets while scrubbed.
@@ -26077,6 +26214,7 @@ impl eframe::App for HookEchoApp {
         self.sync_radar_provider();
         if previous_optional_alerts.is_some_and(|previous| previous != self.settings.optional_alert_events) {
             self.alert_features.retain(|feature| alerts::event_enabled(&feature.title, &self.settings.optional_alert_events));
+            self.local_warnings.update(&self.alert_features, &self.settings.markers, Utc::now(), false);
             self.arch_warns.clear();
             self.visible_alerts = None;
             self.rebuild_overlays();
@@ -26277,6 +26415,8 @@ impl eframe::App for HookEchoApp {
             let cam = &mut self.views[self.active].camera;
             cam.center = crate::render::mercator::lonlat_to_world(lon, lat);
             cam.zoom = cam.zoom.max(9.0);
+            #[cfg(target_arch = "wasm32")]
+            self.marker_window.open_marker(&self.settings.markers.last().unwrap().id);
             self.marker_window.status = Some(format!("Added \"{}\"", self.settings.markers.last().unwrap().name));
             self.marker_window.query.clear();
         }
@@ -27017,6 +27157,7 @@ impl eframe::App for HookEchoApp {
             self.show_cappi = open;
         }
         self.show_warning_banners(ctx);
+        self.show_local_warning(ctx);
         self.show_broadcast_overlay(ctx);
         self.show_toasts(ctx);
 
@@ -29234,6 +29375,8 @@ mod tests {
             damage_threat: None,
             source: Some("Radar indicated".into()),
             motion: None,
+            references: Vec::new(),
+            nws_inline: false,
             vtec: Some("/O.NEW.KOUN.TO.W.0001.260922T1700Z-260922T1800Z/".into()),
         };
         let feature = wxdata::overlay::GeoFeature {

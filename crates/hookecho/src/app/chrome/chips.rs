@@ -203,6 +203,77 @@ impl HookEchoApp {
         }
     }
 
+    /// Keep a verified local warning a single tap from its bulletin, after its cue is read.
+    pub(crate) fn show_local_warning(&mut self, ctx: &egui::Context) {
+        use crate::ui::a11y::Named as _;
+
+        let now = Utc::now();
+        let markers = &self.settings.markers;
+        if self.local_warnings.markers != local_alerts::marker_key(markers) {
+            self.local_warnings.update(&self.alert_features, markers, now, false);
+        }
+        let priority = (!self.obs_mode && !self.embed && !markers.is_empty() && self.warnings_seeded)
+            .then(|| self.local_warnings.priority(&self.alert_features, markers, now)).flatten();
+        #[cfg(target_arch = "wasm32")]
+        {
+            let cue = priority.as_ref().and_then(|local| local.cue
+                .map(|cue| format!("{} for {}. {cue}.", local.alert.event, local.place.name)));
+            local_alerts::update_browser_cue(cue.as_deref(),
+                priority.as_ref().filter(|local| local.cue.is_some()).map(|local| local.alert.event.as_str()));
+        }
+
+        let Some(local) = priority else { return };
+        if self.map_margin_open() {
+            return;
+        }
+        let Some(expires) = local.alert.expires else { return };
+        let health = self.request_health(RequestLane::Feed("Weather alerts"));
+        if let Ok(delay) = (expires - now).to_std() {
+            ctx.request_repaint_after(delay);
+        }
+        if let Some(age) = health.last_success.filter(|age| *age <= health.freshness_window) {
+            ctx.request_repaint_after(health.freshness_window.saturating_sub(age) + std::time::Duration::from_secs(1));
+        }
+        let until = crate::timefmt::fmt_clock(expires, self.active_tz(), false);
+        let label = format!("{} · {}", local.place.name, local.alert.event);
+        let detail = format!("Live · {} · Until {until}", local.alert.area);
+        let notice = ui::alert_panel::feed_notice(health.last_success, health.freshness_window,
+            health.error.is_some(), true);
+        let mut opened = false;
+        let accent = crate::theme::accent(self.settings.theme);
+        let compact = super::overlay::compact(ctx);
+        let response = egui::Area::new(egui::Id::new("local_warning_strip"))
+            .order(egui::Order::Foreground)
+            .constrain_to(self.chrome_rect)
+            .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, if compact { 76.0 } else { 84.0 }))
+            .show(ctx, |ui| {
+                ui.set_max_width((self.chrome_rect.width() - 28.0).clamp(100.0, 480.0));
+                crate::ui::style::glass(ui, 255)
+                    .stroke(egui::Stroke::new(if local.cue.is_some() { 2.0 } else { 1.0 }, accent))
+                    .show(ui, |ui| {
+                        let text = format!("{label}  ›
+{detail}");
+                        opened = ui.add(egui::Button::new(egui::RichText::new(text).strong()).wrap()
+                            .frame(false).min_size(egui::vec2(0.0, if compact { 44.0 } else { 30.0 })))
+                            .named(&format!("{label}. {detail}. Open bulletin"))
+                            .clicked();
+                        if let Some(cue) = local.cue { ui.weak(cue); }
+                        if let Some(notice) = &notice { ui.weak(notice); }
+                    });
+            }).response.rect;
+        if compact { self.mobile_occlusion.push(response); }
+        if opened {
+            if let Some(card) = self.alert_features.iter()
+                .find(|feature| feature.alert.as_ref().is_some_and(|alert| alert.id == local.alert.id))
+                .and_then(ui::warning_window::WarnCard::from_feature)
+            {
+                self.acknowledge_local_warning(&card.info.event_key());
+                self.open_warning_card(card, true);
+                ctx.request_repaint();
+            }
+        }
+    }
+
     /// Draw new-warning banners at top-center (auto-expire ~45s; click to dismiss all).
     pub(crate) fn show_warning_banners(&mut self, ctx: &egui::Context) {
         self.warning_banners

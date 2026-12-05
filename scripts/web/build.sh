@@ -81,7 +81,7 @@ video_export_hash="$(hash_of web/video-export.js)"
 cp web/video-export.js "web/dist/video-export-$video_export_hash.js"
 
 # Keep startup helpers tied to their app shell when an older worker still controls a tab.
-for name in decode-worker decode-bridge video-player amy-bootstrap feed-fetch; do
+for name in decode-worker decode-bridge video-player amy-bootstrap feed-fetch web-push; do
   rm -f "web/dist/$name-"*.js
   hash="$(hash_of "web/$name.js")"
   cp "web/$name.js" "web/dist/$name-$hash.js"
@@ -126,6 +126,7 @@ sed \
   -e "s#video-player\.js#dist/video-player-$video_player_hash.js#g" \
   -e "s#amy-bootstrap\.js#dist/amy-bootstrap-$amy_bootstrap_hash.js#g" \
   -e "s#feed-fetch\.js#dist/feed-fetch-$feed_fetch_hash.js#g" \
+  -e "s#web-push\.js#dist/web-push-$web_push_hash.js#g" \
   -e "s#__FONT_URLS__#$font_urls#" \
   web/index.src.html > web/index.html
 
@@ -234,7 +235,8 @@ gz_bytes="$(gzip -9 -c "web/dist/hookecho_bg-$wasm_hash.wasm" | wc -c)"
 # Shared advisory contours and inward SPC rims measure 5,325,263 bytes with Binaryen 130.
 # Allow 14,737 bytes of build variation. Lite and startup limits stay unchanged.
 # Station Inspector and the Map Margin alert list measure 5.35 MB gzip with Binaryen 130.
-budget="${HOOKECHO_WASM_BUDGET:-5360000}"
+# Place-first alerts and saved-place bulletin links measure 5.363 MB gzip locally.
+budget="${HOOKECHO_WASM_BUDGET:-5370000}"
 printf 'wasm: %s raw, %s gzipped (budget %s)\n' \
   "$(stat -c%s "web/dist/hookecho_bg-$wasm_hash.wasm")" "$gz_bytes" "$budget"
 if [ "$gz_bytes" -gt "$budget" ]; then

@@ -509,6 +509,9 @@ pub struct Settings {
     /// Home Assistant are litter somebody else has to clear up.
     #[serde(default)]
     pub mqtt_discovery: bool,
+    /// Publish retained desktop warning state for the saved Home marker.
+    #[serde(default)]
+    pub mqtt_local_warnings: bool,
     /// Fetch terrain at z12 (~40 m/px) instead of z10. Sixteen times the tiles, so it is off by
     /// default and meant for chase packs you download deliberately.
     #[serde(default)]
@@ -541,6 +544,9 @@ pub struct Settings {
     /// `markers` and `alert_polygons`, so those names are load-bearing across the boundary.
     #[serde(default)]
     pub background_alerts: bool,
+    /// Android only: warning notifications use dedicated vibration channels instead of audio.
+    #[serde(default)]
+    pub android_vibration_only: bool,
     /// Keep running in the background (hide to tray) instead of quitting when the window closes.
     #[serde(default)]
     pub close_to_tray: bool,
@@ -1533,7 +1539,9 @@ impl Default for Settings {
             mqtt_prefix: default_mqtt_prefix(),
             strikes_topic: String::new(),
             mqtt_discovery: false,
+            mqtt_local_warnings: false,
             background_alerts: false,
+            android_vibration_only: false,
             pack_hires_dem: false,
             pack_include_vector: true,
             pack_include_satellite: false,
@@ -2517,7 +2525,9 @@ mod tests {
             mqtt_prefix: default_mqtt_prefix(),
             strikes_topic: String::new(),
             mqtt_discovery: false,
+            mqtt_local_warnings: false,
             background_alerts: false,
+            android_vibration_only: false,
             pack_hires_dem: false,
             pack_include_vector: true,
             pack_include_satellite: false,
@@ -2770,6 +2780,7 @@ mod tests {
         assert_eq!(s.default_site, "KDMX");
         assert_eq!(s.poll_interval_secs, 30, "missing field defaults");
         assert_eq!(s.radar_feed, RadarFeed::Automatic, "older settings keep live-first behavior");
+        assert!(!s.android_vibration_only);
     }
 
     /// The Android alert service (`android/app/src/main/kotlin/.../AlertService.kt`) parses
@@ -2794,11 +2805,13 @@ mod tests {
                 ring: vec![[-97.0, 35.0], [-96.9, 35.0], [-96.9, 35.1]],
             }],
             background_alerts: true,
+            android_vibration_only: true,
             ..Settings::default()
         })
         .unwrap();
         let v: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(v["background_alerts"], serde_json::json!(true));
+        assert_eq!(v["android_vibration_only"], serde_json::json!(true));
         let m = &v["markers"][0];
         for key in ["name", "lat", "lon", "alert_radius_mi", "home"] {
             assert!(
@@ -2911,6 +2924,15 @@ mod spotter_timeframe_tests {
 #[cfg(test)]
 mod standalone_profile_tests {
     use super::Settings;
+
+    #[test]
+    fn mqtt_local_warnings_require_opt_in_even_when_mqtt_is_configured() {
+        let legacy = Settings::from_json_lossy(r#"{"mqtt_host":"mqtt.lan"}"#);
+        assert!(!legacy.mqtt_local_warnings);
+        let configured = Settings { mqtt_local_warnings: true, ..legacy };
+        let text = serde_json::to_string(&configured).unwrap();
+        assert!(Settings::from_json_lossy(&text).mqtt_local_warnings);
+    }
 
     #[test]
     fn fresh_profiles_use_radar_zeta_by_default() {

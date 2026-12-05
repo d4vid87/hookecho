@@ -155,6 +155,32 @@ pub fn set_background_alerts(_enabled: bool) {
     android_alerts::set_enabled(_enabled);
 }
 
+#[cfg(target_os = "android")]
+pub fn request_tactile_alert_permission() {
+    android_alerts::call_tactile("requestPermission", None);
+}
+
+#[cfg(target_os = "android")]
+pub fn preview_tactile_warning(escalation: bool) {
+    android_alerts::call_tactile("preview", Some(escalation));
+}
+
+#[cfg(target_os = "android")]
+pub fn open_tactile_warning_settings(escalation: bool) {
+    android_alerts::call_tactile("openSettings", Some(escalation));
+}
+
+#[cfg(target_os = "android")]
+pub fn post_tactile_warning(
+    alert: &wxdata::overlay::AlertInfo,
+    place: &str,
+    lon: f64,
+    lat: f64,
+    previously_observed: bool,
+) {
+    android_alerts::post_tactile_warning(alert, place, lon, lat, previously_observed);
+}
+
 /// Tell the Android alert stack to poll on the relaxed schedule (or back on the normal one).
 /// A no-op everywhere else: a desktop's background alert path is the open window.
 pub fn set_battery_saver(_on: bool) {
@@ -587,7 +613,7 @@ mod android_ime {
     }
 }
 
-/// The one JNI call into our own Kotlin: `AlertService.setEnabled(activity, enabled)`.
+/// JNI calls for Android's background polling and notification channels.
 ///
 /// The class is loaded through the activity's own ClassLoader rather than `find_class`, because
 /// this runs on a Rust thread attached to the VM, where the default loader is the system one and
@@ -595,6 +621,79 @@ mod android_ime {
 #[cfg(target_os = "android")]
 mod android_alerts {
     use jni::objects::{JClass, JObject, JString, JValue};
+
+    const TACTILE_ALERTS: &str = "io.hookecho.HookEcho.TactileAlerts";
+
+    pub(super) fn call_tactile(method: &str, escalation: Option<bool>) {
+        let result = with_class(TACTILE_ALERTS, |env, class, activity| {
+            let result = match escalation {
+                Some(escalation) => env.call_static_method(
+                    class,
+                    method,
+                    "(Landroid/content/Context;Z)V",
+                    &[JValue::Object(activity), JValue::Bool(u8::from(escalation))],
+                ),
+                None => env.call_static_method(
+                    class,
+                    method,
+                    "(Landroid/content/Context;)V",
+                    &[JValue::Object(activity)],
+                ),
+            };
+            if result.is_err() {
+                let _ = env.exception_clear();
+            }
+            result.map(|_| ())
+        });
+        if let Err(error) = result {
+            log::warn!("TactileAlerts.{method} failed: {error:?}");
+        }
+    }
+
+    pub(super) fn post_tactile_warning(
+        alert: &wxdata::overlay::AlertInfo,
+        place: &str,
+        lon: f64,
+        lat: f64,
+        previously_observed: bool,
+    ) {
+        let result = with_class(TACTILE_ALERTS, |env, class, activity| {
+            let key = env.new_string(alert.event_key())?;
+            let event = env.new_string(&alert.event)?;
+            let text = if !alert.headline.trim().is_empty() {
+                &alert.headline
+            } else if !alert.area.trim().is_empty() && alert.area != place {
+                &alert.area
+            } else {
+                &alert.event
+            };
+            let headline = env.new_string(text)?;
+            let place = env.new_string(place)?;
+            let result = env.call_static_method(
+                class,
+                "postWarning",
+                "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DDIZ)V",
+                &[
+                    JValue::Object(activity),
+                    (&key).into(),
+                    (&event).into(),
+                    (&headline).into(),
+                    (&place).into(),
+                    JValue::Double(lon),
+                    JValue::Double(lat),
+                    JValue::Int(i32::from(wxdata::alerts::escalation(alert))),
+                    JValue::Bool(u8::from(previously_observed)),
+                ],
+            );
+            if result.is_err() {
+                let _ = env.exception_clear();
+            }
+            result.map(|_| ())
+        });
+        if let Err(error) = result {
+            log::warn!("TactileAlerts.postWarning failed: {error:?}");
+        }
+    }
 
     pub(super) fn set_enabled(enabled: bool) {
         if let Err(e) = try_set(enabled) {

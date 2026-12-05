@@ -4,6 +4,20 @@ Release notes for the browser, desktop, and Android apps. See the
 [latest downloads](https://github.com/d4vid87/hookecho/releases/latest) or
 [browse the release history](https://hookecho.io/changelog/).
 
+## Place-first alerts - 2026-12-04
+
+- The weather alert panel puts Home and other saved places first. Read the full
+  alert name, affected area, and expiration before opening the bulletin.
+- A live tornado or severe thunderstorm warning covering a saved point stays
+  visible on the map. New coverage and official damage-threat upgrades draw
+  attention once. Open the warning strip to read the issuing office’s instructions.
+- Android adds an opt-in vibration-only mode with separate previews for a new
+  warning and an escalation.
+- The web app adds opt-in notifications for saved places when Web Push is
+  available. A notification opens its specific bulletin.
+- The desktop MQTT integration can publish local warnings to a Home Assistant
+  dashboard and keep a designated light on until the last warning clears.
+
 ## Station Inspector - 2026-12-04
 
 - Open the map menu to see the selected radar station. **Station radar** opens

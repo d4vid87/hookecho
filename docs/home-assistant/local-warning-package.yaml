@@ -1,0 +1,118 @@
+# Change the MQTT prefix and the light entity below for your installation.
+template:
+  - triggers:
+      - trigger: mqtt
+        topic: hookecho/local_warnings
+        qos: 1
+      - trigger: time_pattern
+        seconds: "/15"
+    actions:
+      - variables:
+          snapshot: >-
+            {% set previous = state_attr('sensor.hookecho_local_warnings', 'snapshot') or {} %}
+            {% set message = trigger.payload_json | default({}) %}
+            {% set checked = as_timestamp(message.checked_at | default(none), 0) %}
+            {% set valid = namespace(value=(message is mapping and message.place is defined
+                and (message.place is none or message.place is string)
+                and message.warnings is sequence and message.warnings is not string and message.warnings is not mapping
+                and (message.place is not none or not message.warnings)
+                and as_timestamp(previous.checked_at | default(none), 0) < checked <= as_timestamp(now()) + 15)) %}
+            {% if valid.value %}
+              {% for warning in message.warnings %}
+                {% if warning is not mapping or warning.event not in ['Tornado Warning', 'Severe Thunderstorm Warning']
+                    or warning.area is not string or as_timestamp(warning.expires_at | default(none), 0) <= checked %}
+                  {% set valid.value = false %}
+                {% endif %}
+              {% endfor %}
+            {% endif %}
+            {{ message if valid.value else previous }}
+      - variables:
+          active: >-
+            {% set result = namespace(warnings=[]) %}
+            {% for warning in snapshot.warnings | default([]) %}
+              {% if as_timestamp(warning.expires_at, 0) > as_timestamp(now()) %}
+                {% set result.warnings = result.warnings + [warning] %}
+              {% endif %}
+            {% endfor %}
+            {{ result.warnings }}
+    sensor:
+      - name: HookEcho Local Warnings
+        unique_id: hookecho_mqtt_local_warnings
+        default_entity_id: sensor.hookecho_local_warnings
+        state: >-
+          {% if as_timestamp(now()) - as_timestamp(snapshot.checked_at | default(none), 0) >= 300 %}
+            stale
+          {% elif not snapshot.place %}
+            unconfigured
+          {% elif active %}
+            warning
+          {% else %}
+            clear
+          {% endif %}
+        attributes:
+          snapshot: "{{ snapshot }}"
+          place: "{{ snapshot.place | default(none) }}"
+          checked_at: "{{ snapshot.checked_at | default(none) }}"
+          active: "{{ active }}"
+          active_until: "{{ active | map(attribute='expires_at') | map('as_timestamp') | max if active else 0 }}"
+
+  # The trigger-based sensor restores its attributes when Home Assistant restarts.
+  - triggers:
+      - trigger: event
+        event_type: hookecho_wall_light_snapshot
+    sensor:
+      - name: HookEcho Warning Lamp Snapshot
+        unique_id: hookecho_wall_light_snapshot
+        default_entity_id: sensor.hookecho_warning_lamp_snapshot
+        state: "{{ 'saved' if trigger.event.data.entities else 'idle' }}"
+        attributes:
+          entities: "{{ trigger.event.data.entities }}"
+
+automation:
+  - id: hookecho_wall_warning_light
+    alias: HookEcho warning light
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: sensor.hookecho_local_warnings
+      - trigger: time_pattern
+        seconds: "/15"
+    actions:
+      - variables:
+          saved: "{{ state_attr('sensor.hookecho_warning_lamp_snapshot', 'entities') or {} }}"
+          # Set this to your designated light entity. A saved snapshot follows its original light.
+          lamp: "{{ (saved | list | first) if saved else 'light.hookecho_warning_lamp' }}"
+          checked: "{{ as_timestamp(state_attr('sensor.hookecho_local_warnings', 'checked_at'), 0) }}"
+          active_until: "{{ state_attr('sensor.hookecho_local_warnings', 'active_until') | float(0) }}"
+      - condition: template
+        value_template: >-
+          {{ states(lamp) in ['on', 'off'] and states.sensor.hookecho_warning_lamp_snapshot is not none
+             and checked > 0 }}
+      - choose:
+          - conditions: >-
+              {{ as_timestamp(now()) - checked < 300 and as_timestamp(now()) < active_until
+                 and (not saved or is_state(lamp, 'off')) }}
+            sequence:
+              - if: "{{ not saved }}"
+                then:
+                  - event: hookecho_wall_light_snapshot
+                    event_data:
+                      entities: "{{ {lamp: dict(states[lamp].attributes, state=states(lamp))} }}"
+                  - wait_template: "{{ is_state('sensor.hookecho_warning_lamp_snapshot', 'saved') }}"
+                    timeout: "00:00:05"
+                    continue_on_timeout: false
+              - condition: template
+                value_template: >-
+                  {{ is_state('sensor.hookecho_local_warnings', 'warning') and as_timestamp(now()) < active_until }}
+              - action: light.turn_on
+                target:
+                  entity_id: "{{ lamp }}"
+          - conditions: "{{ saved and active_until <= as_timestamp(now()) }}"
+            sequence:
+              - action: scene.apply
+                data:
+                  entities: "{{ saved }}"
+              - event: hookecho_wall_light_snapshot
+                event_data:
+                  entities: {}

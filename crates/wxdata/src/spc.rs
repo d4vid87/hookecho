@@ -333,6 +333,8 @@ pub fn parse_watches(json: &str) -> anyhow::Result<Vec<GeoFeature>> {
                     damage_threat: None,
                     source: None,
                     motion: None,
+                    references: Vec::new(),
+                    nws_inline: false,
                     vtec: None,
                 }),
             });

@@ -35,7 +35,14 @@ object Nws {
         val home: Boolean = false,
     )
 
-    data class Alert(val id: String, val event: String, val headline: String, val tier: Int)
+    data class Alert(
+        val id: String,
+        val event: String,
+        val headline: String,
+        val tier: Int,
+        val eventKey: String = id,
+        val impact: Int = 0,
+    )
     data class AlertResponse(val alerts: List<Alert>, val error: String? = null) {
         val successful: Boolean get() = error == null
     }
@@ -43,7 +50,16 @@ object Nws {
     fun speechEnabled(filesDir: File): Boolean {
         val f = File(filesDir, "config/settings.json")
         val root = runCatching { JSONObject(f.readText()) }.getOrNull() ?: return true
-        return root.optBoolean("speak_warnings", true) && !root.optBoolean("mute_alerts", false)
+        return root.optBoolean("speak_warnings", true) && !root.optBoolean("mute_alerts", false) &&
+            !root.optBoolean("android_vibration_only", false)
+    }
+
+    fun tactileThreshold(filesDir: File): Int? {
+        val root = runCatching { JSONObject(File(filesDir, "config/settings.json").readText()) }
+            .getOrNull() ?: return null
+        return root.optInt("alert_min_escalation", 0).takeIf {
+            root.optBoolean("android_vibration_only", false)
+        }
     }
 
     /**
@@ -201,9 +217,7 @@ object Nws {
         val features = fetchFeatures(URL(pointUrl(lat, lon)), deadline, shouldContinue)
         AlertResponse((0 until features.length()).mapNotNull { i ->
             val p = features.optJSONObject(i)?.optJSONObject("properties") ?: return@mapNotNull null
-            val event = p.optString("event")
-            val id = p.optString("id").ifEmpty { event + p.optString("sent") }
-            Alert(id, event, p.optString("headline", event), tierOf(p, event))
+            readAlert(p)
         }.filter { it.tier > 0 })
     }.getOrElse { AlertResponse(emptyList(), it.message ?: it.javaClass.simpleName) }
 
@@ -216,9 +230,7 @@ object Nws {
                 return@mapNotNull null
             }
             val p = feature.optJSONObject("properties") ?: return@mapNotNull null
-            val event = p.optString("event")
-            val id = p.optString("id").ifEmpty { event + p.optString("sent") }
-            Alert(id, event, p.optString("headline", event), tierOf(p, event))
+            readAlert(p)
         }.filter { it.tier > 0 })
     }.getOrElse { AlertResponse(emptyList(), it.message ?: it.javaClass.simpleName) }
 
@@ -319,6 +331,38 @@ object Nws {
             previous = point
         }
         return if (inside) RingContact.INSIDE else RingContact.OUTSIDE
+    }
+
+    internal fun readAlert(p: JSONObject): Alert {
+        val event = p.optString("event")
+        val id = p.optString("id").ifEmpty { event + p.optString("sent") }
+        val headline = p.optString("headline").ifBlank { p.optString("areaDesc").ifBlank { event } }
+        val parameters = p.optJSONObject("parameters")
+        fun parameter(name: String) = parameters?.optJSONArray(name)?.optString(0)
+        // Match wxdata's Vtec::event_key and alerts::escalation for the shared warning ledger.
+        val eventKey = parameter("VTEC")?.lineSequence()?.firstNotNullOfOrNull { line ->
+            val fields = line.trim().removeSuffix("/").split('.')
+            if (!line.trimStart().startsWith("/") || fields.size < 7 || fields[0] != "/O") {
+                return@firstNotNullOfOrNull null
+            }
+            val etn = fields[5].toUShortOrNull() ?: return@firstNotNullOfOrNull null
+            val year = fields[6].split('-').firstOrNull { !it.startsWith("000000") }
+                ?.take(2)?.toIntOrNull() ?: return@firstNotNullOfOrNull null
+            "${fields[2]}.${fields[3]}.${fields[4]}.${etn.toString().padStart(4, '0')}.${2000 + year}"
+        } ?: id
+        val text = (p.optString("headline") + " " + p.optString("description")).uppercase()
+        val threat = listOf("thunderstormDamageThreat", "tornadoDamageThreat", "flashFloodDamageThreat",
+            "snowSquallImpact").firstNotNullOfOrNull(::parameter).orEmpty().uppercase()
+        val impact = when {
+            event == "Flash Flood Emergency" || (event == "Flash Flood Warning" &&
+                text.replace(Regex("\\s+"), " ").contains("FLASH FLOOD EMERGENCY")) -> 3
+            text.contains("TORNADO EMERGENCY") || text.contains("PARTICULARLY DANGEROUS SITUATION") -> 3
+            threat.contains("DESTRUCTIVE") || threat.contains("CATASTROPHIC") ||
+                parameter("tornadoDetection").orEmpty().uppercase().contains("OBSERVED") -> 2
+            threat.contains("CONSIDERABLE") || threat.contains("SIGNIFICANT") -> 1
+            else -> 0
+        }
+        return Alert(id, event, headline, tierOf(p, event), eventKey, impact)
     }
 
     /** Notification tier used for quiet hours and channel selection. */

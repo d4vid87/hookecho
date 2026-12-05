@@ -92,6 +92,8 @@ mod tests {
                 tornado_detection: None,
                 damage_threat: None,
                 source: None,
+                references: Vec::new(),
+                nws_inline: false,
                 vtec: None,
                 motion: None,
             }),

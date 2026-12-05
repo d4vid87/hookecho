@@ -1,0 +1,28 @@
+type: markdown
+title: Local warnings
+entity_id: sensor.hookecho_local_warnings
+content: |-
+  {% set sensor = 'sensor.hookecho_local_warnings' -%}
+  {% set place = state_attr(sensor, 'place') -%}
+  {% set result = namespace(warnings=[]) -%}
+  {% for warning in state_attr(sensor, 'active') or [] -%}
+    {% if as_timestamp(warning.expires_at, 0) > as_timestamp(now()) -%}
+      {% set result.warnings = result.warnings + [warning] -%}
+    {% endif -%}
+  {% endfor -%}
+  {% set checked = as_timestamp(state_attr(sensor, 'checked_at'), 0) -%}
+  {% if result.warnings %}
+  ### {{ place | e }}
+
+  {% for warning in result.warnings -%}
+  **{{ warning.event }}** · {{ warning.area | e }} · until {{ as_timestamp(warning.expires_at) | timestamp_custom('%-I:%M %p %Z') }}
+
+  {% endfor -%}
+  {% endif -%}
+  {% if as_timestamp(now()) - checked >= 300 %}
+  **Warning feed stale.** {% if checked %}Last successful check {{ checked | timestamp_custom('%b %-d, %-I:%M %p %Z') }}.{% else %}Waiting for a successful HookEcho check.{% endif %}
+  {% elif is_state(sensor, 'unconfigured') %}
+  Set a saved marker as Home in HookEcho.
+  {% elif not result.warnings %}
+  {{ place | e }} has no active tornado or severe thunderstorm warning in the latest check.
+  {% endif %}

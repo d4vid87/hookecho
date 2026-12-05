@@ -102,6 +102,12 @@ pub struct AlertInfo {
     /// Raw P-VTEC string, when the product carries one. [`Self::event_key`] is what uses it.
     #[serde(default)]
     pub vtec: Option<String>,
+    /// Earlier message identifiers provided by CAP, independent of VTEC event identity.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<String>,
+    /// Geometry was published inline by NWS, rather than filled using county or forecast zones.
+    #[serde(default)]
+    pub nws_inline: bool,
 }
 
 impl AlertInfo {
@@ -599,6 +605,8 @@ mod dedupe_tests {
             damage_threat: None,
             source: None,
             motion: None,
+            references: Vec::new(),
+            nws_inline: false,
             vtec: Some(vtec.into()),
         }
     }

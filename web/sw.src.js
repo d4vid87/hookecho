@@ -1,4 +1,4 @@
-// Service worker: app-shell precache, nothing else.
+// Service worker: app-shell and map cache, plus opted-in saved-place warnings.
 //
 // web/sw.js is generated from this file by scripts/web/build.sh, which substitutes SHELL with the
 // content-hashed asset list of the build that produced it. That list is the version: a new build
@@ -23,6 +23,7 @@ const CACHE = "shell-" + __VERSION__;
 // Survives deploys — the tiles in it are not versioned by our build, and throwing them away
 // because the wasm changed would be pure waste.
 const TILES = "tiles-v3";
+const PUSH_PREFERENCES = "hookecho-web-push-v1";
 
 // Roughly a few hundred MB of raster at worst, which is well inside a normal origin quota and
 // small enough that trimming stays cheap. Cache.keys() is insertion-ordered, so the oldest
@@ -168,7 +169,7 @@ self.addEventListener("activate", (e) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((k) => k !== CACHE && k !== TILES && k !== "hookecho-offline-maps-v1" && !k.startsWith("hookecho-offline-maps-v1-") && !k.startsWith("voice-"))
+          keys.filter((k) => k !== CACHE && k !== TILES && k !== PUSH_PREFERENCES && k !== "hookecho-offline-maps-v1" && !k.startsWith("hookecho-offline-maps-v1-") && !k.startsWith("voice-"))
             .map((k) => caches.delete(k)),
         ),
       )
@@ -180,6 +181,8 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
+  // Push state is live, and the local preference cache is private to the app and push handler.
+  if (url.origin === self.location.origin && url.pathname.startsWith("/web-push/")) return;
 
   if (isTile(url)) {
     // Cache-first, no revalidation: these URLs address fixed content (a tile coordinate, a glyph
@@ -232,4 +235,66 @@ self.addEventListener("fetch", (e) => {
 
   // Everything else in the shell is content-hashed, so a hit is by definition the right bytes.
   e.respondWith(caches.match(req).then((r) => r || fetch(req)));
+});
+
+const nwsBulletinId = value => typeof value === "string" && /^[\w.:-]{1,256}$/.test(value);
+
+self.addEventListener("push", (event) => {
+  event.waitUntil((async () => {
+    const warning = event.data?.json();
+    if (globalThis.Notification?.permission === "denied" ||
+        !nwsBulletinId(warning?.incident) || !nwsBulletinId(warning.bulletin) ||
+        !["Tornado Warning", "Severe Thunderstorm Warning"].includes(warning.hazard) ||
+        !/^[a-f0-9]{32}$/.test(warning.tag) || !Array.isArray(warning.places) ||
+        !(warning.expires > Date.now() && warning.validUntil > Date.now())) return;
+    // The provider may have queued a superseded or cancelled alert while the device was offline.
+    const query = new URLSearchParams({ incident: warning.incident, bulletin: warning.bulletin });
+    const response = await fetch("/web-push/current?" + query, {
+      cache: "no-store", signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok || (await response.json()).bulletin !== warning.bulletin) return;
+
+    const preferences = await caches.open(PUSH_PREFERENCES);
+    const saved = await (await preferences.match("/web-push/local-state"))?.json();
+    const matched = saved?.filter(p => warning.places.some(q => q.id === p.id && q.revision === p.revision));
+    if (!matched?.length || Math.min(warning.expires, warning.validUntil) <= Date.now()) return;
+    const tag = "hookecho-push-" + warning.tag;
+    const shown = await self.registration.getNotifications({ tag });
+    if (shown.some(item => item.data?.bulletin === warning.bulletin)) return;
+    const label = matched.map(p => p.nickname).filter(Boolean).join(", ") || "one of your saved places";
+    const until = new Date(warning.expires).toLocaleTimeString([], {
+      hour: "numeric", minute: "2-digit", timeZoneName: "short",
+    });
+    const change = ["Updated instructions", "Increased damage threat", "Newly covered place"].includes(warning.change)
+      ? warning.change + " · " : "";
+    await self.registration.showNotification(warning.hazard + " — " + label, {
+      body: change + "NWS warning until " + until + ". Tap for the bulletin.",
+      icon: "/icon-192.png",
+      tag,
+      renotify: Boolean(change),
+      data: { hookechoPush: true, bulletin: warning.bulletin, places: matched.map(p => p.id) },
+    });
+  })().catch(() => { /* Malformed, stale, or offline: no weather message can be confirmed. */ }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  const data = event.notification.data;
+  if (!data?.hookechoPush || !nwsBulletinId(data.bulletin)) return;
+  event.notification.close();
+  event.waitUntil((async () => {
+    const target = new URL("/", self.location.origin);
+    target.searchParams.set("bulletin", data.bulletin);
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const existing = windows.find(client => client.url === target.href);
+    if (existing) return existing.focus();
+    const app = windows.find(client => {
+      const url = new URL(client.url);
+      return url.origin === target.origin && (url.pathname === "/" || url.pathname === "/index.html");
+    });
+    if (app) {
+      const navigated = await app.navigate(target.href).catch(() => null);
+      if (navigated) return navigated.focus();
+    }
+    return self.clients.openWindow(target.href);
+  })());
 });

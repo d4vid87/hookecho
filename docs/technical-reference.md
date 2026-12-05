@@ -740,23 +740,30 @@ saved locations on. Set `serve_token` if that network is not one you control.
 
 If the rest of the house already talks to a broker, hookecho can talk to it too.
 Set the broker under **Settings → Alerts → MQTT** (host, port, optional TLS and
-credentials, and a topic prefix), restart, and three topics appear:
+credentials, and a topic prefix), then restart.
 
 | Topic | Retained | What it carries |
 |---|---|---|
 | `<prefix>/status` | yes | the whole `--status` report as JSON, every five minutes |
 | `<prefix>/nearest` | yes | the closest tracked cell to your home location, or `null` |
 | `<prefix>/alerts` | no | one message per alert as it is delivered — title, body, urgency, time |
+| `<prefix>/local_warnings` | yes | desktop's latest verified NWS tornado and severe thunderstorm warnings covering Home, when **Publish local warning state** is enabled |
 
 Alerts are not retained on purpose: a warning is an event, and a subscriber that
 connects tomorrow must not be handed yesterday's tornado. `null` on `nearest` is
 the honest answer for "nothing is being tracked" — a retained topic that simply
-stopped updating looks the same as a dead app.
+stopped updating looks the same as a dead app. The desktop warning snapshot has
+`place` (the Home marker name, or `null`), `checked_at` (UTC), and `warnings`.
+Each warning includes `id`, `event`, `area`, and `expires_at` (UTC). A successful
+check with no qualifying warnings sends an empty list. On reconnect, desktop
+resends its most recent successful check with its original timestamp so readers
+can judge freshness. See the [Home Assistant warning light and wall display
+recipe](home-assistant/README.md).
 
-Publishing only; nothing subscribes, so a compromised broker cannot drive the
-app. The password is a secret like the rest — it stays in your settings file.
-`hookecho --serve` publishes too, which is usually the process you want doing it:
-it is the one that is always up.
+Desktop subscribes to `<prefix>/cmd/#` for mute, site, and product commands, and
+to the strikes topic when configured. Restrict broker access to trusted clients.
+The broker password stays in your settings file. `hookecho --serve` publishes
+status and nearest-cell snapshots.
 
 ### In a browser
 

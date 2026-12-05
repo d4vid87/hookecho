@@ -46,6 +46,30 @@ mod severity_tests {
     }
 
     #[test]
+    fn place_first_matches_all_polygon_parts_and_retains_map_count() {
+        use crate::settings::Marker;
+        let feature = |id: &str, west: f64| {
+            let geometry = serde_json::json!({"type":"Feature","properties":{
+                "id":id,"event":"Severe Thunderstorm Warning","areaDesc":id,
+            },"geometry":{"type":"Polygon","coordinates":[
+                [[west,0.],[west+1.,0.],[west+1.,1.],[west,1.],[west,0.]]
+            ]}});
+            wxdata::alerts::parse_alerts(&geometry.to_string()).unwrap().remove(0)
+        };
+        let feats = [feature("Elsewhere", 0.), feature("Work", 1.1), feature("Home", 6.),
+            feature("Home", 10.)];
+        let marker = |name: &str, lon: f64, home: bool| Marker {
+            id: name.into(), name: name.into(), lon, lat: 0.5, home,
+            alert_radius_mi: 25., icon: None, video_url: String::new(),
+        };
+        let markers = [marker("Work", 1.5, false), marker("Home", 10.5, true)];
+        let (rows, map_count, _) = super::directory_rows(&feats, (0., 0., 1., 1.), &markers);
+        assert_eq!(map_count, 1);
+        assert_eq!(rows.into_iter().map(|(row, place)| (row.info.area.as_str(), place))
+            .collect::<Vec<_>>(), [("Home", Some(1)), ("Work", Some(0)), ("Elsewhere", None)]);
+    }
+
+    #[test]
     fn european_alerts_rank_by_colour() {
         // MeteoAlarm's synthesized events, in the shape wxdata::meteoalarm produces them.
         assert_eq!(severity_rank("Red wind Warning"), 5);
@@ -82,7 +106,7 @@ pub fn rows_in_view(feats: &[GeoFeature], bounds: (f64, f64, f64, f64)) -> Vec<R
 
 fn rows_matching(
     feats: &[GeoFeature],
-    matches: impl Fn(&GeoFeature, (f64, f64, f64, f64)) -> bool,
+    mut matches: impl FnMut(&GeoFeature, (f64, f64, f64, f64)) -> bool,
 ) -> Vec<Row<'_>> {
     // Borrowed ids: this runs every frame, and cloning each id was an allocation per alert.
     let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
@@ -114,6 +138,49 @@ fn rows_matching(
             .then_with(|| expiry_key(a.info).cmp(&expiry_key(b.info)))
     });
     rows
+}
+
+/// The map count stays scoped to the view. The directory also includes polygon matches at
+/// saved places, even when the camera is pointed elsewhere. Every part must be considered.
+pub(crate) fn directory_rows<'a>(
+    feats: &'a [GeoFeature],
+    bounds: (f64, f64, f64, f64),
+    markers: &[crate::settings::Marker],
+) -> (Vec<(Row<'a>, Option<usize>)>, usize, u8) {
+    let map = rows_in_view(feats, bounds);
+    let count = map.len();
+    let escalation = map.first().map_or(0, |row| row.esc);
+    if markers.is_empty() {
+        return (map.into_iter().map(|row| (row, None)).collect(), count, escalation);
+    }
+
+    let map_ids: std::collections::HashSet<_> = map.iter().map(|row| row.info.id.as_str()).collect();
+    let mut places = std::collections::HashMap::new();
+    for feature in feats {
+        let Some(alert) = feature.alert.as_ref() else { continue };
+        let Some((west, south, east, north)) = feature.bbox() else { continue };
+        for (index, marker) in markers.iter().enumerate() {
+            if marker.lat >= south && marker.lat <= north
+                && wxdata::overlay::longitude_ranges_overlap(west, east, marker.lon, marker.lon)
+                && feature.contains(marker.lon, marker.lat)
+            {
+                let previous = places.entry(alert.id.as_str()).or_insert(index);
+                if (!markers[*previous].home && marker.home)
+                    || (markers[*previous].home == marker.home && index < *previous)
+                {
+                    *previous = index;
+                }
+            }
+        }
+    }
+    let mut rows: Vec<_> = rows_matching(feats, |feature, _| feature.alert.as_ref()
+        .is_some_and(|a| map_ids.contains(a.id.as_str()) || places.contains_key(a.id.as_str())))
+        .into_iter().map(|row| {
+            let place = places.get(row.info.id.as_str()).copied();
+            (row, place)
+        }).collect();
+    rows.sort_by_key(|(_, place)| place.map_or((true, usize::MAX), |i| (!markers[i].home, i)));
+    (rows, count, escalation)
 }
 
 /// Sort key for expiry: soonest first; missing expiry sinks to the bottom.

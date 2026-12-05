@@ -8,6 +8,21 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class NwsTest {
+    @Test fun continuedWarningUsesSameEventKeyAndCanRaiseImpact() {
+        fun bulletin(action: String, start: String, detection: String) = Nws.readAlert(JSONObject("""
+            {"event":"Tornado Warning","id":"$action","areaDesc":"Denton County",
+             "parameters":{"VTEC":["/O.$action.KFWD.TO.W.0001.$start-261204T0200Z/"],
+                           "tornadoDetection":["$detection"]}}
+        """))
+        val first = bulletin("NEW", "261204T0100Z", "RADAR INDICATED")
+        val continuation = bulletin("CON", "000000T0000Z", "OBSERVED")
+        assertEquals("KFWD.TO.W.0001.2026", first.eventKey)
+        assertEquals(first.eventKey, continuation.eventKey)
+        assertEquals("Denton County", first.headline)
+        assertEquals(0, first.impact)
+        assertEquals(2, continuation.impact)
+    }
+
     @Test fun watchedRetainsSamplesBeyondOneRequestBudget() {
         val dir = Files.createTempDirectory("hookecho-coverage-test").toFile()
         try {

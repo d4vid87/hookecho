@@ -34,11 +34,49 @@ pub fn event_enabled(event: &str, enabled_optional: &[String]) -> bool {
     !OPTIONAL_EVENTS.contains(&event) || enabled_optional.iter().any(|enabled| enabled == event)
 }
 
+/// Normalize the two NWS identifier forms while preserving opaque identifiers from other feeds.
+pub fn cap_id(id: &str) -> &str {
+    id.strip_prefix("https://api.weather.gov/alerts/").unwrap_or(id)
+}
+
+fn references(props: &serde_json::Value) -> impl Iterator<Item = &str> {
+    props["references"].as_array().into_iter().flatten().filter_map(|reference| {
+        reference["identifier"].as_str().or_else(|| reference["@id"].as_str()).map(cap_id)
+    })
+}
+
+fn active_message(props: &serde_json::Value) -> bool {
+    let terminated = props["parameters"]["VTEC"].as_array().is_some_and(|lines| {
+        !lines.is_empty() && lines.iter().all(|line| {
+            line.as_str().and_then(crate::vtec::Vtec::parse).is_some_and(|vtec| {
+                matches!(vtec.action, crate::vtec::Action::Ended | crate::vtec::Action::Upgraded)
+            })
+        })
+    });
+    props["status"].as_str().is_none_or(|status| status == "Actual")
+        && !matches!(props["messageType"].as_str(), Some("Cancel" | "Ack" | "Error"))
+        && !terminated
+}
+
 fn filter_events(body: &str, excluded: &[&str]) -> anyhow::Result<String> {
     let mut feed: serde_json::Value = serde_json::from_str(body)?;
-    if let Some(features) = feed["features"].as_array_mut() {
-        features.retain(|f| !excluded.contains(&f["properties"]["event"].as_str().unwrap_or("")));
+    let features = feed["features"].as_array_mut()
+        .ok_or_else(|| anyhow::anyhow!("NWS feed has no features array"))?;
+    let mut replaced = std::collections::HashSet::new();
+    for feature in &*features {
+        let props = &feature["properties"];
+        if props["status"].as_str().is_none_or(|status| status == "Actual")
+            && matches!(props["messageType"].as_str(), Some("Update" | "Cancel"))
+        {
+            replaced.extend(references(props).map(str::to_owned));
+        }
     }
+    features.retain(|feature| {
+        let props = &feature["properties"];
+        active_message(props)
+            && !props["id"].as_str().is_some_and(|id| replaced.contains(cap_id(id)))
+            && !excluded.contains(&props["event"].as_str().unwrap_or(""))
+    });
     Ok(serde_json::to_string(&feed)?)
 }
 
@@ -256,9 +294,10 @@ fn build_alert(
         sent_at: chrono::DateTime::parse_from_rfc3339(get("sent"))
             .ok()
             .map(|d| d.with_timezone(&chrono::Utc)),
-        expires: chrono::DateTime::parse_from_rfc3339(get("expires"))
-            .ok()
-            .map(|d| d.with_timezone(&chrono::Utc)),
+        expires: ["expires", "ends"].into_iter()
+            .filter_map(|key| chrono::DateTime::parse_from_rfc3339(get(key)).ok())
+            .min()
+            .map(|time| time.with_timezone(&chrono::Utc)),
         max_hail_in,
         max_wind: param(props, "maxWindGust"),
         tornado_detection: param(props, "tornadoDetection"),
@@ -269,6 +308,10 @@ fn build_alert(
             // the same kind of warning, and everything downstream already reads this one.
             .or_else(|| param(props, "snowSquallImpact")),
         vtec: param(props, "VTEC"),
+        references: props.get("references").and_then(|r| r.as_array()).into_iter().flatten()
+            .filter_map(|r| r["identifier"].as_str().or_else(|| r["@id"].as_str()))
+            .map(|id| cap_id(id).to_owned()).collect(),
+        nws_inline: false,
         source: param(props, "eventMotionDescription").or_else(|| Some("Radar indicated".into())),
         motion: param(props, "eventMotionDescription")
             .as_deref()
@@ -294,9 +337,10 @@ pub(crate) fn parse_alert_info(json: &str) -> anyhow::Result<AlertInfo> {
 pub fn parse_alerts(json: &str) -> anyhow::Result<Vec<GeoFeature>> {
     let mut out = Vec::new();
     for_each_feature(json, |geom, props| {
-        let Some((kind, rgb, detail, alert)) = build_alert(props) else {
+        let Some((kind, rgb, detail, mut alert)) = build_alert(props) else {
             return;
         };
+        alert.nws_inline = props.get("status").and_then(|status| status.as_str()) == Some("Actual");
         for poly in polygons_of(geom) {
             out.push(GeoFeature {
                 rings: poly,
@@ -482,7 +526,7 @@ const MAX_POINTS: usize = 8;
 
 /// Fetch only active NWS alerts carrying their own polygon.
 pub async fn fetch_polygon_alerts(client: &reqwest::Client) -> anyhow::Result<Vec<GeoFeature>> {
-    parse_alerts(&get_alerts(client, ALERTS_URL).await?)
+    parse_alerts(&filter_events(&get_alerts(client, ALERTS_URL).await?, &[])?)
 }
 
 // NOAA's county/zone layer supplies geometry missing from the NWS CAP feed. Fetch every page:
@@ -621,6 +665,26 @@ pub async fn fetch_active_with_coverage(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn active_feed_uses_cap_references_and_ignores_test_cancellations() {
+        let feed = serde_json::json!({"features":[
+            {"properties":{"id":"original","status":"Actual","messageType":"Alert"}},
+            {"properties":{"id":"continued","status":"Actual","messageType":"Update",
+                "references":[{"@id":"https://api.weather.gov/alerts/original"}]}},
+            {"properties":{"id":"cancelled","status":"Actual","messageType":"Alert"}},
+            {"properties":{"id":"cancel","status":"Actual","messageType":"Cancel",
+                "references":[{"identifier":"cancelled"}]}},
+            {"properties":{"id":"test","status":"Test","messageType":"Cancel",
+                "references":[{"identifier":"continued"}]}}
+        ]}).to_string();
+        let filtered: serde_json::Value = serde_json::from_str(&filter_events(&feed, &[]).unwrap()).unwrap();
+        let items = filtered["features"].as_array().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["properties"]["id"], "continued");
+        assert_eq!(references(&items[0]["properties"]).collect::<Vec<_>>(), ["original"]);
+        assert!(filter_events(r#"{"title":"Unavailable"}"#, &[]).is_err());
+    }
 
     #[cfg(not(target_arch = "wasm32"))]
     #[tokio::test]
@@ -872,6 +936,8 @@ mod tests {
             tornado_detection: det.map(str::to_string),
             damage_threat: threat.map(str::to_string),
             source: None,
+            references: Vec::new(),
+            nws_inline: false,
             vtec: None,
             motion: None,
         };
@@ -939,6 +1005,8 @@ mod tests {
             damage_threat: Some("SIGNIFICANT".into()),
             source: None,
             motion: None,
+            references: Vec::new(),
+            nws_inline: false,
             vtec: None,
         };
         assert_eq!(

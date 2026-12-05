@@ -2,12 +2,14 @@
 //!
 //! `--serve` answers questions; nothing there pushes. Home Assistant, Node-RED and a shelf of
 //! ESPHome things are all already subscribed to a broker, and an automation that waits for a
-//! tornado warning cannot poll for it. Three topics, under a prefix the user picks:
+//! tornado warning cannot poll for it. Topics under a prefix the user picks:
 //!
 //! - `<prefix>/status` — the whole [`crate::status`] report as JSON, retained.
 //! - `<prefix>/nearest` — the closest tracked storm cell to the home spot, retained.
 //! - `<prefix>/alerts` — one message per delivered alert, not retained (an alert is an event; a
 //!   subscriber that connects tomorrow must not be handed yesterday's tornado).
+//! - `<prefix>/local_warnings` — opt-in verified desktop warnings covering Home, retained with
+//!   the time of the successful check and each warning's expiration.
 //!
 //! Native only: a browser has no TCP socket, and the Android alert path is its own service.
 //!
@@ -17,11 +19,13 @@
 // a remote-control protocol — anything richer belongs behind the HTTP server, which already
 // answers questions.
 
-use crate::settings::Settings;
+use crate::settings::{Marker, Settings};
 use crate::status::Spot;
+use chrono::{DateTime, Utc};
 use rumqttc::{Client, MqttOptions, QoS, Transport};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
+use wxdata::overlay::GeoFeature;
 
 /// A command that arrived from the broker. The app drains these once a frame and applies them,
 /// so a house automation can point the window at the storm it just noticed.
@@ -194,6 +198,26 @@ const POLL: Duration = Duration::from_secs(300);
 /// no broker is configured — [`publish_alert`] is a no-op in both cases.
 static CLIENT: OnceLock<Client> = OnceLock::new();
 
+static LOCAL_WARNINGS: OnceLock<Mutex<LocalWarningPublisher>> = OnceLock::new();
+
+struct LocalWarningPublisher {
+    topic: String,
+    connected: bool,
+    latest: Option<(DateTime<Utc>, String)>,
+}
+
+impl LocalWarningPublisher {
+    fn publish_latest(&self, client: &Client) {
+        if let Some((_, payload)) = &self.latest {
+            if let Err(error) =
+                client.try_publish(&self.topic, QoS::AtLeastOnce, true, payload.as_bytes())
+            {
+                log::debug!("mqtt: publish to {} failed: {error}", self.topic);
+            }
+        }
+    }
+}
+
 /// A topic prefix the user typed, made safe to concatenate onto.
 ///
 /// **Trust boundary**: `#` and `+` are MQTT wildcards and are illegal in a topic being published
@@ -258,6 +282,13 @@ pub fn spawn(settings: &Settings, subscribe: bool) {
 
     let discovery_on = settings.mqtt_discovery;
     let (tx, rx) = std::sync::mpsc::channel();
+    if subscribe && settings.mqtt_local_warnings {
+        let _ = LOCAL_WARNINGS.set(Mutex::new(LocalWarningPublisher {
+            topic: format!("{prefix}/local_warnings"),
+            connected: false,
+            latest: None,
+        }));
+    }
     if subscribe {
         if let Ok(mut g) = CMD_RX.lock() {
             *g = Some(rx);
@@ -281,6 +312,12 @@ pub fn spawn(settings: &Settings, subscribe: bool) {
                 // A fresh connection is where subscriptions and retained configs go: this fires
                 // again after every reconnect, and both are idempotent.
                 Ok(rumqttc::Event::Incoming(rumqttc::Packet::ConnAck(_))) => {
+                    if let Some(mut warnings) =
+                        LOCAL_WARNINGS.get().and_then(|state| state.lock().ok())
+                    {
+                        warnings.connected = true;
+                        warnings.publish_latest(&sub_client);
+                    }
                     if subscribe {
                         let topic = format!("{sub_prefix}/cmd/#");
                         if let Err(e) = sub_client.subscribe(&topic, QoS::AtLeastOnce) {
@@ -323,6 +360,11 @@ pub fn spawn(settings: &Settings, subscribe: bool) {
                 }
                 Ok(_) => {}
                 Err(e) => {
+                    if let Some(mut warnings) =
+                        LOCAL_WARNINGS.get().and_then(|state| state.lock().ok())
+                    {
+                        warnings.connected = false;
+                    }
                     log::debug!("mqtt: {e}");
                     std::thread::sleep(Duration::from_secs(5));
                 }
@@ -387,9 +429,157 @@ pub fn publish_alert(settings: &Settings, title: &str, body: &str, urgent: bool)
     publish(client, &topic, alert_payload(title, body, urgent), false);
 }
 
+fn local_warnings_payload(
+    home: Option<&Marker>,
+    features: &[GeoFeature],
+    checked_at: DateTime<Utc>,
+) -> serde_json::Value {
+    let mut local = Vec::new();
+    if let Some(home) = home {
+        for feature in features {
+            let Some(alert) = feature.alert.as_ref() else {
+                continue;
+            };
+            let Some(expires) = alert.expires else {
+                continue;
+            };
+            if !alert.nws_inline
+                || !matches!(
+                    alert.event.as_str(),
+                    "Tornado Warning" | "Severe Thunderstorm Warning"
+                )
+                || expires <= checked_at
+                || alert.sent_at.is_some_and(|sent| sent > checked_at)
+                || !feature.contains(home.lon, home.lat)
+            {
+                continue;
+            }
+            if alert
+                .vtec
+                .as_deref()
+                .and_then(wxdata::vtec::Vtec::parse)
+                .is_some_and(|vtec| {
+                    matches!(
+                        vtec.action,
+                        wxdata::vtec::Action::Ended | wxdata::vtec::Action::Upgraded
+                    )
+                })
+            {
+                continue;
+            }
+            local.push((alert, expires));
+        }
+    }
+    local.sort_by_key(|(alert, _)| {
+        (
+            alert.event != "Tornado Warning",
+            std::cmp::Reverse(alert.sent_at),
+        )
+    });
+    let mut seen = std::collections::HashSet::new();
+    let warnings: Vec<_> = local
+        .into_iter()
+        .filter(|(alert, _)| seen.insert(alert.event_key()))
+        .map(|(alert, expires)| {
+            serde_json::json!({
+                "id": alert.id,
+                "event": alert.event,
+                "area": alert.area,
+                "expires_at": expires,
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "place": home.map(|marker| if marker.name.trim().is_empty() { "Home" } else { &marker.name }),
+        "checked_at": checked_at,
+        "warnings": warnings,
+    })
+}
+
+/// Replace the retained desktop state after a successful live alert check. Remember only the
+/// latest check while disconnected and preserve its original timestamp when reconnecting.
+pub fn publish_local_warnings(
+    home: Option<&Marker>,
+    features: &[GeoFeature],
+    checked_at: DateTime<Utc>,
+) {
+    let (Some(client), Some(mut publisher)) = (
+        CLIENT.get(),
+        LOCAL_WARNINGS.get().and_then(|state| state.lock().ok()),
+    ) else {
+        return;
+    };
+    if publisher
+        .latest
+        .as_ref()
+        .is_some_and(|(previous, _)| checked_at <= *previous)
+    {
+        return;
+    }
+    publisher.latest = Some((
+        checked_at,
+        local_warnings_payload(home, features, checked_at).to_string(),
+    ));
+    if publisher.connected {
+        publisher.publish_latest(client);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_warnings_require_an_active_actual_polygon_covering_home() {
+        let home: crate::settings::Marker = serde_json::from_value(serde_json::json!({
+            "id": "home", "name": "Home", "lon": -97.5, "lat": 35.5, "home": true
+        }))
+        .unwrap();
+        let polygon = serde_json::json!({
+            "type": "Polygon", "coordinates": [[[-98, 35], [-97, 35], [-97, 36], [-98, 36], [-98, 35]]]
+        });
+        let nearby = serde_json::json!({
+            "type": "Polygon", "coordinates": [[[-97, 35], [-96, 35], [-96, 36], [-97, 36], [-97, 35]]]
+        });
+        let feature = |id: &str,
+                       event: &str,
+                       status: &str,
+                       expires: &str,
+                       geometry: &serde_json::Value| {
+            serde_json::json!({
+                "type": "Feature", "geometry": geometry, "properties": {
+                    "id": id, "event": event, "status": status, "expires": expires, "areaDesc": "Cleveland County"
+                }
+            })
+        };
+        let until = "2026-12-04T21:00:00Z";
+        let tornado = feature("live", "Tornado Warning", "Actual", until, &polygon);
+        let body = serde_json::json!({ "type": "FeatureCollection", "features": [
+            feature("nearby", "Tornado Warning", "Actual", until, &nearby),
+            feature("exercise", "Tornado Warning", "Exercise", until, &polygon),
+            feature("county", "Tornado Warning", "Actual", until, &serde_json::Value::Null),
+            feature("expired", "Tornado Warning", "Actual", "2026-12-04T20:00:00Z", &polygon),
+            feature("other", "Tornado Watch", "Actual", until, &polygon),
+            feature("severe", "Severe Thunderstorm Warning", "Actual", until, &polygon),
+            tornado.clone(), tornado
+        ]});
+        let features = wxdata::alerts::parse_alerts(&body.to_string()).unwrap();
+        let checked_at = "2026-12-04T20:00:00Z".parse().unwrap();
+        let payload = local_warnings_payload(Some(&home), &features, checked_at);
+        assert_eq!(payload["checked_at"], "2026-12-04T20:00:00Z");
+        assert_eq!(payload["place"], "Home");
+        assert_eq!(
+            payload["warnings"],
+            serde_json::json!([
+                {"id": "live", "event": "Tornado Warning", "area": "Cleveland County", "expires_at": until},
+                {"id": "severe", "event": "Severe Thunderstorm Warning", "area": "Cleveland County", "expires_at": until}
+            ])
+        );
+
+        let payload = local_warnings_payload(None, &features, checked_at);
+        assert_eq!(payload["place"], serde_json::Value::Null);
+        assert_eq!(payload["warnings"], serde_json::json!([]));
+    }
 
     /// A payload off a broker is whatever anyone with publish rights sent, so the parser is a
     /// trust boundary and not a convenience.

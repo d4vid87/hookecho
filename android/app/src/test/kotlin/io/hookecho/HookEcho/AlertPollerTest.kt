@@ -111,6 +111,34 @@ class AlertPollerTest {
         assertEquals(setOf(warning.id), seen)
     }
 
+    @Test fun tactileWarningRepeatsOnlyWhenImpactEscalates() {
+        val first = org.json.JSONObject()
+        val cues = mutableListOf<Boolean>()
+        fun deliver(seen: org.json.JSONObject, impact: Int, eligible: Boolean = true) =
+            AlertPoller.deliverTactileWarning(seen, "KFWD.TO.W.0001.2026", impact, eligible, false) {
+                cues.add(it)
+            }
+        assertTrue(deliver(first, 0))
+        val restored = org.json.JSONObject(first.toString())
+        assertFalse(deliver(restored, 0))
+        assertFalse(deliver(restored, 1, eligible = false))
+        assertTrue(deliver(restored, 2))
+        assertFalse(deliver(restored, 1))
+        assertFalse(deliver(restored, 2))
+        assertEquals(listOf(false, true), cues)
+    }
+
+    @Test fun deniedTactileNotificationKeepsItsPatternForRetry() {
+        val seen = org.json.JSONObject()
+        val key = "KFWD.TO.W.0001.2026"
+        assertFalse(AlertPoller.deliverTactileWarning(seen, key, 0, false, false) { error("quiet") })
+        assertFalse(AlertPoller.deliverTactileWarning(seen, key, 1, true, false) {
+            assertTrue(it)
+            false
+        })
+        assertTrue(AlertPoller.deliverTactileWarning(seen, key, 1, true, false) { it })
+    }
+
     @Test fun centresRunBeforeRimsAndCoverageStaysPartial() {
         val watches = (1..7).map { i -> Nws.Watch("Place $i", i.toDouble(), 0.0,
             (0..6).map { sample -> doubleArrayOf(i.toDouble(), sample.toDouble()) }) }

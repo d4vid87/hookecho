@@ -58,6 +58,8 @@ pub fn parse(json: &str) -> anyhow::Result<Vec<GeoFeature>> {
             get("expire"),
         );
         let alert = AlertInfo {
+            references: Vec::new(),
+            nws_inline: false,
             vtec: None,
             id,
             event: event.clone(),

@@ -1,5 +1,8 @@
 package io.hookecho.HookEcho
 
+import org.json.JSONArray
+import org.json.JSONObject
+
 /** One in-process pass shared by the service, recovery worker and widget. */
 internal class AlertPoller(private val clock: () -> Long = System::nanoTime) {
     data class Result(
@@ -65,6 +68,33 @@ internal class AlertPoller(private val clock: () -> Long = System::nanoTime) {
         ): Boolean {
             if (alert.id in seen || (quiet && alert.tier < Nws.TIER_EMERGENCY)) return false
             return post() && seen.add(alert.id)
+        }
+
+        fun deliverTactileWarning(
+            seen: JSONObject,
+            eventKey: String,
+            impact: Int,
+            eligible: Boolean,
+            previouslyObserved: Boolean,
+            post: (escalation: Boolean) -> Boolean,
+        ): Boolean {
+            val previous = seen.optJSONArray(eventKey)
+            val previousImpact = previous?.optInt(0, -1) ?: -1
+            if (impact < previousImpact || (impact == previousImpact && previous?.optBoolean(2) == true)) {
+                return false
+            }
+            // Remember an escalation that is held for quiet hours or denied by Android so a
+            // later retry still uses the correct pattern.
+            val escalation = previouslyObserved || when {
+                impact > previousImpact -> previousImpact >= 0
+                else -> previous?.optBoolean(1) == true
+            }
+            val posted = eligible && post(escalation)
+            if (impact > previousImpact || previous?.optBoolean(1) != escalation || posted) {
+                seen.remove(eventKey)
+                seen.put(eventKey, JSONArray().put(impact).put(escalation).put(posted))
+            }
+            return posted
         }
 
         fun collect(

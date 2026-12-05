@@ -137,7 +137,17 @@ jobs:
       # the browser smoke test can ask for on demand, so the bridge takes its spawn as a callback
       # and this drives it with a stub.
       - name: Test the decode bridge
-        run: node --test web/lite-playback.test.mjs web/feed-fetch.test.mjs web/amy-bootstrap.test.mjs web/decode-bridge.test.mjs web/video-export.test.mjs web/offline-maps.test.mjs web/sw.test.mjs web/notifications.test.mjs scripts/web/shell-assets.test.mjs
+        run: node --test web/lite-playback.test.mjs web/feed-fetch.test.mjs web/amy-bootstrap.test.mjs web/decode-bridge.test.mjs web/video-export.test.mjs web/offline-maps.test.mjs web/sw.test.mjs web/notifications.test.mjs web/web-push.test.mjs scripts/web/shell-assets.test.mjs
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Test the Web Push sender with synthetic alerts
+        working-directory: services/web-push
+        run: |
+          npm ci --ignore-scripts
+          npm test
 
       - name: Install puppeteer
         run: npm install --no-save puppeteer@23

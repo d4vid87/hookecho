@@ -1580,6 +1580,28 @@ fn alert_notification_settings(ui: &mut egui::Ui, settings: &mut Settings) {
             if ui.button("Unmute audio").clicked() { settings.mute_alerts = false; }
         });
     }
+    #[cfg(target_os = "android")]
+    {
+        let response = super::style::toggle(ui, &mut settings.android_vibration_only, "Vibration-only warnings");
+        if response.changed() && settings.android_vibration_only {
+            crate::speech::stop();
+            crate::platform::request_tactile_alert_permission();
+        }
+        ui.weak("Uses vibration and Android warning text in place of automatic warning sounds and speech. Requires Android notification permission. Enable Background alerts for delivery with HookEcho closed.");
+        for (escalation, label, pattern) in [
+            (false, "New warning", "Two short pulses by default"),
+            (true, "Escalation", "Three longer pulses by default"),
+        ] {
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(format!("Preview {label}")).on_hover_text(pattern).clicked() {
+                    crate::platform::preview_tactile_warning(escalation);
+                }
+                if ui.button(format!("{label} channel settings")).clicked() {
+                    crate::platform::open_tactile_warning_settings(escalation);
+                }
+            });
+        }
+    }
     ui.add_enabled_ui(!cfg!(target_os = "android"), |ui| {
         let r = super::style::toggle(ui, &mut settings.desktop_notify, "Desktop notifications")
             .on_hover_text(
@@ -1784,6 +1806,11 @@ fn alert_delivery_settings(ui: &mut egui::Ui, settings: &mut Settings) {
                      this broker has no Home Assistant on it.",
                 );
             });
+            ui.checkbox(&mut settings.mqtt_local_warnings, "Publish local warning state")
+                .on_hover_text(
+                    "Publish the Home marker name and verified active tornado and severe \
+                     thunderstorm warnings to the broker as retained state. Takes effect on restart.",
+                );
             ui.horizontal_wrapped(|ui| {
                 ui.label("Strikes topic:");
                 ui.add(

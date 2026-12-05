@@ -38,12 +38,12 @@ function worker(fetch) {
   };
   const context = vm.createContext({
     __SHELL__: ['/', '/dist/hookecho-12345678.js?boot=2'], __VERSION__: 'test',
-    caches, fetch, Response, Headers, URL, TextDecoder,
+    caches, fetch, Response, Headers, URL, URLSearchParams, TextDecoder,
     self: {location: new URL('https://app.test/'), addEventListener: (name, callback) => listeners[name] = callback},
   });
   vm.runInContext(source, context);
   return {
-    context, caches, stores,
+    context, caches, stores, listeners,
     intercepts: url => {
       let intercepted = false;
       listeners.fetch({ request: { url, method: 'GET' }, respondWith: () => { intercepted = true; } });
@@ -196,4 +196,58 @@ test('maintenance HTML never prevents a raster or vector tile from recovering', 
       assert.equal(requests, 2);
     }
   }
+});
+
+test('closed-tab push validates the current official message, consent and expiry before displaying', async () => {
+  let current = 'urn:oid:1.2';
+  const w = worker(async url => {
+    assert.equal(new URL(url, 'https://app.test/').pathname, '/web-push/current');
+    return Response.json({bulletin: current});
+  });
+  const deliveries = [];
+  w.context.self.registration = {getNotifications: async () => [], showNotification: async (...args) => deliveries.push(args)};
+  w.context.AbortSignal = AbortSignal;
+  const policy = await w.caches.open('hookecho-web-push-v1');
+  await policy.put('/web-push/local-state', Response.json([{id: 'somewhere', revision: 'v1', nickname: ''}]));
+  const value = {incident: 'urn:oid:1.1', bulletin: current, tag: '0'.repeat(32),
+    validUntil: Date.now() + 60000, expires: Date.now() + 100000, hazard: 'Tornado Warning',
+    places: [{id: 'somewhere', revision: 'v1'}], change: 'Warning'};
+  const push = payload => new Promise(resolve => w.listeners.push({
+    data: {json: () => payload}, waitUntil: resolve,
+  }));
+  await push(value);
+  assert.equal(deliveries[0][0], 'Tornado Warning — one of your saved places');
+  await policy.put('/web-push/local-state', Response.json([{id: 'somewhere', revision: 'v1', nickname: 'Cabin'}]));
+  await push(value);
+  assert.equal(deliveries[1][0], 'Tornado Warning — Cabin');
+  w.context.self.registration.getNotifications = async () => [{data: {bulletin: value.bulletin}}];
+  await push(value);
+  w.context.self.registration.getNotifications = async () => [];
+  await push({...value, validUntil: Date.now() - 1});
+  await push({...value, places: [{id: 'somewhere', revision: 'old'}]});
+  w.context.Notification = {permission: 'denied'};
+  await push(value);
+  w.context.Notification.permission = 'granted';
+  current = null;
+  await push(value);
+  assert.equal(deliveries.length, 2);
+  assert.equal(w.intercepts('https://app.test/web-push/local-state'), false);
+  assert.equal(w.intercepts('https://app.test/web-push/config'), false);
+});
+
+test('push notification clicks use the official bulletin query, with offline navigation available', async () => {
+  const w = worker(async () => page());
+  const windows = [];
+  w.context.self.clients = {
+    matchAll: async () => [],
+    openWindow: async url => windows.push(url),
+  };
+  let closed = false;
+  const click = data => new Promise(resolve => w.listeners.notificationclick({
+    notification: {data, close: () => { closed = true; }}, waitUntil: resolve,
+  }));
+  await click({hookechoPush: true, bulletin: 'urn:oid:1.2'});
+  assert.equal(closed, true);
+  assert.deepEqual(windows, ['https://app.test/?bulletin=urn%3Aoid%3A1.2']);
+  assert.equal(w.intercepts('https://app.test/?bulletin=urn%3Aoid%3A1.2'), true);
 });

@@ -8,6 +8,58 @@ use std::collections::HashMap;
 pub type IconTextures = HashMap<String, Option<TextureHandle>>;
 pub const ICON_D: f32 = 24.0;
 
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen(inline_js = r#"
+export function openPlacePush(id, name, lat, lon) {
+  globalThis.hookechoPlacePush?.(id, name, lat, lon);
+}
+export function hasPlacePush() {
+  return globalThis.hookechoHasPlacePush?.() ?? false;
+}
+export function syncPlacePush(markers) {
+  globalThis.hookechoSyncPlacePush?.(markers);
+}
+"#)]
+extern "C" {
+    #[wasm_bindgen::prelude::wasm_bindgen(js_name = openPlacePush)]
+    fn open_place_push(id: &str, name: &str, lat: f64, lon: f64);
+    #[wasm_bindgen::prelude::wasm_bindgen(js_name = hasPlacePush)]
+    fn has_place_push() -> bool;
+    #[wasm_bindgen::prelude::wasm_bindgen(js_name = syncPlacePush)]
+    fn sync_place_push(markers: &str);
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn web_push_button(ui: &mut egui::Ui, marker: &Marker) {
+    if ui.button("Notify me about this place").clicked() {
+        open_place_push(&marker.id, &marker.name, marker.lat, marker.lon);
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn sync_web_push_places(markers: &[Marker]) {
+    type Point = (String, String, f64, f64);
+    thread_local! {
+        static LAST: std::cell::RefCell<Vec<Point>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    if !has_place_push() {
+        LAST.with_borrow_mut(Vec::clear);
+        return;
+    }
+    LAST.with_borrow_mut(|last| {
+        if last.len() == markers.len() && last.iter().zip(markers).all(|(old, marker)| {
+            old.0 == marker.id && old.1 == marker.name && old.2 == marker.lat && old.3 == marker.lon
+        }) {
+            return;
+        }
+        last.clear();
+        last.extend(markers.iter().map(|m| (m.id.clone(), m.name.clone(), m.lat, m.lon)));
+        if let Ok(json) = serde_json::to_string(last) {
+            sync_place_push(&json);
+        }
+    });
+}
+
 const BG: Color32 = Color32::from_rgb(16, 36, 54);
 const CARD: Color32 = Color32::from_rgb(25, 52, 74);
 const BLUE: Color32 = Color32::from_rgb(40, 107, 195);
@@ -318,6 +370,8 @@ fn marker_editor(ui: &mut egui::Ui, marker: &mut Marker, i: usize, icon_tex: &Ic
             if ui.radio(marker.home, "Use as Home for alerts").clicked() {
                 make_home = true;
             }
+            #[cfg(target_arch = "wasm32")]
+            web_push_button(ui, marker);
             ui.label(RichText::new("Video stream URL").size(11.0).color(MUTED));
             ui.add(egui::TextEdit::singleline(&mut marker.video_url).id(egui::Id::new(("marker-manager-video", &marker.id))).hint_text("Optional HLS or MJPEG URL").desired_width(ui.available_width()));
             ui.add_space(7.0);

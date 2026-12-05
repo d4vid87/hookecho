@@ -156,8 +156,9 @@ class AlertService : Service() {
                 java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
             )
             val canNotify = enabled && canPostNotifications(context)
+            val tactileThreshold = Nws.tactileThreshold(context.filesDir)
             val coverage = Nws.coverageKey(watched)
-            val key = "$enabled:$quiet:$canNotify:$coverage"
+            val key = "$enabled:$quiet:$canNotify:$tactileThreshold:$coverage"
             val result = poller.run(key, shouldContinue) {
                 // Loading, notification decisions and persistence are one coordinated pass.
                 val preferences = prefs(context)
@@ -169,7 +170,15 @@ class AlertService : Service() {
                     AlertPoller.collect(
                         watched, System.nanoTime() + AlertPoller.BUDGET_NANOS, shouldContinue,
                         onAlert = { watch, alert, speak ->
-                            if (canNotify && isEnabled(context) && shouldContinue()) {
+                            if (!enabled || !isEnabled(context) || !shouldContinue()) return@collect
+                            if (tactileThreshold != null && alert.tier >= Nws.TIER_WARNING) {
+                                val eligible = canNotify && alert.impact >= tactileThreshold &&
+                                    (!quiet || alert.impact >= 2)
+                                if (TactileAlerts.deliver(context, watch, alert, eligible,
+                                        alreadyPosted = alert.id in seen)) {
+                                    seen.add(alert.id)
+                                }
+                            } else if (canNotify) {
                                 val delivered = AlertPoller.deliverIfNew(seen, alert, quiet) {
                                     postNotification(context, watch, alert)
                                 }
@@ -200,14 +209,20 @@ class AlertService : Service() {
             return result
         }
 
-        private fun canPostNotifications(context: Context) =
+        internal fun canPostNotifications(context: Context) =
             (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(
                 android.Manifest.permission.POST_NOTIFICATIONS,
             ) == PackageManager.PERMISSION_GRANTED) && manager(context).areNotificationsEnabled()
 
-        private fun postNotification(context: Context, m: Nws.Watch, a: Nws.Alert): Boolean {
+        internal fun postNotification(
+            context: Context,
+            m: Nws.Watch,
+            a: Nws.Alert,
+            tactileChannel: String? = null,
+            escalation: Boolean = false,
+        ): Boolean {
             if (!canPostNotifications(context)) return false
-            val channel = when (a.tier) {
+            val channel = tactileChannel ?: when (a.tier) {
                 Nws.TIER_EMERGENCY -> CH_EMERGENCY
                 Nws.TIER_WARNING -> CH_WARNING
                 else -> CH_WATCH
@@ -219,23 +234,36 @@ class AlertService : Service() {
             // Deep-link back to the watched point. The site field is left empty: the app keeps
             // whichever radar it was on and just flies the camera there.
             val goto = Nws.gotoPoint(m.lon, m.lat)
+            val notificationId = if (tactileChannel == null) a.id else a.eventKey
             val intent = Intent(context, MainActivity::class.java)
                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(MainActivity.EXTRA_GOTO, goto)
+            if (tactileChannel != null) intent.identifier = "tactile:$notificationId"
             val pending = PendingIntent.getActivity(
-                context, a.id.hashCode(), intent,
+                context, notificationId.hashCode(), intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
+            val eventTitle = if (escalation) "Escalation · ${a.event}" else a.event
             val n = Notification.Builder(context, channel)
                 .setSmallIcon(android.R.drawable.ic_dialog_alert)
-                .setContentTitle("${a.event} — ${m.name}")
+                .setContentTitle(if (m.name.isBlank()) eventTitle else "$eventTitle — ${m.name}")
                 .setContentText(a.headline)
                 .setStyle(Notification.BigTextStyle().bigText(a.headline))
                 .setContentIntent(pending)
                 .setAutoCancel(true)
-                .build()
+            if (tactileChannel != null) {
+                // If Android hides private details on the lock screen, the alert type remains
+                // readable without exposing the name or location of the watched place.
+                n.setVisibility(Notification.VISIBILITY_PRIVATE)
+                    .setPublicVersion(Notification.Builder(context, channel)
+                        .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                        .setContentTitle(eventTitle)
+                        .setContentText("Open HookEcho for warning details")
+                        .build())
+            }
             return try {
-                manager.notify(a.id.hashCode(), n)
+                val tag = if (tactileChannel == null) null else "tactile:$notificationId"
+                manager.notify(tag, notificationId.hashCode(), n.build())
                 true
             } catch (_: SecurityException) {
                 // Permission may have changed since the check above.
@@ -295,19 +323,7 @@ class AlertService : Service() {
             if (enabled) {
                 // API 33+ won't show a thing without the runtime grant, and the moment the user
                 // flips the switch is the only moment the prompt makes sense.
-                if (Build.VERSION.SDK_INT >= 33 && context is android.app.Activity &&
-                    context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-                    PackageManager.PERMISSION_GRANTED
-                ) {
-                    context.runOnUiThread {
-                        if (isEnabled(context) && !context.isFinishing && !context.isDestroyed) {
-                            context.requestPermissions(
-                                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
-                                REQUEST_NOTIFICATION_PERMISSION,
-                            )
-                        }
-                    }
-                }
+                requestNotificationPermission(context) { isEnabled(context) }
                 context.startForegroundService(intent)
                 AlertWorker.enqueue(context)
                 AlertAlarm.arm(context)
@@ -315,6 +331,18 @@ class AlertService : Service() {
                 context.stopService(intent)
                 AlertWorker.cancel(context)
                 AlertAlarm.cancel(context)
+            }
+        }
+
+        internal fun requestNotificationPermission(context: Context, stillEnabled: () -> Boolean = { true }) {
+            if (Build.VERSION.SDK_INT < 33 || context !is android.app.Activity) return
+            val permission = android.Manifest.permission.POST_NOTIFICATIONS
+            context.runOnUiThread {
+                if (stillEnabled() && !context.isFinishing && !context.isDestroyed &&
+                    context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    context.requestPermissions(arrayOf(permission), REQUEST_NOTIFICATION_PERMISSION)
+                }
             }
         }
     }

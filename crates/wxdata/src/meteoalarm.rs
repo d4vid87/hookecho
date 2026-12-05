@@ -297,6 +297,8 @@ pub fn parse(body: &str) -> Vec<GeoFeature> {
                         // That is a message id, and MeteoAlarm mints a fresh one per update, so an
                         // extended warning announces again — the same behaviour every non-VTEC US
                         // product already has.
+                        references: Vec::new(),
+                        nws_inline: false,
                         vtec: None,
                     }),
                 });

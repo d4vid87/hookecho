@@ -22,6 +22,30 @@ test("asset revalidation retains 304 responses", async () => {
   assert.equal(result.headers.get("etag"), '"asset"');
 });
 
+test("Web Push is unavailable without a binding and accepts settings only from the same origin", async () => {
+  const origin = "https://app.hookecho.io";
+  const requests = [];
+  const bindings = {HOOK_ECHO_PUSH: {fetch: async request => {
+    requests.push(request);
+    return new Response(null, {status: 204});
+  }}};
+  const query = (path, env, options) => worker.fetch(new Request(origin + path, options), env);
+  assert.equal((await query("/web-push/config", {})).status, 503);
+  assert.equal((await query("/web-push/local-state", bindings)).status, 404);
+  const body = "{}";
+  for (const headers of [
+    {"content-type": "application/json", origin: "https://example.test"},
+    {"content-type": "text/plain", origin},
+  ]) {
+    assert.equal((await query("/web-push/subscription", bindings, {method: "PUT", headers, body})).status, 403);
+  }
+  assert.equal((await query("/web-push/subscription", bindings, {
+    method: "PUT", headers: {"content-type": "application/json", origin}, body,
+  })).status, 204);
+  assert.equal(requests.length, 1);
+  assert.equal(await requests[0].text(), body);
+});
+
 test('provider errors are not cached upstream or downstream', async () => {
   const original = globalThis.fetch;
   let hints;

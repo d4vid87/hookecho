@@ -11,6 +11,18 @@ the panel, and take **Save marker** when the map flies there. Mark one of them a
 New to the map boundaries? See the [visual watch and warning guide](/alerts/)
 for the colors and line patterns used on radar.
 
+## Finding the warning that affects you
+
+**Weather alerts** shows Home first, followed by your other saved places and
+alerts elsewhere on the map. Each entry shows the affected area and the expiration
+with its time zone. Open it to read the bulletin in Map Margin.
+
+If an official NWS tornado or severe thunderstorm warning polygon covers a saved
+place, the radar shows a **Live** warning strip. Opening it acknowledges the cue
+and keeps the warning visible until the bulletin is canceled or expires. A new
+location match or an official damage-threat upgrade can draw attention again.
+The strip shows the last successful update if the alert feed becomes stale.
+
 ## Choosing how you're told
 
 **Settings → Alerts** picks the channels. You can use as many as you like:
@@ -21,8 +33,8 @@ for the colors and line patterns used on radar.
 - a webhook into **Discord, Slack or Matrix**,
 - the warning **read aloud** through your system or browser voice.
 
-Spoken alerts are scoped to warnings visible on the map, independently of saved-place push
-notifications. Open **Settings → Alerts**, enable spoken alerts, and run the test warning. Browsers
+Automatic warning speech checks for warnings within 30 miles of your Home marker.
+Saved-place push notifications use their configured alert rules. Open **Settings → Alerts**, enable spoken alerts, and run the test warning. Browsers
 require this activation once per page session and cannot speak after the page closes. HookEcho
 shows a recovery message if a device voice is missing or playback fails. Emergency speech
 interrupts routine warning speech; **Stop speech** and the master mute remain available.
@@ -37,11 +49,9 @@ interrupts routine warning speech; **Stop speech** and the master mute remain av
 - **Rotation** and **debris signatures** detected on the live volume.
 
 Severe warnings aren't all equal, and neither are the alerts. HookEcho reads the
-NWS escalation tiers — CONSIDERABLE, then DESTRUCTIVE or an observed tornado,
-then a **Tornado Emergency** — and a higher tier gets a pulsing polygon, a red
-threat chip at the top of the alert list, a dedicated siren, and an
-urgent-priority push. Whether it sounds during quiet hours depends on your
-phone and receiving app settings.
+NWS impact tags and detection evidence. The local strip highlights changes to the
+official damage-threat tag. Notification importance and sound also follow your
+selected delivery channels and quiet-hours settings.
 
 ## Where the storm actually is
 
@@ -55,7 +65,10 @@ estimates, not official warnings or forecasts, and stale projections are suppres
 
 Opt into the background service and Android notifies you with the app closed,
 tiered watch / warning / emergency, and tapping through takes you to the storm.
-A home-screen widget shows what's warned at your saved locations. See
+Choose **Vibration-only warnings** in alert settings for Android notification
+channels with separate patterns for new warnings and escalations. Preview each
+pattern there and adjust its channel in Android notification settings. A home-screen
+widget shows what's warned at your saved locations. See
 [On your phone](/docs/on-your-phone/).
 
 ## On a machine you leave running
@@ -67,6 +80,8 @@ endpoint.
 ## Check your setup
 
 Save a marker, select the channels you want, and check notification permission
-in your operating system. Browser alerts need an open tab; Android background
+in your operating system. Where the site has Web Push enabled, open a saved
+place and select **Notify me about this place** for closed-tab delivery. On
+iPhone and iPad, install HookEcho on the Home Screen first. Android background
 alerts need the background service enabled. If delivery fails, follow the
 [notification checklist](/docs/troubleshooting/#notifications-are-not-arriving).

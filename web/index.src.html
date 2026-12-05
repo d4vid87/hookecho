@@ -34,6 +34,19 @@
       }
       #install-prompt button { min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; cursor: pointer; background: transparent; color: inherit; font: inherit; }
       #dismiss-install { min-width: 44px; }
+      #place-push {
+        max-width: min(390px, calc(100vw - 60px)); padding: 20px; border: 1px solid #42637a;
+        border-radius: 12px; background: #102436; color: #f3f5fa; font: 15px system-ui, sans-serif;
+      }
+      #place-push::backdrop { background: #0009; }
+      #place-push h2 { margin: 0 0 12px; font-size: 20px; }
+      #place-push-example { padding: 12px; border-radius: 8px; background: #19344a; overflow-wrap: anywhere; }
+      #place-push button {
+        min-height: 44px; margin: 4px 4px 0 0; padding: 6px 12px; border-radius: 8px;
+        border: 1px solid #7595b6; background: #19344a; color: inherit; font: inherit;
+      }
+      #place-push-enable:not(:disabled) { background: #1956a1; }
+      #place-push button:disabled { opacity: .6; }
       /* Narrow desktop: the centered transport reaches the left margin. Keep this transient
          suggestion beneath the header instead of covering playback controls. */
       @media (min-width: 601px) and (max-width: 1000px) {
@@ -49,6 +62,24 @@
       <button id="install" type="button">Install HookEcho</button>
       <button id="dismiss-install" type="button" aria-label="Dismiss installation suggestion">×</button>
     </div>
+    <dialog id="place-push" aria-labelledby="place-push-heading">
+      <h2 id="place-push-heading">Notify me about this place</h2>
+      <strong id="place-push-name"></strong>
+      <p>Get NWS tornado and severe thunderstorm warnings when the official warning area covers this saved point, even when HookEcho is closed.</p>
+      <p>HookEcho stores this place’s exact coordinates and this browser’s subscription to match warnings. Your place nickname stays on this device.</p>
+      <label><input id="place-push-nickname" type="checkbox"> Show the place nickname on the lock screen</label>
+      <div id="place-push-example" role="group" aria-label="Example lock-screen notification">
+        <strong id="place-push-example-title"></strong><br>
+        NWS warning until 4:00 PM CDT. Tap for the bulletin.
+      </div>
+      <p id="place-push-status" role="status"></p>
+      <form method="dialog">
+        <button id="place-push-enable" type="button" disabled>Enable notifications</button>
+        <button id="place-push-disable" type="button" hidden>Turn off for this place</button>
+        <button>Close</button>
+      </form>
+    </dialog>
+    <script type="module" src="./web-push.js"></script>
     <script type="module" src="./video-player.js"></script>
     <script src="./video-export.js"></script>
     <!-- Which radar to open on comes from the edge, and nothing about it depends on the app being
@@ -70,7 +101,7 @@
       // Keep app shortcuts in the canvas: Escape otherwise blurs it and Space scrolls the page.
       addEventListener("keydown", (e) => {
         if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") e.preventDefault();
-        if (e.key === "Escape") e.preventDefault();
+        if (e.key === "Escape" && !document.getElementById("place-push").open) e.preventDefault();
         if (e.key === " " && e.target?.id === "hookecho") e.preventDefault();
       }, { capture: true });
       if ("serviceWorker" in navigator) {
