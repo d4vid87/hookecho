@@ -330,6 +330,7 @@ impl HookEchoApp {
                     let stream = stream_link(&peer.video_url);
                     self.cell_popup = None;
                     self.detail = Some(Detail {
+                        outlook: None,
                         title: peer.name,
                         body: format!(
                             "SHARED CHASE PARTNER\n{}\n{:.4}°, {:.4}°\n{}",

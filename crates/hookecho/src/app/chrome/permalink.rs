@@ -243,7 +243,11 @@ impl HookEchoApp {
         self.snow_fetched = None;
         self.tropical_last_fetch = None;
         for state in self.fields.values_mut() { *state = Default::default(); }
-        self.outlook_features.iter_mut().for_each(Vec::clear);
+        self.outlook_layers.fill(None);
+        self.outlook_context = None;
+        if self.detail.as_ref().is_some_and(|d| d.outlook.is_some()) {
+            self.detail = None;
+        }
         self.fire_weather_features.clear();
         self.cpc_features.clear();
         self.ero_features.clear();

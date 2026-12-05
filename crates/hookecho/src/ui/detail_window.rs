@@ -26,6 +26,7 @@ mod photo_tests {
 
 /// The currently-open detail popup.
 pub struct Detail {
+    pub(crate) outlook: Option<crate::app::outlook::Selection>,
     pub title: String,
     pub body: String,
     pub color: [u8; 4],

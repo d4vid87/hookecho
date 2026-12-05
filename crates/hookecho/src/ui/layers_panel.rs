@@ -457,12 +457,20 @@ pub(crate) fn primary_controls(
         ui.add_space(6.0);
         ui.label(RichText::new("Layer").size(12.0).strong());
         ui.horizontal_wrapped(|ui| {
-            for (index, kind) in wxdata::spc::OutlookKind::ALL.into_iter().enumerate() {
-                if ui.selectable_label(outlook_kind == kind, kind.label()).clicked() {
+            for (index, &kind) in crate::app::outlook::map_kinds(outlook_day).iter().enumerate() {
+                if ui.selectable_label(crate::app::outlook::map_kind(outlook_day, outlook_kind) == kind, kind.label()).clicked() {
+                    let index = if kind == wxdata::spc::OutlookKind::Severe { 4 } else { index };
                     chosen = Some(PaletteAction::SetOutlookKind(index as u8));
                 }
             }
         });
+        outlook_legend(ui, crate::app::outlook::map_kind(outlook_day, outlook_kind));
+    }
+    chosen
+}
+
+pub(super) fn outlook_legend(ui: &mut egui::Ui, kind: wxdata::spc::OutlookKind) {
+    if kind == wxdata::spc::OutlookKind::Categorical {
         ui.horizontal_wrapped(|ui| {
             for (label, color) in [
                 ("TSTM", Color32::from_rgb(85, 170, 85)),
@@ -475,8 +483,9 @@ pub(crate) fn primary_controls(
                 ui.colored_label(color, RichText::new(format!("● {label}")).small());
             }
         });
+    } else {
+        ui.weak("Select a shaded area to see the hazard probability within 25 miles.");
     }
-    chosen
 }
 
 pub(crate) fn workspace_shortcuts(ui: &mut egui::Ui, entries: &[PaletteEntry]) -> Option<PaletteAction> {
@@ -1182,6 +1191,21 @@ mod tests {
             assert!(text.contains(&expected), "missing {expected}: {text:?}");
         }
         assert!(!text.contains(&"Day 4"));
+    }
+
+    #[test]
+    fn day_three_offers_the_combined_probability_layer() {
+        let ctx = egui::Context::default();
+        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.set_width(340.0);
+            primary_controls(ui, &[], 3, wxdata::spc::OutlookKind::Categorical, false);
+        });
+        let labels: Vec<_> = out.shapes.iter().filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) => Some(t.galley.job.text.as_str()),
+            _ => None,
+        }).collect();
+        assert!(labels.contains(&"Any severe hazard"), "{labels:?}");
+        assert!(!labels.contains(&"Tornado"));
     }
 
     #[test]

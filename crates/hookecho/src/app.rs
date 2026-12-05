@@ -8,6 +8,7 @@
 /// windows, and every data path are shared.
 mod chrome;
 mod local_alerts;
+pub(crate) mod outlook;
 mod mobile;
 mod request_book;
 #[cfg(any(target_os = "android", test))]
@@ -510,7 +511,7 @@ enum OverlayMsg {
     AlertSeed(Vec<GeoFeature>),
     /// WPC coded surface analysis (fronts + pressure centers).
     Fronts(wxdata::fronts::SurfaceAnalysis),
-    Outlook(u8, Vec<GeoFeature>),
+    Outlook(u8, wxdata::spc::OutlookKind, wxdata::spc::OutlookLayer),
     FireWeather(u8, wxdata::fire_weather::Kind, Vec<GeoFeature>),
     Cpc(wxdata::cpc::Period, wxdata::cpc::Variable, Vec<GeoFeature>),
     Mds(Vec<GeoFeature>),
@@ -1387,7 +1388,7 @@ impl OverlaySource {
             OverlaySource::EroIssues => OverlayMsg::EroIssues(wxdata::ero::fetch_archive_index(http).await?),
             OverlaySource::Recon => OverlayMsg::Recon(wxdata::recon::fetch(http, 6).await?),
             OverlaySource::Outlook(day, kind) => {
-                OverlayMsg::Outlook(day, wxdata::spc::fetch_outlook_kind(http, day, kind).await?)
+                OverlayMsg::Outlook(day, kind, wxdata::spc::fetch_outlook_layer(http, day, kind).await?)
             }
             OverlaySource::FireWeather(day, kind) => {
                 OverlayMsg::FireWeather(day, kind, wxdata::fire_weather::fetch(http, day, kind).await?)
@@ -4731,8 +4732,9 @@ pub struct HookEchoApp {
     arch_lsr: LruCache<i64, Vec<wxdata::spc::StormReport>>,
     arch_lsr_inflight: Option<i64>,
     arch_lsr_retry: Option<(i64, Instant)>,
-    /// One slot per SPC outlook day, 1..=8 (Days 4–8 are the experimental probability layer).
-    outlook_features: [Vec<GeoFeature>; 8],
+    /// The layer actually painted for each SPC forecast day.
+    outlook_layers: [Option<(wxdata::spc::OutlookKind, Arc<wxdata::spc::OutlookLayer>)>; 8],
+    outlook_context: Option<outlook::Context>,
     fire_weather_features: Vec<GeoFeature>,
     cpc_features: Vec<GeoFeature>,
     md_features: Vec<GeoFeature>,
@@ -5932,7 +5934,8 @@ impl HookEchoApp {
             arch_lsr: LruCache::new(NonZeroUsize::new(50).unwrap()),
             arch_lsr_inflight: None,
             arch_lsr_retry: None,
-            outlook_features: std::array::from_fn(|_| Vec::new()),
+            outlook_layers: Default::default(),
+            outlook_context: None,
             fire_weather_features: Vec::new(),
             cpc_features: Vec::new(),
             md_features: Vec::new(),
@@ -7030,13 +7033,24 @@ impl HookEchoApp {
             .attach_abort(&lane, generation, handle);
     }
 
-    /// Hazard kind for the current outlook day: probabilistic layers exist only for Day 1;
-    /// Days 2–3 always fetch the categorical risk.
     fn outlook_kind_for_day(&self) -> wxdata::spc::OutlookKind {
-        if self.filters.outlook_day == 1 {
-            self.filters.outlook_kind
-        } else {
-            wxdata::spc::OutlookKind::Categorical
+        outlook::map_kind(self.filters.outlook_day, self.filters.outlook_kind)
+    }
+
+    fn displayed_outlook(&self) -> Option<&Arc<wxdata::spc::OutlookLayer>> {
+        let i = self.filters.outlook_day.checked_sub(1)? as usize;
+        let (kind, layer) = self.outlook_layers.get(i)?.as_ref()?;
+        (*kind == self.outlook_kind_for_day()).then_some(layer)
+    }
+
+    fn select_outlook_at(&mut self, ctx: &egui::Context, lon: f64, lat: f64) {
+        let Some(primary) = self.displayed_outlook().cloned() else { return };
+        let kind = self.outlook_kind_for_day();
+        let day = self.filters.outlook_day;
+        let cache = outlook::Context::for_layer(&mut self.outlook_context, day, kind, primary);
+        cache.load(&self.http, &self.spawner, ctx);
+        if let Some(detail) = &mut self.detail {
+            detail.outlook = Some(outlook::Selection::new(lon, lat, detail.color));
         }
     }
 
@@ -8420,6 +8434,7 @@ impl HookEchoApp {
         );
         self.cell_popup = None;
         self.detail = Some(Detail {
+            outlook: None,
             title: sp.name.clone(), body, color: [105, 203, 255, 255], image: None,
             link: stream.as_ref().map(|url| ("Self-published YouTube".into(), url.clone())),
             stream,
@@ -9461,6 +9476,7 @@ impl HookEchoApp {
             return;
         };
         self.detail = Some(Detail {
+            outlook: None,
             title: "NDFD point forecast".to_string(),
             body: format!("{label} · valid {}\n{lat:.4}°, {lon:.4}°\nLoading NOAA point value…", valid.format("%a %b %-d %HZ")),
             color: [91, 164, 236, 255],
@@ -10800,10 +10816,6 @@ impl HookEchoApp {
                 p.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
             }
         }
-        if actions.outlook_kind_changed && self.filters.outlook_day == 1 {
-            // Hazard switched: drop the stale Day-1 features so the empty-check refetches it.
-            self.outlook_features[0].clear();
-        }
         if actions.fire_weather_changed {
             self.fire_weather_features.clear();
             if (1..=8).contains(&self.filters.fire_weather_day) {
@@ -10865,7 +10877,7 @@ impl HookEchoApp {
         if actions.overlays_changed {
             // Selecting an outlook day/kind that hasn't been fetched yet pulls it on demand.
             let day = self.filters.outlook_day;
-            if (1..=8).contains(&day) && self.outlook_features[(day - 1) as usize].is_empty() {
+            if (1..=8).contains(&day) && self.displayed_outlook().is_none() {
                 self.spawn_overlay(
                     ctx,
                     OverlaySource::Outlook(day, self.outlook_kind_for_day()),
@@ -11845,24 +11857,33 @@ impl HookEchoApp {
             }
             PaletteAction::ToggleOutlook => {
                 self.filters.outlook_day = if self.filters.outlook_day == 0 { 1 } else { 0 };
-                if self.filters.outlook_day == 1 && self.outlook_features[0].is_empty() {
+                if self.filters.outlook_day == 1 && self.displayed_outlook().is_none() {
                     self.spawn_overlay(ctx, OverlaySource::Outlook(1, self.outlook_kind_for_day()));
                 }
                 self.rebuild_overlays();
             }
             PaletteAction::SetOutlookDay(day) if day <= 3 => {
                 self.filters.outlook_day = day;
-                if day > 0 && self.outlook_features[(day - 1) as usize].is_empty() {
+                if day > 0 && self.displayed_outlook().is_none() {
                     self.spawn_overlay(ctx, OverlaySource::Outlook(day, self.outlook_kind_for_day()));
                 }
                 self.rebuild_overlays();
             }
             PaletteAction::SetOutlookKind(index) => {
-                let Some(kind) = wxdata::spc::OutlookKind::ALL.get(index as usize).copied() else { return };
-                self.filters.outlook_day = 1;
+                use wxdata::spc::OutlookKind;
+                let kind = if index == 4 { OutlookKind::Severe } else {
+                    let Some(&kind) = OutlookKind::ALL.get(index as usize) else { return };
+                    kind
+                };
+                let mut day = self.filters.outlook_day.max(1);
+                if !outlook::map_kinds(day).contains(&kind) {
+                    day = if kind == OutlookKind::Severe { 3 } else { 1 };
+                }
+                self.filters.outlook_day = day;
                 self.filters.outlook_kind = kind;
-                self.outlook_features[0].clear();
-                self.spawn_overlay(ctx, OverlaySource::Outlook(1, kind));
+                if self.displayed_outlook().is_none() {
+                    self.spawn_overlay(ctx, OverlaySource::Outlook(day, kind));
+                }
                 self.rebuild_overlays();
             }
             PaletteAction::SetOutlookDay(_) => {}
@@ -12344,9 +12365,9 @@ impl HookEchoApp {
                         _ => {},
                     }
                 }
-                OverlayMsg::Outlook(day, f) => {
-                    if (1..=3).contains(&day) {
-                        self.outlook_features[(day - 1) as usize] = f;
+                OverlayMsg::Outlook(day, kind, layer) => {
+                    if day == self.filters.outlook_day && kind == self.outlook_kind_for_day() && (1..=8).contains(&day) {
+                        self.outlook_layers[(day - 1) as usize] = Some((kind, Arc::new(layer)));
                     }
                 }
                 OverlayMsg::FireWeather(day, kind, f) => {
@@ -13473,6 +13494,7 @@ impl HookEchoApp {
         let image = cam.map(|c| self.detail_image(PhotoSource::Webcam(c.id)));
         let request = image.as_ref().map(|image| image.request);
         self.detail = Some(Detail {
+            outlook: None,
             title: format!("{} webcam", site.name),
             body,
             color: [110, 180, 240, 255],
@@ -13563,6 +13585,7 @@ impl HookEchoApp {
         let place = if cam.place.is_empty() { String::new() } else { format!("\n{}", cam.place) };
         let capability = if cam.stream_url.is_some() { "Stream URL available" } else { "Still image only" };
         self.detail = Some(Detail {
+            outlook: None,
             title: format!("{} camera", cam.agency),
             body: format!("{title}{place}\n{capability}\nChecks for a new still about once a minute while open. Capture time is not supplied by the camera catalog.\nPublic fixed highway camera; not a chaser feed."),
             color: [91, 220, 206, 255],
@@ -13789,6 +13812,7 @@ impl HookEchoApp {
         let request = image.as_ref().map(|image| image.request);
         let color = ef_color(&p.efscale).to_array();
         self.detail = Some(Detail {
+            outlook: None,
             title: format!(
                 "{} damage",
                 if p.efscale.is_empty() {
@@ -14001,13 +14025,15 @@ impl HookEchoApp {
 
     /// Reassemble the displayed overlay set from the fetched sources and current filters.
     fn rebuild_overlays(&mut self) {
+        if self.detail.as_ref().is_some_and(|d| d.outlook.is_some())
+            && !self.outlook_context.as_ref().zip(self.displayed_outlook()).is_some_and(|(cache, layer)|
+                cache.still_displayed(self.filters.outlook_day, self.outlook_kind_for_day(), layer))
+        {
+            self.detail = None;
+        }
         let mut v = Vec::new();
-        if (1..=8).contains(&self.filters.outlook_day) {
-            v.extend(
-                self.outlook_features[(self.filters.outlook_day - 1) as usize]
-                    .iter()
-                    .cloned(),
-            );
+        if let Some(layer) = self.displayed_outlook() {
+            v.extend(layer.features.iter().cloned());
         }
         if (1..=8).contains(&self.filters.fire_weather_day) {
             v.extend(self.fire_weather_features.iter().cloned());
@@ -17292,6 +17318,7 @@ impl HookEchoApp {
                             self.warning_popup = None;
                             let c = o.color();
                             self.detail = Some(Detail {
+                                outlook: None,
                                 title: format!("AQI {} — {}", o.aqi, o.category_name()),
                                 body: format!("{}\n{}", o.site, o.param),
                                 color: [c[0], c[1], c[2], 255],
@@ -17303,6 +17330,7 @@ impl HookEchoApp {
                             self.cell_popup = None;
                             self.warning_popup = None;
                             self.detail = Some(Detail {
+                                outlook: None,
                                 title: format!("{} Fire", f.name),
                                 body: format!(
                                     "{}\n{}",
@@ -17322,6 +17350,7 @@ impl HookEchoApp {
                             self.cell_popup = None;
                             self.warning_popup = None;
                             self.detail = Some(Detail {
+                                outlook: None,
                                 title: format!("{} Report — {}", r.kind.label(), r.magnitude),
                                 body: format!(
                                     "{}, {}\nCounty: {}\nTime: {}Z\n\n{}",
@@ -17359,6 +17388,7 @@ impl HookEchoApp {
                                 Some(c) => {
                                     self.cell_popup = None;
                                     self.detail = Some(Detail {
+                                        outlook: None,
                                         title: c.title.clone(),
                                         body: c.summary(),
                                         color: cell_color(c.kind),
@@ -17410,7 +17440,9 @@ impl HookEchoApp {
                                         }
                                     } else {
                                         self.warning_popup = None;
+                                        let convective = hits.first().is_some_and(|f| f.kind == overlay::FeatureKind::ConvectiveOutlook);
                                         self.detail = hits.first().map(|f| Detail {
+                                            outlook: None,
                                             title: f.title.clone(),
                                             body: f.detail.clone(),
                                             color: f.stroke,
@@ -17418,6 +17450,7 @@ impl HookEchoApp {
                                             link: None,
                                             stream: None,
                                         });
+                                        if convective { self.select_outlook_at(ctx, lon, lat); }
                                         if self.detail.is_none()
                                             && pane_style.ndfd_point().is_some()
                                             && !self.views[idx].show_radar
@@ -26869,7 +26902,11 @@ impl eframe::App for HookEchoApp {
         let window_chrome_ms = window_chrome_started.elapsed().as_secs_f32() * 1000.0;
         let secondary_chrome_started = Instant::now();
         self.refresh_chaser_detail();
-        if let Some(detail) = &self.detail {
+        if let Some((point, cache)) = self.detail.as_mut().and_then(|d| d.outlook.as_mut()).zip(self.outlook_context.as_mut()) {
+            if !cache.show(ctx, &mut self.popovers, point) {
+                self.detail = None;
+            }
+        } else if let Some(detail) = &self.detail {
             let mut play_stream = None;
             let mut open_ero_discussion = false;
             let open = ui::detail_window::show(ctx, detail, &mut self.popovers, &mut play_stream, &mut open_ero_discussion);

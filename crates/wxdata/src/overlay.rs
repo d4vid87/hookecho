@@ -22,6 +22,8 @@ pub enum FeatureKind {
     Sigmet,
     /// FAA Temporary Flight Restriction — airspace that is closed, not weather.
     Tfr,
+    /// SPC convective outlook with point-specific hazard and probability products.
+    ConvectiveOutlook,
 }
 
 impl FeatureKind {
@@ -41,7 +43,7 @@ impl FeatureKind {
             // Above the other airspace layers: a TFR is a legal boundary, and if one is under
             // the cursor it is the thing the click was about.
             FeatureKind::Tfr => 3,
-            FeatureKind::Outlook => 1,
+            FeatureKind::Outlook | FeatureKind::ConvectiveOutlook => 1,
         }
     }
 }

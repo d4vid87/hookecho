@@ -203,11 +203,8 @@ fn rain_24h(body: &serde_json::Value, now: i64) -> Option<f32> {
 }
 
 async fn fetch_spc_risk(http: &reqwest::Client, lat: f64, lon: f64) -> Option<String> {
-    let features = crate::spc::fetch_outlook_kind(http, 1, crate::spc::OutlookKind::Categorical).await.ok()?;
-    let rank = |label: &str| match label { "HIGH" => 6, "MDT" => 5, "ENH" => 4, "SLGT" => 3, "MRGL" => 2, "TSTM" => 1, _ => 0 };
-    Some(features.iter().filter(|f| f.contains(lon, lat))
-        .filter_map(|f| f.title.split_once(": ").map(|(_, label)| label))
-        .max_by_key(|label| rank(label)).unwrap_or("NONE").to_string())
+    let layer = crate::spc::fetch_outlook_layer(http, 1, crate::spc::OutlookKind::Categorical).await.ok()?;
+    Some(layer.at(lon, lat).category_code.unwrap_or("NONE").to_owned())
 }
 
 /// Fetch the daily/hourly forecast without optional model or SPC requests.

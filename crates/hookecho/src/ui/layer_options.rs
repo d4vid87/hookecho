@@ -21,7 +21,6 @@ pub struct UiActions {
     /// DVR: replay the buffered (in-RAM) frames from the earliest cached one.
     pub instant_replay: bool,
     /// The Day-1 outlook hazard changed; the app must clear + refetch that day's outlook.
-    pub outlook_kind_changed: bool,
     /// NOAA SPC fire-weather day or category changed.
     pub fire_weather_changed: bool,
     /// Open the public NOAA SPC forecast reasoning for the selected fire-weather day.
@@ -701,17 +700,16 @@ pub(crate) fn show(
                                     }
                                     ui.ctx().data_mut(|d| d.insert_temp(day_id, day));
 
-                                    // Day 1 is the only outlook with separate tornado, wind and hail probabilities.
-                                    if filters.outlook_day == 1 {
+                                    if (1..=3).contains(&filters.outlook_day) {
                                         ui.add_space(4.0);
                                         ui.label(egui::RichText::new("Layer").small().strong());
                                         ui.horizontal_wrapped(|ui| {
-                                            for kind in wxdata::spc::OutlookKind::ALL {
+                                            for &kind in crate::app::outlook::map_kinds(filters.outlook_day) {
                                                 if ui
-                                                    .selectable_value(&mut filters.outlook_kind, kind, kind.label())
-                                                    .changed()
+                                                    .selectable_label(crate::app::outlook::map_kind(filters.outlook_day, filters.outlook_kind) == kind, kind.label())
+                                                    .clicked()
                                                 {
-                                                    actions.outlook_kind_changed = true;
+                                                    filters.outlook_kind = kind;
                                                     changed = true;
                                                 }
                                             }
@@ -719,18 +717,7 @@ pub(crate) fn show(
                                     }
 
                                     ui.add_space(4.0);
-                                    ui.horizontal_wrapped(|ui| {
-                                        for (label, color) in [
-                                            ("TSTM", egui::Color32::from_rgb(85, 170, 85)),
-                                            ("MRGL", egui::Color32::from_rgb(65, 145, 75)),
-                                            ("SLGT", egui::Color32::from_rgb(235, 210, 45)),
-                                            ("ENH", egui::Color32::from_rgb(235, 145, 45)),
-                                            ("MDT", egui::Color32::from_rgb(220, 60, 55)),
-                                            ("HIGH", egui::Color32::from_rgb(220, 70, 190)),
-                                        ] {
-                                            ui.colored_label(color, egui::RichText::new(format!("● {label}")).small());
-                                        }
-                                    });
+                                    super::layers_panel::outlook_legend(ui, crate::app::outlook::map_kind(day, filters.outlook_kind));
                                 });
 
                         }

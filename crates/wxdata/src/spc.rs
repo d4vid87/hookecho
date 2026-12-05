@@ -7,13 +7,10 @@
 
 use crate::alerts::USER_AGENT;
 use crate::overlay::{for_each_feature, polygons_of, AlertInfo, FeatureKind, GeoFeature};
+use chrono::{DateTime, NaiveDateTime, Utc};
 use futures_util::{stream, StreamExt};
 
 const OUTLOOK_BASE: &str = "https://www.spc.noaa.gov/products/outlook";
-/// Days 4-8 live under the experimental products path and are one probabilistic layer per day
-/// (no hazard split, no categorical risk — that far out SPC forecasts a single severe
-/// probability, or says predictability is too low and means it).
-const OUTLOOK_EXPER_BASE: &str = "https://www.spc.noaa.gov/products/exper/day4-8";
 /// Lavender boundary for SPC mesoscale discussions.
 pub const DISCUSSION_RGB: [u8; 3] = [209, 161, 255];
 const MD_URL: &str = "https://mapservices.weather.noaa.gov/vector/rest/services/outlooks/spc_mesoscale_discussion/MapServer/0/query?where=1%3D1&outFields=*&f=geojson";
@@ -50,7 +47,7 @@ pub(crate) fn risk_color(label: &str) -> [u8; 3] {
     }
 }
 
-/// Which Day-1 outlook to fetch: the categorical risk, or a hazard probability grid.
+/// Which Day 1–2 outlook to fetch: the categorical risk, or a hazard probability grid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum OutlookKind {
     #[default]
@@ -58,6 +55,7 @@ pub enum OutlookKind {
     Tornado,
     Wind,
     Hail,
+    Severe,
 }
 
 impl OutlookKind {
@@ -75,6 +73,7 @@ impl OutlookKind {
             OutlookKind::Tornado => "torn",
             OutlookKind::Wind => "wind",
             OutlookKind::Hail => "hail",
+            OutlookKind::Severe => "prob",
         }
     }
 
@@ -84,6 +83,7 @@ impl OutlookKind {
             OutlookKind::Tornado => "Tornado",
             OutlookKind::Wind => "Wind",
             OutlookKind::Hail => "Hail",
+            OutlookKind::Severe => "Any severe hazard",
         }
     }
 }
@@ -91,7 +91,7 @@ impl OutlookKind {
 /// Parse a `#rrggbb` hex color.
 fn hex_rgb(s: &str) -> Option<[u8; 3]> {
     let s = s.trim_start_matches('#');
-    if s.len() != 6 {
+    if s.len() != 6 || !s.is_ascii() {
         return None;
     }
     Some([
@@ -101,104 +101,244 @@ fn hex_rgb(s: &str) -> Option<[u8; 3]> {
     ])
 }
 
-/// Parse an SPC categorical-outlook GeoJSON payload.
+const CATEGORIES: [(&str, &str); 6] = [
+    ("TSTM", "General thunderstorms"),
+    ("MRGL", "Marginal risk"),
+    ("SLGT", "Slight risk"),
+    ("ENH", "Enhanced risk"),
+    ("MDT", "Moderate risk"),
+    ("HIGH", "High risk"),
+];
+
+fn categorical_rank(label: &str, description: &str) -> Option<usize> {
+    CATEGORIES.iter().position(|(code, _)| code.eq_ignore_ascii_case(label.trim()))
+        .or_else(|| {
+            let description = description.trim().to_ascii_lowercase();
+            let level = description.strip_suffix(" risk of severe thunderstorms")
+                .or_else(|| description.strip_suffix(" risk"))
+                .unwrap_or(&description);
+            CATEGORIES.iter().position(|(code, name)| {
+                code.eq_ignore_ascii_case(level) || name.trim_end_matches(" risk").eq_ignore_ascii_case(level)
+            })
+        })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutlookIssuance {
+    pub issued: DateTime<Utc>,
+    pub valid: DateTime<Utc>,
+    pub expires: DateTime<Utc>,
+    pub forecaster: String,
+}
+
+impl OutlookIssuance {
+    pub fn same_cycle(&self, other: &Self) -> bool {
+        (self.issued, self.valid, self.expires) == (other.issued, other.valid, other.expires)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Contour {
+    Category(usize),
+    Probability(u8),
+    Conditional(u8),
+    Significant,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct OutlookLayer {
+    pub features: Vec<GeoFeature>,
+    pub issuance: Option<OutlookIssuance>,
+    /// SPC's explicit all-area message, including "Predictability Too Low".
+    pub area_status: Option<String>,
+    contours: Vec<Contour>,
+}
+
+#[derive(Debug, Default)]
+pub struct OutlookPoint {
+    pub feature_index: Option<usize>,
+    pub category: Option<&'static str>,
+    pub category_code: Option<&'static str>,
+    pub percent: Option<u8>,
+    pub intensity: Option<String>,
+    pub area_status: Option<String>,
+}
+
+impl OutlookLayer {
+    pub fn at(&self, lon: f64, lat: f64) -> OutlookPoint {
+        let mut point = OutlookPoint::default();
+        let mut best_category = None;
+        let mut best_intensity = None;
+        for (i, (feature, contour)) in self.features.iter().zip(&self.contours).enumerate() {
+            if !feature.contains(lon, lat) {
+                continue;
+            }
+            match *contour {
+                Contour::Category(rank) if Some(rank) > best_category => {
+                    best_category = Some(rank);
+                    point.category = Some(CATEGORIES[rank].1);
+                    point.category_code = Some(CATEGORIES[rank].0);
+                    point.feature_index = Some(i);
+                }
+                Contour::Probability(pct) if Some(pct) > point.percent => {
+                    point.percent = Some(pct);
+                    point.feature_index = Some(i);
+                }
+                Contour::Conditional(group) if Some(group) > best_intensity => {
+                    best_intensity = Some(group);
+                    point.intensity = Some(format!("Conditional intensity group {group}"));
+                    if point.percent.is_none() {
+                        point.feature_index = Some(i);
+                    }
+                }
+                Contour::Significant if point.intensity.is_none() => {
+                    point.intensity = Some("Significant severe (10% or greater)".into());
+                    point.feature_index.get_or_insert(i);
+                }
+                _ => {}
+            }
+        }
+        if self.features.is_empty() {
+            point.area_status.clone_from(&self.area_status);
+        }
+        point
+    }
+}
+
 pub fn parse_outlook(json: &str, day: u8) -> anyhow::Result<Vec<GeoFeature>> {
     parse_outlook_kind(json, day, OutlookKind::Categorical)
 }
 
-/// Parse an SPC outlook GeoJSON payload for a given hazard kind. Categorical uses the risk
-/// code in `LABEL` and the description in `LABEL2`. Probabilistic layers carry a numeric
-/// `LABEL` (e.g. "0.05") plus a `SIGN` significant hatch polygon.
 pub fn parse_outlook_kind(
     json: &str,
     day: u8,
     kind: OutlookKind,
 ) -> anyhow::Result<Vec<GeoFeature>> {
-    let mut out = Vec::new();
-    for_each_feature(json, |geom, props| {
-        let str_of = |k: &str| props.get(k).and_then(|v| v.as_str()).unwrap_or("");
-        if kind == OutlookKind::Categorical {
-            let code = str_of("LABEL");
-            let description = str_of("LABEL2");
-            let label = if code.is_empty() { description } else { code };
-            if label.is_empty() {
-                return;
-            }
-            let rgb = hex_rgb(str_of("fill")).unwrap_or_else(|| risk_color(label));
-            let title = format!("Day {day}: {label}");
-            let category = if description.is_empty() { label } else { description };
-            let detail = format!(
-                "SPC Day {day} Convective Outlook\nCategory: {category}\nValid: {}",
-                str_of("VALID"),
-            );
-            push_polys(
-                &mut out,
-                geom,
-                [rgb[0], rgb[1], rgb[2], 70],
-                [rgb[0], rgb[1], rgb[2], 230],
-                title,
-                detail,
-            );
-        } else {
-            let label = str_of("LABEL");
-            if label.is_empty() {
-                return;
-            }
-            let hazard = kind.label();
-            // SIGN = 10%+ significant hazard hatch; probability labels are fractions like "0.05".
-            if label.eq_ignore_ascii_case("SIGN") {
-                let title = format!("Day {day} {hazard}: SIG");
-                let detail = format!(
-                    "SPC Day {day} {hazard} Outlook\nSignificant (10%+)\nValid: {}",
-                    str_of("VALID")
-                );
-                // ponytail: SIG hatching approximated by translucent black — lyon has no hatch pattern.
-                push_polys(&mut out, geom, [0, 0, 0, 60], [0, 0, 0, 200], title, detail);
-            } else {
-                let pct = label
-                    .parse::<f32>()
-                    .map(|f| (f * 100.0).round() as i32)
-                    .unwrap_or(0);
-                let rgb = hex_rgb(str_of("fill")).unwrap_or_else(|| risk_color(label));
-                let title = format!("Day {day} {hazard}: {pct}%");
-                let detail = format!(
-                    "SPC Day {day} {hazard} Probability\n{pct}%\nValid: {}",
-                    str_of("VALID")
-                );
-                push_polys(
-                    &mut out,
-                    geom,
-                    [rgb[0], rgb[1], rgb[2], 70],
-                    [rgb[0], rgb[1], rgb[2], 230],
-                    title,
-                    detail,
-                );
-            }
-        }
-    })?;
-    Ok(out)
+    Ok(parse_outlook_layer(json, day, kind)?.features)
 }
 
-/// Push one `GeoFeature` per polygon part of `geom` with the given styling/text.
-fn push_polys(
-    out: &mut Vec<GeoFeature>,
-    geom: &geojson::GeometryValue,
-    fill: [u8; 4],
-    stroke: [u8; 4],
-    title: String,
-    detail: String,
-) {
-    for poly in polygons_of(geom) {
-        out.push(GeoFeature {
-            rings: poly,
-            fill,
-            stroke,
-            kind: FeatureKind::Outlook,
-            title: title.clone(),
-            detail: detail.clone(),
-            alert: None,
-        });
+/// On Days 4–8 SPC publishes one combined severe probability product.
+pub fn parse_outlook_layer(json: &str, day: u8, kind: OutlookKind) -> anyhow::Result<OutlookLayer> {
+    let hazard = if day >= 4 { OutlookKind::Severe } else { kind };
+    let mut layer = OutlookLayer::default();
+    let mut seen_feature = false;
+    let mut invalid = None;
+    for_each_feature(json, |geom, props| {
+        let field = |key: &str| props.get(key).and_then(|v| v.as_str()).unwrap_or("");
+        let stamp = |key| {
+            NaiveDateTime::parse_from_str(field(key), "%Y%m%d%H%M")
+                .ok()
+                .map(|t| t.and_utc())
+        };
+        let issuance = (|| {
+            Some(OutlookIssuance {
+                issued: stamp("ISSUE")?,
+                valid: stamp("VALID")?,
+                expires: stamp("EXPIRE")?,
+                forecaster: field("FORECASTER").to_owned(),
+            })
+        })()
+        .filter(|i| i.valid < i.expires && i.issued < i.expires);
+        if seen_feature && layer.issuance != issuance {
+            invalid = Some("inconsistent SPC outlook issuance");
+            return;
+        }
+        layer.issuance = issuance;
+        seen_feature = true;
+        let label = field("LABEL");
+        let description = field("LABEL2");
+        if matches!(geom, geojson::GeometryValue::GeometryCollection { geometries } if geometries.is_empty())
+        {
+            if !label.is_empty() {
+                layer.area_status = Some(label.to_owned());
+            }
+            return;
+        }
+        let hazard_name = hazard.label();
+        let colors = |code| {
+            let [r, g, b] = hex_rgb(field("fill")).unwrap_or_else(|| risk_color(code));
+            ([r, g, b, 70], [r, g, b, 230])
+        };
+        let (contour, title, detail, fill, stroke) = if hazard == OutlookKind::Categorical {
+            let Some(index) = categorical_rank(label, description) else {
+                invalid = Some("unknown SPC outlook category");
+                return;
+            };
+            let (code, name) = CATEGORIES[index];
+            let (fill, stroke) = colors(code);
+            let category = if description.is_empty() {
+                name
+            } else {
+                description
+            };
+            (
+                Contour::Category(index),
+                format!("Day {day}: {code}"),
+                format!("SPC Day {day} Convective Outlook\nCategory: {category}"),
+                fill,
+                stroke,
+            )
+        } else if label == "SIGN" {
+            (
+                Contour::Significant,
+                format!("Day {day} {hazard_name}: SIG"),
+                "Significant severe (10% or greater)".into(),
+                [0, 0, 0, 60],
+                [0, 0, 0, 200],
+            )
+        } else if let Some(group) = label
+            .strip_prefix("CIG")
+            .and_then(|s| s.parse::<u8>().ok())
+            .filter(|n| (1..=3).contains(n))
+        {
+            (
+                Contour::Conditional(group),
+                format!("Day {day} {hazard_name}: CIG{group}"),
+                format!("{hazard_name} conditional intensity group {group}"),
+                [0, 0, 0, 60],
+                [0, 0, 0, 200],
+            )
+        } else if let Some(percent) = label
+            .parse::<f64>()
+            .ok()
+            .map(|fraction| fraction * 100.0)
+            .filter(|p| (1.0..=100.0).contains(p) && (p.round() - p).abs() < 1e-6)
+        {
+            let pct = percent.round() as u8;
+            let (fill, stroke) = colors(label);
+            (
+                Contour::Probability(pct),
+                format!("Day {day} {hazard_name}: {pct}%"),
+                format!("SPC Day {day} {hazard_name} Probability\n{pct}%"),
+                fill,
+                stroke,
+            )
+        } else {
+            invalid = Some("unknown SPC outlook probability or intensity");
+            return;
+        };
+        let detail = match &layer.issuance {
+            Some(issue) => format!("{detail}\nValid {} to {} UTC",
+                issue.valid.format("%Y-%m-%d %H:%M"), issue.expires.format("%Y-%m-%d %H:%M")),
+            None => detail,
+        };
+        for rings in polygons_of(geom) {
+            layer.features.push(GeoFeature {
+                rings,
+                fill,
+                stroke,
+                kind: FeatureKind::ConvectiveOutlook,
+                title: title.clone(),
+                detail: detail.clone(),
+                alert: None,
+            });
+            layer.contours.push(contour);
+        }
+    })?;
+    if let Some(error) = invalid {
+        anyhow::bail!("{error}");
     }
+    Ok(layer)
 }
 
 /// The plain-text bulletin URL for an MCD whose `popupinfo` is `page`.
@@ -405,18 +545,31 @@ pub async fn fetch_outlook(client: &reqwest::Client, day: u8) -> anyhow::Result<
     fetch_outlook_kind(client, day, OutlookKind::Categorical).await
 }
 
-/// Fetch an outlook for `day` and hazard `kind`. Probabilistic hazard layers are Day-1 only;
-/// Days 4–8 ignore `kind` and fetch the single experimental probability layer.
+/// Fetch the displayed layer. Days 4–8 use the single combined severe probability product.
 pub async fn fetch_outlook_kind(
     client: &reqwest::Client,
     day: u8,
     kind: OutlookKind,
 ) -> anyhow::Result<Vec<GeoFeature>> {
-    let url = if day >= 4 {
-        format!("{OUTLOOK_EXPER_BASE}/day{day}prob.lyr.geojson")
-    } else {
-        format!("{OUTLOOK_BASE}/day{day}otlk_{}.lyr.geojson", kind.slug())
-    };
+    Ok(fetch_outlook_layer(client, day, kind).await?.features)
+}
+
+pub async fn fetch_outlook_layer(
+    client: &reqwest::Client,
+    day: u8,
+    kind: OutlookKind,
+) -> anyhow::Result<OutlookLayer> {
+    let kind = if day >= 4 { OutlookKind::Severe } else { kind };
+    anyhow::ensure!(
+        match kind {
+            OutlookKind::Categorical => (1..=3).contains(&day),
+            OutlookKind::Severe => (3..=8).contains(&day),
+            _ => (1..=2).contains(&day),
+        },
+        "SPC does not issue this product for Day {day}"
+    );
+    let slug = kind.slug();
+    let url = format!("{OUTLOOK_BASE}/day{day}otlk_{slug}.lyr.geojson");
     let body = client
         .get(crate::net::fetch_url(&url))
         .timeout(crate::net::FEED_TIMEOUT)
@@ -426,7 +579,7 @@ pub async fn fetch_outlook_kind(
         .error_for_status()?
         .text()
         .await?;
-    parse_outlook_kind(&body, day, kind)
+    parse_outlook_layer(&body, day, kind)
 }
 
 /// Fetch one MCD's bulletin text. `None` on any failure: a discussion whose text will not load
@@ -602,7 +755,7 @@ mod tests {
              "properties":{"LABEL":"ENH","LABEL2":"Enhanced Risk","fill":"#E6985A","VALID":"today"}}]}"##;
         let feats = parse_outlook(json, 1).unwrap();
         assert_eq!(feats.len(), 1);
-        assert_eq!(feats[0].kind, FeatureKind::Outlook);
+        assert_eq!(feats[0].kind, FeatureKind::ConvectiveOutlook);
         assert_eq!(feats[0].stroke, [230, 152, 90, 230]);
         assert_eq!(feats[0].title, "Day 1: ENH");
         assert!(feats[0].detail.contains("Category: Enhanced Risk"));
@@ -623,6 +776,113 @@ mod tests {
         assert_eq!(feats[0].stroke, [139, 71, 38, 230]);
         assert_eq!(feats[1].title, "Day 1 Tornado: SIG");
         assert_eq!(feats[1].fill, [0, 0, 0, 60]);
+    }
+
+    #[test]
+    fn conditional_intensity_is_not_a_zero_percent_probability() {
+        let json = r#"{"type":"FeatureCollection","features":[
+            {"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-100,35],[-98,35],[-98,37],[-100,35]]]},
+             "properties":{"LABEL":"CIG1","LABEL2":"Tornado Conditional Intensity Group 1 Risk"}}]}"#;
+        let features = parse_outlook_kind(json, 2, OutlookKind::Tornado).unwrap();
+        assert_eq!(features[0].title, "Day 2 Tornado: CIG1");
+        assert!(!features[0].detail.contains('%'));
+    }
+
+    fn contour(label: &str, outer: i32, hole: Option<i32>) -> serde_json::Value {
+        let ring = |r: i32| vec![[-r, -r], [r, -r], [r, r], [-r, r], [-r, -r]];
+        let mut rings = vec![ring(outer)];
+        rings.extend(hole.map(ring));
+        serde_json::json!({"type":"Feature","properties":{"ISSUE":"202612041730",
+            "VALID":"202612051200","EXPIRE":"202612061200","FORECASTER":"Kerr","LABEL":label},
+            "geometry":{"type":"Polygon","coordinates":rings}})
+    }
+
+    fn parsed_layer(
+        kind: OutlookKind,
+        features: Vec<serde_json::Value>,
+    ) -> anyhow::Result<OutlookLayer> {
+        let json = serde_json::json!({"type":"FeatureCollection","features":features}).to_string();
+        parse_outlook_layer(&json, 2, kind)
+    }
+
+    #[test]
+    fn strongest_covering_category_wins_and_holes_are_excluded() {
+        let layer = parsed_layer(
+            OutlookKind::Categorical,
+            vec![
+                contour("ENH", 3, Some(1)),
+                contour("TSTM", 8, None),
+                contour("SLGT", 4, None),
+            ],
+        )
+        .unwrap();
+        let point = layer.at(2.0, 0.0);
+        assert_eq!(point.category, Some("Enhanced risk"));
+        assert_eq!(point.feature_index, Some(0));
+        assert_eq!(layer.at(0.0, 0.0).category_code, Some("SLGT"));
+        assert_eq!(layer.at(6.0, 0.0).category_code, Some("TSTM"));
+        assert_eq!(layer.at(9.0, 0.0).category, None);
+    }
+
+    #[test]
+    fn category_can_come_from_the_secondary_label() {
+        for (description, expected) in [
+            ("SLGT", "SLGT"),
+            ("General Thunderstorms Risk", "TSTM"),
+            ("Enhanced Risk of Severe Thunderstorms", "ENH"),
+        ] {
+            let mut feature = contour("", 1, None);
+            feature["properties"]["LABEL2"] = description.into();
+            let layer = parsed_layer(OutlookKind::Categorical, vec![feature]).unwrap();
+            assert_eq!(layer.at(0.0, 0.0).category_code, Some(expected));
+        }
+    }
+
+    #[test]
+    fn probability_and_conditional_intensity_are_independent_at_the_point() {
+        let layer = parsed_layer(
+            OutlookKind::Tornado,
+            vec![
+                contour("CIG2", 1, None),
+                contour("0.10", 2, None),
+                contour("0.02", 5, None),
+                contour("CIG1", 3, None),
+            ],
+        )
+        .unwrap();
+        let inner = layer.at(0.0, 0.0);
+        assert_eq!((inner.percent, inner.feature_index), (Some(10), Some(1)));
+        assert_eq!(
+            inner.intensity.as_deref(),
+            Some("Conditional intensity group 2")
+        );
+        let outer = layer.at(4.0, 0.0);
+        assert_eq!((outer.percent, outer.intensity), (Some(2), None));
+        assert_eq!(layer.at(6.0, 0.0).percent, None);
+        for label in ["CIG4", "unknown", "NaN", "-0.05", "5"] {
+            assert!(parsed_layer(OutlookKind::Tornado, vec![contour(label, 3, None)]).is_err());
+        }
+    }
+
+    #[test]
+    fn empty_operational_outlook_retains_issuance_and_official_all_area_statement() {
+        let mut empty = contour("Less Than 2% All Areas", 1, None);
+        empty["geometry"] = serde_json::json!({"type":"GeometryCollection","geometries":[]});
+        let layer = parsed_layer(OutlookKind::Tornado, vec![empty.clone()]).unwrap();
+        assert!(layer.features.is_empty());
+        assert_eq!(layer.area_status.as_deref(), Some("Less Than 2% All Areas"));
+        let point = layer.at(-96.61, 33.64);
+        assert_eq!(point.area_status.as_deref(), Some("Less Than 2% All Areas"));
+        assert_eq!(point.percent, None);
+        let actual = layer.issuance.as_ref().unwrap();
+        assert_eq!(actual.issued.to_rfc3339(), "2026-12-04T17:30:00+00:00");
+        let other = contour("0.05", 3, None);
+        let matching = parsed_layer(OutlookKind::Tornado, vec![other.clone()]).unwrap();
+        assert!(actual.same_cycle(matching.issuance.as_ref().unwrap()));
+        empty["properties"]["ISSUE"] = "202612040800".into();
+        let earlier = parsed_layer(OutlookKind::Tornado, vec![empty.clone()]).unwrap();
+        assert!(!actual.same_cycle(earlier.issuance.as_ref().unwrap()));
+        assert!(parsed_layer(OutlookKind::Tornado, vec![other, empty]).is_err());
     }
 
     #[test]
