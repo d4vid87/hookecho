@@ -5,7 +5,7 @@ const STORE_NAME = 'web-push';
 const NWS = 'https://api.weather.gov/alerts/active?event=Tornado%20Warning,Severe%20Thunderstorm%20Warning';
 const LEASE = 90 * 24 * 60 * 60 * 1000;
 const MAX_DEVICES = 1200; // shortcut: one pilot Durable Object, shard if this capacity is reached.
-const MAX_DELIVERIES = 100; // Leave room for Cloudflare subrequest and runtime limits.
+const MAX_DELIVERIES = 40; // Leave room for the NWS fetch within Workers Free subrequest limits.
 const SEND_TTL = 90;
 const SNAPSHOT_AGE = 150000;
 const headers = {'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff'};

@@ -34,6 +34,23 @@ import Base from "../layouts/Base.astro";
         following your position on the map. Map and forecast requests use the area you view.
       </p>
 
+      <h2>Saved-place Web Push alerts</h2>
+      <p>
+        If you enable browser notifications for a saved place, HookEcho’s Cloudflare Worker
+        stores its exact coordinates, your browser’s subscription endpoint and encryption keys,
+        and a hash of the token your browser uses to manage the subscription. The Worker checks
+        official NWS warnings against the saved coordinates on Cloudflare and sends encrypted
+        notifications through your browser’s push provider. Place nicknames stay on your device.
+      </p>
+      <p>
+        Turning off notifications for a place or removing it clears its alert settings on your
+        device immediately and on Cloudflare when HookEcho reconnects. Turning off alerts for
+        the last place removes the browser subscription and the record on Cloudflare.
+        The Worker also removes subscriptions that expire, are reported as invalid by the push
+        provider, or go 90 days without a browser refresh. Clearing browser data or revoking
+        notification permission may leave the record until one of those conditions applies.
+      </p>
+
       <h2>This website</h2>
       <p>These services may receive requests when you use the website:</p>
       <ul>
