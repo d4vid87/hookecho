@@ -1,18 +1,14 @@
-//! Map-anchored warning and storm-cell details and point arrival estimates.
+//! Map-anchored storm-cell details and point arrival estimates.
 
 use super::{DisplayedOverlayFrame, HookEchoApp, MapTool, PaneOverlay};
 use crate::{
     geo::arrival_eta_min,
     render::mercator::{lonlat_to_world, Camera},
-    timefmt::{fmt_clock, fmt_date_clock},
-    ui::warning_window,
+    timefmt::fmt_clock,
 };
 use chrono::{DateTime, Duration, Utc};
 use egui::{Color32, Pos2, Rect, Stroke, Vec2};
-use wxdata::{
-    level3::Cell,
-    overlay::{AlertInfo, FeatureKind},
-};
+use wxdata::{level3::Cell, overlay::FeatureKind};
 
 #[derive(Default)]
 pub(super) struct StormInspector {
@@ -23,7 +19,6 @@ pub(super) struct StormInspector {
 
 struct Selection {
     pane: usize,
-    anchor: [f64; 2],
     source: Source,
 }
 
@@ -33,27 +28,25 @@ enum Source {
 }
 
 impl StormInspector {
-    pub(super) fn select_warning(&mut self, pane: usize, anchor: [f64; 2], info: &AlertInfo) {
-        self.select(pane, anchor, Source::Warning(info.event_key()));
-    }
-
-    pub(super) fn select_cell(&mut self, pane: usize, station: &str, cell: &Cell) {
-        self.select(
-            pane,
-            [cell.lon, cell.lat],
-            Source::Cell {
-                station: station.to_owned(),
-                id: cell.id.clone(),
-            },
-        );
-    }
-
-    fn select(&mut self, pane: usize, anchor: [f64; 2], source: Source) {
+    pub(super) fn pick_warning_arrival(&mut self, pane: usize, event: String) {
         *self = Self {
             selection: Some(Selection {
                 pane,
-                anchor,
-                source,
+                source: Source::Warning(event),
+            }),
+            picking: true,
+            ..Self::default()
+        };
+    }
+
+    pub(super) fn select_cell(&mut self, pane: usize, station: &str, cell: &Cell) {
+        *self = Self {
+            selection: Some(Selection {
+                pane,
+                source: Source::Cell {
+                    station: station.to_owned(),
+                    id: cell.id.clone(),
+                },
             }),
             ..Self::default()
         };
@@ -72,7 +65,17 @@ impl StormInspector {
     }
 
     pub(super) fn cancel_pick(&mut self) -> bool {
-        std::mem::take(&mut self.picking)
+        let was_picking = std::mem::take(&mut self.picking);
+        if was_picking
+            && self.target.is_none()
+            && self
+                .selection
+                .as_ref()
+                .is_some_and(|selection| matches!(&selection.source, Source::Warning(_)))
+        {
+            self.selection = None;
+        }
+        was_picking
     }
 
     pub(super) fn place_target(&mut self, pane: usize, ll: [f64; 2]) -> bool {
@@ -141,19 +144,6 @@ fn estimate(
         .ok_or("Point is outside the projected path or its valid time.")
 }
 
-pub(super) fn cards_for_hits(
-    hits: &[&wxdata::overlay::GeoFeature],
-) -> Vec<warning_window::WarnCard> {
-    let mut seen = std::collections::HashSet::new();
-    let mut cards: Vec<_> = hits
-        .iter()
-        .filter(|f| f.alert.as_ref().is_some_and(|info| seen.insert(&info.id)))
-        .filter_map(|f| warning_window::WarnCard::from_feature(f))
-        .collect();
-    warning_window::sort_cards(&mut cards);
-    cards
-}
-
 impl HookEchoApp {
     pub(super) fn storm_inspector_available(&self, rect: Rect) -> bool {
         !self.embed && rect.width() >= 180.0 && rect.height() >= 220.0
@@ -181,7 +171,6 @@ impl HookEchoApp {
         let view = &self.views[idx];
         let tz = self.settings.tz_for(view.site.as_deref());
         let time = |value| fmt_clock(value, tz, false);
-        let mut bulletin = false;
         let mut cell_details = None;
         let mut close = false;
         let mut arm = false;
@@ -210,17 +199,6 @@ impl HookEchoApp {
             }
             _ => None,
         };
-        if warning.is_none() && cell.is_none() && !picking && picked.is_none() {
-            return;
-        }
-        let point = picked
-            .or_else(|| cell.map(|c| [c.lon, c.lat]))
-            .unwrap_or(selection.anchor);
-        let (x, y) = cam.world_to_screen(
-            lonlat_to_world(point[0], point[1]),
-            (rect.width(), rect.height()),
-        );
-        let anchor = rect.min + Vec2::new(x, y);
         let ctx = painter.ctx();
         let compact = super::chrome::compact(ctx);
         let width = (rect.width() - 24.0).min(288.0);
@@ -228,6 +206,14 @@ impl HookEchoApp {
         let card_at = if picking {
             rect.center_top() + Vec2::new(-width * 0.5, 92.0)
         } else {
+            let Some(point) = picked.or_else(|| cell.map(|c| [c.lon, c.lat])) else {
+                return;
+            };
+            let (x, y) = cam.world_to_screen(
+                lonlat_to_world(point[0], point[1]),
+                (rect.width(), rect.height()),
+            );
+            let anchor = rect.min + Vec2::new(x, y);
             if !rect.contains(anchor) {
                 return;
             }
@@ -279,8 +265,6 @@ impl HookEchoApp {
                 ui.horizontal(|ui| {
                     ui.strong(if picking || picked.is_some() {
                         "Storm arrival"
-                    } else if let Some(info) = warning.and_then(|f| f.alert.as_ref()) {
-                        &info.event
                     } else {
                         "Storm cell"
                     });
@@ -331,47 +315,6 @@ impl HookEchoApp {
                                     egui::Button::new("Choose another point"),
                                 )
                                 .clicked();
-                        } else if let Some(feature) = warning {
-                            let info = feature.alert.as_ref().expect("selected by alert key");
-                            if !info.area.is_empty() {
-                                ui.label(&info.area);
-                            }
-                            if let Some(end) = info.expires {
-                                ui.label(format!("Until {}", fmt_date_clock(end, tz)));
-                            }
-                            for tag in [&info.tornado_detection, &info.damage_threat]
-                                .into_iter()
-                                .flatten()
-                            {
-                                ui.label(tag);
-                            }
-                            if let Some(size) = info.max_hail_in {
-                                ui.label(format!("Hail up to {size:.2} in"));
-                            }
-                            if let Some(wind) = &info.max_wind {
-                                ui.label(format!("Wind up to {wind}"));
-                            }
-                            if feature.kind == FeatureKind::Warning {
-                                arm = ui
-                                    .add_sized(
-                                        [width - 30.0, row],
-                                        egui::Button::new("Estimate arrival here"),
-                                    )
-                                    .clicked();
-                            }
-                            if ui
-                                .add_sized(
-                                    [width - 30.0, row],
-                                    egui::Button::new(if live {
-                                        "Read official bulletin"
-                                    } else {
-                                        "Read archived details"
-                                    }),
-                                )
-                                .clicked()
-                            {
-                                bulletin = true;
-                            }
                         } else if let Some(cell) = cell {
                             ui.small(format!(
                                 "Cell {} · Radar storm-cell tracking (SCIT)",
@@ -416,30 +359,6 @@ impl HookEchoApp {
             });
         });
         self.mobile_occlusion.push(response.response.rect);
-        if bulletin {
-            let (before, after) = self.overlays.split_at(self.alert_overlay_index);
-            let features = crate::field_atlas::Features([before, &overlay.alerts, after]);
-            let [lon, lat] = selection.anchor;
-            let cards = cards_for_hits(&wxdata::overlay::hit_all(features.iter(), lon, lat));
-            let selected = warning
-                .and_then(|f| f.alert.as_ref())
-                .and_then(|info| cards.iter().position(|card| card.info.id == info.id));
-            if let Some(card) = selected.and_then(|i| cards.get(i)) {
-                self.active = idx;
-                if live {
-                    self.acknowledge_local_warning(&card.info.event_key());
-                }
-                self.warning_popup = Some(warning_window::AlertMargin::Bulletin(
-                    warning_window::WarningPopup {
-                        cards,
-                        selected,
-                        live,
-                        ended: false,
-                    },
-                ));
-                close = true;
-            }
-        }
         if let Some(cell) = cell_details {
             self.active = idx;
             self.cell_popup = Some(cell);
@@ -458,6 +377,16 @@ impl HookEchoApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn canceling_warning_arrival_clears_the_pending_selection() {
+        let mut inspector = StormInspector::default();
+        inspector.pick_warning_arrival(1, "tornado".into());
+        assert!(inspector.is_picking(1));
+        assert!(!inspector.place_target(0, [-97.0, 33.0]));
+        assert!(inspector.cancel_pick());
+        assert!(!inspector.has_selection());
+    }
 
     #[test]
     fn arrival_uses_motion_time_and_requires_a_forward_fresh_target() {

@@ -54,6 +54,17 @@ pub fn sort_cards(cards: &mut [WarnCard]) {
     });
 }
 
+pub(crate) fn cards_for_hits(hits: &[&GeoFeature]) -> Vec<WarnCard> {
+    let mut seen = std::collections::HashSet::new();
+    let mut cards: Vec<_> = hits
+        .iter()
+        .filter(|f| f.alert.as_ref().is_some_and(|info| seen.insert(&info.id)))
+        .filter_map(|f| WarnCard::from_feature(f))
+        .collect();
+    sort_cards(&mut cards);
+    cards
+}
+
 #[derive(Default)]
 pub(crate) enum MarginAction {
     #[default]
@@ -62,6 +73,7 @@ pub(crate) enum MarginAction {
     AllAlerts,
     ShowArea(Bounds),
     OpenBulletin(String),
+    EstimateArrival(String),
     AlertControls,
 }
 
@@ -461,6 +473,18 @@ fn content(ui: &mut Ui, popup: &mut WarningPopup, tz: Option<Tz>) -> MarginActio
                             popup.selected = None;
                         }
                         bulletin_body(ui, &card.info, tz);
+                        if popup.live
+                            && !popup.ended
+                            && card.kind == FeatureKind::Warning
+                            && card.info.motion.is_some()
+                            && card.info.expires.is_none_or(|expires| expires > chrono::Utc::now())
+                            && ui
+                                .add(egui::Button::new("Estimate arrival here").min_size(egui::vec2(0.0, minimum)))
+                                .named("Estimate arrival here")
+                                .clicked()
+                        {
+                            action = MarginAction::EstimateArrival(card.info.event_key());
+                        }
                     });
             });
         Frame::new()
@@ -673,8 +697,9 @@ mod tests {
             ("Special Weather Statement", FeatureKind::Statement, 390.0),
         ] {
             let ctx = egui::Context::default();
+            let can_estimate = kind == FeatureKind::Warning;
             let mut popup = WarningPopup {
-                live: false,
+                live: can_estimate,
                 ended: false,
                 selected: Some(0),
                 cards: vec![WarnCard {
@@ -696,7 +721,12 @@ mod tests {
                         tornado_detection: None,
                         damage_threat: None,
                         source: None,
-                        motion: None,
+                        motion: can_estimate.then(|| {
+                            wxdata::alerts::parse_motion(
+                                "2026-12-05T22:30:00Z...storm...234DEG...52KT...3540,9012",
+                            )
+                            .unwrap()
+                        }),
                         references: Vec::new(),
                         nws_inline: false,
                         vtec: None,
@@ -746,6 +776,7 @@ mod tests {
             assert!(labels.contains("Expires"), "{labels}");
             assert!(labels.contains("Show on map"), "{labels}");
             assert!(labels.contains("Read aloud"), "{labels}");
+            assert_eq!(labels.contains("Estimate arrival here"), can_estimate, "{labels}");
         }
     }
 

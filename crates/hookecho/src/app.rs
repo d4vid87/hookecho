@@ -12227,11 +12227,18 @@ impl HookEchoApp {
             }
         };
         self.mobile_occlusion.extend(sheet);
+        let handled = !matches!(action, Action::None);
         match action {
             Action::None => {}
             Action::Close => self.warning_popup = None,
             Action::AllAlerts => self.open_station_alerts(),
             Action::OpenBulletin(ref id) => self.open_alert_popup(id),
+            Action::EstimateArrival(event) => {
+                self.warning_popup = None;
+                self.cancel_velocity_pin_pick();
+                self.tool = MapTool::Interrogate;
+                self.storm_inspector.pick_warning_arrival(self.active, event);
+            }
             Action::AlertControls => {
                 self.warning_popup = None;
                 self.close_station_inspector(root.ctx(), false);
@@ -12257,7 +12264,7 @@ impl HookEchoApp {
                 }
             }
         }
-        if !matches!(action, Action::None) {
+        if handled {
             root.ctx().request_repaint();
         }
     }
@@ -17487,19 +17494,10 @@ impl HookEchoApp {
                                     let (before, after) = self.overlays.split_at(self.alert_overlay_index);
                                     let features = crate::field_atlas::Features([before, &pane_overlay.alerts, after]);
                                     let hits = overlay::hit_all(features.iter(), lon, lat);
-                                    let cards = storm_inspector::cards_for_hits(&hits);
-                                    let compact = self.storm_inspector_available(prect) && cards.first().is_some_and(|card| {
-                                        pane_overlay.alerts.iter().any(|feature| feature.alert.as_ref()
-                                            .is_some_and(|info| info.id == card.info.id))
-                                    });
-                                    if let Some(card) = cards.first().filter(|_| compact) {
+                                    let cards = ui::warning_window::cards_for_hits(&hits);
+                                    if !cards.is_empty() {
                                         self.detail = None;
                                         self.cell_popup = None;
-                                        self.warning_popup = None;
-                                        self.storm_inspector.select_warning(idx, [lon, lat], &card.info);
-                                        ctx.request_repaint();
-                                    } else if !cards.is_empty() {
-                                        self.detail = None;
                                         self.warning_popup =
                                             Some(ui::warning_window::AlertMargin::Bulletin(ui::warning_window::WarningPopup {
                                                 cards,
