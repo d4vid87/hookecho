@@ -146,11 +146,7 @@ impl HookEchoApp {
         }
     }
     pub(crate) fn priority_time(&self) -> chrono::DateTime<Utc> {
-        if self.archive_bucket().is_some() {
-            self.placefile_clock().unwrap_or_else(Utc::now)
-        } else {
-            Utc::now()
-        }
+        self.archive_warning_frame().warning_time()
     }
     pub(crate) fn map_alert_visible(&self, feature: &GeoFeature, at: chrono::DateTime<Utc>) -> bool {
         alerts::event_enabled(&feature.title, &self.settings.optional_alert_events)

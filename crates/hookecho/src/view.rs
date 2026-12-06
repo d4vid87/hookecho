@@ -251,6 +251,10 @@ impl Volume {
 
     pub fn cancel_display_jobs(&mut self) { self.pending_display.clear(); }
 
+    pub(crate) fn cached_display_sweep(&self, key: BinnedKey) -> Option<&BinnedSweep> {
+        self.binned.peek(&key).map(Arc::as_ref)
+    }
+
     /// A cache miss starts one background job; the caller keeps its last GPU image until ready.
     pub fn prepare_display(
         &mut self,

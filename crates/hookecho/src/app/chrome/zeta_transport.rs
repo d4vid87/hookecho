@@ -459,12 +459,14 @@ impl HookEchoApp {
                             }
                             if zeta_button(ui, ph::MAP_PIN, "Set chase location", self.tool == MapTool::Chase).clicked() { action = Some(PaletteAction::Tool(MapTool::Chase)); }
                             if zeta_button(ui, ph::CROSSHAIR, "Inspect radar value", self.tool == MapTool::Interrogate).clicked() { action = Some(PaletteAction::Tool(MapTool::Interrogate)); }
+                            if zeta_button(ui, ph::MAGNIFYING_GLASS_PLUS, "Zoom to area", self.tool == MapTool::BoxZoom).clicked() { action = Some(PaletteAction::Tool(MapTool::BoxZoom)); }
                             if let Some(shortcut) = self.transport_shortcuts(ui) { action = Some(shortcut); }
                                 self.radar_opacity_menu(ui);
                             if zeta_button(ui, ph::STACK, "Layers", self.panel_open && self.panel_section == PanelSection::Overlays).clicked() { show_layers = true; }
                             if zeta_button(ui, ph::RULER, "Measure distance and bearing", self.tool == MapTool::Measure).clicked() { action = Some(PaletteAction::Tool(MapTool::Measure)); }
                             if zeta_button(ui, ph::PATH, "Draw a manual storm track", self.tool == MapTool::StormTrack).clicked() { action = Some(PaletteAction::Tool(MapTool::StormTrack)); }
                             if zeta_button(ui, ph::PENCIL_SIMPLE, "Draw on the map", self.tool == MapTool::Draw).clicked() { action = Some(PaletteAction::Tool(MapTool::Draw)); }
+                            self.velocity_pin_menu(ui);
                         });
 
                         if let Some(gap) = comparison_gap {
@@ -509,14 +511,16 @@ impl HookEchoApp {
                                     for (label, selected, tool) in [
                                         ("Set chase location", self.tool == MapTool::Chase, MapTool::Chase),
                                         ("Inspect radar value", self.tool == MapTool::Interrogate, MapTool::Interrogate),
+                                        ("Zoom to area", self.tool == MapTool::BoxZoom, MapTool::BoxZoom),
                                         ("Measure distance and bearing", self.tool == MapTool::Measure, MapTool::Measure),
                                         ("Draw a manual storm track", self.tool == MapTool::StormTrack, MapTool::StormTrack),
                                         ("Draw on the map", self.tool == MapTool::Draw, MapTool::Draw),
                                     ] {
-                                        if ui.selectable_label(selected, label).clicked() {
+                                        if ui.selectable_label(selected, label).named_toggle(label, selected).clicked() {
                                             action = Some(PaletteAction::Tool(tool)); ui.close();
                                         }
                                     }
+                                    if self.velocity_pin_menu(ui) { ui.close(); }
                                     if ui.button("Choose outlooks").clicked() { action = Some(PaletteAction::OpenOutlooks); ui.close(); }
                                     if ui.button("Layers").clicked() { show_layers = true; ui.close(); }
                                 }).0.named("Map tools");

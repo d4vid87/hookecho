@@ -53,6 +53,9 @@ impl FeatureKind {
 /// `(deg + 180) % 360`, flipped at draw/ETA time.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct StormMotion {
+    /// Observation time from the motion product, when supplied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_at: Option<chrono::DateTime<chrono::Utc>>,
     /// FROM direction in degrees (meteorological, as issued).
     pub deg: f32,
     /// Speed in knots.

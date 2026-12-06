@@ -278,6 +278,7 @@ impl HookEchoApp {
                         }
                     }
                 } else {
+                    hide |= self.velocity_pin_menu(ui);
                     chosen = self.mobile_more(ui, &entries);
                 }
                 return;
@@ -300,6 +301,9 @@ impl HookEchoApp {
                     ui.visuals_mut().weak_text_color = Some(egui::Color32::from_rgb(160, 185, 204));
                     ui.visuals_mut().widgets.noninteractive.bg_stroke.color = egui::Color32::from_rgb(61, 91, 113);
                 }
+                if !context_bar && section == PanelSection::Tools && settings_page.is_none() {
+                    hide |= self.velocity_pin_menu(ui);
+                }
                 if context_bar && settings_page.is_none() {
                     if split_library {
                         ui.label(egui::RichText::new("CATEGORIES AND TOOLS SIDE BY SIDE").size(10.0).color(egui::Color32::from_rgb(140, 172, 204)));
@@ -316,6 +320,9 @@ impl HookEchoApp {
                     ui.add_space(10.0);
                     if all_controls && !split_library && ui.button("‹ Back to focused menu").clicked() { all_controls = false; }
                     if !all_controls && matches!(section, PanelSection::Overlays | PanelSection::Tools) {
+                        if section == PanelSection::Tools && !self.settings.radar_workspace {
+                            hide |= self.velocity_pin_menu(ui);
+                        }
                         chosen = ui::layers_panel::context_catalog(ui, &entries, section == PanelSection::Tools, accent);
                         ui.separator();
                         ui.horizontal_wrapped(|ui| {

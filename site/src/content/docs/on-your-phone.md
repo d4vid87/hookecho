@@ -27,6 +27,8 @@ leaving HookEcho.
 
 - **Long-press** the map to inspect what's under your finger.
 - **Double-tap and drag** up or down to zoom with one hand.
+- **Other views & tools → Zoom to area** lets you frame a storm. Press on its
+  center, drag outward with one finger, and lift to zoom.
 - **Open Other views & tools → Analysis** to use presets and linked panes. Pane tabs show
   one map at a time on a phone. Tap **Back to Radar** to restore your radar view.
 - The app buzzes on scrubber ticks, sheet snaps, and new warnings.

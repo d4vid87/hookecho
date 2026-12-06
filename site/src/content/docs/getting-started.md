@@ -55,6 +55,11 @@ products, layers, tools, and places. <kbd>Escape</kbd> closes search or the menu
 Drag to pan, scroll to zoom. On a trackpad, pinch to zoom and swipe sideways to
 pan; on a touchscreen, two fingers do both.
 
+To frame a storm, hold <kbd>Shift</kbd>, press on the storm, and drag outward.
+Release to fit the outlined area to the map. Press <kbd>Esc</kbd> to cancel.
+You can also choose **Tools → Zoom to area** and use the same drag with a
+mouse or one finger. After you zoom, dragging pans the map again.
+
 ## Save the places you care about
 
 Search a place in the panel and the map flies there, with a **Save marker**

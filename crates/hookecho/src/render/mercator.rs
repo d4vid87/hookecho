@@ -167,6 +167,49 @@ impl Camera {
         };
     }
 
+    /// Fit a pane-local screen rectangle around its geographic midpoint, preserving projection.
+    pub(crate) fn box_zoom_target(&self, rect: egui::Rect, vp: (f32, f32)) -> Option<Self> {
+        if !rect.is_finite() || !vp.0.is_finite() || !vp.1.is_finite() || vp.0 <= 0.0 || vp.1 <= 0.0 {
+            return None;
+        }
+        let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(vp.0, vp.1));
+        let rect = rect.intersect(viewport);
+        if rect.width() < 1.0 || rect.height() < 1.0 { return None; }
+        let midpoint = rect.center();
+        let center = self.pick_world((midpoint.x, midpoint.y), vp)?;
+        let mut target = Self { center, ..*self };
+        let scale = (vp.0 as f64 / rect.width() as f64).min(vp.1 as f64 / rect.height() as f64);
+        let mut zoom = (self.zoom + scale.log2()).clamp(-2.0, MAX_ZOOM);
+
+        // The screen-to-ground scale varies with perspective and near the globe's limb.
+        // Reproject the boundary about the new center before committing the fit.
+        if self.globe || self.pitch_deg != 0.0 {
+            let samples = [rect.left_top(), rect.center_top(), rect.right_top(), rect.right_center(),
+                rect.right_bottom(), rect.center_bottom(), rect.left_bottom(), rect.left_center()]
+                .map(|p| self.pick_world((p.x, p.y), vp));
+            let mut fits = |z| {
+                target.zoom = z;
+                samples.iter().flatten().all(|&world| {
+                    let (x, y) = target.world_to_screen(world, vp);
+                    viewport.contains(egui::pos2(x, y))
+                })
+            };
+            if !fits(zoom) {
+                let mut low = self.zoom;
+                let mut high = zoom;
+                if !fits(low) { return None; }
+                for _ in 0..22 {
+                    let mid = (low + high) / 2.0;
+                    if fits(mid) { low = mid; } else { high = mid; }
+                }
+                zoom = low;
+            }
+        }
+        target.zoom = zoom;
+        target.settle(vp);
+        Some(target)
+    }
+
     /// Zoom toward a screen point (cursor) so that world point stays under the cursor.
     pub fn zoom_at(&mut self, delta: f64, cursor_px: (f32, f32), viewport_px: (f32, f32)) {
         if self.globe {

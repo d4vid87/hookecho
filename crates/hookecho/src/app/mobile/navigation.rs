@@ -442,6 +442,7 @@ impl HookEchoApp {
             }
             "markers" => self.apply_palette(PaletteAction::OpenWindow(AppWindow::Markers), ctx),
             "forecast" => self.apply_palette(PaletteAction::Tool(MapTool::Forecast), ctx),
+            "box_zoom" => self.apply_palette(PaletteAction::Tool(MapTool::BoxZoom), ctx),
             "storms" => self.apply_palette(PaletteAction::OpenWindow(AppWindow::StormTable), ctx),
             "settings" => self.apply_palette(PaletteAction::OpenWindow(AppWindow::Settings), ctx),
             "help" => self.apply_palette(PaletteAction::OpenWindow(AppWindow::Help), ctx),
@@ -461,6 +462,14 @@ impl HookEchoApp {
     ) -> Option<PaletteAction> {
         let mut action = None;
         ui.spacing_mut().interact_size.y = 48.0;
+        let box_zoom = self.tool == MapTool::BoxZoom;
+        if ui
+            .add_sized([ui.available_width(), 48.0], egui::Button::new("Zoom to area").selected(box_zoom))
+            .named_toggle("Zoom to area", box_zoom)
+            .clicked()
+        {
+            return Some(PaletteAction::Tool(MapTool::BoxZoom));
+        }
         if ui
             .button(if self.analyst_open {
                 "Analyst layout and presets"

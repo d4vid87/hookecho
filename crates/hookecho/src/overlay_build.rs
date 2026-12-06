@@ -72,14 +72,21 @@ mod rainfall_border_tests {
     }
 
     #[test]
-    fn interactive_warning_overlays_do_not_tint_the_radar() {
+    fn interactive_warning_gpu_geometry_contains_only_the_faint_tornado_fill() {
         use crate::settings::Theme;
         let mut warning = square("Tornado Warning");
         warning.kind = FeatureKind::Warning;
-        let features = std::slice::from_ref(&warning);
-        for theme in [Theme::Dark, Theme::HighContrast] {
-            let mesh = build_map_with_theme(features, 9.0, theme, 0.0);
-            assert!(mesh.indices.is_empty());
+        for (theme, alpha) in [(Theme::Dark, 15), (Theme::HighContrast, 30)] {
+            let mesh = build_map_with_theme(std::slice::from_ref(&warning), 9.0, theme, 0.0);
+            assert_eq!(mesh.indices.len(), 6, "the square needs only two fill triangles");
+            assert!(mesh.vertices.iter().all(|vertex| vertex.color == color([224, 0, 2, alpha])));
+        }
+        for event in ["Severe Thunderstorm Warning", "Flash Flood Warning"] {
+            warning.title = event.into();
+            for theme in [Theme::Dark, Theme::HighContrast] {
+                let mesh = build_map_with_theme(std::slice::from_ref(&warning), 9.0, theme, 0.0);
+                assert!(mesh.indices.is_empty(), "{event} has no GPU fill or stroke");
+            }
         }
     }
 

@@ -17,7 +17,7 @@ try {
   const inputSession=await page.createCDPSession();
   // Await delivery so Chromium cannot coalesce queued wheel events during a slow frame.
   const wheelSequence=async()=>{for(let i=0;i<40;i++){await inputSession.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:450,y:350,deltaX:0,deltaY:i<20?-24:24});await wait(50)}};
-  await page.setViewport({width:1440,height:1000,deviceScaleFactor:1});await page.setBypassServiceWorker(true);
+  await page.setViewport({width:1440,height:1000,deviceScaleFactor:1,hasTouch:name==='warm'});await page.setBypassServiceWorker(true);
   page.on('pageerror',e=>report.errors.push(e.message));
   const pending=new Map();
   const vectorResponse=async url=>{
@@ -89,11 +89,53 @@ try {
    report.drag={coastFrames:coast.length,movedAfterRelease:coast.some(f=>Math.abs(f[4]-coast[0][4])>1e-8)};
    await fs.writeFile(out+'/drag-trace.json',JSON.stringify(drag));
   }
+  if (name === 'warm' && process.env.EXPECT_MOTION === '1') {
+   const x = 520, y = 385, halfHeight = 74;
+   const latestCamera = () => page.evaluate(() => __hookechoMapTrace.frames.at(-1).slice(3, 8));
+   async function selectBox() {
+    await page.mouse.move(x, y);
+    await page.keyboard.down('Shift');
+    await page.mouse.down();
+    await wait(150);
+    const before = await latestCamera();
+    await page.mouse.move(x, y + halfHeight, {steps: 6});
+    await wait(150);
+    assert.deepEqual(await latestCamera(), before, 'box preview must leave the camera in place');
+    return before;
+   }
+   const cancelled = await selectBox();
+   await page.keyboard.press('Escape');
+   await page.mouse.up();
+   await page.keyboard.up('Shift');
+   await wait(250);
+   assert.deepEqual(await latestCamera(), cancelled, 'Escape must discard the selection');
+   const [zoom, worldX, worldY, w, h] = await selectBox();
+   const targetZoom = zoom + Math.log2(h / (2 * halfHeight));
+   const mapTop = page.viewport().height - 8 - h;
+   const scale = 256 * 2 ** zoom;
+   const center = [worldX + (x - 8 - w / 2) / scale, worldY + (y - mapTop - h / 2) / scale];
+   await page.mouse.up();
+   await page.keyboard.up('Shift');
+   await page.waitForFunction(z => Math.abs(__hookechoMapTrace.frames.at(-1)[3] - z) < 1e-5,
+     {timeout: 8000}, targetZoom);
+   const [, finalX, finalY] = await latestCamera();
+   assert(Math.hypot(finalX - center[0], finalY - center[1]) * 256 * 2 ** targetZoom < 0.5,
+     'box zoom must center the original press within half a pixel');
+  }
   if(name==='warm') {
    await page.evaluate(()=>{globalThis.__hookechoMapTrace={version:1,frames:[],dropped:0};});
    await inputSession.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
-   await inputSession.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:550,y:400,id:1},{x:650,y:400,id:2}]});await wait(80);
-   await inputSession.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:530,y:400,id:1},{x:670,y:400,id:2}]});await wait(80);
+   const fingers = spread => [{x:550-spread,y:400,id:1},{x:650+spread,y:400,id:2}];
+   async function touch(type, touchPoints) {
+    await inputSession.send('Input.dispatchTouchEvent',{type,touchPoints});
+    const count = await page.evaluate(()=>__hookechoMapTrace.frames.length);
+    await page.waitForFunction(n=>__hookechoMapTrace.frames.length>n,{timeout:5000},count);
+   }
+   await touch('touchStart', fingers(0).slice(0,1));
+   await touch('touchStart', fingers(0));
+   for(const spread of [8,20,32]) await touch('touchMove', fingers(spread));
+   await page.waitForFunction(()=>__hookechoMapTrace.frames.some(f=>Math.abs(f[9]-1)>0.01
+    && Math.abs(f[3]-__hookechoMapTrace.frames[0][3])>0.01),{timeout:5000});
    const beforeEnd=await page.evaluate(()=>__hookechoMapTrace.frames);
    await inputSession.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await wait(300);
    report.pinch={reactedBeforeRelease:beforeEnd.some(f=>Math.abs(f[9]-1)>0.01&&Math.abs(f[3]-beforeEnd[0][3])>0.01)};

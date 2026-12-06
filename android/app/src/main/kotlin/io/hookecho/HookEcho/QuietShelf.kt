@@ -53,6 +53,7 @@ private fun actions(section: String, site: String, product: String, alerts: Int)
         ShelfAction("Alert rules", "Choose warning types and sounds", "⚙", "alert_rules")
     )
     else -> listOf(
+        ShelfAction("Zoom to area", "Start on the storm, drag outward, then release", "⊞", "box_zoom"),
         ShelfAction("Custom locations", "Home, Work, Car and saved places", "⌂", "markers"),
         ShelfAction("Point forecast", "Tap a place on the map", "⊕", "forecast"),
         ShelfAction("Storm attributes", "Cell strength and motion", "↗", "storms"),

@@ -46,7 +46,7 @@ const state = {
   keys: [], // the loop's S3 keys, so a refresh can tell what it already has
   playing: true,
   loading: false,
-  warnings: [], // [{ event, rings }] already filtered to the current view
+  warnings: [], // [{ event, rings, paint }] already filtered and ordered for the current view
 };
 
 // The bytes behind `state.keys`. A new scan lands every four to six minutes and the loop
@@ -321,11 +321,14 @@ async function loadLoop(sourceChanged = false) {
 
 // One national query, filtered here. A per-site point query would only return warnings covering
 // the radar itself and miss every one in the corner of the view, which is most of them.
-const WARN_COLOR = {
-  "Tornado Warning": "#ff4d4d",
-  "Severe Thunderstorm Warning": "#ffd24d",
-  "Flash Flood Warning": "#4dd97a",
+const WARN_PAINT = {
+  "Flash Flood Warning": { color: "#49ae42", width: 5, order: 1 },
+  "Severe Thunderstorm Warning": { color: "#efc332", width: 5, order: 2 },
+  "Tornado Warning": { color: "#e00002", width: 9, order: 3, fill: "#e000020f" },
 };
+const EMERGENCY_PAINT = { color: "#ff2fe1", width: 10, order: 4, divider: 2 };
+const OTHER_WARN_PAINT = { color: "#ffffff", width: 3, order: 0 };
+const WARNING_INK = "#070e15";
 
 function viewBounds() {
   const c = el("radar");
@@ -365,9 +368,13 @@ async function loadWarnings() {
         if (hit) rings.push(ring);
       }
     }
-    if (rings.length) kept.push({ event: f.properties.event, rings });
+    if (rings.length) {
+      const { event, headline, description } = f.properties;
+      const emergency = [headline, description].some((text) => /TORNADO EMERGENCY|FLASH FLOOD EMERGENCY/i.test(text ?? ""));
+      kept.push({ event, rings, paint: emergency ? EMERGENCY_PAINT : WARN_PAINT[event] ?? OTHER_WARN_PAINT });
+    }
   }
-  state.warnings = kept;
+  state.warnings = kept.sort((a, b) => a.paint.order - b.paint.order);
   drawWarnings();
 }
 
@@ -378,11 +385,12 @@ function drawWarnings() {
   const z = state.zoom;
   const left = lonToX(state.site.lon, z) - c.width / 2;
   const top = latToY(state.site.lat, z) - c.height / 2;
-  g.lineWidth = 2;
+  const scale = Math.max(0.6, Math.min(1, Math.min(c.width, c.height) / 520));
+  g.lineJoin = "round";
   for (const wrn of state.warnings) {
-    g.strokeStyle = WARN_COLOR[wrn.event] ?? "#ffffff";
+    const { color, width, fill, divider } = wrn.paint;
+    g.beginPath();
     for (const ring of wrn.rings) {
-      g.beginPath();
       ring.forEach(([lon, lat], i) => {
         const x = lonToX(lon, z) - left;
         const y = latToY(lat, z) - top;
@@ -390,6 +398,20 @@ function drawWarnings() {
         else g.lineTo(x, y);
       });
       g.closePath();
+    }
+    if (fill) {
+      g.fillStyle = fill;
+      g.fill("evenodd");
+    }
+    g.strokeStyle = WARNING_INK;
+    g.lineWidth = (width + 2) * scale;
+    g.stroke();
+    g.strokeStyle = color;
+    g.lineWidth = width * scale;
+    g.stroke();
+    if (divider) {
+      g.strokeStyle = WARNING_INK;
+      g.lineWidth = divider * scale;
       g.stroke();
     }
   }
@@ -397,7 +419,7 @@ function drawWarnings() {
   for (const wrn of state.warnings) counts.set(wrn.event, (counts.get(wrn.event) ?? 0) + 1);
   const labels = [...counts].flatMap(([event, n], i) => {
     const count = document.createElement("b");
-    count.style.color = WARN_COLOR[event] ?? "#fff";
+    count.style.color = WARN_PAINT[event]?.color ?? "#fff";
     count.textContent = n;
     return [document.createTextNode(i ? " · " : ""), count, document.createTextNode(` ${event.replace(" Warning", "")}`)];
   });

@@ -150,10 +150,13 @@ pub fn category(event: &str) -> Category {
 pub fn parse_motion(desc: &str) -> Option<StormMotion> {
     let mut deg = None;
     let mut kt = None;
+    let mut observed_at = None;
     let mut points = Vec::new();
     for tok in desc.split("...").map(str::trim).filter(|t| !t.is_empty()) {
         let up = tok.to_ascii_uppercase();
-        if let Some(n) = up.strip_suffix("DEG") {
+        if let Ok(at) = chrono::DateTime::parse_from_rfc3339(tok) {
+            observed_at = Some(at.with_timezone(&chrono::Utc));
+        } else if let Some(n) = up.strip_suffix("DEG") {
             deg = n.trim().parse::<f32>().ok().or(deg);
         } else if let Some(n) = up.strip_suffix("KT") {
             kt = n.trim().parse::<f32>().ok().or(kt);
@@ -172,7 +175,7 @@ pub fn parse_motion(desc: &str) -> Option<StormMotion> {
     if points.is_empty() {
         return None;
     }
-    Some(StormMotion { deg, kt, points })
+    Some(StormMotion { observed_at, deg, kt, points })
 }
 
 /// Escalation tier for a warning: 0 plain, 1 CONSIDERABLE, 2 DESTRUCTIVE/observed-tornado,
@@ -897,6 +900,7 @@ mod tests {
     fn parse_motion_single_point() {
         let m =
             parse_motion("2023-03-31T20:30:00-00:00...storm...234DEG...52KT...3540,9012").unwrap();
+        assert_eq!(m.observed_at.unwrap().to_rfc3339(), "2023-03-31T20:30:00+00:00");
         assert_eq!(m.deg, 234.0);
         assert_eq!(m.kt, 52.0);
         assert_eq!(m.points.len(), 1);
@@ -911,6 +915,7 @@ mod tests {
     fn parse_motion_multi_point() {
         let m = parse_motion("...storm...100DEG...20KT...3540,9012 3548,9020").unwrap();
         assert_eq!(m.points.len(), 2);
+        assert_eq!(m.observed_at, None);
     }
 
     #[test]

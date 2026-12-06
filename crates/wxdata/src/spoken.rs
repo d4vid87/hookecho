@@ -456,6 +456,7 @@ pub fn demo_alert() -> AlertInfo {
         damage_threat: Some("CATASTROPHIC".into()),
         source: None,
         motion: Some(crate::overlay::StormMotion {
+            observed_at: None,
             deg: 225.0,
             kt: 40.0,
             points: vec![],

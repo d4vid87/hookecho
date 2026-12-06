@@ -7,8 +7,46 @@
 
 use crate::alerts;
 use crate::overlay::{for_each_feature, polygons_of, AlertInfo, GeoFeature};
+use chrono::{DateTime, TimeDelta, Utc};
 
 const SBW_URL: &str = "https://mesonet.agron.iastate.edu/geojson/sbw.py";
+const SBW_INTERVAL_URL: &str = "https://mesonet.agron.iastate.edu/api/1/vtec/sbw_interval.geojson";
+const WINDOW_SECONDS: i64 = 30 * 60;
+
+pub fn window_start(scan: i64) -> i64 {
+    scan.div_euclid(WINDOW_SECONDS) * WINDOW_SECONDS
+}
+
+struct Revision {
+    feature: GeoFeature,
+    begin: Option<DateTime<Utc>>,
+    end: Option<DateTime<Utc>>,
+}
+
+impl Revision {
+    fn active_at(&self, time: DateTime<Utc>) -> bool {
+        self.begin.is_some_and(|begin| begin <= time) && self.end.is_some_and(|end| time < end)
+    }
+}
+
+/// Polygon revisions spanning one bounded archive request window.
+pub struct WarningWindow {
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    revisions: Vec<Revision>,
+}
+
+impl WarningWindow {
+    pub fn features_at(&self, time: DateTime<Utc>) -> Option<Vec<GeoFeature>> {
+        (self.start <= time && time < self.end).then(|| {
+            self.revisions
+                .iter()
+                .filter(|revision| revision.active_at(time))
+                .map(|revision| revision.feature.clone())
+                .collect()
+        })
+    }
+}
 
 /// Map an IEM `phenomena` code to a human phenomenon name (as used in NWS event strings).
 fn phenomenon(code: &str) -> &'static str {
@@ -26,20 +64,36 @@ fn phenomenon(code: &str) -> &'static str {
 
 /// Parse an IEM `sbw.py` GeoJSON payload into styled warning features.
 pub fn parse(json: &str) -> anyhow::Result<Vec<GeoFeature>> {
+    Ok(revisions(json)?
+        .into_iter()
+        .map(|revision| revision.feature)
+        .collect())
+}
+
+fn revisions(json: &str) -> anyhow::Result<Vec<Revision>> {
     let mut out = Vec::new();
     for_each_feature(json, |geom, props| {
         let get = |k: &str| props.get(k).and_then(|v| v.as_str()).unwrap_or("");
+        let time = |legacy, interval| {
+            get(legacy)
+                .parse::<DateTime<Utc>>()
+                .or_else(|_| get(interval).parse::<DateTime<Utc>>())
+                .ok()
+        };
+        if !matches!(get("significance"), "" | "W") || matches!(get("status"), "CAN" | "UPG") {
+            return;
+        }
         let phenom = get("phenomena");
-        // Storm-based warnings are always warnings; watches/statements aren't polygon-based here.
-        let event = format!("{} Warning", phenomenon(phenom));
+        let event = [get("ps"), get("event_label")]
+            .into_iter()
+            .find(|s| !s.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("{} Warning", phenomenon(phenom)));
         let (kind, rgb) = alerts::event_style(&event);
-        let expires = chrono::DateTime::parse_from_rfc3339(get("expire"))
-            .ok()
-            .map(|d| d.with_timezone(&chrono::Utc));
-        let issue = get("issue");
-        let sent_at = chrono::DateTime::parse_from_rfc3339(issue)
-            .ok()
-            .map(|d| d.with_timezone(&chrono::Utc));
+        let expires = time("expire", "utc_expire");
+        let issue = time("issue", "utc_issue");
+        let begin = time("polygon_begin", "utc_polygon_begin").or(issue);
+        let end = time("polygon_end", "utc_polygon_end").or(expires);
         // eventid arrives as a number or a string depending on the service version.
         let eventid = props
             .get("eventid")
@@ -49,13 +103,31 @@ pub fn parse(json: &str) -> anyhow::Result<Vec<GeoFeature>> {
                     .unwrap_or_else(|| v.to_string())
             })
             .unwrap_or_default();
-        let id = format!("{}-{}-{}-{}", get("wfo"), phenom, eventid, issue);
+        let id = format!(
+            "{}-{}-{}-{}",
+            get("wfo"),
+            phenom,
+            eventid,
+            issue
+                .or(begin)
+                .map(|time| time.to_rfc3339())
+                .unwrap_or_default()
+        );
+        // The point service also exposes max_* tags from the event's lifetime, including later revisions.
+        let headline = match (props.get("is_emergency").and_then(|v| v.as_bool()), phenom) {
+            (Some(true), "TO") => "Tornado Emergency".into(),
+            (Some(true), "FF") => "Flash Flood Emergency".into(),
+            _ if props.get("is_pds").and_then(|v| v.as_bool()) == Some(true) => {
+                format!("Particularly Dangerous Situation {event}")
+            }
+            _ => event.clone(),
+        };
         let detail = format!(
             "{}\n\nWFO: {}\nIssued: {}\nExpires: {}\n\nIEM archive",
-            event,
+            headline,
             get("wfo"),
-            issue,
-            get("expire"),
+            begin.map(|time| time.to_rfc3339()).unwrap_or_default(),
+            expires.map(|time| time.to_rfc3339()).unwrap_or_default(),
         );
         let alert = AlertInfo {
             references: Vec::new(),
@@ -63,23 +135,32 @@ pub fn parse(json: &str) -> anyhow::Result<Vec<GeoFeature>> {
             vtec: None,
             id,
             event: event.clone(),
-            headline: event.clone(),
+            headline,
             // The archive supplies the footprint and issuing office, but no area name.
             area: String::new(),
             description: detail.clone(),
             instruction: String::new(),
-            provenance: Some(crate::overlay::AlertProvenance::new("Iowa Environmental Mesonet", get("wfo"))),
-            sent_at,
+            provenance: Some(crate::overlay::AlertProvenance::new(
+                "Iowa Environmental Mesonet",
+                get("wfo"),
+            )),
+            sent_at: begin,
             expires,
             max_hail_in: None,
             max_wind: None,
-            tornado_detection: None,
-            damage_threat: None,
+            tornado_detection: props
+                .get("tornadotag")
+                .and_then(|v| v.as_str())
+                .map(str::to_owned),
+            damage_threat: ["damagetag", "floodtag_damage"]
+                .into_iter()
+                .find_map(|key| props.get(key).and_then(|v| v.as_str()))
+                .map(str::to_owned),
             source: Some("IEM archive".into()),
             motion: None,
         };
         for poly in polygons_of(geom) {
-            out.push(GeoFeature {
+            let feature = GeoFeature {
                 rings: poly,
                 fill: [rgb[0], rgb[1], rgb[2], 45],
                 stroke: [rgb[0], rgb[1], rgb[2], 235],
@@ -87,6 +168,11 @@ pub fn parse(json: &str) -> anyhow::Result<Vec<GeoFeature>> {
                 title: event.clone(),
                 detail: detail.clone(),
                 alert: Some(alert.clone()),
+            };
+            out.push(Revision {
+                feature,
+                begin,
+                end,
             });
         }
     })?;
@@ -95,17 +181,73 @@ pub fn parse(json: &str) -> anyhow::Result<Vec<GeoFeature>> {
 
 /// Fetch the storm-based warnings valid at `ts` (an RFC3339 UTC instant).
 pub async fn fetch(client: &reqwest::Client, ts: &str) -> anyhow::Result<Vec<GeoFeature>> {
-    let body = client
-        .get(crate::net::fetch_url(SBW_URL))
+    let time = ts.parse::<DateTime<Utc>>()?;
+    Ok(
+        revisions(&fetch_json(client, SBW_URL, &[("ts", ts)]).await?)?
+            .into_iter()
+            .filter(|revision| revision.active_at(time))
+            .map(|revision| revision.feature)
+            .collect(),
+    )
+}
+
+fn parse_window(
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    baseline: &str,
+    changes: &str,
+) -> anyhow::Result<WarningWindow> {
+    // The point request supplies polygons already active at the window start. Only later
+    // revisions belong to the interval result, whose rows lack the point service's impact tags.
+    let mut active = revisions(baseline)?;
+    active.retain(|revision| revision.active_at(start));
+    active.extend(revisions(changes)?.into_iter().filter(|revision| {
+        revision
+            .begin
+            .is_some_and(|begin| start < begin && begin < end)
+    }));
+    Ok(WarningWindow {
+        start,
+        end,
+        revisions: active,
+    })
+}
+
+pub async fn fetch_window(
+    client: &reqwest::Client,
+    start: DateTime<Utc>,
+) -> anyhow::Result<WarningWindow> {
+    let end = (start + TimeDelta::seconds(WINDOW_SECONDS)).min(Utc::now());
+    let start_text = start.to_rfc3339();
+    let end_text = end.to_rfc3339();
+    let baseline_query = [("ts", start_text.as_str())];
+    let interval_query = [
+        ("begints", start_text.as_str()),
+        ("endts", end_text.as_str()),
+        ("only_new", "false"),
+    ];
+    let (baseline, changes) = futures_util::try_join!(
+        fetch_json(client, SBW_URL, &baseline_query),
+        fetch_json(client, SBW_INTERVAL_URL, &interval_query),
+    )?;
+    parse_window(start, end, &baseline, &changes)
+}
+
+async fn fetch_json(
+    client: &reqwest::Client,
+    url: &str,
+    query: &[(&str, &str)],
+) -> anyhow::Result<String> {
+    Ok(client
+        .get(crate::net::fetch_url(url))
         .timeout(crate::net::FEED_TIMEOUT)
-        .query(&[("ts", ts)])
+        .query(query)
         .header("User-Agent", alerts::USER_AGENT)
         .send()
         .await?
         .error_for_status()?
         .text()
-        .await?;
-    parse(&body)
+        .await?)
 }
 
 const BYPOINT_URL: &str = "https://mesonet.agron.iastate.edu/json/vtec_events_bypoint.py";
@@ -216,6 +358,78 @@ pub async fn fetch_point_events(
 mod tests {
     use super::*;
     use crate::overlay::FeatureKind;
+
+    fn revision(properties: serde_json::Value, west: f64) -> serde_json::Value {
+        serde_json::json!({"type":"Feature", "properties": properties,
+            "geometry":{"type":"Polygon","coordinates":[[[west,35.0],[west+1.0,35.0],
+                [west+1.0,36.0],[west,35.0]]]}})
+    }
+
+    #[test]
+    fn warning_window_replays_issuance_updates_cancellation_and_rewind() {
+        let ts = |hhmm: &str| format!("2013-05-20T{hhmm}Z");
+        let at = |hhmm: &str| ts(hhmm).parse().unwrap();
+        let baseline = revision(
+            serde_json::json!({"wfo":"OUN", "phenomena":"TO", "significance":"W",
+            "status":"NEW", "eventid":27, "issue":ts("19:56:00"), "expire":ts("20:39:00"),
+            "polygon_begin":ts("19:56:00"), "polygon_end":ts("20:19:12"),
+            "max_is_emergency":true}),
+            -98.0,
+        );
+        let row = |status, id, begin, end, west| {
+            revision(
+                serde_json::json!({"wfo":"OUN",
+            "phenomena":"TO", "significance":"W", "status":status, "eventid":id,
+            "utc_polygon_begin":ts(begin), "utc_polygon_end":ts(end),
+            "utc_issue":ts("19:56:00"), "utc_expire":ts("20:39:00")}),
+                west,
+            )
+        };
+        let revised = row("CON", 27, "20:19:12", "20:27:00", -97.0);
+        let cancelled = row("CAN", 27, "20:27:00", "20:39:00", -97.0);
+        let issued = row("NEW", 28, "20:23:00", "20:26:00", -96.0);
+        let pending_expiry = row("EXP", 28, "20:26:00", "20:28:00", -96.0);
+        let collection = |features| {
+            serde_json::json!({"type":"FeatureCollection", "features":features}).to_string()
+        };
+        let window = parse_window(
+            at("20:00:00"),
+            at("20:30:00"),
+            &collection(vec![baseline]),
+            &collection(vec![revised, cancelled, issued, pending_expiry]),
+        )
+        .unwrap();
+        let active = |hhmm| window.features_at(at(hhmm)).unwrap();
+        let west = |features: Vec<GeoFeature>| {
+            let mut result: Vec<_> = features
+                .into_iter()
+                .map(|f| f.bbox().unwrap().0 as i32)
+                .collect();
+            result.sort();
+            result
+        };
+        assert_eq!(west(active("20:12:25")), [-98]);
+        assert_eq!(
+            alerts::escalation(active("20:12:25")[0].alert.as_ref().unwrap()),
+            0,
+            "lifetime maximum would leak a later emergency into the early view"
+        );
+        assert_eq!(west(active("20:19:11")), [-98]);
+        assert_eq!(west(active("20:19:12")), [-97]);
+        assert_eq!(west(active("20:23:00")), [-97, -96]);
+        assert_eq!(
+            west(active("20:27:00")),
+            [-96],
+            "scheduled expiry remains in force"
+        );
+        assert!(active("20:28:00").is_empty());
+        assert_eq!(
+            west(active("20:19:11")),
+            [-98],
+            "rewinding restores the earlier polygon"
+        );
+        assert!(window.features_at(at("20:30:00")).is_none());
+    }
 
     #[test]
     fn parses_tornado_and_severe() {

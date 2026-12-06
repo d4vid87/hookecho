@@ -3,6 +3,47 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 
+const script = readFileSync(new URL("./lite/app.js", import.meta.url), "utf8");
+const appWithoutBoot = script.slice(0, script.lastIndexOf("\nmain().catch("));
+
+test("Lite paints cased warning perimeters in order and only fills the tornado", async () => {
+  const output = [];
+  const paint = {
+    clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
+    fill(rule) { output.push([this.fillStyle, rule]); },
+    stroke() { output.push([this.strokeStyle, this.lineWidth]); },
+  };
+  const canvas = { width: 1000, height: 700, getContext: () => paint };
+  const document = {
+    getElementById: (id) => id === "warns" ? { replaceChildren() {} } : canvas,
+    createElement: () => ({ style: {} }),
+    createTextNode: (text) => text,
+  };
+  const documentFeatures = [
+    ["Tornado Warning", ""], ["Severe Thunderstorm Warning", ""],
+    ["Tornado Warning", "Tornado Emergency"], ["Flash Flood Warning", ""],
+  ].map(([event, headline]) => ({
+    properties: { event, headline },
+    geometry: { type: "Polygon", coordinates: [[[-97, 33], [-97, 32.9], [-97.1, 32.9], [-97, 33]]] },
+  }));
+  const context = vm.createContext({
+    document, URLSearchParams, location: { search: "" },
+    fetch: async () => ({ ok: true, json: async () => ({ features: documentFeatures }) }),
+  });
+  vm.runInContext(appWithoutBoot, context);
+  await vm.runInContext("state.site = { lon: -97, lat: 33 }; loadWarnings()", context);
+  assert.deepEqual(output, [
+    ["#070e15", 7], ["#49ae42", 5],
+    ["#070e15", 7], ["#efc332", 5],
+    ["#e000020f", "evenodd"], ["#070e15", 11], ["#e00002", 9],
+    ["#070e15", 12], ["#ff2fe1", 10], ["#070e15", 2],
+  ]);
+  output.length = 0;
+  canvas.width = 300;
+  vm.runInContext("drawWarnings()", context);
+  assert.ok(Math.abs(output.find(([color]) => color === "#e00002")[1] - 5.4) < 0.001);
+});
+
 test("Lite paints at the scan cadence, holds the newest scan, and retains decoded frames on refresh", async () => {
   const timers = new Map();
   const drawn = [];
@@ -39,9 +80,8 @@ test("Lite paints at the scan cadence, holds the newest scan, and retains decode
     },
   });
   const evaluate = (code) => vm.runInContext(code, context);
-  const script = readFileSync(new URL("./lite/app.js", import.meta.url), "utf8");
   // Use the actual loader and renderer scheduler. Replace only DOM boot, the catalog and WASM.
-  evaluate(script.slice(0, script.lastIndexOf("\nmain().catch(")));
+  evaluate(appWithoutBoot);
   evaluate("viewer = mockViewer; ctx = mockCanvas; listKeys = listedKeys");
   const scan = (second) => "FWS_N0B_2026_12_04_10_00_" + String(second).padStart(2, "0");
   function nextTimer() {

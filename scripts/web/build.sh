@@ -237,7 +237,8 @@ gz_bytes="$(gzip -9 -c "web/dist/hookecho_bg-$wasm_hash.wasm" | wc -c)"
 # Station Inspector and the Map Margin alert list measure 5.35 MB gzip with Binaryen 130.
 # Place-first alerts and saved-place bulletin links measure 5.363 MB gzip locally.
 # Point-specific SPC hazards and forecaster discussions measure about 5.38 MB gzip.
-budget="${HOOKECHO_WASM_BUDGET:-5390000}"
+# Warning revision playback, map inspection, and velocity pins measure about 5.396 MB gzip.
+budget="${HOOKECHO_WASM_BUDGET:-5405000}"
 printf 'wasm: %s raw, %s gzipped (budget %s)\n' \
   "$(stat -c%s "web/dist/hookecho_bg-$wasm_hash.wasm")" "$gz_bytes" "$budget"
 if [ "$gz_bytes" -gt "$budget" ]; then

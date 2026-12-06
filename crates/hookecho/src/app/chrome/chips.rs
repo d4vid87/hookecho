@@ -337,6 +337,7 @@ impl HookEchoApp {
         // Icon, tool name, and what to do with it — an armed tool should look armed, not leave a
         // sentence of instructions as the only sign anything changed.
         let (glyph, name, hint) = match self.tool {
+            MapTool::BoxZoom => (ph::MAGNIFYING_GLASS_PLUS, "Zoom to area", "start on the storm, drag outward, then release"),
             MapTool::Measure => (ph::RULER, "Measure", "click two points"),
             MapTool::StormTrack => (ph::PATH, "Storm track", "click storm center, then projected endpoint"),
             MapTool::RegionStats => (ph::SELECTION, "Area statistics", "click two corners"),

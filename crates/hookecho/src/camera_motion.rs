@@ -4,6 +4,7 @@ use crate::render::mercator::{Camera, MAX_ZOOM};
 #[derive(Debug, Default)]
 pub struct Motion {
     zoom_impulses: Vec<ZoomImpulse>,
+    box_flight: Option<BoxFlight>,
     velocity: (f32, f32),
     dragging: bool,
     fresh_input: bool,
@@ -19,13 +20,21 @@ struct ZoomImpulse {
     anchor: (f32, f32),
 }
 
+#[derive(Debug)]
+struct BoxFlight {
+    start: Camera,
+    target: Camera,
+    elapsed: f64,
+}
+
 impl Motion {
     pub fn active(&self) -> bool {
-        self.zoom_impulses.iter().any(|impulse| impulse.remaining.abs() > 1e-5)
+        self.box_flight.is_some() || self.zoom_impulses.iter().any(|impulse| impulse.remaining.abs() > 1e-5)
             || (!self.dragging && self.velocity.0.hypot(self.velocity.1) >= 8.0)
     }
 
     pub fn cancel(&mut self) {
+        self.box_flight = None;
         self.zoom_impulses.clear();
         self.velocity = (0.0, 0.0);
         self.dragging = false;
@@ -71,13 +80,14 @@ impl Motion {
         vp: (f32, f32),
         reduced: bool,
     ) {
-        if !delta.is_finite() {
+        if !delta.is_finite() || delta == 0.0 {
             return;
         }
         // Some browsers report a Page wheel unit as a whole viewport per event. A multi-page
         // burst can otherwise jump from a regional map to world view in a single frame.
         let delta = delta.clamp(-2.0, 2.0);
         self.sync(cam, vp);
+        self.box_flight = None;
         self.velocity = (0.0, 0.0);
         self.dragging = false;
         if reduced {
@@ -135,10 +145,25 @@ impl Motion {
         }
     }
 
+    /// Center and zoom together after a box is released. The rectangle is in pane-local points.
+    pub fn zoom_to_box(&mut self, cam: &mut Camera, rect: egui::Rect, vp: (f32, f32), reduced: bool) {
+        let Some(target) = cam.box_zoom_target(rect, vp) else { return; };
+        self.cancel();
+        self.sync(cam, vp);
+        if reduced {
+            *cam = target;
+            self.expected = Some(target);
+        } else if target != *cam {
+            self.fresh_input = true;
+            self.box_flight = Some(BoxFlight { start: *cam, target, elapsed: 0.0 });
+        }
+    }
+
     /// A diagonal trackpad gesture can contain pan and zoom in the same frame. Keep its queued
     /// zoom when applying horizontal movement; treating the pan as an external jump loses it.
     pub fn pan_input(&mut self, cam: &mut Camera, delta: (f32, f32), vp: (f32, f32)) {
         self.sync(cam, vp);
+        self.box_flight = None;
         self.velocity = (0.0, 0.0);
         cam.pan_pixels(delta.0, delta.1, vp);
         self.expected = Some(*cam);
@@ -183,8 +208,12 @@ impl Motion {
     /// but cancels pan inertia instead of applying a large catch-up jump on resume.
     pub fn advance(&mut self, cam: &mut Camera, dt: f32, vp: (f32, f32), reduced: bool) -> bool {
         self.sync(cam, vp);
-        if !dt.is_finite() || (dt > 0.25 && !self.fresh_input) || reduced {
+        // Box flights have a bounded duration and can resume at their elapsed time after a
+        // dropped frame. Wheel impulses and drag inertia retain their own stall policy.
+        let stalled = dt > 0.25 && !self.fresh_input && self.box_flight.is_none();
+        if !dt.is_finite() || stalled || reduced {
             if reduced || dt.is_finite() {
+                if let Some(flight) = &self.box_flight { *cam = flight.target; }
                 for impulse in &self.zoom_impulses {
                     cam.zoom_at(impulse.remaining, impulse.anchor, vp);
                 }
@@ -200,6 +229,27 @@ impl Motion {
             dt.max(0.0)
         } as f64;
         self.fresh_input = false;
+        if let Some(flight) = &mut self.box_flight {
+            flight.elapsed += dt;
+            let progress = (flight.elapsed / 1.2).min(1.0);
+            if progress >= 1.0 {
+                *cam = flight.target;
+                self.box_flight = None;
+            } else {
+                let t = 1.0 - (1.0 - progress).powi(3);
+                let start = flight.start;
+                let end = flight.target;
+                let dx = (end.center.0 - start.center.0 + 0.5).rem_euclid(1.0) - 0.5;
+                cam.zoom = start.zoom + t * (end.zoom - start.zoom);
+                // Interpolate the selected point in screen space. A world-space lerp can
+                // send a small off-center box offscreen as the map beneath it magnifies.
+                let center_progress = 1.0 - (1.0 - t) * (start.zoom - cam.zoom).exp2();
+                cam.center = (
+                    (start.center.0 + center_progress * dx).rem_euclid(1.0),
+                    start.center.1 + center_progress * (end.center.1 - start.center.1),
+                );
+            }
+        }
         for impulse in &mut self.zoom_impulses {
             let delta = if impulse.remaining.abs() < 1e-4 {
                 impulse.remaining
@@ -233,6 +283,101 @@ impl Motion {
 mod tests {
     use super::*;
     const VP: (f32, f32) = (1000.0, 800.0);
+    #[test]
+    fn box_zoom_fits_off_center_selection_in_both_pane_shapes() {
+        for vp in [(1000.0, 800.0), (500.0, 900.0)] {
+            let mut cam = Camera::at_lonlat(-97.0, 35.0, 7.0);
+            let rect = egui::Rect::from_min_max(egui::pos2(50.0, 60.0), egui::pos2(250.0, 260.0));
+            let corner = cam.screen_to_world((50.0, 60.0), vp);
+            let center = cam.screen_to_world((150.0, 160.0), vp);
+            let mut motion = Motion::default();
+            motion.zoom_to_box(&mut cam, rect, vp, true);
+            assert!(!motion.active());
+            assert_eq!(cam.center, center);
+            let scale = vp.0.min(vp.1) / 200.0;
+            assert!((cam.zoom - (7.0 + (scale as f64).log2())).abs() < 1e-8);
+            let at = cam.world_to_screen(corner, vp);
+            assert!((at.0 - (vp.0 / 2.0 - 100.0 * scale)).abs() < 0.01);
+            assert!((at.1 - (vp.1 / 2.0 - 100.0 * scale)).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn box_zoom_eases_across_date_line_then_yields_to_new_input() {
+        let start = Camera::at_lonlat(179.7, 35.0, 7.0);
+        let rect = egui::Rect::from_min_size(egui::pos2(700.0, 100.0), egui::vec2(200.0, 200.0));
+        let mut motion = Motion::default();
+        let mut instant = start;
+        motion.zoom_to_box(&mut instant, rect, VP, true);
+        assert!(instant.center.0 < 0.01);
+        let mut cam = start;
+        motion.zoom_to_box(&mut cam, rect, VP, false);
+        assert_eq!(cam, start);
+        assert!(motion.advance(&mut cam, 0.04, VP, false));
+        assert!(cam.zoom > start.zoom && cam.zoom < instant.zoom);
+        assert!(cam.center.0 > start.center.0 || cam.center.0 < instant.center.0);
+        assert!(cam.center.1 < start.center.1 && cam.center.1 > instant.center.1);
+        for _ in 0..33 { motion.advance(&mut cam, 1.0 / 60.0, VP, false); }
+        assert!(cam.zoom > start.zoom + 0.8 * (instant.zoom - start.zoom));
+        assert!(motion.active());
+        for _ in 0..34 { motion.advance(&mut cam, 1.0 / 60.0, VP, false); }
+        assert!(motion.active(), "release should settle over about 1.2 seconds");
+        for _ in 0..4 { motion.advance(&mut cam, 1.0 / 60.0, VP, false); }
+        assert_eq!(cam, instant);
+        assert!(!motion.active());
+
+        cam = start;
+        motion.zoom_to_box(&mut cam, rect, VP, false);
+        motion.advance(&mut cam, 0.03, VP, false);
+        assert!(motion.advance(&mut cam, 0.3, VP, false), "a dropped frame must not finish the flight early");
+        motion.pan_input(&mut cam, (60.0, 0.0), VP);
+        let after_pan = cam;
+        assert!(!motion.advance(&mut cam, 0.03, VP, false));
+        assert_eq!(cam, after_pan);
+    }
+
+    #[test]
+    fn box_zoom_keeps_a_small_off_center_target_visible_during_the_flight() {
+        let mut cam = Camera::at_lonlat(-97.0, 35.0, 16.0);
+        let rect = egui::Rect::from_min_size(egui::pos2(877.0, 35.0), egui::vec2(12.0, 12.0));
+        let selected = cam.screen_to_world((rect.center().x, rect.center().y), VP);
+        let mut motion = Motion::default();
+        motion.zoom_to_box(&mut cam, rect, VP, false);
+        let mut previous = f32::INFINITY;
+        for _ in 0..75 {
+            motion.advance(&mut cam, 1.0 / 60.0, VP, false);
+            let (x, y) = cam.world_to_screen(selected, VP);
+            let offset = (x - VP.0 / 2.0).hypot(y - VP.1 / 2.0);
+            assert!(offset <= previous + 0.0001);
+            previous = offset;
+        }
+        assert_eq!(cam.zoom, MAX_ZOOM);
+        assert_eq!(cam.center, selected);
+    }
+
+    #[test]
+    fn box_zoom_fits_pitched_and_globe_ground_and_ignores_sky() {
+        let rect = egui::Rect::from_min_max(egui::pos2(225.0, 185.0), egui::pos2(525.0, 445.0));
+        for globe in [false, true] {
+            let mut cam = Camera::at_lonlat(-97.0, 35.0, 4.0);
+            cam.set_globe(globe);
+            cam.set_orientation(48.0, 24.0);
+            let previous = cam;
+            Motion::default().zoom_to_box(&mut cam, rect, VP, true);
+            assert!(cam.zoom > previous.zoom);
+            for p in [rect.left_top(), rect.right_top(), rect.left_bottom(), rect.right_bottom()] {
+                let w = previous.pick_world((p.x, p.y), VP).unwrap();
+                let (x, y) = cam.world_to_screen(w, VP);
+                assert!((-0.01..=VP.0 + 0.01).contains(&x) && (-0.01..=VP.1 + 0.01).contains(&y));
+            }
+        }
+        let mut cam = Camera::at_lonlat(0.0, 0.0, -1.0);
+        cam.set_globe(true);
+        let before = cam;
+        Motion::default().zoom_to_box(&mut cam, rect, VP, true);
+        assert_eq!(cam, before);
+    }
+
     #[test]
     fn wheel_preserves_anchor_and_settles_at_requested_zoom() {
         let mut cam = Camera::at_lonlat(-97.0, 35.0, 7.0);

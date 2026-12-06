@@ -489,6 +489,10 @@ impl Page {
                 return Some(Nav::Close);
             }
         }
+        if self == Self::Other && menu_row(ui, "Zoom to area", app.tool == MapTool::BoxZoom).clicked() {
+            app.apply_palette(PaletteAction::Tool(MapTool::BoxZoom), &ctx);
+            return Some(Nav::Close);
+        }
         #[cfg(target_os = "android")]
         if self == Self::Other && menu_row(ui, "Quick tools", false).clicked() {
             let alert_count = app.alert_badge().0 as i32;

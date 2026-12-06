@@ -1293,6 +1293,12 @@ impl HookEchoApp {
                 true,
             ),
             (
+                MapTool::BoxZoom,
+                "Zoom to area",
+                "Start on the storm, drag outward, then release to zoom. Shortcut: Shift+drag",
+                true,
+            ),
+            (
                 MapTool::Measure,
                 "Tool: Measure",
                 "Drag to measure distance and bearing",
