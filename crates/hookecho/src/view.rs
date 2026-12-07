@@ -908,10 +908,6 @@ impl MapView {
         }
     }
 
-    pub(crate) fn next_display_frame(&self) -> Option<&str> {
-        self.next_display.as_ref().map(|(name, _)| name.as_str())
-    }
-
     pub(crate) fn recent_can_prepare_display(&self, name: &str, now: Instant) -> bool {
         self.recent.peek(name).is_none_or(|volume| {
             !volume.elevations.is_empty() && volume.moments[self.moment.index()]
@@ -943,6 +939,7 @@ impl MapView {
         let tilt = pin_low_cut.then(|| volume.low_cut()).flatten().unwrap_or(self.tilt.min(last));
         let tilt = volume.tilt_for_moment(self.moment, tilt);
         let key = (self.moment, tilt, dealias, None, self.appearance.precision);
+        if volume.cached_display_sweep(key).is_some() { return Some(true); }
         if self.next_display.as_ref().is_none_or(|(old, previous)| old != name || *previous != key) {
             self.cancel_next_display();
             self.next_display = Some((name.to_owned(), key));
@@ -1534,7 +1531,7 @@ mod tests {
         let ready = view.recent.peek(name).unwrap().binned.peek(&key).unwrap().clone();
         view.show_volume(view.recent_scan(name).unwrap(), name.into(), id.date_time().unwrap());
         assert!(Arc::ptr_eq(&ready, view.volume.as_ref().unwrap().binned.peek(&key).unwrap()));
-        assert!(view.next_display_frame().is_none());
+        assert!(view.next_display.is_none());
     }
 
     #[test]

@@ -80,6 +80,7 @@ const TOWERS: &[(&str, f64)] = &[
     ("KGSP", 29.8),
     ("KGWX", 34.8),
     ("KGYX", 19.5),
+    ("KHDC", 34.0),
     ("KHDX", 14.5),
     ("KHGX", 30.1),
     ("KHNX", 29.6),

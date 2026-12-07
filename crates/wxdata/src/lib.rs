@@ -164,4 +164,14 @@ pub mod sites {
             .chain(crate::dwd::SITES)
             .chain(crate::opera::SITES)
     }
+
+    #[test]
+    fn relocated_hammond_radar_is_live_and_slidell_remains_in_the_archive() {
+        let hammond = site_by_id("KHDC").unwrap();
+        assert_eq!(hammond.city, "Hammond");
+        assert_eq!(nearest_site(30.3367, -89.8256).unwrap().id, "KHDC");
+        assert!(all().any(|site| site.id == "KHDC"));
+        assert!(!all().any(|site| site.id == "KLIX"));
+        assert_eq!(site_by_id("klix").unwrap().longitude, -89.8256);
+    }
 }

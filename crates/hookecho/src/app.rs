@@ -4224,6 +4224,60 @@ mod mode_session_tests {
 
     #[test]
     #[ignore = "requires a wgpu adapter"]
+    fn linked_live_comparison_shares_a_scan_without_replacing_a_replay() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let mut creation = eframe::CreationContext::_new_kittest(egui::Context::default());
+        creation.wgpu_render_state = Some(runtime.block_on(egui_wgpu::RenderState::create(
+            &egui_wgpu::WgpuConfiguration::default(),
+            &wgpu::Instance::default(),
+            None,
+            egui_wgpu::RendererOptions::default(),
+        )).unwrap());
+        let settings = Settings { setup_done: true, seeded_workspaces: true, ..Settings::default() };
+        let mut app = HookEchoApp::with_settings(&creation, settings);
+        let camera = Camera::at_lonlat(-93.72, 41.73, 6.0);
+        app.views = (0..2).map(|_| {
+            let mut view = MapView::new(Some("KDMX".into()), camera);
+            view.loaded_site = view.site.clone();
+            view
+        }).collect();
+        app.active = 1;
+        app.link_times = true;
+        app.live_stream = Some((1, "KDMX".into(), 0));
+        let scan = Arc::new(level2::decode_volume(include_bytes!("../../wxdata/tests/data/kdmx-one-sweep.bin").to_vec()).unwrap());
+        let time = newest_radial_time(&scan).unwrap();
+        let update = live::Update {
+            name: "fixture-live".into(), time, scan, changed: vec![0.5],
+            status: live::ScanStatus {
+                provider: "fixture", volume_start_ms: Some(time.timestamp_millis() - 30_000),
+                vcp: 212, chunk_key: None, chunk_last_modified_ms: None, cuts_received: 1,
+                cuts_expected: 14, radials_received: 1, current_elevation_deg: Some(0.5),
+                latency: Duration::ZERO, oldest_radial_age: None, sails_cuts: 0, mrle_cuts: 0,
+                retries: 0, stream_active: true,
+            },
+        };
+        assert!(app.views[1].receive_live(update));
+        app.views[1].last_radar_receipt = Some(Instant::now());
+        app.views[0].timeline.following = false;
+        app.sync_linked_live_head(0);
+        assert!(app.views[0].live_head.is_none());
+        app.views[0].timeline.following = true;
+        app.views[0].head_request.start("KDMX".into());
+        app.views[0].loading = true;
+        app.sync_linked_live_head(0);
+        assert!(app.views[0].head_request.pending_name().is_none());
+        assert!(!app.views[0].loading);
+        assert!(app.views[0].show_live_head_if_selected());
+        assert!(Arc::ptr_eq(&app.views[0].volume.as_ref().unwrap().scan,
+            &app.views[1].live_head.as_ref().unwrap().scan));
+        app.live_stream = None;
+        app.sync_linked_live_head(0);
+        assert!(app.views[0].last_poll.is_none());
+        assert!(!app.views[0].live_head.as_ref().unwrap().status.stream_active);
+    }
+
+    #[test]
+    #[ignore = "requires a wgpu adapter"]
     fn gpu_mrms_replay_only_exposes_native_measurement() {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let ctx = egui::Context::default();
@@ -15253,6 +15307,11 @@ impl HookEchoApp {
     /// Per-frame per-pane: react to site changes, keep the timeline current, and (for the active
     /// pane) manage the live stream. Each pane fetches its own volume via its view index.
     fn sync_pane(&mut self, idx: usize, ctx: &egui::Context) {
+        let view = &mut self.views[idx];
+        // Preserve Slidell for dated replays. Live bookmarks follow the relocated radar.
+        if view.timeline.following && view.site.as_deref().is_some_and(|id| id.eq_ignore_ascii_case("KLIX")) {
+            view.site = Some("KHDC".into());
+        }
         // Site change: retain an explicitly identified prior scan until the replacement is ready.
         let site_changed = self.views[idx].site != self.views[idx].loaded_site;
         if site_changed {
@@ -15296,6 +15355,7 @@ impl HookEchoApp {
             }
             v.timeline.frames.clear();
             v.timeline.playhead = 0;
+            v.timeline.starting_live_loop = v.timeline.following && v.timeline.playing && !v.timeline.cut_playback;
             match &v.site {
                 // ...unless a deep link already aimed the camera at something specific.
                 Some(_) if std::mem::take(&mut v.camera_placed) => {}
@@ -15338,14 +15398,15 @@ impl HookEchoApp {
             wanted_window
         };
         self.views[idx].timeline.end_hold = self.settings.playback_end_hold();
-        self.views[idx].timeline.live_window = if station_playback { wanted_window } else { ready };
+        let timeline = &mut self.views[idx].timeline;
+        timeline.starting_live_loop &= timeline.following && timeline.playing && !timeline.cut_playback;
+        timeline.live_window = if station_playback { wanted_window } else { ready };
 
         // The browser demo opens playing. A single frozen frame is indistinguishable from a broken
         // map to someone who has never seen this app, and the last fifteen minutes is what makes
         // radar readable — you cannot tell which way a storm is moving from a still.
         //
-        // Start after two consecutive recent frames are decoded. Any two cached frames could
-        // jump over a missing middle scan; the short loop grows as backfill finishes.
+        // Start loading the loop once the current scan and a first neighbor have arrived.
         if self.autoplay_pending {
             let tl = &self.views[idx].timeline;
             if tl.following && !tl.playing {
@@ -15354,13 +15415,18 @@ impl HookEchoApp {
                 });
                 if ready >= 2 {
                     log::info!("loop: playing {ready}/{wanted_window} frames");
-                    self.views[idx].timeline.live_window = ready;
+                    if !station_playback { self.views[idx].timeline.live_window = ready; }
                     self.views[idx].timeline.toggle_play();
                     self.autoplay_pending = false;
                 } else {
                     self.backfill_loop_frames(idx, ctx);
                 }
             }
+        }
+        let timeline = &mut self.views[idx].timeline;
+        if timeline.starting_live_loop && !station_playback {
+            let start = timeline.live_start_frames().start;
+            if start < timeline.frames.len() { timeline.advance_volume(Some(start)); }
         }
         self.views[idx].sync_cut_playback();
         let station_deadline = if station_playback && self.views[idx].timeline.playing {
@@ -15390,7 +15456,8 @@ impl HookEchoApp {
         }
         self.sync_timeline(idx, ctx, site_changed);
         self.views[idx].sync_cut_playback();
-        if cfg!(target_arch = "wasm32") && self.views[idx].timeline.playing && ready < wanted_window {
+        if cfg!(target_arch = "wasm32") && self.views[idx].timeline.playing
+            && !self.views[idx].timeline.starting_live_loop && ready < wanted_window {
             self.backfill_loop_frames(idx, ctx);
         }
         // A cached volume can become ready during sync_timeline, so schedule after its cuts
@@ -15424,13 +15491,15 @@ impl HookEchoApp {
         } else {
             Some((0, now))
         };
-        let next = pane.timeline.next_volume_from(pane.timeline.playhead);
+        let starting = pane.timeline.starting_live_loop;
+        let next = if starting { pane.timeline.live_start_frames().next() }
+            else { pane.timeline.next_volume_from(pane.timeline.playhead) };
         let (due, gap_due) = self.views[idx].timeline.station_playback_deadlines(now, drawn)?;
         let paused = self.pause_radar_for_map_input();
         self.views[idx].buffering = drawn.is_none();
         let pane = &self.views[idx];
         let Some(first) = next else {
-            if due.is_zero() && !paused { self.views[idx].timeline.advance_volume(None); }
+            if due.is_zero() && !paused && !starting { self.views[idx].timeline.advance_volume(None); }
             return (!due.is_zero()).then_some(due);
         };
         if first == pane.timeline.playhead {
@@ -15438,35 +15507,53 @@ impl HookEchoApp {
             return None;
         }
         let wrap_wait = pane.timeline.wrap_hold_remaining(now);
-        let allow_wrap = first < pane.timeline.playhead || wrap_wait.is_zero();
-        let mut destination = if gap_due.is_zero() {
-            pane.timeline.next_ready_volume(allow_wrap, |id| pane.next_display_frame() == Some(id.name())).unwrap_or(first)
-        } else { first };
-        let mut ready = self.prepare_station_display(idx, destination, ctx);
-        if !due.is_zero() { return Some(due); }
-        if paused { return None; }
-        if !gap_due.is_zero() && ready != Some(true) {
-            self.views[idx].buffering = true;
-            return Some(gap_due);
-        }
-        if ready != Some(true) && (destination == first || ready.is_none()) {
-            let pane = &self.views[idx];
-            let unavailable = &pane.timeline.frames[destination];
-            let fallback = pane.timeline.next_ready_volume(allow_wrap, |id| {
+        let allow_wrap = starting || first < pane.timeline.playhead || wrap_wait.is_zero();
+        let (destination, current_unavailable) = {
+            let jobs = book(&self.prefetching);
+            let unavailable = |id: &Identifier| {
                 let name = id.name();
-                id != unavailable
-                    && (pane.has_decoded_frame(name) || self.scan_cache.contains(name))
-                    && (!pane.show_radar || pane.custom_product.is_some() || pane.recent_can_prepare_display(name, now))
-            });
-            if let Some(fallback) = fallback {
-                destination = fallback;
-                ready = self.prepare_station_display(idx, destination, ctx);
-            }
-        }
-        if ready != Some(true) {
+                if pane.displays_frame(id) {
+                    return pane.product_unavailable() || (drawn.is_none() && pane.error.is_some());
+                }
+                if pane.has_decoded_frame(name) || self.scan_cache.contains(name) {
+                    return pane.show_radar && pane.custom_product.is_none() && !pane.recent_can_prepare_display(name, now);
+                }
+                pane.failed_frame.as_deref() == Some(name)
+                    || jobs.get(name).is_some_and(|job| job.retry_after.is_some())
+            };
+            let destination = if starting {
+                pane.timeline.live_start_frames().find(|&index| !unavailable(&pane.timeline.frames[index]))
+            } else if unavailable(&pane.timeline.frames[first]) && gap_due.is_zero() {
+                pane.timeline.next_ready_volume(allow_wrap, |id| !unavailable(id))
+            } else { Some(first) };
+            (destination, pane.timeline.current().is_some_and(unavailable))
+        };
+        let Some(destination) = destination.filter(|&next| next != self.views[idx].timeline.playhead) else {
             self.views[idx].buffering = true;
-            let retry = Duration::from_millis(500);
-            return Some(if allow_wrap { retry } else { retry.min(wrap_wait) });
+            return Some(Duration::from_millis(500));
+        };
+        let ready = if starting {
+            let range = self.views[idx].timeline.live_start_frames();
+            range.into_iter().all(|next| {
+                let pane = &self.views[idx];
+                let id = &pane.timeline.frames[next];
+                let name = id.name();
+                if pane.displays_frame(id) { return true; }
+                if book(&self.prefetching).get(name).is_some_and(|job| job.retry_after.is_some()) {
+                    return next != destination;
+                }
+                self.prepare_station_display(idx, next, ctx) == Some(true)
+                    || (next != destination && !self.views[idx].recent_can_prepare_display(
+                        self.views[idx].timeline.frames[next].name(), now))
+            })
+        } else {
+            self.prepare_station_display(idx, destination, ctx) == Some(true)
+        };
+        if !starting && !due.is_zero() { return Some(due); }
+        if paused { return None; }
+        if !ready || (drawn.is_none() && !current_unavailable) {
+            self.views[idx].buffering = true;
+            return Some(Duration::from_millis(500));
         }
         let pane = &mut self.views[idx];
         pane.buffering = false;
@@ -15536,6 +15623,7 @@ impl HookEchoApp {
         if !crate::platform::activity::is_active() {
             return; // backgrounded: no listings, no head polls, no downloads
         }
+        self.sync_linked_live_head(idx);
         self.views[idx].timeline.seed_shared_source();
         if self.views[idx].show_live_head_if_selected() {
             self.pane_upload_tokens.insert(idx, 0);
@@ -15697,6 +15785,47 @@ impl HookEchoApp {
         }
     }
 
+    fn sync_linked_live_head(&mut self, idx: usize) {
+        if idx == self.active { return; }
+        let pane = &self.views[idx];
+        let leader = &self.views[self.active];
+        // Same-station comparisons can use the one decoded stream. Other stations still poll.
+        let source = leader.live_head.as_ref().filter(|head| {
+            self.link_times && pane.show_radar && pane.timeline.following && leader.timeline.following
+                && pane.site == leader.site && pane.loaded_site == pane.site
+                && head.status.stream_active
+                && pane.feed_recovery.requested() == level2::Level2Provider::S3
+                && self.live_stream.as_ref().is_some_and(|(owner, site, _)|
+                    *owner == self.active && pane.site.as_deref() == Some(site.as_str()))
+        });
+        let Some(head) = source else {
+            let pane = &mut self.views[idx];
+            if pane.live_head.as_ref().is_some_and(|head| head.status.stream_active) {
+                pane.live_stream_ended();
+            }
+            return;
+        };
+        if pane.live_head.as_ref().is_some_and(|previous| Arc::ptr_eq(&previous.scan, &head.scan)) {
+            return;
+        }
+        let update = head.clone();
+        let received = leader.last_radar_receipt;
+        let time = update.time;
+        let pane = &mut self.views[idx];
+        if pane.receive_live(update) {
+            if pane.head_request.pending_name().is_some() {
+                pane.head_request.cancel();
+                if pane.frame_request.pending_name().is_none() {
+                    pane.loading = false;
+                    pane.load_phase = None;
+                }
+            }
+            pane.last_poll = received;
+            pane.last_radar_receipt = received;
+            pane.feed_recovery.live_received(time);
+        }
+    }
+
     /// Debug builds only: frame time and tile-queue depth in the top-left corner. `dumpsys
     /// gfxinfo` and logcat cover most of what this shows, but neither says which frames were slow
     /// while a gesture was in progress.
@@ -15743,7 +15872,9 @@ impl HookEchoApp {
         if prefetch_slots(&mut book(&self.prefetching), Instant::now()) >= MAX_PREFETCH_INFLIGHT {
             return;
         }
-        let wanted: Vec<Identifier> = if tl.playing {
+        let wanted: Vec<Identifier> = if tl.starting_live_loop {
+            tl.live_start_frames().map(|index| tl.frames[index].clone()).collect()
+        } else if tl.playing {
             std::iter::successors(tl.next_volume_from(tl.playhead), |&index| tl.next_volume_from(index))
                 .take_while(|&index| index != tl.playhead)
                 .take(prefetch_offsets(true).len())

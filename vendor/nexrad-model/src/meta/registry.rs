@@ -57,8 +57,18 @@ pub fn sites() -> &'static [SiteEntry] {
 /// ```
 pub fn site_by_id(id: &str) -> Option<&'static SiteEntry> {
     let id_upper = id.to_uppercase();
-    SITES.iter().find(|s| s.id == id_upper)
+    SITES.iter().chain(&ARCHIVE_ONLY).find(|s| s.id == id_upper)
 }
+
+// NWS moved the Slidell radar to Hammond in 2024. Older volumes still use Slidell's coordinates.
+static ARCHIVE_ONLY: [SiteEntry; 1] = [SiteEntry {
+    id: "KLIX",
+    city: "New Orleans",
+    state: "LA",
+    latitude: 30.3367,
+    longitude: -89.8256,
+    elevation_meters: 7,
+}];
 
 /// Find the nearest NEXRAD site to a given latitude/longitude.
 ///
@@ -668,12 +678,12 @@ static SITES: &[SiteEntry] = &[
         elevation_meters: 4,
     },
     SiteEntry {
-        id: "KLIX",
-        city: "New Orleans",
+        id: "KHDC",
+        city: "Hammond",
         state: "LA",
-        latitude: 30.3367,
-        longitude: -89.8256,
-        elevation_meters: 7,
+        latitude: 30.5193,
+        longitude: -90.4074,
+        elevation_meters: 13,
     },
     SiteEntry {
         id: "KPOE",

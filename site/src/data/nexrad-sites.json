@@ -1650,6 +1650,17 @@
     "tz": "America/New_York"
   },
   {
+    "city": "Hammond",
+    "country": "US",
+    "elev_m": 13,
+    "id": "KHDC",
+    "lat": 30.5193,
+    "lon": -90.4074,
+    "network": "nexrad",
+    "state": "LA",
+    "tz": "America/Chicago"
+  },
+  {
     "city": "Holloman AFB",
     "country": "US",
     "elev_m": 1287,
@@ -1843,17 +1854,6 @@
     "id": "KLCH",
     "lat": 30.1253,
     "lon": -93.2158,
-    "network": "nexrad",
-    "state": "LA",
-    "tz": "America/Chicago"
-  },
-  {
-    "city": "New Orleans",
-    "country": "US",
-    "elev_m": 7,
-    "id": "KLIX",
-    "lat": 30.3367,
-    "lon": -89.8256,
     "network": "nexrad",
     "state": "LA",
     "tz": "America/Chicago"

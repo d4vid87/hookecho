@@ -36,6 +36,8 @@ pub struct Timeline {
     /// Pinned to the newest volume (live). Cleared by scrubbing/stepping.
     pub following: bool,
     pub playing: bool,
+    /// Keep showing the live head while the first playback scans are prepared.
+    pub(crate) starting_live_loop: bool,
     /// Playback rate in frames/second.
     pub speed: f32,
     pub end_hold: Duration,
@@ -143,6 +145,7 @@ impl Default for Timeline {
             playhead: 0,
             following: true,
             playing: false,
+            starting_live_loop: false,
             speed: crate::settings::DEFAULT_PLAYBACK_FPS,
             end_hold: Duration::from_millis(crate::settings::DEFAULT_PLAYBACK_HOLD_MS.into()),
             loop_enabled: true,
@@ -273,7 +276,7 @@ impl Timeline {
             }
         }
         self.frames = frames;
-        if !switched_site && (!self.following || self.playing) {
+        if !switched_site && (!self.following || self.playing && !self.starting_live_loop) {
             if let Some(index) = selected.and_then(|selected| self.frames.iter().position(|frame| {
                 *frame == selected || (selected.name().ends_with("_LIVE") && frame.date_time() == selected.date_time())
             })) {
@@ -338,7 +341,7 @@ impl Timeline {
         }
         // While live-looping, a fresh listing must not yank the playhead to the head — the loop
         // owns the playhead. Only clamp it back into range if it now points past the end.
-        if self.following && self.playing && !switched_site && !self.frames.is_empty() {
+        if self.following && self.playing && !self.starting_live_loop && !switched_site && !self.frames.is_empty() {
             self.playhead = self.playhead.min(self.frames.len() - 1);
         } else if self.following || self.playhead >= self.frames.len() {
             self.playhead = self.frames.len().saturating_sub(1);
@@ -411,7 +414,7 @@ impl Timeline {
             if let Some(time) = id.date_time() {
                 self.date = time.date_naive();
             }
-            if !self.playing {
+            if !self.playing || self.starting_live_loop {
                 self.playhead = self.frames.len();
             }
         }
@@ -435,7 +438,7 @@ impl Timeline {
             self.frames_key = None; // reconcile the previous completed volume, including midnight
         }
         self.date = time.date_naive();
-        self.playhead = if self.playing {
+        self.playhead = if self.playing && !self.starting_live_loop {
             selected.and_then(|selected| self.frames.iter().position(|frame| *frame == selected))
                 .unwrap_or_else(|| self.frames.len().saturating_sub(1))
         } else {
@@ -460,6 +463,7 @@ impl Timeline {
     /// the first frame.
     pub fn toggle_play(&mut self) {
         self.playing = !self.playing;
+        self.starting_live_loop = false;
         self.last_advance = self.playing.then(Instant::now);
         self.clear_station_pacing();
         if self.cut_playback {
@@ -467,12 +471,16 @@ impl Timeline {
         }
         if self.playing && self.at_head() && !self.frames.is_empty() {
             if self.following {
-                // Live: loop the tail window, stay pinned so new volumes keep arriving.
-                self.playhead = self.frames.len().saturating_sub(self.live_window.max(1));
+                self.starting_live_loop = true;
             } else {
                 self.playhead = 0; // archive: replay from the start
             }
         }
+    }
+
+    pub(crate) fn live_start_frames(&self) -> std::ops::Range<usize> {
+        let start = self.frames.len().saturating_sub(self.live_window.max(1));
+        start..(start + 6).min(self.frames.len())
     }
 
     /// Index of the frame whose time is closest to `target`.
@@ -787,6 +795,7 @@ impl Timeline {
     }
 
     pub(crate) fn advance_volume(&mut self, next: Option<usize>) {
+        self.starting_live_loop = false;
         if let Some(next) = next {
             self.shared_source = None;
             let reached_head = next > self.playhead && next + 1 >= self.frames.len();
@@ -1176,6 +1185,8 @@ mod tests {
         // A live loop over the newest dozen frames of one radar's day.
         t.set_frames(day("KTLX", 280), ("KTLX".into(), today));
         t.toggle_play();
+        let first_ready = t.live_start_frames().next();
+        t.advance_volume(first_ready);
         assert!(t.live_looping(), "looping the tail of KTLX");
         let looped_at = t.playhead;
         assert!(looped_at > 12, "loop starts near the head, not the start");
@@ -1382,7 +1393,13 @@ mod tests {
         t.toggle_play();
         assert!(t.playing);
         assert!(t.following, "live loop stays pinned to the head");
-        assert_eq!(t.playhead, 5, "loop starts at len - window");
+        assert_eq!(t.playhead, 14, "the live head remains visible while buffering");
+        assert!(t.starting_live_loop);
+        assert_eq!(t.live_start_frames(), 5..11);
+        t.append_head(Identifier::new("KTLX20131231_120000".into()));
+        assert_eq!(t.playhead, 15, "a newer head can paint while buffering");
+        t.advance_volume(Some(6));
+        assert!(!t.starting_live_loop);
     }
 
     #[test]

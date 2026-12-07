@@ -74,6 +74,12 @@ test("the retired product route redirects to StormDesk", async () => {
   assert.equal(response.headers.get("location"), "https://hookecho.io/stormdesk/");
 });
 
+test("the retired live radar page follows the move to Hammond", async () => {
+  const response = await worker.fetch(new Request("https://hookecho.io/radar/klix/"), {});
+  assert.equal(response.status, 301);
+  assert.equal(response.headers.get("location"), "https://hookecho.io/radar/khdc/");
+});
+
 test("city and ZIP searches return address choices while rejecting empty searches", async () => {
   const originalFetch = globalThis.fetch;
   try {

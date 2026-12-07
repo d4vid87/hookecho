@@ -59,7 +59,7 @@ pub fn site_tz(id: &str) -> Option<Tz> {
         "KILX" | "KLOT" => America__Chicago,          // IL
         "KEAX" | "KLSX" | "KSGF" => America__Chicago, // MO
         "KLZK" | "KSRX" => America__Chicago,          // AR
-        "KLCH" | "KLIX" | "KPOE" | "KSHV" => America__Chicago, // LA
+        "KHDC" | "KLCH" | "KLIX" | "KPOE" | "KSHV" => America__Chicago, // LA
         "KDGX" | "KGWX" => America__Chicago,          // MS
         "KBMX" | "KEOX" | "KHTX" | "KMOB" | "KMXX" => America__Chicago, // AL
         "KNQA" | "KOHX" => America__Chicago,          // TN — Memphis and Nashville

@@ -39,6 +39,7 @@ const records = await Promise.all(archiveTimes.map(async (time, index) => {
 assert.equal(new Set(records.map(record => record.sha256)).size, archiveTimes.length);
 const volumes = Object.fromEntries(records.map(record => [record.time, record.bytes]));
 const missing = process.env.MISSING_SCAN === '1' ? records[2].time : null;
+const coldStart = process.env.COLD_START === '1';
 const headful = process.env.HEADFUL === '1';
 const browser = await puppeteer.launch({headless: !headful,
   executablePath: process.env.CHROME_BIN ?? '/usr/bin/chromium',
@@ -60,7 +61,7 @@ try {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       const requests = await fixtureRadar(page, {recordedVolumes: volumes, recordedDates,
-        networkState: missing ? {failFrame: missing} : undefined, alertsResponse: () => ({
+        networkState: {failFrame: missing, slowFrame: coldStart ? {time: times[2], delayMs: 4000} : null}, alertsResponse: () => ({
         status: 200, contentType: 'application/geo+json', body: JSON.stringify({type: 'FeatureCollection', features: [{
           type: 'Feature', geometry: {type: 'Polygon', coordinates: [[[-97.69, 35.5], [-97.2, 35.49],
             [-97.25, 35.14], [-97.64, 35.18], [-97.69, 35.5]]]},
@@ -92,7 +93,24 @@ try {
       // Use an unobstructed part of the map, away from the warning fixture and station marker.
       const cursor = {x: 1060, y: 432};
       await page.mouse.click(cursor.x, cursor.y);
+      const start = await page.evaluate(() => motionRadarTrace().at(-1).monotonic_ms);
       await page.keyboard.press('Space');
+      if (coldStart) {
+        const firstLap = await page.waitForFunction(({start, count}) => {
+          const events = motionRadarTrace();
+          const uploads = new Map(events.filter(event => event.stage === 'upload_requested')
+            .map(event => [event.details.token, event.object]));
+          const scans = events.filter(event => event.stage === 'paint_recorded' && event.monotonic_ms > start)
+            .map(event => [uploads.get(event.details.token), event.monotonic_ms])
+            .filter(([object]) => object).filter(([object], index, records) => object !== records[index - 1]?.[0]);
+          return scans.length >= count ? scans.slice(0, count) : false;
+        }, {timeout: 60000}, {start, count: times.length}).then(result => result.jsonValue());
+        assert.deepEqual(firstLap.map(([object]) => /_(\d{6})_V\d{2}$/.exec(object)?.[1]), times,
+          'the first lap must paint each scan in order despite the delayed download');
+        const gaps = firstLap.slice(1).map(([, time], index) => time - firstLap[index][1]);
+        assert(gaps.every(gap => gap < 1000 / speed + 125), `first lap held on a scan: ${gaps}`);
+        console.log(`Cold ${speed} fps first lap painted ${times.length} ordered scans (max gap ${Math.max(...gaps).toFixed(1)} ms)`);
+      }
       const scanMs = 1000 / speed;
       const lastScanMs = 2000;
       const lapMs = (records.length - Number(Boolean(missing)) - 1) * scanMs + lastScanMs;

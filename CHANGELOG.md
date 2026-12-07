@@ -4,6 +4,15 @@ Release notes for the browser, desktop, and Android apps. See the
 [latest downloads](https://github.com/d4vid87/hookecho/releases/latest) or
 [browse the release history](https://hookecho.io/changelog/).
 
+## Radar playback and live comparisons - 2026-12-06
+
+- The first live radar loop keeps the latest scan visible while it prepares the
+  opening frames. A slow download waits its turn, and unavailable scans remain
+  marked as gaps.
+- Linked live panes at the same station share one decoded radar stream.
+- Live Slidell links open Hammond (KHDC). Dated replays keep the original
+  Slidell radar and coordinates.
+
 ## Place-first alerts - 2026-12-04
 
 - The weather alert panel puts Home and other saved places first. Read the full

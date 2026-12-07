@@ -204,6 +204,10 @@ export default {
       url.pathname = "/stormdesk/";
       return Response.redirect(url.toString(), 301);
     }
+    if (url.pathname === "/radar/klix/" || url.pathname === "/radar/klix") {
+      url.pathname = "/radar/khdc/";
+      return Response.redirect(url.toString(), 301);
+    }
     if (url.pathname === "/go/replay/card" || url.pathname === "/replay-card.jpg") return replayCard(request, env);
     if (url.pathname.startsWith("/go/desk-")) return deskRedirect(request, env);
     if (url.pathname.startsWith("/go/education-")) return educationRedirect(request, env);

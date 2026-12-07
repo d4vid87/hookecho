@@ -78,7 +78,9 @@ export async function fixtureRadar(page, options = {}) {
     counts.radarResponses.push(url.href);
    } else {
     if(options.networkState?.failFrame && url.href.includes(`_${options.networkState.failFrame}_`)) { counts.aborted.push(url.href); await request.abort('failed'); return; }
-    if(options.networkState?.delayMs) await new Promise(resolve=>setTimeout(resolve,options.networkState.delayMs));
+    const slow = options.networkState?.slowFrame;
+    const delay = slow && url.href.includes(`_${slow.time}_`) ? slow.delayMs : options.networkState?.delayMs;
+    if(delay) await new Promise(resolve=>setTimeout(resolve, delay));
     counts.volume++;
     const time = /_(\d{6})_V\d{2}$/.exec(url.pathname)?.[1];
     const volume = options.recordedVolumes?.[time];

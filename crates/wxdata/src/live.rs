@@ -88,6 +88,7 @@ impl ScanStatus {
 }
 
 /// A merged live volume ready to display.
+#[derive(Clone)]
 pub struct Update {
     /// A synthetic name identifying this update (volume prefix + sequence).
     pub name: String,
