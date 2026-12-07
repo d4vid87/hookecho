@@ -4,6 +4,7 @@
 //! `gribberish`, and returns a plate-carrée dBZ grid + its lat/lon bounds. The renderer warps
 //! the regular lat/lon grid onto web-mercator in a shader.
 
+use chrono::{DateTime, Utc};
 use gribberish::data_message::DataMessage;
 use gribberish::message::read_message;
 
@@ -788,6 +789,67 @@ pub async fn history_keys_before(
     keys.dedup();
     anyhow::ensure!(!keys.is_empty(), "no MRMS frames found before {} for {product}", at.to_rfc3339());
     Ok(keys.into_iter().rev().take(count).collect::<Vec<_>>().into_iter().rev().collect())
+}
+
+/// Timestamped MRMS objects in a short historical window. Callers still verify the decoded time.
+pub async fn observation_keys(
+    http: &reqwest::Client,
+    product: &str,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> anyhow::Result<Vec<(DateTime<Utc>, String)>> {
+    Ok(history_keys_before(http, product, end, 32).await?
+        .into_iter()
+        .filter_map(|key| key_time(&key).filter(|time| *time >= start).map(|time| (time, key)))
+        .collect())
+}
+
+/// Return only a native-grid point sample to the app so a history does not transfer whole grids
+/// from the decoder worker or fill the browser's object cache with one-off measurements.
+pub async fn sample_precip_rate_key(
+    http: &reqwest::Client,
+    key: &str,
+    lon: f64,
+    lat: f64,
+) -> anyhow::Result<(DateTime<Utc>, Option<f32>)> {
+    sample_point_key(http, PRECIP_RATE, key, lon, lat).await
+}
+
+pub async fn sample_point_key(
+    http: &reqwest::Client, product: &str, key: &str, lon: f64, lat: f64,
+) -> anyhow::Result<(DateTime<Utc>, Option<f32>)> {
+    anyhow::ensure!(matches!(product, PRECIP_RATE | REFLECTIVITY)
+        && key.starts_with(&format!("{product}/")) && key.ends_with(".grib2.gz") && key_time(key).is_some(),
+        "invalid MRMS point sample key");
+    let gz = match crate::object_cache::get("mrms", key).await {
+        Some(cached) => cached.bytes,
+        None => crate::opera::bounded_get(http, &format!("{BUCKET}/{key}"), MAX_COMPRESSED_BYTES).await?,
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    { let product = product.to_owned();
+      crate::task::blocking(move || sample_point(&product, &gz, lon, lat)).await? }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let request = postcard::to_allocvec(&(product, &gz, lon, lat))?;
+        let wire = crate::wasm_worker::sample_mrms_precip_rate(request, key).await
+            .map_err(|error| anyhow::anyhow!("{error}"))?;
+        Ok(postcard::from_bytes(&wire)?)
+    }
+}
+
+fn sample_point(product: &str, gz: &[u8], lon: f64, lat: f64) -> anyhow::Result<(DateTime<Utc>, Option<f32>)> {
+    let (field, _) = decode_gz(product, gz, None)?;
+    let value = field.sample_bilinear(lon, lat).filter(|value|
+        value.is_finite() && (product != PRECIP_RATE || *value >= 0.0));
+    Ok((field.time, value))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[doc(hidden)]
+pub fn sample_precip_rate_worker(bytes: Vec<u8>) -> anyhow::Result<Vec<u8>> {
+    let (product, gz, lon, lat): (String, Vec<u8>, f64, f64) = postcard::from_bytes(&bytes)?;
+    anyhow::ensure!(matches!(product.as_str(), PRECIP_RATE | REFLECTIVITY), "unsupported MRMS point product");
+    Ok(postcard::to_allocvec(&sample_point(&product, &gz, lon, lat)?)?)
 }
 
 /// Fetch one object selected from [`recent_keys`] through the same decoder and cache as live MRMS.

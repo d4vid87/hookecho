@@ -11,6 +11,8 @@ pub struct VideoPlayer {
     #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
     stream: crate::cam::Stream,
     tex: Option<egui::TextureHandle>,
+    last_frame: Option<(wxdata::clock::Instant, chrono::DateTime<chrono::Utc>)>,
+    opened: wxdata::clock::Instant,
 }
 
 /// True when the URL is something [`crate::cam`] can decode in-app; everything else belongs in a
@@ -42,6 +44,8 @@ impl VideoPlayer {
             stream: crate::cam::Stream::start(url.clone(), spawner.handle()),
             url,
             tex: None,
+            last_frame: None,
+            opened: wxdata::clock::Instant::now(),
         }
     }
 
@@ -51,8 +55,21 @@ impl VideoPlayer {
             title,
             url,
             tex: None,
+            last_frame: None,
+            opened: wxdata::clock::Instant::now(),
         }
     }
+
+    pub fn receiving_live(&self) -> bool {
+        self.last_frame.is_some_and(|(received, _)| received.elapsed().as_secs() < 12)
+            && self.transport_running()
+    }
+
+    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+    fn transport_running(&self) -> bool { self.stream.status() == crate::cam::Status::Playing }
+
+    #[cfg(any(target_os = "android", target_arch = "wasm32"))]
+    fn transport_running(&self) -> bool { false }
 
     /// Draw the window. Returns false once the user closes it (the caller drops the player,
     /// which stops the download).
@@ -60,6 +77,7 @@ impl VideoPlayer {
         #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
         {
             if let Some(img) = self.stream.take_frame() {
+                self.last_frame = Some((wxdata::clock::Instant::now(), chrono::Utc::now()));
                 match &mut self.tex {
                     // Replaced in place: a 25 fps stream must not mint a texture per frame.
                     Some(t) => t.set(img, egui::TextureOptions::LINEAR),
@@ -71,8 +89,9 @@ impl VideoPlayer {
                 ctx.request_repaint();
             }
         }
+        ctx.request_repaint_after(std::time::Duration::from_millis(100));
         let mut open = true;
-        let title = format!("📹 {}", self.title);
+        let title = if self.receiving_live() { format!("{} · Live", self.title) } else { self.title.clone() };
         let Some(window) = drawer.page_sized(
             ctx,
             &title,
@@ -94,6 +113,12 @@ impl VideoPlayer {
                         270.0
                     };
                     ui.add(egui::Image::new(tex).fit_to_exact_size(egui::vec2(w, h)));
+                    if !self.receiving_live() {
+                        if let Some((_, received)) = self.last_frame {
+                            ui.weak(format!("Camera signal stalled · last frame received {}",
+                                crate::timefmt::fmt_date_clock(received, None)));
+                        }
+                    }
                 }
                 None => {
                     let (rect, _) =
@@ -128,6 +153,7 @@ impl VideoPlayer {
                 "This stream is HLS — install ffmpeg to watch it here".to_string()
             }
             crate::cam::Status::Offline(e) => format!("Stream offline: {e}"),
+            _ if self.opened.elapsed().as_secs() >= 12 => "Camera signal stalled · no frames received".into(),
             _ => "Connecting\u{2026}".to_string(),
         }
     }

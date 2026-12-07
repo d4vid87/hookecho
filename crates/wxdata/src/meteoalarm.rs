@@ -298,7 +298,7 @@ pub fn parse(body: &str) -> Vec<GeoFeature> {
                         // extended warning announces again — the same behaviour every non-VTEC US
                         // product already has.
                         references: Vec::new(),
-                        nws_inline: false,
+                        county_codes: Vec::new(), nws_inline: false,
                         vtec: None,
                     }),
                 });

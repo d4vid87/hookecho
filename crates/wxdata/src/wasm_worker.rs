@@ -58,6 +58,10 @@ pub async fn decode_mrms(payload: Vec<u8>, object: &str) -> Result<Vec<u8>, Erro
     call_named("mrms", payload, Some(object)).await
 }
 
+pub async fn sample_mrms_precip_rate(payload: Vec<u8>, object: &str) -> Result<Vec<u8>, Error> {
+    call_named("mrms-point", payload, Some(object)).await
+}
+
 pub async fn decode_model(payload: Vec<u8>) -> Result<Vec<u8>, Error> {
     call("model", payload).await
 }

@@ -688,6 +688,9 @@ pub struct Settings {
     /// Number of newest volumes the live loop cycles over when playing.
     #[serde(default = "default_live_loop_frames")]
     pub live_loop_frames: usize,
+    /// If selected, measure the live window in weather minutes before applying the frame budget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_loop_minutes: Option<u16>,
     /// Browser encoded radar payload budget; runtime clamps imported values to 192–768 MiB.
     #[serde(default = "default_web_radar_memory_mib")]
     pub web_radar_memory_mib: usize,
@@ -1586,6 +1589,7 @@ impl Default for Settings {
             emergency_sound: default_emergency_sound(),
             alert_volume: default_volume(),
             live_loop_frames: default_live_loop_frames(),
+            live_loop_minutes: None,
             web_radar_memory_mib: default_web_radar_memory_mib(),
             basemap: String::new(),
             overlays_on: None,
@@ -2579,6 +2583,7 @@ mod tests {
             emergency_sound: AlertSound::Alarm,
             alert_volume: 0.7,
             live_loop_frames: 12,
+            live_loop_minutes: None,
             web_radar_memory_mib: 768,
             basemap: "carto-dark".to_string(),
             overlays_on: Some(vec!["Alerts".to_string(), "Wind".to_string()]),

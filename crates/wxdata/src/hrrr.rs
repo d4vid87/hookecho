@@ -1003,6 +1003,17 @@ pub(crate) fn regrid(
     })
 }
 
+/// Observe one exact run and lead. Briefings retain the identity even when a later run arrives.
+pub async fn exact_reflectivity(
+    http: &reqwest::Client, run: DateTime<Utc>, hour: u8,
+) -> anyhow::Result<(HrrrForecast, String)> {
+    anyhow::ensure!(run.minute() == 0 && run.second() == 0 && run.nanosecond() == 0
+        && Model::Hrrr.supports_forecast_hour(run.hour(), hour.into()), "Invalid HRRR run or lead");
+    let field = fetch_run_field(http, Model::Hrrr, run, hour, "REFC", "entire atmosphere", -35.).await?;
+    let object = Model::Hrrr.url(&run.format("%Y%m%d").to_string(), run.hour(), hour);
+    Ok((HrrrForecast { field, run, fcst_hour: hour }, object))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

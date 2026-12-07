@@ -140,6 +140,7 @@ async fn list_hour(http: &reqwest::Client, bucket: &str, t: DateTime<Utc>) -> Ve
 /// where a storm is, and everything ever received is too dense.
 pub struct GlmFeed {
     flashes: VecDeque<Flash>,
+    granules: VecDeque<ObservedGranule>,
     /// Newest key already ingested per satellite bucket, so a poll only fetches what it hasn't
     /// seen. Keyed by bucket because East and West publish independent granule streams.
     last_keys: std::collections::BTreeMap<String, String>,
@@ -149,11 +150,56 @@ pub struct GlmFeed {
     window: chrono::Duration,
 }
 
+struct ObservedGranule {
+    satellite: GlmSatellite,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    flashes: Vec<Flash>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlmSatellite { East, West }
+
+impl GlmSatellite {
+    pub fn name(self) -> &'static str {
+        match self { Self::East => "GOES East", Self::West => "GOES West" }
+    }
+
+    fn closest(lon: f64, lat: f64) -> Option<Self> {
+        if !(-180.0..=180.0).contains(&lon) || lat.abs() > 51.5 || !lat.is_finite() { return None; }
+        let visible = |subpoint: f64| ((lon - subpoint).to_radians().cos() * lat.to_radians().cos())
+            .clamp(-1.0, 1.0).acos().to_degrees();
+        let (east, west) = (visible(-75.2), visible(-137.2));
+        if east.min(west) > 55.0 { return None; }
+        Some(if east <= west { Self::East } else { Self::West })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum GlmRate {
+    OutsideCoverage,
+    Unavailable(GlmSatellite),
+    Incomplete(GlmSatellite, DateTime<Utc>),
+    Observed { satellite: GlmSatellite, flashes_per_minute: f32, end: DateTime<Utc> },
+}
+
+fn granule_span(key: &str) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
+    let parse = |value: &str| {
+        let utc = chrono::NaiveDateTime::parse_from_str(value.get(..13)?, "%Y%j%H%M%S").ok()?.and_utc();
+        let tenth = u64::from(value.as_bytes().get(13)?.checked_sub(b'0')?);
+        (tenth < 10).then(|| utc + chrono::Duration::milliseconds((tenth * 100) as i64))
+    };
+    let start = parse(key.split_once("_s")?.1)?;
+    let end = parse(key.split_once("_e")?.1)?;
+    (start < end && end - start <= chrono::Duration::seconds(30)).then_some((start, end))
+}
+
 impl GlmFeed {
     /// A feed keeping `window_minutes` of flashes from GOES-East.
     pub fn new(window_minutes: i64) -> GlmFeed {
         GlmFeed {
             flashes: VecDeque::new(),
+            granules: VecDeque::new(),
             last_keys: Default::default(),
             buckets: vec![EAST],
             window: chrono::Duration::minutes(window_minutes),
@@ -167,6 +213,30 @@ impl GlmFeed {
 
     pub fn flashes(&self) -> &VecDeque<Flash> {
         &self.flashes
+    }
+
+    /// Mean optical flashes/min in the preceding ten minutes and a 30-statute-mile radius.
+    /// A gap or an unobserved footprint is different from measured zero flashes.
+    pub fn local_rate(&self, lon: f64, lat: f64, as_of: DateTime<Utc>) -> GlmRate {
+        let Some(satellite) = GlmSatellite::closest(lon, lat) else { return GlmRate::OutsideCoverage };
+        let mut seen = self.granules.iter().filter(|g| g.satellite == satellite && g.end <= as_of);
+        let Some(last) = seen.next_back() else { return GlmRate::Unavailable(satellite) };
+        let end = last.end;
+        let start = end - chrono::Duration::minutes(10);
+        if as_of - end > chrono::Duration::seconds(90) { return GlmRate::Incomplete(satellite, end); }
+        let mut edge = end;
+        let mut count = 0;
+        for granule in std::iter::once(last).chain(seen.rev()) {
+            if edge - granule.end > chrono::Duration::seconds(2) { break; }
+            edge = edge.min(granule.start);
+            count += granule.flashes.iter().filter(|flash| {
+                flash.time > start && flash.time <= end && within_30_miles(lon, lat, flash)
+            }).count();
+            if edge <= start + chrono::Duration::seconds(1) {
+                return GlmRate::Observed { satellite, flashes_per_minute: count as f32 / 10.0, end };
+            }
+        }
+        GlmRate::Incomplete(satellite, end)
     }
 
     /// The newest granule key already ingested, per satellite bucket.
@@ -186,6 +256,8 @@ impl GlmFeed {
     /// has to be cheap, so it's an extend and a re-sort rather than a re-poll.
     pub fn absorb(&mut self, other: GlmFeed) {
         self.last_keys.extend(other.last_keys);
+        self.granules.extend(other.granules);
+        self.granules.make_contiguous().sort_unstable_by_key(|g| g.end);
         // Both sides are already in time order, and a granule that just landed is normally newer
         // than everything held — so the usual merge is an append. Only an out-of-order granule
         // pays for a re-sort of the whole 15-minute window, under the painter's mutex.
@@ -204,6 +276,9 @@ impl GlmFeed {
 
     /// Drop anything older than the window. Cheap enough to call every frame.
     pub fn expire(&mut self, now: DateTime<Utc>) {
+        while self.granules.front().is_some_and(|g| now - g.end > self.window) {
+            self.granules.pop_front();
+        }
         while self
             .flashes
             .front()
@@ -230,6 +305,7 @@ impl GlmFeed {
         self.flashes
             .make_contiguous()
             .sort_by_key(|f| f.time.timestamp_millis());
+        self.granules.make_contiguous().sort_unstable_by_key(|g| g.end);
         self.expire(now);
         Ok(added)
     }
@@ -276,6 +352,12 @@ impl GlmFeed {
             match decode(bytes.to_vec()) {
                 Ok(fl) => {
                     added += fl.len();
+                    if let Some((start, end)) = granule_span(key) {
+                        self.granules.push_back(ObservedGranule {
+                            satellite: if bucket == EAST { GlmSatellite::East } else { GlmSatellite::West },
+                            start, end, flashes: fl.clone(),
+                        });
+                    }
                     self.flashes.extend(fl);
                 }
                 Err(e) => log::debug!("glm decode {key}: {e}"),
@@ -284,6 +366,16 @@ impl GlmFeed {
         }
         Ok(added)
     }
+}
+
+fn within_30_miles(lon: f64, lat: f64, flash: &Flash) -> bool {
+    const RADIUS_KM: f64 = 30.0 * 1.609_344;
+    let dlat = (flash.lat - lat).to_radians();
+    if dlat.abs() > RADIUS_KM / 6371.0 { return false; }
+    let dlon = (flash.lon - lon).to_radians();
+    let a = (dlat / 2.0).sin().powi(2)
+        + lat.to_radians().cos() * flash.lat.to_radians().cos() * (dlon / 2.0).sin().powi(2);
+    a <= (RADIUS_KM / (2.0 * 6371.0)).sin().powi(2)
 }
 
 /// Grid the recent flashes into flash-extent density: how many flashes fell in each cell over the
@@ -575,6 +667,47 @@ mod density_tests {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn rate_distinguishes_no_coverage_from_observed_zero_and_uses_one_satellite() {
+        let end = DateTime::parse_from_rfc3339("2026-12-07T02:30:00Z").unwrap().to_utc();
+        let mut feed = GlmFeed::new(15);
+        assert_eq!(feed.local_rate(-97.0, 33.0, end), GlmRate::Unavailable(GlmSatellite::East));
+        assert_eq!(feed.local_rate(-97.0, 60.0, end), GlmRate::OutsideCoverage);
+        for i in 0..30 {
+            let time = end - chrono::Duration::seconds(580 - i * 20);
+            for satellite in [GlmSatellite::East, GlmSatellite::West] {
+                feed.granules.push_back(ObservedGranule {
+                    satellite, start: time - chrono::Duration::seconds(20), end: time,
+                    flashes: if satellite == GlmSatellite::West {
+                        vec![Flash { lon: -97.0, lat: 33.0, time, energy: 1.0 }]
+                    } else { Vec::new() },
+                });
+            }
+        }
+        assert_eq!(feed.local_rate(-97.0, 33.0, end), GlmRate::Observed {
+            satellite: GlmSatellite::East, flashes_per_minute: 0.0, end,
+        });
+        feed.granules[4].flashes.extend([
+            Flash { lon: -97.0, lat: 33.0, time: end - chrono::Duration::minutes(9), energy: 1.0 },
+            Flash { lon: -97.0, lat: 34.0, time: end - chrono::Duration::minutes(9), energy: 1.0 },
+        ]);
+        assert_eq!(feed.local_rate(-97.0, 33.0, end), GlmRate::Observed {
+            satellite: GlmSatellite::East, flashes_per_minute: 0.1, end,
+        });
+        feed.granules.remove(4);
+        assert_eq!(feed.local_rate(-97.0, 33.0, end), GlmRate::Incomplete(GlmSatellite::East, end));
+        assert_eq!(feed.local_rate(-97.0, 33.0, end + chrono::Duration::minutes(3)),
+            GlmRate::Incomplete(GlmSatellite::East, end));
+    }
+
+    #[test]
+    fn rate_coverage_uses_the_granule_scan_interval() {
+        let key = "GLM-L2-LCFA/2026/341/02/OR_GLM-L2-LCFA_G19_s20263410226000_e20263410226200_c20263410226383.nc";
+        let (start, end) = granule_span(key).unwrap();
+        assert_eq!(start.format("%FT%TZ").to_string(), "2026-12-07T02:26:00Z");
+        assert_eq!(end - start, chrono::Duration::seconds(20));
+    }
+
     /// A merge must leave the window in time order — that is what lets `expire` pop the front —
     /// but the ordinary case (a granule newer than everything held) has to reach it without
     /// re-sorting a quarter-hour of flashes under the painter's mutex.

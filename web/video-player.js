@@ -2,6 +2,15 @@
 // The pinned Apache-2.0 hls.js distribution and its license live in /vendor/.
 let library;
 let closeActive;
+let activeCamera;
+const stallAfterMs = 12000;
+
+globalThis.__hookechoCameraHealth = (url) => {
+  if (activeCamera?.url !== url) return { state: "unknown" };
+  const { state, capturedAt, receivedAt } = activeCamera;
+  const current = state === "live" && Date.now() - receivedAt >= stallAfterMs ? "stalled" : state;
+  return { state: current, capturedAt, receivedAt };
+};
 
 function loadHls() {
   if (globalThis.Hls) return Promise.resolve(globalThis.Hls);
@@ -60,10 +69,11 @@ async function showHls(title, url) {
   const shade = make("div", "hookecho-video-shade");
   shade.setAttribute("role", "dialog");
   shade.setAttribute("aria-modal", "true");
-  shade.setAttribute("aria-label", `${title} live camera`);
+  shade.setAttribute("aria-label", `${title} camera`);
   const card = make("div", "hookecho-video-card");
   const head = make("div", "hookecho-video-head");
-  head.append(make("strong", "", `${title} · Live`));
+  const heading = make("strong", "", title);
+  head.append(heading);
   const closeButton = make("button", "", "Close ×");
   closeButton.type = "button";
   head.append(closeButton);
@@ -85,10 +95,62 @@ async function showHls(title, url) {
   document.body.append(shade);
   let hls;
   let closed = false;
+  let frameCallback;
+  let lastProgress = performance.now();
+  let priorTime = -1;
+  let permanentlyFailed = false;
+  const health = { url, state: "connecting", capturedAt: null, receivedAt: null };
+  activeCamera = health;
+  const update = (state, message) => {
+    health.state = state;
+    heading.textContent = state === "live" ? `${title} · Live` : title;
+    status.textContent = message;
+  };
+  const lastFrameText = () => health.capturedAt
+    ? ` Last capture ${new Date(health.capturedAt).toISOString()}.`
+    : health.receivedAt ? ` Last frame received ${new Date(health.receivedAt).toISOString()}.` : "";
+  const fail = (message) => {
+    permanentlyFailed = true;
+    update("stalled", `${message}${lastFrameText()}`);
+  };
+  const frame = () => {
+    if (closed || permanentlyFailed) return;
+    if (video.currentTime !== priorTime && video.readyState >= 2) {
+      priorTime = video.currentTime;
+      lastProgress = performance.now();
+      health.receivedAt = Date.now();
+      const playingDate = hls?.playingDate;
+      health.capturedAt = playingDate instanceof Date && Number.isFinite(playingDate.getTime())
+        ? playingDate.getTime() : null;
+      if (!video.paused && health.state !== "live") update("live", "Receiving video");
+    }
+  };
+  const nextFrame = () => {
+    frame();
+    if (!closed) frameCallback = video.requestVideoFrameCallback(nextFrame);
+  };
+  if (typeof video.requestVideoFrameCallback === "function") {
+    frameCallback = video.requestVideoFrameCallback(nextFrame);
+  } else {
+    video.addEventListener("timeupdate", frame);
+  }
+  video.addEventListener("pause", () => {
+    if (health.state === "live" && !permanentlyFailed) update("unknown", `Playback paused.${lastFrameText()}`);
+  });
+  video.addEventListener("playing", () => { lastProgress = performance.now(); });
+  video.addEventListener("error", () => { if (!closed) fail("Stream unavailable."); });
+  const stallTimer = setInterval(() => {
+    if (permanentlyFailed || health.state === "stalled") return;
+    if (performance.now() - lastProgress >= stallAfterMs && (health.state === "connecting" || !video.paused)) {
+      update("stalled", `Camera signal stalled.${lastFrameText()}`);
+    }
+  }, 1000);
   const onKey = (event) => { if (event.key === "Escape") close(); };
   function close() {
     if (closed) return;
     closed = true;
+    clearInterval(stallTimer);
+    if (frameCallback != null) video.cancelVideoFrameCallback(frameCallback);
     hls?.destroy();
     video.pause();
     video.removeAttribute("src");
@@ -96,6 +158,7 @@ async function showHls(title, url) {
     shade.remove();
     document.removeEventListener("keydown", onKey, true);
     if (closeActive === close) closeActive = undefined;
+    if (activeCamera === health) activeCamera = undefined;
   }
   closeActive = close;
   closeButton.addEventListener("click", close);
@@ -109,22 +172,21 @@ async function showHls(title, url) {
     if (Hls.isSupported()) {
       hls = new Hls({ enableWorker: true, lowLatencyMode: true, backBufferLength: 30 });
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        status.textContent = "Live stream ready";
-        video.play().catch(() => { status.textContent = "Ready — press Play to start video"; });
+        video.play().catch(() => { if (!closed && !permanentlyFailed) update("unknown", "Press Play to start video"); });
       });
       hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (data.fatal) status.textContent = `Stream unavailable: ${data.details || data.type}`;
+        if (data.fatal && !closed) fail("Stream unavailable.");
       });
       hls.loadSource(url);
       hls.attachMedia(video);
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = url;
-      video.play().catch(() => { status.textContent = "Ready — press Play to start video"; });
+      video.play().catch(() => { if (!closed && !permanentlyFailed) update("unknown", "Press Play to start video"); });
     } else {
-      status.textContent = "This browser cannot play HLS video. Open the source stream in a compatible player.";
+      fail("This browser cannot play HLS video. Open the source stream in a compatible player.");
     }
-  } catch (error) {
-    if (!closed) status.textContent = `Stream unavailable: ${error.message}`;
+  } catch {
+    if (!closed) fail("Stream unavailable.");
   }
 }
 

@@ -331,6 +331,7 @@ impl HookEchoApp {
                     self.cell_popup = None;
                     self.detail = Some(Detail {
                         outlook: None,
+                        camera: None,
                         title: peer.name,
                         body: format!(
                             "SHARED CHASE PARTNER\n{}\n{:.4}°, {:.4}°\n{}",

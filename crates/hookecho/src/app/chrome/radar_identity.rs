@@ -208,6 +208,26 @@ impl HookEchoApp {
                             .response
                             .on_hover_text("Choose radar elevation");
                         ui.collapsing("Appearance", |ui| self.radar_appearance_controls(ui));
+                        ui.collapsing("Read the color scale", |ui| {
+                            let view = &self.views[idx];
+                            let (scale, units) = super::super::display_units(view.moment, &self.settings);
+                            let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 30.0), egui::Sense::hover());
+                            crate::ui::legend::draw_horizontal(ui.painter(), rect, view.moment,
+                                &view.appearance.table(&self.palettes, view.moment, self.settings.theme),
+                                (view.active_threshold(), view.appearance.upper_bounds[view.moment.index()]), (scale, units), view.srv);
+                            if view.custom_product.is_none() {
+                                ui.label(crate::ui::legend::semantics(view.moment, view.srv));
+                                ui.label("Folded: the radar could not resolve the measurement. Missing: blank on the map.");
+                            } else {
+                                ui.label("The color scale uses this product's configured palette and thresholds.");
+                            }
+                        });
+                        self.product_lens_controls(ui);
+                        if !self.views[idx].timeline.following {
+                            let (lon, lat) = self.views[idx].camera.center;
+                            let (lon, lat) = crate::render::mercator::world_to_lonlat(lon, lat);
+                            if self.storm_history_button(ui, idx, [lon, lat], None) { ui.close(); }
+                        }
                         let level2 = self.views[idx].site.as_deref()
                             .is_some_and(wxdata::sites::is_nexrad);
                         if level2 && self.views[idx].moment == Moment::Velocity {
@@ -319,6 +339,10 @@ impl HookEchoApp {
             if let Some((m, srv)) = pick {
                 self.apply_palette(PaletteAction::SetMoment(m, srv), ui.ctx());
             }
+        });
+        ui.horizontal_wrapped(|ui| {
+            self.quick_radar_compare(ui, control_height);
+            self.radar_comparison_status(ui, control_height);
         });
         if compare_velocity {
             self.compare_velocity(ui.ctx());

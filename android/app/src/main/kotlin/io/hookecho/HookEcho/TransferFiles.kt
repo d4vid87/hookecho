@@ -9,7 +9,7 @@ internal object TransferFiles {
     fun importLimit(kind: String): Long = when (kind) {
         "palette" -> 2L * 1024 * 1024
         "marker", "settings" -> 8L * 1024 * 1024
-        "gpx", "case" -> 16L * 1024 * 1024
+        "gpx", "case", "camera" -> 16L * 1024 * 1024
         "sound" -> 32L * 1024 * 1024
         "gis" -> 64L * 1024 * 1024
         else -> error("Unsupported import type")

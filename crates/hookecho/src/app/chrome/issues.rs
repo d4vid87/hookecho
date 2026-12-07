@@ -55,12 +55,16 @@ impl HookEchoApp {
         let mut retry = None;
         let mut choose_site = None;
         let mut clear_history = false;
+        let default_offset = if compact(ctx) { -210.0_f32 } else { -110.0 };
+        let offset = self.tour_anchors.timeline.map_or(default_offset, |timeline| {
+            default_offset.min(timeline.top() - self.chrome_rect.bottom() - 8.0)
+        });
         let response = egui::Area::new("radar_issues".into())
             .order(egui::Order::Foreground)
             .constrain_to(self.chrome_rect)
             .anchor(
                 egui::Align2::CENTER_BOTTOM,
-                egui::vec2(0.0, if compact(ctx) { -210.0 } else { -110.0 }),
+                egui::vec2(0.0, offset),
             )
             .show(ctx, |ui| {
                 crate::ui::style::glass(ui, 246).show(ui, |ui| {

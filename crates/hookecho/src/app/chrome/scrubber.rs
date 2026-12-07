@@ -6,6 +6,7 @@
 //! same axis.
 
 use super::*;
+use crate::app::warning_timeline::{self, Marker};
 use crate::ui::a11y::Named as _;
 
 impl HookEchoApp {
@@ -67,14 +68,18 @@ impl HookEchoApp {
             return;
         }
         let frame_statuses = self.timeline_frame_statuses();
+        let warning_markers = self.warning_timeline_markers();
+        let mut warning_selection = None;
         let before_transport = (
             self.views[self.active].timeline.playhead,
             self.views[self.active].timeline.playing,
             self.views[self.active].timeline.following,
         );
+        let next_velocity_cut = self.next_velocity_cut_hint(self.active, ctx);
         let accent = egui::Color32::WHITE;
         let tz = self.active_tz();
         let loaded_time = self.views[self.active].presented_time();
+        let current_clock = crate::timefmt::fmt_clock(Utc::now(), tz, false);
         let product_unavailable = self.views[self.active].product_unavailable();
         let archive_notice = self.views[self.active].tdwr_archive_notice();
         let preparing = self.views[self.active].volume.is_some()
@@ -140,6 +145,7 @@ impl HookEchoApp {
         let dvr = self.dvr_depth();
         // Edited through a local so the pill closure keeps its single `&mut self.views` borrow.
         let mut loop_frames = self.settings.live_loop_frames;
+        let mut loop_minutes = self.settings.live_loop_minutes;
         #[cfg(target_arch = "wasm32")]
         let mut radar_memory_mib = self.settings.web_radar_memory_mib;
         let max_loop = self.live_loop_limit(self.active);
@@ -189,7 +195,14 @@ impl HookEchoApp {
                 }
                 let t = &mut self.views[self.active].timeline;
                 if t.slot_count() > 0 {
-                    scrub_rect = Some(track(ui, t, tz, accent, live_window, compact_live, &frame_statuses));
+                    scrub_rect = Some(track(ui, t, tz, accent, (live_window, compact_live), &frame_statuses,
+                        (&warning_markers, &mut warning_selection)));
+                }
+                if loaded_time.is_some() {
+                    ui.weak(format!("Now {current_clock}"));
+                }
+                if let Some(span) = ready_loop_span(t, &frame_statuses, loop_minutes) {
+                    ui.weak(span);
                 }
                 if !narrow { ui.add_space(2.0); }
                 let row = ui.horizontal(|ui| {
@@ -328,9 +341,10 @@ impl HookEchoApp {
                     let timeline_popup = egui::Popup::default_response_id(&badge);
                     history_popup_id = Some((timeline_popup, ui.data(|d| d.get_temp::<bool>(timeline_popup)).unwrap_or(false)));
                     history_popup(&badge, true, |ui| {
-                        let result = history_controls(ui, &site, t, &mut loop_frames, max_loop,
+                        let result = history_controls(ui, &site, t, &mut loop_frames, &mut loop_minutes, max_loop,
                             #[cfg(target_arch = "wasm32")] &mut radar_memory_mib,
                         );
+                        self.radar_inspection.playback_controls(ui, self.settings.reduce_motion);
                         if dvr > 1 {
                             ui.label(
                                 egui::RichText::new(format!("\u{27f2} {dvr}"))
@@ -394,6 +408,10 @@ impl HookEchoApp {
                     if (!t.following || t.cut_playback) && ui.add_sized([132.0, 44.0], egui::Button::new("Return to live")).named("Follow the latest radar scan").clicked() { go_head = true; }
                 });
                 if let Some(rect) = &mut scrub_rect { *rect = rect.union(actions.response.rect); }
+                if let Some(next) = &next_velocity_cut {
+                    let label = ui.weak(next);
+                    if let Some(rect) = &mut scrub_rect { *rect = rect.union(label.rect); }
+                }
                 if compact_live {
                     let status = if !t.following {
                         t.date.format("%Y-%m-%d").to_string()
@@ -423,6 +441,7 @@ impl HookEchoApp {
             });
         }
         self.settings.live_loop_frames = loop_frames;
+        self.settings.live_loop_minutes = loop_minutes;
         #[cfg(target_arch = "wasm32")]
         { self.settings.web_radar_memory_mib = radar_memory_mib; }
         if was_cut_playback && !self.views[self.active].timeline.cut_playback {
@@ -446,6 +465,9 @@ impl HookEchoApp {
             self.views[self.active].timeline.go_head();
             self.views[self.active].pin_low_cut();
         }
+        if let Some(index) = warning_selection {
+            self.open_warning_timeline_marker(&warning_markers[index], &frame_statuses);
+        }
         let after = (
             self.views[self.active].timeline.playhead,
             self.views[self.active].timeline.playing,
@@ -460,9 +482,11 @@ impl HookEchoApp {
     /// the desktop transport; only its presentation changes.
     #[cfg(target_os = "android")]
     fn signal_scrubber(&mut self, ctx: &egui::Context) {
+        let next_velocity_cut = self.next_velocity_cut_hint(self.active, ctx);
         let site = self.views[self.active].site.clone().unwrap_or_else(|| "No site".into());
         let max_loop = self.live_loop_limit(self.active);
         let mut loop_frames = self.settings.live_loop_frames;
+        let mut loop_minutes = self.settings.live_loop_minutes;
         let was_cut_playback = self.views[self.active].timeline.cut_playback;
         let retained_station = self.views[self.active].retained_station.clone();
         let before_transport = (
@@ -471,8 +495,12 @@ impl HookEchoApp {
             self.views[self.active].timeline.following,
         );
         let frame_statuses = self.timeline_frame_statuses();
+        let warning_markers = self.warning_timeline_markers();
+        let mut warning_selection = None;
         use egui_phosphor::regular as ph;
         let tz = self.active_tz();
+        let loaded_time = self.views[self.active].presented_time();
+        let current_clock = crate::timefmt::fmt_clock(Utc::now(), tz, false);
         let fresh = self.views[self.active].presented_time().is_some_and(|time| (Utc::now() - time).num_seconds() < 900);
         let product_unavailable = self.views[self.active].product_unavailable();
         let archive_notice = self.views[self.active].tdwr_archive_notice();
@@ -502,6 +530,12 @@ impl HookEchoApp {
                                 .strong()
                                 .color(egui::Color32::from_rgb(163, 209, 236)),
                         );
+                        if let Some(time) = loaded_time {
+                            ui.small(format!("Scan {} · Now {current_clock}", crate::timefmt::fmt_clock(time, tz, false)));
+                        }
+                        if let Some(span) = ready_loop_span(&self.views[self.active].timeline, &frame_statuses, loop_minutes) {
+                            ui.weak(span);
+                        }
                         let t = &mut self.views[self.active].timeline;
                         if t.slot_count() > 0 {
                             let live_window = t.live_window;
@@ -510,9 +544,9 @@ impl HookEchoApp {
                                 t,
                                 tz,
                                 egui::Color32::from_rgb(103, 185, 255),
-                                live_window,
-                                true,
+                                (live_window, true),
                                 &frame_statuses,
+                                (&warning_markers, &mut warning_selection),
                             );
                         }
                         let short_time = |id: Option<&wxdata::level2::Identifier>| -> String {
@@ -621,12 +655,15 @@ impl HookEchoApp {
                             }
                             let history = ui.button("History").named("Open radar history and playback settings");
                             history_popup(&history, false, |ui| {
-                                go_head |= history_controls(ui, &site, t, &mut loop_frames, max_loop).go_live;
+                                go_head |= history_controls(ui, &site, t, &mut loop_frames, &mut loop_minutes, max_loop).go_live;
+                                self.radar_inspection.playback_controls(ui, self.settings.reduce_motion);
                             });
                         });
+                        if let Some(next) = &next_velocity_cut { ui.weak(next); }
                     });
             });
         self.settings.live_loop_frames = loop_frames;
+        self.settings.live_loop_minutes = loop_minutes;
         if was_cut_playback && !self.views[self.active].timeline.cut_playback {
             self.views[self.active].cut_selection = None;
         }
@@ -635,6 +672,9 @@ impl HookEchoApp {
         if go_head {
             self.views[self.active].timeline.go_head();
             self.views[self.active].pin_low_cut();
+        }
+        if let Some(index) = warning_selection {
+            self.open_warning_timeline_marker(&warning_markers[index], &frame_statuses);
         }
         let after = (
             self.views[self.active].timeline.playhead,
@@ -654,16 +694,20 @@ pub(super) fn track(
     t: &mut crate::timeline::Timeline,
     tz: Option<wxdata::tz::Tz>,
     accent: egui::Color32,
-    live_window: usize,
-    compact: bool,
+    (live_window, compact): (usize, bool),
     frame_statuses: &[crate::timeline::FrameStatus],
+    (warning_markers, selected_warning): (&[Marker], &mut Option<usize>),
 ) -> egui::Rect {
     let slots = t.slot_count();
-    let (rect, resp) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), if compact { 10.0 } else { 26.0 }),
-        egui::Sense::click_and_drag(),
+    let marker_lane = if warning_markers.is_empty() { 0.0 }
+        else if super::compact(ui.ctx()) { 34.0 } else { 22.0 };
+    let (track_rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), marker_lane + if compact { 10.0 } else { 26.0 }),
+        egui::Sense::hover(),
     );
-    let p = ui.painter_at(rect);
+    let rect = egui::Rect::from_min_max(track_rect.left_top() + egui::vec2(0.0, marker_lane), track_rect.right_bottom());
+    let resp = ui.interact(rect, ui.id().with("radar-timeline-track"), egui::Sense::click_and_drag());
+    let p = ui.painter_at(track_rect);
     let bar = if compact {
         egui::Rect::from_center_size(rect.center(), egui::vec2(rect.width(), 3.0))
     } else {
@@ -672,12 +716,26 @@ pub(super) fn track(
             egui::pos2(rect.right(), rect.bottom() - 6.0),
         )
     };
-    // Slot centres, so the first and last frames sit inside the track instead of half off it.
-    let x_of = |i: usize| bar.left() + (i as f32 + 0.5) / slots as f32 * bar.width();
+    let x_of = |i: usize| bar.left() + t.slot_fraction(i) * bar.width();
+    let x_at_time = |time| t.time_fraction(time)
+        .map(|fraction| bar.left() + t.observed_fraction(fraction) * bar.width());
+    let slot_edges = |index: usize| {
+        let x = x_of(index);
+        let left = if index == 0 { bar.left() } else { (x_of(index - 1) + x) * 0.5 };
+        let right = if index + 1 >= slots { bar.right() } else { (x + x_of(index + 1)) * 0.5 };
+        (left, right)
+    };
+    let slot_at_x = |x: f32| {
+        let (mut lo, mut hi) = (0, slots.saturating_sub(1));
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if x > slot_edges(mid).1 { lo = mid + 1; } else { hi = mid; }
+        }
+        lo
+    };
     let x_playhead = if t.cut_playback && t.cut_count > 0 && t.playhead < t.frames.len() {
-        bar.left()
-            + (t.playhead as f32 + (t.cut_index as f32 + 0.5) / t.cut_count as f32) / slots as f32
-                * bar.width()
+        let (left, right) = slot_edges(t.playhead);
+        left + (right - left) * (t.cut_index as f32 + 0.5) / t.cut_count as f32
     } else {
         x_of(t.playhead)
     };
@@ -705,11 +763,11 @@ pub(super) fn track(
     // The live loop window: the stretch ▶ actually cycles through when pinned to live. Without
     // it, pressing play on a day of frames looks like it jumped backwards for no reason.
     if t.following && observed > 0 {
-        let from = observed.saturating_sub(live_window.max(1));
+        let (from, to) = t.loop_bounds().unwrap_or((observed.saturating_sub(live_window.max(1)), observed - 1));
         p.rect_filled(
             egui::Rect::from_min_max(
                 egui::pos2(x_of(from), bar.top()),
-                egui::pos2(x_of(observed.saturating_sub(1)), bar.bottom()),
+                egui::pos2(x_of(to), bar.bottom()),
             ),
             3.0,
             accent.gamma_multiply(0.35),
@@ -775,8 +833,10 @@ pub(super) fn track(
             State::Skipped => egui::Color32::from_rgb(218, 155, 255),
             State::Unloaded => egui::Color32::from_gray(125),
         };
-        let left = bar.left() + index as f32 / slots as f32 * bar.width();
-        let right = bar.left() + (index + 1) as f32 / slots as f32 * bar.width();
+        let (left_edge, right_edge) = slot_edges(index);
+        let half = bar.width() / (2.0 * slots as f32);
+        let left = left_edge.max(x_of(index) - half);
+        let right = right_edge.min(x_of(index) + half);
         p.rect_filled(
             egui::Rect::from_min_max(
                 egui::pos2(left, bar.bottom() - 2.0),
@@ -787,11 +847,11 @@ pub(super) fn track(
         );
     }
     if let Some(pos) = resp.hover_pos() {
-        let index = (((pos.x - bar.left()) / bar.width()).clamp(0.0, 1.0) * slots as f32) as usize;
-        if let Some(state) = frame_statuses.get(index.min(slots.saturating_sub(1))) {
+        let index = slot_at_x(pos.x);
+        if let Some(state) = frame_statuses.get(index) {
             let time = t
                 .frames
-                .get(index.min(slots.saturating_sub(1)))
+                .get(index)
                 .and_then(|frame| frame.date_time())
                 .map_or_else(|| "Unknown time".into(), |time| time.to_rfc3339());
             resp.clone().on_hover_text(format!("{time} · {}\nGreen: ready · Yellow: downloading/decoding\nRed: unavailable · Purple: skipped · Gray: not downloaded", state.label()));
@@ -806,19 +866,23 @@ pub(super) fn track(
         egui::Stroke::new(1.0, egui::Color32::from_gray(230)),
     );
 
+    if marker_lane > 0.0 {
+        let lane = egui::Rect::from_min_max(track_rect.left_top(), rect.right_top());
+        *selected_warning = warning_timeline::draw_markers(ui, &p, lane, warning_markers, x_at_time, tz);
+    }
     // Click anywhere on the track, or drag the knob: both are the same "put the playhead here".
-    if resp.dragged() || resp.clicked() {
+    if selected_warning.is_none() && (resp.dragged() || resp.clicked()) {
         if let Some(pos) = resp.interact_pointer_pos() {
-            let frac = ((pos.x - bar.left()) / bar.width()).clamp(0.0, 1.0);
-            let place = frac * slots as f32;
-            let idx = (place as usize).min(slots - 1);
+            let idx = slot_at_x(pos.x);
+            let (left, right) = slot_edges(idx);
+            let fraction = ((pos.x - left) / (right - left).max(f32::EPSILON)).clamp(0.0, 1.0);
             let cut = if t.cut_playback && idx == t.playhead && t.cut_count > 0 {
-                ((place.fract() * t.cut_count as f32) as usize).min(t.cut_count - 1)
+                ((fraction * t.cut_count as f32) as usize).min(t.cut_count - 1)
             } else {
                 0
             };
             if idx != t.playhead || (t.cut_playback && cut != t.cut_index) {
-                t.scrub_to(idx, place.fract());
+                t.scrub_to(idx, fraction);
                 // One detent per frame: the track has no ticks under a thumb that covers it, so
                 // the frames are felt instead.
                 crate::platform::haptic(crate::platform::Haptic::Tick);
@@ -842,7 +906,7 @@ pub(super) fn track(
         .map_or("Forecast", |state| state.label());
     let label = format!("{label}, {status}");
     resp.widget_info(|| egui::WidgetInfo::slider(true, at as f64, label.clone()));
-    rect
+    track_rect
 }
 
 /// Which hour a frame falls in, in the radar's own zone — the axis the labels step along.
@@ -884,7 +948,7 @@ fn opening_history_preserves_saved_speeds_outside_the_slider_range() {
         timeline.speed = speed;
         let mut frames = 6;
         let _ = ctx.run_ui(Default::default(), |ui| {
-            history_controls(ui, "KTLX", &mut timeline, &mut frames, 250);
+            history_controls(ui, "KTLX", &mut timeline, &mut frames, &mut None, 250);
         });
         assert_eq!(timeline.speed, speed);
     }
@@ -1035,6 +1099,7 @@ pub(super) fn history_controls(
     site: &str,
     t: &mut crate::timeline::Timeline,
     loop_frames: &mut usize,
+    loop_minutes: &mut Option<u16>,
     max_loop: usize,
     #[cfg(target_arch = "wasm32")] radar_memory_mib: &mut usize,
 ) -> HistoryActions {
@@ -1084,6 +1149,9 @@ pub(super) fn history_controls(
                 )
                 .named("Previous archive day")
                 .clicked();
+            if picked.is_some() || previous || next {
+                t.clear_temporary_loop();
+            }
             if let Some(day) = picked {
                 t.date = day.clamp(wxdata::level2::ARCHIVE_START, today);
                 t.following = t.date == today;
@@ -1112,7 +1180,7 @@ pub(super) fn history_controls(
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(RichText::new("fps").monospace().size(13.0).color(HISTORY_LAVENDER));
-                    ui.label(RichText::new(format!("{}", t.speed)).size(36.0).strong().color(HISTORY_LAVENDER));
+                    ui.label(RichText::new(format!("{}", t.effective_speed())).size(36.0).strong().color(HISTORY_LAVENDER));
                 });
             });
             ui.spacing_mut().slider_width = ui.available_width();
@@ -1122,7 +1190,7 @@ pub(super) fn history_controls(
             widgets.hovered.bg_fill = HISTORY_LAVENDER;
             widgets.active.bg_fill = HISTORY_LAVENDER;
             ui.visuals_mut().selection.bg_fill = HISTORY_LAVENDER;
-            let slider = ui.add(
+            let slider = ui.add_enabled(!t.quick_loop_active(),
                 egui::Slider::new(&mut t.speed, 1.0..=15.0)
                     .clamping(egui::SliderClamping::Edits)
                     .step_by(0.5)
@@ -1156,12 +1224,18 @@ pub(super) fn history_controls(
         {
             t.loop_enabled = !t.loop_enabled;
         }
-        let count = ui.menu_button(format!("{} frames", (*loop_frames).clamp(2, max_loop)), |ui| {
+        let loop_label = loop_minutes.map_or_else(
+            || format!("{} frames", (*loop_frames).clamp(2, max_loop)),
+            |minutes| format!("{minutes} min"),
+        );
+        let count = ui.menu_button(loop_label, |ui| {
             ui.spacing_mut().interact_size.y = height;
             egui::ScrollArea::vertical().max_height(220.0).show_rows(ui, height, max_loop - 1, |ui, rows| {
                 for row in rows {
                     let count = row + 2;
-                    if ui.selectable_value(loop_frames, count, format!("{count} frames")).clicked() {
+                    if ui.selectable_label(loop_minutes.is_none() && *loop_frames == count, format!("{count} frames")).clicked() {
+                        *loop_frames = count;
+                        *loop_minutes = None;
                         ui.close();
                     }
                 }
@@ -1170,7 +1244,15 @@ pub(super) fn history_controls(
         count
             .response
             .named("Live loop frame count")
-            .on_hover_text("How many of the newest radar volumes to cycle through when live");
+            .on_hover_text("How much recent radar to cycle through when live");
+        let quick = t.quick_loop_active();
+        if ui.add_enabled(quick || t.frames.len() > 1,
+            Button::new(if quick { "Exit Quick Loop" } else { "Quick Loop" }).selected(quick))
+            .named("Quick Loop").on_hover_text("Up to 15 minutes at 8 FPS with a one-second hold")
+            .clicked()
+        {
+            t.set_quick_loop(!quick);
+        }
         let mut cuts = t.cut_playback;
         let response = ui.checkbox(&mut cuts, RichText::new("Play radar cuts").size(12.0));
         crate::ui::a11y::record_target(&response, "Play radar cuts");
@@ -1182,6 +1264,10 @@ pub(super) fn history_controls(
         {
             t.enable_cut_playback(cuts);
         }
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.weak("Live loop");
+        loop_minute_presets(ui, loop_minutes);
     });
     #[cfg(target_arch = "wasm32")]
     browser_radar_memory_controls(ui, radar_memory_mib, max_loop);
@@ -1242,6 +1328,34 @@ pub(super) fn history_controls(
         }
     }
     result
+}
+
+pub(super) fn loop_minute_presets(ui: &mut egui::Ui, selected: &mut Option<u16>) -> bool {
+    let mut clicked = false;
+    for minutes in [15, 30, 60] {
+        clicked |= ui.selectable_value(selected, Some(minutes), format!("{minutes} min"))
+            .named(&format!("Set live loop to {minutes} minutes")).clicked();
+    }
+    clicked
+}
+
+pub(super) fn ready_loop_span(
+    timeline: &crate::timeline::Timeline,
+    statuses: &[crate::timeline::FrameStatus],
+    minutes: Option<u16>,
+) -> Option<String> {
+    let minutes = if timeline.quick_loop_active() { 15 } else {
+        minutes.filter(|minutes| timeline.following && matches!(minutes, 15 | 30 | 60))?
+    };
+    let (from, to) = timeline.loop_bounds()?;
+    let mut ready = (from..=to).filter_map(|index| {
+        (statuses.get(index) == Some(&crate::timeline::FrameStatus::Ready))
+            .then(|| timeline.frames[index].date_time()).flatten()
+    });
+    let Some(first) = ready.next() else { return Some(format!("Loading {minutes} min loop")); };
+    let (last, count) = ready.fold((first, 1), |(_, count), time| (time, count + 1));
+    let span = (last - first).num_minutes();
+    Some(format!("Ready span {span} min · {count}/{} scans · {minutes} min requested", to - from + 1))
 }
 
 #[cfg(target_arch = "wasm32")]

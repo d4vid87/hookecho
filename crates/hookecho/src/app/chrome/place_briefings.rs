@@ -162,7 +162,7 @@ mod tests {
                 id: "test".into(), event: "Tornado Warning".into(), headline: String::new(), area: String::new(),
                 description: String::new(), instruction: String::new(), provenance: None,
                 sent_at: None, expires: Some(now + chrono::Duration::minutes(5)),
-                max_hail_in: None, max_wind: None, tornado_detection: None, damage_threat: None, source: None, motion: None, vtec: None, references: Vec::new(), nws_inline: false,
+                max_hail_in: None, max_wind: None, tornado_detection: None, damage_threat: None, source: None, motion: None, vtec: None, references: Vec::new(), county_codes: Vec::new(), nws_inline: false,
             }),
         };
         assert_eq!(place_alerts(&[feature.clone(), feature.clone()], -97., 32., now), ["Tornado Warning"]);

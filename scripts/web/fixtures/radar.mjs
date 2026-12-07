@@ -3,20 +3,25 @@ export async function fixtureRadar(page, options = {}) {
  const fixture = await fs.readFile(options.fixturePath ?? new URL('../../../crates/wxdata/tests/data/kdmx-one-sweep.bin',import.meta.url));
  const abi = options.abi ? await fs.readFile(new URL("../../../crates/wxdata/tests/data/g19-c13-meso.nc", import.meta.url)) : null;
  const l3 = await fs.readFile(new URL('../../../crates/nexrad-level3/tests/data/n0g_tlx.l3',import.meta.url));
- const counts = {aborted:[],radarRequests:[],radarResponses:[],list:0,volume:0,abiRequests:[],vectorRequests:[],satelliteCatalogs:0,satelliteTimes:[],satelliteMethods:[],outlookRequests:[],spotterRequests:[],alertsRequests:[]};
+ const counts = {aborted:[],radarRequests:[],radarResponses:[],list:0,volume:0,abiRequests:[],vectorRequests:[],satelliteCatalogs:0,satelliteTimes:[],satelliteMethods:[],outlookRequests:[],spotterRequests:[],alertsRequests:[],warningArchiveRequests:[]};
  const tile = options.satellite ? await fs.readFile(new URL("../../../web/icon-192.png", import.meta.url)) : null;
  await page.setRequestInterception(true);
  page.on('request',async request=>{
   const url = new URL(request.url());
-  if(options.emptyOverlays && (url.href.includes('api.weather.gov/alerts/')
+  if(options.emptyOverlays && ((url.href.includes('api.weather.gov/alerts/') && !options.alertsResponse)
+    || url.href.includes('api.weather.gov/radar/stations')
     || url.href.includes('mapservices.weather.noaa.gov/') || url.href.includes('www.nhc.noaa.gov/CurrentStorms.json')
     || url.href.includes('ornl.opendatasoft.com/'))) {
    const body = url.href.includes('CurrentStorms.json') ? {activeStorms: []} : {type: 'FeatureCollection', features: []};
    await request.respond({status: 200, contentType: 'application/json', headers: {'Access-Control-Allow-Origin': '*'}, body: JSON.stringify(body)}); return;
   }
-  if(options.alertsResponse && url.pathname.startsWith('/proxy/api.weather.gov/')) {
+  if(options.alertsResponse && url.pathname.startsWith('/proxy/api.weather.gov/alerts/')) {
    counts.alertsRequests.push(url.href);
    await request.respond(await options.alertsResponse(url)); return;
+  }
+  if(options.warningArchiveResponse && /\/(?:geojson\/sbw\.py|vtec\/sbw_interval\.geojson)$/.test(url.pathname)) {
+   counts.warningArchiveRequests.push(url.href);
+   await request.respond(await options.warningArchiveResponse(url)); return;
   }
   if(options.spottersResponse && url.href.includes('www.spotternetwork.org/feeds/gr.txt')) {
    counts.spotterRequests.push(url.href);
@@ -24,6 +29,9 @@ export async function fixtureRadar(page, options = {}) {
   }
   if(options.forecastResponse && url.href.includes('api.open-meteo.com')) {
    await request.respond(await options.forecastResponse(url)); return;
+  }
+  if (options.mrmsResponse && url.href.includes('noaa-mrms-pds.s3.amazonaws.com')) {
+   await request.respond(await options.mrmsResponse(url)); return;
   }
   if(options.forecast && url.href.includes('api.open-meteo.com')) {
    const time = Math.floor(Date.now() / 3600000) * 3600 + 3600;

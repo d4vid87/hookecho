@@ -97,6 +97,7 @@ pub enum ImportKind {
     Gis,
     /// A portable HookEcho case manifest.
     CaseManifest,
+    CameraReplay,
 }
 
 impl ImportKind {
@@ -105,7 +106,7 @@ impl ImportKind {
         let mib = match self {
             Self::Palette => 2,
             Self::SettingsBundle | Self::MarkerIcon => 8,
-            Self::ChaseGpx | Self::CaseManifest => 16,
+            Self::ChaseGpx | Self::CaseManifest | Self::CameraReplay => 16,
             Self::AlertSound => 32,
             Self::Gis => 64,
         };
@@ -127,6 +128,7 @@ impl ImportKind {
             ImportKind::ChaseGpx => "GPX track",
             ImportKind::Gis => "GIS overlay",
             ImportKind::CaseManifest => "HookEcho case manifest",
+            ImportKind::CameraReplay => "HookEcho camera archive",
         }
     }
 
@@ -139,6 +141,7 @@ impl ImportKind {
             ImportKind::ChaseGpx => &["gpx"],
             ImportKind::Gis => &["geojson", "json", "kml", "kmz", "zip"],
             ImportKind::CaseManifest => &["hookecho-case.json", "json"],
+            ImportKind::CameraReplay => &["json"],
         }
     }
 
@@ -156,6 +159,7 @@ impl ImportKind {
             ImportKind::ChaseGpx => "*/*",
             ImportKind::Gis => "*/*",
             ImportKind::CaseManifest => "application/json",
+            ImportKind::CameraReplay => "application/json",
         }
     }
 }
@@ -322,6 +326,7 @@ mod android_open {
             ImportKind::ChaseGpx => "gpx",
             ImportKind::Gis => "gis",
             ImportKind::CaseManifest => "case",
+            ImportKind::CameraReplay => "camera",
         }
     }
 
@@ -334,6 +339,7 @@ mod android_open {
             "gpx" => ImportKind::ChaseGpx,
             "gis" => ImportKind::Gis,
             "case" => ImportKind::CaseManifest,
+            "camera" => ImportKind::CameraReplay,
             _ => return None,
         })
     }
@@ -499,7 +505,7 @@ mod tests {
     fn size_limits_apply_before_native_read_and_to_browser_bytes() {
         let path = std::env::temp_dir().join(format!("hookecho-import-limit-{}", std::process::id()));
         let kinds = [ImportKind::SettingsBundle, ImportKind::Palette, ImportKind::MarkerIcon,
-            ImportKind::AlertSound, ImportKind::ChaseGpx, ImportKind::Gis, ImportKind::CaseManifest];
+            ImportKind::AlertSound, ImportKind::ChaseGpx, ImportKind::Gis, ImportKind::CaseManifest, ImportKind::CameraReplay];
         let file = std::fs::File::create(&path).unwrap();
         for kind in kinds {
             assert!(kind.check_size(kind.max_bytes() as u64).is_ok());

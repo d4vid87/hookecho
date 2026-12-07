@@ -1,0 +1,680 @@
+use super::{HookEchoApp, MapView, ToastKind};
+use crate::render::mercator::Camera;
+use crate::ui::a11y::Named as _;
+use crate::view::{BinnedKey, Volume};
+use chrono::{DateTime, Utc};
+use std::sync::{mpsc, Arc, Weak};
+use wxdata::level2::{self, BinnedSweep, CutTime, Moment, Scan};
+
+type ProductKey = (Moment, bool, usize, Option<i64>);
+
+#[path = "product_lens.rs"]
+mod product_lens;
+
+#[derive(Default)]
+pub(super) struct RadarComparison {
+    swap: Option<PendingSwap>,
+    product_time: Option<ComparisonTarget>,
+    neighbor: Option<NeighborReturn>,
+    lens: Option<product_lens::ProductLens>,
+}
+
+struct PendingSwap {
+    pane: usize,
+    station: String,
+    from: ProductKey,
+    scan: Weak<Scan>,
+    target: BinnedKey,
+    cut_index: usize,
+    anchor: DateTime<Utc>,
+    elevation: f32,
+    result: mpsc::Receiver<anyhow::Result<BinnedSweep>>,
+    abort: Option<futures_util::future::AbortHandle>,
+}
+
+struct ComparisonTarget {
+    pane: usize,
+    station: String,
+    key: ProductKey,
+    scan: Weak<Scan>,
+    anchor: DateTime<Utc>,
+    elevation: f32,
+}
+
+impl ComparisonTarget {
+    fn matches(&self, pane: usize, view: &MapView) -> bool {
+        self.pane == pane
+            && view.site.as_deref() == Some(self.station.as_str())
+            && product_key(view) == self.key
+            && view
+                .volume
+                .as_ref()
+                .is_some_and(|volume| self.scan.ptr_eq(&Arc::downgrade(&volume.scan)))
+    }
+}
+
+#[derive(Clone)]
+struct NeighborReturn {
+    pane: usize,
+    site: String,
+    away: &'static str,
+    camera: Camera,
+    product: ProductKey,
+    custom_product: Option<String>,
+    follow_low_cut: bool,
+    replay_range: Option<(DateTime<Utc>, DateTime<Utc>)>,
+    live: bool,
+    time: DateTime<Utc>,
+    volume_ms: i64,
+}
+
+pub(super) enum NeighborAction {
+    Visit(usize, &'static str),
+    Return(usize),
+}
+
+fn product_key(view: &MapView) -> ProductKey {
+    (view.moment, view.srv, view.tilt, view.selected_cut_ms())
+}
+
+fn alternate_product(view: &MapView) -> Option<Moment> {
+    if !view.show_radar
+        || view.site.is_none()
+        || view.custom_product.is_some()
+        || view.timeline.forecast_hour().is_some()
+    {
+        return None;
+    }
+    match view.moment {
+        Moment::Reflectivity => Some(Moment::Velocity),
+        Moment::Velocity => Some(Moment::Reflectivity),
+        _ => None,
+    }
+}
+
+fn closest_cut(
+    volume: &Volume,
+    moment: Moment,
+    elevation: f32,
+    at: DateTime<Utc>,
+) -> Option<(usize, usize, CutTime)> {
+    let at_ms = at.timestamp_millis();
+    volume
+        .cuts
+        .iter()
+        .copied()
+        .filter(|cut| level2::cut_has_moment(&volume.scan, *cut, moment))
+        .enumerate()
+        .filter_map(|(index, cut)| {
+            let tilt = volume
+                .elevations
+                .iter()
+                .position(|angle| (angle - cut.elevation_deg).abs() < 0.15)?;
+            Some((index, tilt, cut))
+        })
+        .min_by(|&(_, first_tilt, first), &(_, second_tilt, second)| {
+            (volume.elevations[first_tilt] - elevation)
+                .abs()
+                .total_cmp(&(volume.elevations[second_tilt] - elevation).abs())
+                .then(
+                    first
+                        .ended_at_ms
+                        .abs_diff(at_ms)
+                        .cmp(&second.ended_at_ms.abs_diff(at_ms)),
+                )
+        })
+}
+
+fn hold_comparison_scan(view: &mut MapView, name: &str) -> bool {
+    let Some(index) = view.timeline.frames.iter().position(|frame| {
+        frame.name() == name
+            || (frame.name().ends_with("_LIVE")
+                && view
+                    .volume
+                    .as_ref()
+                    .is_some_and(|volume| volume.name == name)
+                && view.displays_frame(frame))
+    }) else {
+        return false;
+    };
+    view.timeline.playhead = index;
+    view.timeline.seek_target = None;
+    view.timeline.following = false;
+    view.timeline.playing = false;
+    true
+}
+
+impl HookEchoApp {
+    pub(in crate::app) fn quick_radar_compare(&mut self, ui: &mut egui::Ui, height: f32) {
+        let pane = self.active;
+        let view = &self.views[pane];
+        let Some(moment) = alternate_product(view) else {
+            return;
+        };
+        let preparing = self
+            .radar_comparison
+            .swap
+            .as_ref()
+            .is_some_and(|swap| swap.pane == pane);
+        let label = if moment == Moment::Velocity {
+            "Show storm-relative velocity"
+        } else {
+            "Show reflectivity"
+        };
+        let ready = self.station_measurement_is_painted(pane);
+        let button = egui::Button::new(if preparing {
+            "Preparing…"
+        } else {
+            "REF ↔ SRV"
+        })
+        .min_size(egui::vec2(0.0, height));
+        if ui
+            .add_enabled(ready && !preparing, button)
+            .named(label)
+            .on_hover_text(format!("{label} at the current scan time"))
+            .clicked()
+        {
+            self.request_product_swap(pane, moment, ui.ctx());
+        }
+    }
+
+    pub(in crate::app) fn radar_comparison_status(&mut self, ui: &mut egui::Ui, height: f32) {
+        let pane = self.active;
+        let view = &self.views[pane];
+        if let Some(target) = self
+            .radar_comparison
+            .product_time
+            .as_ref()
+            .filter(|target| target.matches(pane, view))
+        {
+            if self.station_measurement_is_painted(pane) {
+                if let Some(actual) = view.presented_time() {
+                    let seconds = (actual - target.anchor).num_milliseconds() as f64 / 1000.0;
+                    ui.weak(format!("Scan offset {seconds:+.1} s"));
+                }
+            }
+        }
+        let Some(previous) = self
+            .radar_comparison
+            .neighbor
+            .as_ref()
+            .filter(|prior| prior.pane == pane && view.site.as_deref() == Some(prior.away))
+        else {
+            return;
+        };
+        if view
+            .painted_frame_details()
+            .and_then(|frame| frame["site"].as_str())
+            == Some(previous.away)
+        {
+            if let Some(actual) = view.presented_time() {
+                let seconds = (actual - previous.time).num_milliseconds() as f64 / 1000.0;
+                ui.weak(format!("Neighbor scan offset {seconds:+.1} s"));
+            }
+        }
+        let label = format!("Return to {}", previous.site);
+        if ui
+            .add(egui::Button::new(&label).min_size(egui::vec2(0.0, height)))
+            .named(&label)
+            .clicked()
+        {
+            self.apply_storm_neighbor(NeighborAction::Return(pane), ui.ctx());
+        }
+    }
+
+    fn request_product_swap(&mut self, pane: usize, moment: Moment, ctx: &egui::Context) {
+        let view = &self.views[pane];
+        let (Some(station), Some(anchor), Some(volume)) = (
+            view.site.as_ref(),
+            view.presented_time(),
+            view.volume.as_ref(),
+        ) else {
+            return;
+        };
+        if view.displayed_station() != Some(station) || !self.station_measurement_is_painted(pane) {
+            return;
+        }
+        let Some(elevation) = volume.elevations.get(view.tilt).copied() else {
+            return;
+        };
+        let (anchor, elevation) = self
+            .radar_comparison
+            .product_time
+            .as_ref()
+            .filter(|target| target.matches(pane, view))
+            .map_or((anchor, elevation), |target| {
+                (target.anchor, target.elevation)
+            });
+        let Some((cut_index, tilt, cut)) = closest_cut(volume, moment, elevation, anchor) else {
+            self.toast(
+                ToastKind::Info,
+                if moment == Moment::Velocity {
+                    "Storm-relative velocity is unavailable for this scan"
+                } else {
+                    "Reflectivity is unavailable for this scan"
+                },
+            );
+            return;
+        };
+        let dealias = moment == Moment::Velocity
+            && !wxdata::tdwr::is_tdwr(station)
+            && view.effective_dealias(self.settings.dealias_velocity);
+        let target = (
+            moment,
+            tilt,
+            dealias,
+            Some(cut.ended_at_ms),
+            view.appearance.precision,
+        );
+        let station = station.clone();
+        let from = product_key(view);
+        let object = volume.name.clone();
+        let scan = Arc::clone(&volume.scan);
+        let (tx, result) = mpsc::channel();
+        let view = &mut self.views[pane];
+        if !hold_comparison_scan(view, &object) {
+            self.toast(
+                ToastKind::Info,
+                "This scan is unavailable for a time-matched comparison",
+            );
+            return;
+        }
+        self.radar_comparison.product_time = None;
+        let target_cached = view
+            .volume
+            .as_ref()
+            .is_some_and(|volume| volume.cached_display_sweep(target).is_some());
+        if let Some(previous) = self
+            .radar_comparison
+            .swap
+            .take()
+            .and_then(|previous| previous.abort)
+        {
+            previous.abort();
+        }
+        let mut request = PendingSwap {
+            pane,
+            station,
+            from,
+            scan: Arc::downgrade(&scan),
+            target,
+            cut_index,
+            anchor,
+            elevation,
+            result,
+            abort: None,
+        };
+        if target_cached {
+            self.apply_product_swap(request, None);
+        } else {
+            let ctx = ctx.clone();
+            request.abort = Some(self.spawner.spawn_abortable(async move {
+                let _ = tx.send(
+                    level2::prepare_display(
+                        scan, moment, tilt, dealias, target.3, target.4, object,
+                    )
+                    .await,
+                );
+                ctx.request_repaint();
+            }));
+            self.radar_comparison.swap = Some(request);
+        }
+        ctx.request_repaint();
+    }
+
+    pub(super) fn sync_radar_comparison(&mut self, ctx: &egui::Context) {
+        if self
+            .radar_comparison
+            .product_time
+            .as_ref()
+            .is_some_and(|target| {
+                self.views.get(target.pane).is_none_or(|view| {
+                    view.timeline.playing
+                        || view.timeline.following
+                        || !target.matches(target.pane, view)
+                })
+            })
+        {
+            self.radar_comparison.product_time = None;
+        }
+        if self
+            .radar_comparison
+            .neighbor
+            .as_ref()
+            .is_some_and(|prior| {
+                self.views
+                    .get(prior.pane)
+                    .is_none_or(|view| view.site.as_deref() != Some(prior.away))
+            })
+        {
+            self.radar_comparison.neighbor = None;
+        }
+        let Some(swap) = self.radar_comparison.swap.take() else {
+            return;
+        };
+        let current = self.views.get(swap.pane).is_some_and(|view| {
+            view.site.as_deref() == Some(&swap.station)
+                && product_key(view) == swap.from
+                && view.custom_product.is_none()
+                && !view.timeline.playing
+                && !view.timeline.following
+                && view.appearance.precision == swap.target.4
+                && (swap.target.0 != Moment::Velocity
+                    || (view.effective_dealias(self.settings.dealias_velocity)
+                        && !wxdata::tdwr::is_tdwr(&swap.station))
+                        == swap.target.2)
+                && view
+                    .volume
+                    .as_ref()
+                    .is_some_and(|volume| swap.scan.ptr_eq(&Arc::downgrade(&volume.scan)))
+                && view
+                    .timeline
+                    .current()
+                    .is_some_and(|id| view.displays_frame(id))
+        });
+        if !current {
+            if let Some(abort) = swap.abort {
+                abort.abort();
+            }
+            return;
+        }
+        match swap.result.try_recv() {
+            Ok(Ok(sweep)) => {
+                self.apply_product_swap(swap, Some(sweep));
+                ctx.request_repaint();
+            }
+            Err(mpsc::TryRecvError::Empty) => self.radar_comparison.swap = Some(swap),
+            Ok(Err(_)) | Err(mpsc::TryRecvError::Disconnected) => {
+                self.toast(
+                    ToastKind::Info,
+                    "This scan’s alternate product could not be prepared",
+                );
+            }
+        }
+    }
+
+    fn apply_product_swap(&mut self, swap: PendingSwap, sweep: Option<BinnedSweep>) {
+        let view = &mut self.views[swap.pane];
+        let (moment, tilt, _, cut, _) = swap.target;
+        if let Some(sweep) = sweep {
+            if let Some(volume) = view.volume.as_mut() {
+                volume.cache_display(swap.target, sweep);
+            }
+        }
+        view.moment = moment;
+        view.srv = moment == Moment::Velocity;
+        view.tilt = tilt;
+        view.follow_low_cut = false;
+        view.error = None;
+        view.cut_selection = cut.map(|end| (end, moment, tilt));
+        if view.timeline.cut_playback {
+            view.timeline.cut_index = swap.cut_index;
+        }
+        self.radar_comparison.product_time = Some(ComparisonTarget {
+            pane: swap.pane,
+            station: swap.station,
+            key: product_key(view),
+            scan: swap.scan,
+            anchor: swap.anchor,
+            elevation: swap.elevation,
+        });
+        self.record_interaction("select_product");
+    }
+
+    pub(super) fn storm_neighbor_ui(
+        &self,
+        ui: &mut egui::Ui,
+        pane: usize,
+        point: [f64; 2],
+    ) -> Option<NeighborAction> {
+        let view = self.views.get(pane)?;
+        type Candidate = (
+            String,
+            [f64; 2],
+            Option<(&'static str, crate::elevation::BeamCoverage)>,
+        );
+        let selected = view.site.as_deref()?;
+        let lookup = ui.id().with(("neighbor_radar", pane));
+        let (_, _, candidate) = ui.data_mut(|data| {
+            if let Some(cached) = data
+                .get_temp::<Candidate>(lookup)
+                .filter(|(site, target, _)| site == selected && *target == point)
+            {
+                return cached;
+            }
+            let candidate = (
+                selected.to_owned(),
+                point,
+                self.best_neighbor_coverage(pane, point),
+            );
+            data.insert_temp(lookup, candidate.clone());
+            candidate
+        });
+        let (site, beam) = candidate?;
+        let ready = view
+            .painted_frame_details()
+            .and_then(|frame| frame["site"].as_str())
+            == Some(selected)
+            && view.presented_time().is_some();
+        let estimated_tilt = beam.tilt_deg;
+        let distance = crate::geo::fmt_distance(beam.ground_km, self.metric_in(pane), 0);
+        let beam_height = if self.metric_in(pane) {
+            format!("{:.0} m", beam.center_km_agl * 1000.0)
+        } else {
+            format!("{:.0} ft", beam.center_km_agl * 3280.84)
+        };
+        let timing = self
+            .views
+            .iter()
+            .filter(|candidate| {
+                candidate
+                    .painted_frame_details()
+                    .and_then(|frame| frame["site"].as_str())
+                    == Some(site)
+            })
+            .filter_map(MapView::presented_time)
+            .max()
+            .map_or_else(
+                || "Scan age unavailable".to_owned(),
+                |time| {
+                    format!(
+                        "Last displayed scan {}m ago",
+                        (Utc::now() - time).num_minutes().max(0)
+                    )
+                },
+            );
+        ui.weak(format!(
+            "{site} · {distance} · estimated {estimated_tilt:.1}° beam {beam_height} above radar"
+        ));
+        ui.weak(timing);
+        ui.add_enabled(
+            ready,
+            egui::Button::new(format!("Compare {site}")).min_size(egui::vec2(
+                0.0,
+                if super::chrome::compact(ui.ctx()) {
+                    44.0
+                } else {
+                    26.0
+                },
+            )),
+        )
+        .clicked()
+        .then_some(NeighborAction::Visit(pane, site))
+    }
+
+    pub(super) fn apply_storm_neighbor(&mut self, action: NeighborAction, ctx: &egui::Context) {
+        match action {
+            NeighborAction::Visit(pane, site) => {
+                let Some(view) = self.views.get_mut(pane) else {
+                    return;
+                };
+                let (Some(from), Some(time), Some(volume)) = (
+                    view.site.clone(),
+                    view.presented_time(),
+                    view.volume.as_ref(),
+                ) else {
+                    return;
+                };
+                if view
+                    .painted_frame_details()
+                    .and_then(|frame| frame["site"].as_str())
+                    != Some(from.as_str())
+                    || from == site
+                {
+                    return;
+                }
+                let replay_range = view.timeline.replay.and_then(|(start, end)| {
+                    Some((
+                        view.timeline.frames.get(start)?.date_time()?,
+                        view.timeline.frames.get(end)?.date_time()?,
+                    ))
+                });
+                self.radar_comparison.neighbor = Some(NeighborReturn {
+                    pane,
+                    site: from,
+                    away: site,
+                    camera: view.camera,
+                    product: product_key(view),
+                    custom_product: view.custom_product.clone(),
+                    follow_low_cut: view.follow_low_cut,
+                    replay_range,
+                    live: view.timeline.following && !view.timeline.playing,
+                    time,
+                    volume_ms: volume.time.timestamp_millis(),
+                });
+                select_neighbor_station(view, site.to_owned(), Some(time));
+                self.warning_popup = None;
+            }
+            NeighborAction::Return(pane) => {
+                let Some(previous) = self.radar_comparison.neighbor.take() else {
+                    return;
+                };
+                let Some(view) = self.views.get_mut(pane) else {
+                    return;
+                };
+                if previous.pane != pane || view.site.as_deref() != Some(previous.away) {
+                    return;
+                }
+                let (moment, srv, tilt, cut) = previous.product;
+                let time = (!previous.live).then_some(previous.time);
+                select_neighbor_station(view, previous.site.clone(), time);
+                view.camera = previous.camera;
+                view.moment = moment;
+                view.srv = srv;
+                view.tilt = tilt;
+                view.follow_low_cut = previous.follow_low_cut;
+                view.custom_product = previous.custom_product;
+                view.timeline.replay_time_range = previous.replay_range;
+                view.recovery_cut = cut.map(|end| crate::view::RecoveryCut {
+                    site: Some(previous.site),
+                    volume_ms: previous.volume_ms,
+                    selection: (end, moment, tilt),
+                });
+                self.warning_popup = None;
+            }
+        }
+        ctx.request_repaint();
+    }
+}
+
+fn select_neighbor_station(view: &mut MapView, site: String, at: Option<DateTime<Utc>>) {
+    view.site = Some(site);
+    view.camera_placed = true;
+    view.camera_motion.cancel();
+    view.timeline.go_head();
+    if let Some(at) = at {
+        view.timeline.date = at.date_naive();
+        view.timeline.following = false;
+        view.timeline.seek_target = Some(at);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quick_compare_resolves_a_real_velocity_cut_with_matching_acquisition_time() {
+        let fixture = include_bytes!("../../../wxdata/tests/data/kfws-velocity-sweep.bin");
+        let scan = Arc::new(level2::decode_volume(fixture.to_vec()).unwrap());
+        let at = level2::observation_time_at(&scan, Moment::Velocity, 0, None)
+            .and_then(|time| DateTime::from_timestamp_millis(time.newest_radial_ms))
+            .unwrap();
+        let volume = Volume::new(scan, "KFWS-fixture".into(), at);
+        let (index, tilt, cut) = closest_cut(&volume, Moment::Velocity, 0.5, at).unwrap();
+        assert_eq!(
+            (index, tilt, cut.ended_at_ms),
+            (0, 0, at.timestamp_millis())
+        );
+    }
+
+    #[test]
+    fn neighbor_comparison_seeks_the_original_time_without_moving_the_camera() {
+        let camera = Camera::at_lonlat(-97.3, 32.6, 8.0);
+        let mut view = MapView::new(Some("KFWS".into()), camera);
+        view.moment = Moment::Velocity;
+        view.srv = true;
+        let time = DateTime::from_timestamp(1_351_175_000, 0).unwrap();
+        select_neighbor_station(&mut view, "KDYX".into(), Some(time));
+        assert_eq!(view.site.as_deref(), Some("KDYX"));
+        assert_eq!(view.camera.center, camera.center);
+        assert_eq!(view.camera.zoom, camera.zoom);
+        assert_eq!(view.timeline.seek_target, Some(time));
+        assert!(!view.timeline.following);
+        assert_eq!(view.moment, Moment::Velocity);
+        assert!(view.srv && view.camera_placed);
+    }
+
+    #[test]
+    fn streamed_revision_can_be_frozen_through_its_live_timeline_slot() {
+        let fixture = include_bytes!("../../../wxdata/tests/data/kfws-velocity-sweep.bin");
+        let scan = Arc::new(level2::decode_volume(fixture.to_vec()).unwrap());
+        let mut view = MapView::new(Some("KFWS".into()), Camera::at_lonlat(-97.3, 32.6, 8.0));
+        let time = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let name = "KFWS-chunk-revision";
+        assert!(view.receive_live(wxdata::live::Update {
+            name: name.into(),
+            time,
+            scan,
+            changed: vec![0.5],
+            status: wxdata::live::ScanStatus {
+                provider: "fixture",
+                volume_start_ms: Some(time.timestamp_millis()),
+                chunk_key: None,
+                chunk_last_modified_ms: None,
+                vcp: 12,
+                cuts_received: 1,
+                cuts_expected: 1,
+                radials_received: 720,
+                current_elevation_deg: Some(0.5),
+                latency: std::time::Duration::ZERO,
+                oldest_radial_age: None,
+                sails_cuts: 0,
+                mrle_cuts: 0,
+                retries: 0,
+                stream_active: true,
+            },
+        }));
+        assert!(view.show_live_head_if_selected());
+        assert!(hold_comparison_scan(&mut view, name));
+        let selection = view.timeline.current().unwrap();
+        assert!(selection.name().ends_with("_LIVE"));
+        assert!(view.displays_frame(selection));
+        assert!(!view.timeline.following);
+    }
+
+    #[test]
+    fn two_product_comparison_holds_the_painted_scan_instead_of_the_requested_head() {
+        let mut view = MapView::new(Some("KFWS".into()), Camera::at_lonlat(-97.3, 32.6, 8.0));
+        view.timeline.frames = ["KFWS20261206_010000_V06", "KFWS20261206_010400_V06"]
+            .into_iter()
+            .map(|id| level2::Identifier::new(id.to_owned()))
+            .collect();
+        view.timeline.playhead = 1;
+        view.timeline.following = true;
+        view.timeline.playing = true;
+        assert!(hold_comparison_scan(&mut view, "KFWS20261206_010000_V06"));
+        assert_eq!(view.timeline.playhead, 0);
+        assert!(!view.timeline.playing && !view.timeline.following);
+    }
+}

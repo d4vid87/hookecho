@@ -210,6 +210,8 @@ pub enum FieldLayer {
     GlmFed,
     /// One model minus another — which field, and therefore which pair, is `app.diff_field`.
     ModelDiff,
+    CompareHrrr,
+    CompareMrms,
 }
 
 impl FieldLayer {
@@ -228,6 +230,8 @@ impl FieldLayer {
                 | FieldLayer::MrmsLowLevel
                 | FieldLayer::Mosaic
                 | FieldLayer::Hrrr
+                | FieldLayer::CompareHrrr
+                | FieldLayer::CompareMrms
                 | FieldLayer::Cape
                 | FieldLayer::Srh
                 | FieldLayer::PrecipType
@@ -429,6 +433,8 @@ impl FieldLayer {
             FieldLayer::RtmaPrecip1h => "rtma-precip-1h",
             FieldLayer::MrmsReflectivityTrail => "mrms-reflectivity-trail",
             FieldLayer::ModelDiff => "model-diff",
+            FieldLayer::CompareHrrr => "compare-hrrr",
+            FieldLayer::CompareMrms => "compare-mrms",
             FieldLayer::GlmFed => "glm-fed",
         }
     }
@@ -691,6 +697,7 @@ pub struct MapCallback {
     /// satellite style, where the vector geometry is roads over imagery.
     pub vector_over_raster: bool,
     pub radar_upload: Option<RadarUpload>,
+    pub radar_preload: Option<RadarUpload>,
     pub draw_radar: bool,
     /// Raised reflectivity-value visualization; never a meteorological altitude.
     pub radar_surface: bool,
@@ -708,6 +715,7 @@ pub struct MapCallback {
     pub field_uploads: Vec<(FieldLayer, MrmsUpload)>,
     /// Which field layers to paint this frame, with their opacity (0..1).
     pub field_draws: Vec<(FieldLayer, f32)>,
+    pub field_paint: Option<(FieldLayer, u64)>,
     /// Field layers the app has stopped drawing for long enough to free; same contract as
     /// `drop_tiles` — the app decides, we free, and it re-uploads on the next enable.
     pub drop_fields: Vec<FieldLayer>,
@@ -1823,6 +1831,19 @@ impl RenderResources {
             }
             None => None,
         };
+        if let Some(r) = cb.radar_preload.as_ref() {
+            let needs_upload = self.panes.get(&cb.pane).is_some_and(|pane| {
+                let gates = r.gate_bytes();
+                let flags = flag_bytes(r, flag_dims(r));
+                !pane.radar.iter().chain(pane.radar_cache.iter()).any(|gpu| gpu.matches_upload(r, gates, &flags))
+                    && !new_radar.as_ref().is_some_and(|gpu| gpu.matches_upload(r, gates, &flags))
+            });
+            if needs_upload {
+                if let Some(gpu) = self.build_radar(device, queue, r, None, false) {
+                    self.panes.get_mut(&cb.pane).unwrap().cache_radar(gpu);
+                }
+            }
+        }
         // Build the tile quad list against the shared tile cache before mutably borrowing the pane
         // — a tile with no texture yet borrows one from the tiles around it (see `tile_quads`).
         // Skipped outright when nothing it depends on moved: a still map rebuilt up to 512 tiles
@@ -2117,7 +2138,7 @@ impl RenderResources {
     /// bottom-to-top order, using this pane's camera.
     fn draw_fields(&self, pane: &PaneGpu, pass: &mut wgpu::RenderPass<'_>, below: bool) {
         let cam = &pane.camera_bg;
-        for layer in FieldLayer::draw_order() {
+        for layer in FieldLayer::draw_order().chain([FieldLayer::CompareHrrr, FieldLayer::CompareMrms]) {
             if layer.below_radar() != below || !pane.field_draws.contains(&layer) {
                 continue;
             }
@@ -2420,6 +2441,10 @@ impl egui_wgpu::CallbackTrait for MapCallback {
         let token = res.panes.get(&self.pane).filter(|pane| pane.frame_draw_radar)
             .map_or(0, |pane| pane.upload_token);
         crate::gpu_metrics::mark_painted(self.pane as usize, token);
+        let field_token = self.field_paint.filter(|&(field, _)| {
+            res.panes.get(&self.pane).is_some_and(|pane| pane.field_draws.contains(&field))
+        }).map_or(0, |(_, token)| token);
+        crate::gpu_metrics::mark_field_painted(self.pane as usize, field_token);
         if let Some(timer) = res.gpu_timers.get(&self.pane) { timer.end(pass); }
     }
 }

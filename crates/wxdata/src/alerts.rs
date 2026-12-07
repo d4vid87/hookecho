@@ -39,6 +39,55 @@ pub fn cap_id(id: &str) -> &str {
     id.strip_prefix("https://api.weather.gov/alerts/").unwrap_or(id)
 }
 
+fn county_code(code: &str) -> bool {
+    matches!(code.as_bytes(), [state1, state2, b'C', n1, n2, n3]
+        if state1.is_ascii_uppercase() && state2.is_ascii_uppercase()
+        && n1.is_ascii_digit() && n2.is_ascii_digit() && n3.is_ascii_digit())
+}
+
+/// Official county name and all time zones that apply within its boundary.
+#[derive(Clone)]
+pub struct CountyDetails {
+    pub name: String,
+    pub zones: Vec<crate::tz::Tz>,
+}
+
+/// Resolve the exact county UGCs carried by an official alert.
+pub async fn county_details(
+    client: &reqwest::Client, codes: &[String],
+) -> anyhow::Result<std::collections::BTreeMap<String, CountyDetails>> {
+    let url = crate::net::fetch_url("https://api.weather.gov/zones");
+    let mut names = std::collections::BTreeMap::new();
+    for batch in codes.chunks(40) {
+        let ids = batch.iter().filter(|id| county_code(id)).cloned().collect::<Vec<_>>().join(",");
+        if ids.is_empty() { continue; }
+        let body = client.get(&url).query(&[("type", "county"), ("id", ids.as_str())])
+            .header("User-Agent", USER_AGENT).timeout(crate::net::FEED_TIMEOUT)
+            .send().await?.error_for_status()?.text().await?;
+        let response: serde_json::Value = serde_json::from_str(&body)?;
+        for feature in response["features"].as_array().into_iter().flatten() {
+            let props = &feature["properties"];
+            if let (Some(code), Some(name)) = (props["id"].as_str(), props["name"].as_str()) {
+                if batch.iter().any(|id| id == code) && !name.trim().is_empty() {
+                    let zones = props["timeZone"].as_array().into_iter().flatten()
+                        .filter_map(|zone| zone.as_str()?.parse().ok()).collect();
+                    names.insert(code.to_owned(), CountyDetails { name: name.to_owned(), zones });
+                }
+            }
+        }
+    }
+    Ok(names)
+}
+
+pub async fn point_county(client: &reqwest::Client, lon: f64, lat: f64) -> anyhow::Result<Option<String>> {
+    let url = crate::net::fetch_url(&format!("https://api.weather.gov/points/{lat:.4},{lon:.4}"));
+    let body = client.get(url).header("User-Agent", USER_AGENT)
+        .timeout(crate::net::FEED_TIMEOUT).send().await?.error_for_status()?.text().await?;
+    let body: serde_json::Value = serde_json::from_str(&body)?;
+    Ok(body["properties"]["county"].as_str().and_then(|url| url.rsplit('/').next())
+        .filter(|code| county_code(code)).map(str::to_owned))
+}
+
 fn references(props: &serde_json::Value) -> impl Iterator<Item = &str> {
     props["references"].as_array().into_iter().flatten().filter_map(|reference| {
         reference["identifier"].as_str().or_else(|| reference["@id"].as_str()).map(cap_id)
@@ -314,6 +363,10 @@ fn build_alert(
         references: props.get("references").and_then(|r| r.as_array()).into_iter().flatten()
             .filter_map(|r| r["identifier"].as_str().or_else(|| r["@id"].as_str()))
             .map(|id| cap_id(id).to_owned()).collect(),
+        county_codes: props.get("geocode").and_then(|geocode| geocode.get("UGC"))
+            .and_then(serde_json::Value::as_array).into_iter().flatten()
+            .filter_map(serde_json::Value::as_str).filter(|code| county_code(code))
+            .map(str::to_owned).collect(),
         nws_inline: false,
         source: param(props, "eventMotionDescription").or_else(|| Some("Radar indicated".into())),
         motion: param(props, "eventMotionDescription")
@@ -333,6 +386,16 @@ pub(crate) fn parse_alert_info(json: &str) -> anyhow::Result<AlertInfo> {
     build_alert(props)
         .map(|(_, _, _, alert)| alert)
         .ok_or_else(|| anyhow::anyhow!("alert response has no event"))
+}
+
+pub async fn fetch_cap_footprint(client: &reqwest::Client, id: &str) -> anyhow::Result<Vec<GeoFeature>> {
+    let mut url = reqwest::Url::parse("https://api.weather.gov/alerts/")?;
+    url.path_segments_mut().map_err(|_| anyhow::anyhow!("invalid NWS alert base URL"))?
+        .pop_if_empty().push(cap_id(id));
+    let body = get_alerts(client, url.as_str()).await?;
+    // The CAP endpoint returns one feature. The active endpoint uses a collection.
+    let feature: serde_json::Value = serde_json::from_str(&body)?;
+    parse_alerts(&serde_json::json!({"type":"FeatureCollection", "features":[feature]}).to_string())
 }
 
 /// Parse an api.weather.gov alerts GeoJSON payload into features (each carries [`AlertInfo`]).
@@ -942,7 +1005,7 @@ mod tests {
             damage_threat: threat.map(str::to_string),
             source: None,
             references: Vec::new(),
-            nws_inline: false,
+            county_codes: Vec::new(), nws_inline: false,
             vtec: None,
             motion: None,
         };
@@ -1011,7 +1074,7 @@ mod tests {
             source: None,
             motion: None,
             references: Vec::new(),
-            nws_inline: false,
+            county_codes: Vec::new(), nws_inline: false,
             vtec: None,
         };
         assert_eq!(

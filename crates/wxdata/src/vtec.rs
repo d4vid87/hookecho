@@ -38,7 +38,7 @@ pub enum Action {
 }
 
 impl Action {
-    fn parse(s: &str) -> Action {
+    pub(crate) fn parse(s: &str) -> Action {
         match s {
             "NEW" => Action::New,
             "CON" => Action::Continued,

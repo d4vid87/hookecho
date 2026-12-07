@@ -110,6 +110,8 @@ pub struct AlertInfo {
     /// Earlier message identifiers provided by CAP, independent of VTEC event identity.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub references: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub county_codes: Vec<String>,
     /// Geometry was published inline by NWS, rather than filled using county or forecast zones.
     #[serde(default)]
     pub nws_inline: bool,
@@ -611,7 +613,7 @@ mod dedupe_tests {
             source: None,
             motion: None,
             references: Vec::new(),
-            nws_inline: false,
+            county_codes: Vec::new(), nws_inline: false,
             vtec: Some(vtec.into()),
         }
     }

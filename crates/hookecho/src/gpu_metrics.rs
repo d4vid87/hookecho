@@ -48,6 +48,21 @@ pub fn paint_recorded_at(pane: usize) -> Option<(u64, wxdata::clock::Instant)> {
     let &(token, at) = PAINTED.lock().unwrap().get(pane)?;
     Some((token, at?))
 }
+
+static FIELD_PAINTED: Mutex<[(u64, Option<wxdata::clock::Instant>); 4]> = Mutex::new([(0, None); 4]);
+pub(crate) fn mark_field_painted(pane: usize, token: u64) {
+    if let Some(slot) = FIELD_PAINTED.lock().unwrap().get_mut(pane).filter(|slot| slot.0 != token) {
+        *slot = (token, (token != 0).then(wxdata::clock::Instant::now));
+        if token != 0 {
+            wxdata::stats::radar_event("field_paint_recorded", "", serde_json::json!({"pane":pane, "token":token}));
+        }
+    }
+}
+
+pub(crate) fn field_painted_at(pane: usize, token: u64) -> Option<wxdata::clock::Instant> {
+    let &(painted, at) = FIELD_PAINTED.lock().unwrap().get(pane)?;
+    (painted == token).then_some(at).flatten()
+}
 pub fn next_upload_token() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     NEXT.fetch_add(1, Ordering::Relaxed)

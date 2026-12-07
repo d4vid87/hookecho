@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "regions": [
+    {
+      "asset": "warning-impact-wichita-v1.json.gz",
+      "region": "Wichita Falls–Burkburnett, TX and OK",
+      "bounds": [
+        -99.1,
+        33.78,
+        -98.39,
+        34.25
+      ],
+      "compressed_bytes": 554265,
+      "sha256": "2d5cc6d6d2cbfe48252d3068960af207b114e2006c92c1647006fd6d21ad75ac",
+      "population_vintage": "2020 Census",
+      "school_vintage": "NCES EDGE public schools 2023–24",
+      "hospital_vintage": "CMS hospitals 2026-11-12"
+    }
+  ]
+}

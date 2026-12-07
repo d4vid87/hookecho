@@ -2,6 +2,8 @@
 
 use egui::{Color32, Frame, Margin, RichText, Ui};
 use egui_phosphor::regular as ph;
+use chrono::{DateTime, Utc};
+use wxdata::archive_warnings::WarningEventKind;
 use wxdata::overlay::{AlertInfo, FeatureKind, GeoFeature};
 use wxdata::tz::Tz;
 
@@ -9,21 +11,55 @@ use crate::ui::{a11y::Named as _, m3, style};
 
 type Bounds = (f64, f64, f64, f64);
 
+#[derive(Clone)]
 pub struct WarnCard {
     pub info: AlertInfo,
     color: [u8; 4],
     bounds: Option<Bounds>,
     kind: FeatureKind,
+    archive: Option<ArchivedBulletin>,
+}
+
+#[derive(Clone)]
+struct ArchivedBulletin {
+    kind: wxdata::archive_warnings::WarningEventKind,
+    at: chrono::DateTime<chrono::Utc>,
+    product: Option<String>,
 }
 
 impl WarnCard {
+    pub(crate) fn selected_for_evidence(&self) -> bool {
+        self.kind == FeatureKind::Warning && self.info.event == "Tornado Warning"
+    }
+
+    pub(crate) fn is_watch(&self) -> bool {
+        matches!(self.kind, FeatureKind::Watch | FeatureKind::WatchBox)
+    }
+
+    pub(crate) fn archived_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.archive.as_ref().map(|event| event.at)
+    }
+
+    pub(crate) fn archive_ended(&self) -> bool {
+        use wxdata::archive_warnings::WarningEventKind::{Cancelled, Ended, Expired, Upgraded};
+        self.archive.as_ref().is_some_and(|event| matches!(event.kind, Cancelled | Ended | Expired | Upgraded))
+    }
+
     pub(crate) fn from_feature(feature: &GeoFeature) -> Option<Self> {
         Some(Self {
             info: feature.alert.as_ref()?.clone(),
             color: feature.stroke,
             bounds: feature.bbox(),
             kind: feature.kind,
+            archive: None,
         })
+    }
+
+    pub(crate) fn set_archive_event(&mut self, event: &wxdata::archive_warnings::WarningEvent<'_>) {
+        let archive = self.archive.get_or_insert(ArchivedBulletin { kind: event.kind, at: event.at, product: None });
+        if archive.product.is_none() {
+            archive.product = event.product_id.map(str::to_owned);
+        }
     }
 }
 
@@ -75,14 +111,40 @@ pub(crate) enum MarginAction {
     OpenBulletin(String),
     EstimateArrival(String),
     AlertControls,
+    WarningChanges,
+    WarningActivity,
+    OpenArchiveBulletin(Box<WarnCard>),
+    WarningImpact,
+    ShowWarningFacility([f64; 2]),
+}
+
+#[derive(Default)]
+pub(crate) struct BulletinContext {
+    pub evidence: Vec<String>,
+    pub county_groups: Vec<(String, Vec<String>)>,
+    pub county_notice: Option<&'static str>,
+    pub remaining_hazards: Vec<(String, String, Option<chrono::DateTime<chrono::Utc>>)>,
+    pub remaining_notice: Option<String>,
+    pub changes_on: bool,
+    pub change_lines: Vec<String>,
+    pub impact_pending: bool,
+    pub impact: Option<Result<std::sync::Arc<crate::app::warning_impact::Exposure>, &'static str>>,
+}
+
+#[derive(Default)]
+pub(crate) struct WarningActivity {
+    pub span: Option<(DateTime<Utc>, DateTime<Utc>)>,
+    pub gaps: Vec<(DateTime<Utc>, DateTime<Utc>)>,
+    pub events: Vec<(DateTime<Utc>, WarningEventKind, WarnCard)>,
 }
 
 pub(crate) fn show(
     root: &mut Ui,
     popup: &mut WarningPopup,
     tz: Option<Tz>,
+    context: &BulletinContext,
 ) -> (MarginAction, Option<egui::Rect>) {
-    surface(root, |ui| content(ui, popup, tz))
+    surface(root, |ui| content(ui, popup, tz, context))
 }
 
 pub(crate) struct AlertListEntry {
@@ -125,6 +187,7 @@ pub(crate) fn directory(
     archive: bool,
     notice: Option<&str>,
     tz: Option<Tz>,
+    activity: Option<&WarningActivity>,
 ) -> (MarginAction, Option<egui::Rect>) {
     surface(root, |ui| {
         let mut action = MarginAction::None;
@@ -157,6 +220,14 @@ pub(crate) fn directory(
             });
         Frame::new().inner_margin(10).show(ui, |ui| {
             ui.spacing_mut().interact_size.y = minimum;
+            let activity_label = if activity.is_some() { "Back to alert list" } else { "One-hour warning activity" };
+            if ui.button(activity_label).named(activity_label).clicked() { action = MarginAction::WarningActivity; }
+            if let Some(activity) = activity {
+                if let Some(card) = warning_activity(ui, activity, tz) {
+                    action = MarginAction::OpenArchiveBulletin(Box::new(card));
+                }
+                return;
+            }
             let id = ui.make_persistent_id("margin_alert_kind");
             let mut filter = ui
                 .ctx()
@@ -230,6 +301,62 @@ pub(crate) fn directory(
         });
         action
     })
+}
+
+fn warning_activity(ui: &mut Ui, activity: &WarningActivity, tz: Option<Tz>) -> Option<WarnCard> {
+    let Some((start, end)) = activity.span else {
+        ui.weak("Waiting for a radar scan to set the activity time.");
+        return None;
+    };
+    let clock = |at| crate::timefmt::fmt_clock(at, tz, false);
+    ui.strong("Warning activity in this view");
+    ui.weak(format!("{} – {} · NWS storm-based warnings via IEM", clock(start), clock(end)));
+    let lanes = ["Tornado Warning", "Severe Thunderstorm Warning", "Flash Flood Warning"];
+    let colors = [Color32::from_rgb(255, 95, 99), Color32::from_rgb(252, 207, 89), Color32::from_rgb(116, 214, 111)];
+    let (rect, painter) = ui.allocate_painter(egui::vec2(ui.available_width(), 87.0), egui::Sense::hover());
+    let x = |at: DateTime<Utc>| egui::lerp(rect.rect.x_range(), (at - start).num_milliseconds() as f32 / 3_600_000.0);
+    for &(lo, hi) in &activity.gaps {
+        let band = egui::Rect::from_min_max(egui::pos2(x(lo), rect.rect.top()), egui::pos2(x(hi), rect.rect.bottom()));
+        painter.rect_filled(band, 0.0, ui.visuals().faint_bg_color);
+    }
+    for (index, lane) in lanes.iter().enumerate() {
+        let y = rect.rect.top() + 16.0 + index as f32 * 27.0;
+        painter.hline(rect.rect.x_range(), y, egui::Stroke::new(1.0, ui.visuals().weak_text_color().gamma_multiply(0.35)));
+        for (at, kind, _) in activity.events.iter().filter(|(_, _, card)| card.info.event == *lane) {
+            let point = egui::pos2(x(*at), y);
+            let color = colors[index];
+            match kind {
+                WarningEventKind::Issued => { painter.circle_filled(point, 4.0, color); }
+                WarningEventKind::Escalated | WarningEventKind::Upgraded => {
+                    painter.add(egui::Shape::convex_polygon([egui::vec2(0.0, -6.0), egui::vec2(6.0, 0.0),
+                        egui::vec2(0.0, 6.0), egui::vec2(-6.0, 0.0)].map(|offset| point + offset).to_vec(), color, egui::Stroke::NONE));
+                }
+                WarningEventKind::Revised => { painter.circle_stroke(point, 3.0, egui::Stroke::new(1.5, color)); }
+                _ => {
+                    for sign in [-1.0, 1.0] {
+                        let offset = egui::vec2(4.0, 4.0 * sign);
+                        painter.line_segment([point - offset, point + offset], egui::Stroke::new(1.5, color));
+                    }
+                }
+            }
+        }
+    }
+    ui.weak("Top to bottom · Tornado, severe thunderstorm, flash flood");
+    ui.weak("● Issued · ◆ Upgrade · ○ Revision · × Ended");
+    for &(lo, hi) in &activity.gaps {
+        ui.weak(format!("Archive coverage unavailable {} – {}", clock(lo), clock(hi)));
+    }
+    if activity.events.is_empty() && activity.gaps.is_empty() { ui.weak("No warning activity in this hour and view."); }
+    let mut selected = None;
+    egui::ScrollArea::vertical().id_salt("warning_activity").show(ui, |ui| {
+        for (at, kind, card) in activity.events.iter().rev() {
+            let identity = card.archive.as_ref().and_then(|event| event.product.as_deref()).unwrap_or(&card.info.id);
+            let title = format!("{} · {}\n{}", clock(*at), card.info.event, kind.label());
+            if ui.button(&title).named(&title).clicked() { selected = Some(card.clone()); }
+            ui.weak(identity);
+        }
+    });
+    selected
 }
 
 fn directory_row(
@@ -366,7 +493,7 @@ fn category_color(ui: &Ui, color: [u8; 4]) -> Color32 {
     }
 }
 
-fn content(ui: &mut Ui, popup: &mut WarningPopup, tz: Option<Tz>) -> MarginAction {
+fn content(ui: &mut Ui, popup: &mut WarningPopup, tz: Option<Tz>, context: &BulletinContext) -> MarginAction {
     let mut action = MarginAction::None;
     let selected = popup.selected.and_then(|i| popup.cards.get(i));
     let category = selected.map(|card| {
@@ -423,6 +550,8 @@ fn content(ui: &mut Ui, popup: &mut WarningPopup, tz: Option<Tz>) -> MarginActio
                 let ended = popup.ended || selected.is_some_and(|card| card.info.expires
                     .is_some_and(|expiry| expiry <= chrono::Utc::now()));
                 ui.weak(if ended { "No longer active in the live feed" } else { "Live bulletin" });
+            } else if let Some(archive) = selected.and_then(|card| card.archive.as_ref()) {
+                ui.weak(format!("{} · {}", archive.kind.label(), crate::timefmt::fmt_date_clock(archive.at, tz)));
             }
             if let Some(source) = selected.and_then(|card| card.info.provenance.as_ref()) {
                 ui.label(
@@ -451,8 +580,8 @@ fn content(ui: &mut Ui, popup: &mut WarningPopup, tz: Option<Tz>) -> MarginActio
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(200));
         }
-        let has_text =
-            !card.info.description.trim().is_empty() || !card.info.instruction.trim().is_empty();
+        let has_text = card.archive.is_none()
+            && (!card.info.description.trim().is_empty() || !card.info.instruction.trim().is_empty());
         let footer = minimum + 20.0;
         let height = (available.y - (ui.cursor().top() - ui.max_rect().top()) - footer).max(0.0);
         egui::ScrollArea::vertical()
@@ -472,7 +601,53 @@ fn content(ui: &mut Ui, popup: &mut WarningPopup, tz: Option<Tz>) -> MarginActio
                             crate::speech::stop_bulletin();
                             popup.selected = None;
                         }
-                        bulletin_body(ui, &card.info, tz);
+                        bulletin_body(ui, &card.info, card.archive.as_ref(), tz);
+                        if card.selected_for_evidence() {
+                            ui.separator();
+                            ui.strong("Evidence");
+                            for item in &context.evidence { ui.label(item); }
+                        }
+                        if card.is_watch() || !context.county_groups.is_empty() || context.county_notice.is_some() {
+                            ui.separator();
+                            ui.strong(if card.is_watch() { "Counties in this watch" } else { "Affected counties" });
+                            if let Some(notice) = context.county_notice { ui.weak(notice); }
+                            for (state, counties) in &context.county_groups {
+                                ui.strong(state);
+                                for line in counties { ui.label(line); }
+                            }
+                        }
+                        if card.kind == FeatureKind::Warning && (card.info.sent_at.is_some() || context.changes_on) {
+                            let text = if context.changes_on { "Hide changes" } else { "Show changes" };
+                            if ui.add(egui::Button::new(text).min_size(egui::vec2(0.0, minimum))).named(text).clicked() {
+                                action = MarginAction::WarningChanges;
+                            }
+                            for line in &context.change_lines {
+                                let color = if line.starts_with("Added ") {
+                                    Color32::from_rgb(92, 232, 164)
+                                } else if line.starts_with("Removed ") {
+                                    Color32::from_rgb(225, 192, 105)
+                                } else { ui.visuals().text_color() };
+                                ui.label(RichText::new(line).color(color)).named(line);
+                            }
+                        }
+                        if context.remaining_notice.is_some() || !context.remaining_hazards.is_empty() {
+                            ui.separator();
+                            ui.strong("Other active hazards");
+                            if let Some(notice) = &context.remaining_notice { ui.weak(notice); }
+                            for (id, event, expiry) in &context.remaining_hazards {
+                                let expiry = expiry.map_or_else(|| "Expiration unavailable".to_owned(), |time|
+                                    format!("Until {}", crate::timefmt::fmt_date_clock(time, tz)));
+                                if ui.add(egui::Button::new(format!("{event} · {expiry}")).min_size(egui::vec2(0.0, minimum)))
+                                    .named(event).clicked()
+                                {
+                                    action = MarginAction::OpenBulletin(id.clone());
+                                }
+                            }
+                        }
+                        if card.kind == FeatureKind::Warning && !card.archive_ended() && !popup.ended {
+                            let picked = warning_impact(ui, context, minimum);
+                            if !matches!(picked, MarginAction::None) { action = picked; }
+                        }
                         if popup.live
                             && !popup.ended
                             && card.kind == FeatureKind::Warning
@@ -552,7 +727,46 @@ fn content(ui: &mut Ui, popup: &mut WarningPopup, tz: Option<Tz>) -> MarginActio
     action
 }
 
-fn bulletin_body(ui: &mut Ui, alert: &AlertInfo, tz: Option<Tz>) {
+fn warning_impact(ui: &mut Ui, context: &BulletinContext, minimum: f32) -> MarginAction {
+    use crate::app::warning_impact::COVERAGE;
+    let Some(result) = &context.impact else {
+        if context.impact_pending { ui.weak("Estimating warning exposure…"); }
+        else if ui.add_sized([0.0, minimum], egui::Button::new("Estimate warning exposure"))
+            .named("Estimate warning exposure").clicked() { return MarginAction::WarningImpact; }
+        return MarginAction::None;
+    };
+    ui.separator();
+    ui.strong("Warning exposure");
+    ui.weak(COVERAGE);
+    let exposure = match result {
+        Ok(exposure) => exposure,
+        Err(message) => { ui.weak(*message); return MarginAction::None; }
+    };
+    if exposure.partial { ui.weak("Partial coverage. Estimates and facilities cover the bundled region only."); }
+    ui.label(format!("About {} residents · range {}–{}", exposure.estimate, exposure.lower, exposure.upper));
+    ui.weak(format!("{} · Area-weighted estimate for partial blocks. The range includes none to all residents of those blocks.",
+        exposure.population_vintage));
+    if exposure.unmatched_hospitals > 0 {
+        ui.weak(format!("{} regional CMS address(es) could not be matched. Hospital coverage may be incomplete.", exposure.unmatched_hospitals));
+    }
+    let mut action = MarginAction::None;
+    for (label, vintage, facilities) in [("Public schools", &exposure.school_vintage, &exposure.schools),
+        ("Hospitals", &exposure.hospital_vintage, &exposure.hospitals)]
+    {
+        egui::CollapsingHeader::new(format!("{label} ({})", facilities.len())).show(ui, |ui| {
+            ui.weak(vintage);
+            if facilities.is_empty() { ui.weak("No matching locations in the covered footprint."); }
+            for (name, point) in facilities {
+                let target = format!("Show {name} on map");
+                if ui.add_sized([ui.available_width(), minimum], egui::Button::new(format!("{} {name}", ph::MAP_PIN)).wrap())
+                    .named(&target).clicked() { action = MarginAction::ShowWarningFacility(*point); }
+            }
+        });
+    }
+    action
+}
+
+fn bulletin_body(ui: &mut Ui, alert: &AlertInfo, archive: Option<&ArchivedBulletin>, tz: Option<Tz>) {
     caption(ui, "AFFECTED AREA");
     ui.label(if alert.area.is_empty() {
         "Affected area unavailable"
@@ -605,11 +819,9 @@ fn bulletin_body(ui: &mut Ui, alert: &AlertInfo, tz: Option<Tz>) {
         ));
     }
     if let Some(expires) = alert.expires {
-        ui.label(format!(
-            "Until {} · {}",
-            crate::timefmt::fmt_date_clock(expires, tz),
-            countdown(alert)
-        ));
+        let time = crate::timefmt::fmt_date_clock(expires, tz);
+        if archive.is_some() { ui.label(format!("Archive valid until {time}")); }
+        else { ui.label(format!("Until {time} · {}", countdown(alert))); }
     } else {
         ui.weak("Expiry unavailable");
     }
@@ -627,7 +839,13 @@ fn bulletin_body(ui: &mut Ui, alert: &AlertInfo, tz: Option<Tz>) {
     ui.add_space(8.0);
     ui.separator();
     // Keep long source text one tap away. Official instructions and impact stay visible above.
-    let disclosure = egui::CollapsingHeader::new("Official bulletin")
+    if let Some(product) = archive.and_then(|archive| archive.product.as_deref()) {
+        if let Ok(url) = reqwest::Url::parse_with_params("https://mesonet.agron.iastate.edu/p.php", &[("pid", product)]) {
+            crate::ui::a11y::record_target(&ui.hyperlink_to("Open archived NWS bulletin", url.as_str()), "Open archived NWS bulletin");
+        }
+    }
+    let title = if archive.is_some() { "Archive record" } else { "Official bulletin" };
+    let disclosure = egui::CollapsingHeader::new(title)
         .id_salt(&alert.id)
         .show(ui, |ui| {
             if !alert.headline.trim().is_empty() && alert.headline != alert.event {
@@ -639,7 +857,7 @@ fn bulletin_body(ui: &mut Ui, alert: &AlertInfo, tz: Option<Tz>) {
                 ui.weak("The source did not include bulletin text.");
             }
         });
-    crate::ui::a11y::record_target(&disclosure.header_response, "Open alert bulletin");
+    crate::ui::a11y::record_target(&disclosure.header_response, if archive.is_some() { "Open warning archive record" } else { "Open alert bulletin" });
 }
 
 /// Read an actual CAP IMPACT/IMPACTS section. Keep other claims in the official text.
@@ -706,6 +924,7 @@ mod tests {
                     color: [240, 160, 60, 255],
                     bounds: Some((0.0, 0.0, 0.1, 0.1)),
                     kind,
+                    archive: None,
                     info: AlertInfo {
                         id: event.into(),
                         event: event.into(),
@@ -728,7 +947,7 @@ mod tests {
                             .unwrap()
                         }),
                         references: Vec::new(),
-                        nws_inline: false,
+                        county_codes: Vec::new(), nws_inline: false,
                         vtec: None,
                     },
                 }],
@@ -745,7 +964,7 @@ mod tests {
                     },
                     |ui| {
                         let before = ui.available_width();
-                        let (action, sheet) = show(ui, &mut popup, None);
+                        let (action, sheet) = show(ui, &mut popup, None, &BulletinContext::default());
                         assert!(matches!(action, MarginAction::None));
                         if let Some(sheet) = sheet {
                             assert_eq!(ui.available_width(), before);
@@ -803,6 +1022,7 @@ mod tests {
             color: [255; 4],
             bounds: None,
             kind: FeatureKind::Warning,
+            archive: None,
             info: AlertInfo {
                 event: event.into(),
                 id: event.into(),
@@ -820,7 +1040,7 @@ mod tests {
                 source: None,
                 motion: None,
                 references: Vec::new(),
-                nws_inline: false,
+                county_codes: Vec::new(), nws_inline: false,
                 vtec: None,
             },
         };

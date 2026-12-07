@@ -1,12 +1,14 @@
 // Run against a local build or the deployed app. HEADFUL=1 uses the desktop GPU.
 // Set RADAR_FRAME_DIR to replay the same downloaded archive objects across builds.
+// EXERCISE_MODES=1 checks live updates, radar cuts, linked panes, MRMS, and touch input.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {gunzipSync} from 'node:zlib';
+import {gunzipSync, gzipSync} from 'node:zlib';
 import puppeteer from 'puppeteer';
 import {fixtureRadar} from './fixtures/radar.mjs';
+import {clickTarget, installUiTargets} from './fixtures/ui.mjs';
 
 const output = process.env.HOOKECHO_MOTION_OUTPUT ?? '/tmp/hookecho-radar-motion-web';
 const cache = process.env.RADAR_FRAME_DIR ?? path.join(output, 'frames');
@@ -46,26 +48,70 @@ const volumes = Object.fromEntries(records.map(record => [record.time, record.by
 const missing = process.env.MISSING_SCAN === '1' ? records[2].time : null;
 const coldStart = longLoop || process.env.COLD_START === '1';
 const headful = process.env.HEADFUL === '1';
+const exerciseModes = process.env.EXERCISE_MODES === '1' && !missing;
+const mrmsProduct = 'HAWAII/MergedReflectivityQCComposite_00.50';
+const mrmsFiles = new Map();
+if (exerciseModes) {
+  for (const [index, time] of ['000057', '000258', '000458'].entries()) {
+    const file = `MRMS_MergedReflectivityQCComposite_00.50_20261206-${time}.grib2.gz`;
+    const saved = path.join(cache, file);
+    const body = await fs.readFile(saved).catch(async error => {
+      if (error.code !== 'ENOENT') throw error;
+      const result = await fetch(`https://noaa-mrms-pds.s3.amazonaws.com/${mrmsProduct}/20261206/${file}`,
+        {signal: AbortSignal.timeout(60000)});
+      assert(result.ok, `${file}: HTTP ${result.status}`);
+      const bytes = Buffer.from(await result.arrayBuffer());
+      await fs.writeFile(saved, bytes);
+      return bytes;
+    });
+    const fake = new Date(+latest - (2 - index) * 120_000).toISOString();
+    const day = fake.slice(0, 10).replaceAll('-', '');
+    const stamp = fake.slice(11, 19).replaceAll(':', '');
+    const grib = gunzipSync(body);
+    // The live window uses the GRIB identification time as well as the catalog key.
+    assert.equal(grib.toString('ascii', 0, 4), 'GRIB');
+    assert.equal(grib[20], 1);
+    grib.writeUInt16BE(Number(day.slice(0, 4)), 28);
+    Buffer.from([day.slice(4, 6), day.slice(6, 8), stamp.slice(0, 2),
+      stamp.slice(2, 4), stamp.slice(4, 6)].map(Number)).copy(grib, 30);
+    mrmsFiles.set(`${mrmsProduct}/${day}/${file.replace(`20261206-${time}`, `${day}-${stamp}`)}`, gzipSync(grib));
+  }
+}
 const browser = await puppeteer.launch({headless: !headful,
   executablePath: process.env.CHROME_BIN ?? '/usr/bin/chromium',
   args: headful ? ['--no-sandbox', ...(process.env.WAYLAND_DISPLAY ? ['--ozone-platform=wayland'] : [])]
     : ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader']});
 const system = await browser.target().createCDPSession();
 const {gpu} = await system.send('SystemInfo.getInfo');
-const report = {base, browser: await browser.version(), headful, gpu,
+const report = {base, browser: await browser.version(), headful, gpu, scenarios: [],
   frames: records.map(({key, time, sha256}) => ({key, time, sha256})), trials: []};
 try {
-  for (const speed of [4, 8]) {
+  for (const speed of exerciseModes ? [8] : [4, 8]) {
     const context = await browser.createBrowserContext();
+    const page = await context.newPage();
     try {
-      const page = await context.newPage();
       await page.setViewport({width: 1440, height: 1000, deviceScaleFactor: 1});
       await page.setBypassServiceWorker(true);
+      if (exerciseModes) await installUiTargets(page);
       const cdp = await page.createCDPSession();
       await cdp.send('Performance.enable');
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       const requests = await fixtureRadar(page, {recordedVolumes: volumes, recordedDates,
+        emptyOverlays: true,
+        warningArchiveResponse: () => ({status: 200, contentType: 'application/geo+json',
+          body: JSON.stringify({type: 'FeatureCollection', features: []})}),
+        mrmsResponse: exerciseModes ? url => {
+          if (url.searchParams.has('list-type')) {
+            const prefix = url.searchParams.get('prefix');
+            const keys = [...mrmsFiles.keys()].filter(key => key.startsWith(prefix));
+            return {status: 200, contentType: 'application/xml', body: `<ListBucketResult>${keys
+              .map(key => `<Contents><Key>${key}</Key></Contents>`).join('')}</ListBucketResult>`};
+          }
+          const key = url.pathname.split('noaa-mrms-pds.s3.amazonaws.com/').at(-1).replace(/^\//, '');
+          const body = mrmsFiles.get(key);
+          return {status: body ? 200 : 404, contentType: 'application/octet-stream', body};
+        } : undefined,
         networkState: {failFrame: missing, slowFrame: coldStart ? {time: times[longLoop ? 9 : 2], delayMs: 4000} : null}, alertsResponse: () => ({
         status: 200, contentType: 'application/geo+json', body: JSON.stringify({type: 'FeatureCollection', features: [{
           type: 'Feature', geometry: {type: 'Polygon', coordinates: [[[-97.69, 35.5], [-97.2, 35.49],
@@ -75,19 +121,21 @@ try {
             status: 'Actual', urgency: 'Immediate', severity: 'Extreme', certainty: 'Observed'},
         }]}),
       })});
-      await page.evaluateOnNewDocument(({speed, count, longLoop}) => {
+      await page.evaluateOnNewDocument(({speed, count, longLoop, exerciseModes}) => {
         localStorage.setItem('hookecho-settings', JSON.stringify({setup_done: true, seeded_workspaces: true,
           default_site: 'KTLX', radar_feed: 'ArchiveOnly', live_loop_frames: count, pause_while_panning: false,
           ...(longLoop ? {web_radar_memory_mib: 768} : {}),
+          ...(exerciseModes ? {poll_interval_secs: 2} : {}),
           ...(speed === 8 ? {} : {source_animation_speeds: {radar: speed}}), mute_alerts: true}));
         globalThis.__hookechoMapTraceEnabled = true;
         globalThis.motionInputs = [];
         addEventListener('wheel', () => motionInputs.push([performance.now(), globalThis.__hookechoMapTrace?.frames.at(-1)?.[3]]),
           {capture: true, passive: true});
-      }, {speed, count: records.length, longLoop});
+      }, {speed, count: records.length, longLoop, exerciseModes});
       await page.goto(new URL('#goto=KTLX,-97.28,35.33,8', base).href, {waitUntil: 'domcontentloaded'});
       await page.waitForFunction(() => !document.getElementById('boot') && globalThis.__hookechoMapTrace?.frames.length,
         {timeout: 90000});
+      if (exerciseModes) await page.evaluate(() => document.getElementById('dismiss-install')?.click());
       await page.evaluate(async () => {
         const url = performance.getEntriesByType('resource').find(entry =>
           /\/dist\/hookecho-[a-f0-9]+\.js$/.test(new URL(entry.name).pathname))?.name;
@@ -120,7 +168,7 @@ try {
       const scanMs = 1000 / speed;
       const lastScanMs = 2000;
       const lapMs = (records.length - Number(Boolean(missing)) - 1) * scanMs + lastScanMs;
-      for (const trial of ['cold', 'warm', 'warm-wheel']) {
+      for (const trial of exerciseModes ? ['cold', 'warm'] : ['cold', 'warm', 'warm-wheel']) {
         if (trial === 'warm') {
           await page.waitForFunction(expected => {
             const events = motionRadarTrace();
@@ -140,8 +188,10 @@ try {
           return {lastPaint: motionRadarTrace().at(-1)?.monotonic_ms, lastCamera: performance.now()};
         });
         const downloads = requests.volume;
-        if (trial === 'warm-wheel' && process.env.COMPOSITOR_TRACE === '1') {
-          await page.tracing.start({path: path.join(output, `compositor-${speed}.json`),
+        const compositorPath = trial === 'warm-wheel' && process.env.COMPOSITOR_TRACE === '1'
+          ? path.join(output, `compositor-${speed}.json`) : null;
+        if (compositorPath) {
+          await page.tracing.start({path: compositorPath,
             categories: ['cc', 'viz', 'gpu', 'devtools.timeline']});
         }
         const wheel = async () => {
@@ -158,7 +208,7 @@ try {
         const end = await page.evaluate(() => ({
           paint: motionRadarTrace().at(-1)?.monotonic_ms, camera: performance.now(),
         }));
-        if (trial === 'warm-wheel' && process.env.COMPOSITOR_TRACE === '1') await page.tracing.stop();
+        if (compositorPath) await page.tracing.stop();
         const {paints, moving, latency, map} = await page.evaluate(({lastPaint, lastCamera, end}) => {
           const history = motionRadarTrace();
           const uploads = new Map(history.filter(event => event.stage === 'upload_requested')
@@ -204,6 +254,13 @@ try {
           p95MovingMs: sorted[Math.ceil(sorted.length * .95) - 1] ?? null,
           withinOneRefresh, wrapIntervals,
           paints, intervals, latency, map};
+        if (compositorPath) {
+          const {traceEvents} = JSON.parse(await fs.readFile(compositorPath, 'utf8'));
+          const presented = [...new Set(traceEvents.filter(event => event.name === 'AnimationFrame::Presentation')
+            .map(event => event.ts))].sort((a, b) => a - b);
+          const gaps = presented.slice(1).map((time, i) => (time - presented[i]) / 1000).sort((a, b) => a - b);
+          row.compositor = {presentations: presented.length, p95IntervalMs: gaps[Math.ceil(gaps.length * .95) - 1] ?? null};
+        }
         report.trials.push(row);
         const {paints: _paints, intervals: _intervals, latency: _latency, map: _map, ...summary} = row;
         console.log(JSON.stringify(summary));
@@ -233,6 +290,195 @@ try {
           }
         }
       }
+      if (exerciseModes && speed === 8) {
+        const available = name => page.evaluate(name =>
+          Boolean(globalThis.__hookechoUiTargets?.controls[name]?.length), name);
+        const expand = async name => {
+          for (const opener of ['Full playback controls', 'Playback status — open full controls', 'Full playback controls']) {
+            if (await available(name)) return;
+            if (await available(opener)) await clickTarget(page, opener);
+          }
+        };
+        const readyPaints = await page.evaluate(() => {
+          globalThis.radarPaints = () => {
+            const events = motionRadarTrace();
+            const uploads = new Map(events.filter(event => event.stage === 'upload_requested')
+              .map(event => [event.details.token, event.details]));
+            return events.filter(event => event.stage === 'paint_recorded')
+              .flatMap(event => {
+                const frame = uploads.get(event.details.token);
+                return frame ? [{ ...frame, pane: event.details.pane, drawn: event.monotonic_ms }] : [];
+              });
+          };
+          return radarPaints().at(-1).drawn;
+        });
+        await page.waitForFunction(({object, since}) => radarPaints().some(paint =>
+          paint.drawn > since && paint.object?.includes(object)),
+        {timeout: 15000}, {object: times[1], since: readyPaints});
+        const recordedAt = await page.evaluate(() => radarPaints().at(-1).drawn);
+        const added = new Date(+latest + 30_000).toISOString();
+        const addedKey = added.slice(11, 19).replaceAll(':', '');
+        volumes[addedKey] = records.at(-1).bytes;
+        recordedDates[addedKey] = added.slice(0, 10);
+        await page.waitForFunction(({key, since}) => radarPaints().some(paint =>
+          paint.drawn > since && paint.object?.includes(key)), {timeout: 30000}, {key: addedKey, since: recordedAt});
+        const afterInsert = await page.evaluate(({since, key}) => {
+          const paints = radarPaints().filter(frame => frame.drawn > since && frame.pane === 0);
+          return paints.slice(0, paints.findIndex(frame => frame.object?.includes(key)) + 1)
+            .map(frame => frame.object);
+        }, {since: recordedAt, key: addedKey});
+        assert(afterInsert.some((object, index) => object?.includes(times.at(-1))
+          && afterInsert[index + 1]?.includes(times[1])),
+        'the old head must reach its rewind before a newly arrived scan joins playback');
+        report.scenarios.push('new live scan joins the next lap');
+
+        if (await available('Pause')) await clickTarget(page, 'Pause');
+        await expand('Open radar history and playback settings');
+        await clickTarget(page, 'Open radar history and playback settings');
+        await clickTarget(page, 'Set live loop to 30 minutes');
+        await page.waitForFunction(() => JSON.parse(localStorage.getItem('hookecho-settings'))
+          ?.live_loop_minutes === 30, {timeout: 15000});
+        report.scenarios.push('inline weather-minute preset saves the 30-minute selection');
+        await clickTarget(page, 'Play radar cuts');
+        await clickTarget(page, 'Close history and playback');
+        await page.mouse.click(cursor.x, cursor.y);
+        await page.keyboard.press('Space');
+        const cutStart = await page.evaluate(() => radarPaints().at(-1).drawn);
+        await page.waitForFunction(since => {
+          const cuts = radarPaints().filter(frame => frame.drawn > since
+            && typeof frame.selected_cut_end_ms === 'number');
+          return cuts.some((cut, i) => i > 0 && cut.object === cuts[i - 1].object
+            && cut.selected_cut_end_ms > cuts[i - 1].selected_cut_end_ms);
+        }, {timeout: 30000}, cutStart);
+        report.scenarios.push('consecutive painted radar cuts in the same volume');
+
+        await clickTarget(page, 'Pause');
+        await wait(450);
+        const selected = await page.evaluate(() => radarPaints().at(-1));
+        await page.keyboard.down('b');
+        await page.waitForFunction(selected => {
+          const current = radarPaints().at(-1);
+          return current.drawn > selected.drawn && current.site === selected.site
+            && current.moment === selected.moment && current.display_time < selected.display_time;
+        }, {timeout: 15000}, selected);
+        const previous = await page.evaluate(() => radarPaints().at(-1));
+        assert(Math.abs(previous.elevation_deg - selected.elevation_deg) < .15);
+        await page.waitForFunction(({selected, previous}) => {
+          const current = radarPaints().at(-1);
+          return current.drawn > previous.drawn && current.object === selected.object
+            && current.display_time === selected.display_time;
+        }, {timeout: 15000}, {selected, previous});
+        await page.waitForFunction(previous => {
+          const current = radarPaints().at(-1);
+          return current.drawn > previous.drawn && current.display_time === previous.display_time;
+        }, {timeout: 15000}, previous);
+        await page.keyboard.up('b');
+        await page.waitForFunction(selected => radarPaints().at(-1).display_time === selected.display_time
+          && radarPaints().at(-1).object === selected.object,
+          {timeout: 15000}, selected);
+        report.scenarios.push('comparison alternates two comparable painted cuts and restores the selected cut');
+        const mapChoices = async () => {
+          const encoded = await page.evaluate(() => location.hash.replace(/^#scene=/, ''));
+          const {workspace} = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+          return {overlays: workspace.overlays_on, panes: workspace.panes.map(pane => [pane.basemap, pane.fields_on])};
+        };
+        const sceneBeforePeek = await mapChoices();
+        await page.keyboard.down('Shift');
+        await page.keyboard.down('b');
+        await page.waitForFunction(() => globalThis.__hookechoUiTargets?.controls['Radar only active']?.length);
+        assert.deepEqual(await mapChoices(), sceneBeforePeek);
+        await page.keyboard.up('b');
+        await page.keyboard.up('Shift');
+        await page.waitForFunction(() => !globalThis.__hookechoUiTargets?.controls['Radar only active']?.length);
+        report.scenarios.push('radar-only hold clears on release with the saved scene unchanged');
+
+        const encoded = await page.evaluate(() => location.hash.replace(/^#scene=/, ''));
+        const scene = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+        const initialPane = scene.workspace.panes[0];
+        const initialMotion = scene.products.storm_motion[0];
+        const openScene = async () => {
+          scene.products.storm_motion = scene.workspace.panes.map(() => initialMotion);
+          await page.evaluate(hash => { location.hash = hash; },
+            `scene=${Buffer.from(JSON.stringify(scene)).toString('base64url')}`);
+        };
+        const playButton = async name => {
+          await expand(name);
+          await clickTarget(page, name);
+        };
+        scene.workspace = {...scene.workspace, panes: [
+          {...initialPane, moment: 'Reflectivity', tilt: 0, srv: false},
+          {...initialPane, moment: 'Velocity', tilt: 0, srv: false},
+        ], active: 0, link_times: true};
+        // Linked panes seek by observation time, so use the archive's actual catalog times.
+        for (const [index, time] of archiveTimes.entries()) {
+          volumes[time] = records[index].bytes;
+          recordedDates[time] = '2013-05-20';
+        }
+        const archiveTime = '2013-05-20T20:20:58Z';
+        Object.assign(scene, {times: [archiveTime, archiveTime], radar_sources: [],
+          time_mode: 'exact', lock_source_frame: false});
+        const linkStart = await page.evaluate(() => radarPaints().at(-1).drawn);
+        await openScene();
+        await page.waitForFunction(since => radarPaints().some(frame => frame.pane === 1 && frame.drawn > since),
+          {timeout: 45000}, linkStart);
+        await playButton('Play');
+        await page.waitForFunction(since => {
+          const recent = radarPaints().filter(frame => frame.drawn > since);
+          return [0, 1].every(pane => new Set(recent.filter(scan => scan.pane === pane).map(scan => scan.object)).size >= 2);
+        }, {timeout: 45000}, linkStart);
+        report.scenarios.push('both linked panes advance through multiple painted volumes');
+
+        // Restore a single regional mosaic from a real app-generated share scene.
+        const layer = 'mrms-hawaii-reflectivity';
+        const pane = {...initialPane, show_radar: false, lon: -155.5, lat: 19.7, zoom: 7, fields_on: [layer]};
+        scene.workspace = {...scene.workspace, panes: [pane], active: 0, link_times: false, fields_on: [layer]};
+        Object.assign(scene, {times: [null], radar_sources: [], time_mode: 'live', lock_source_frame: false});
+        await openScene();
+        // Fragment restoration can run within the same document; the decoder trace remains
+        // available and an independent field event proves the first mosaic reached the map.
+        await page.waitForFunction(() => motionRadarTrace().some(event => event.stage === 'field_paint_recorded'),
+          {timeout: 60000});
+        await playButton('Play mosaic forward');
+        await page.waitForFunction(() => {
+          const events = motionRadarTrace();
+          const painted = new Set(events.filter(event => event.stage === 'field_paint_recorded').map(event => event.details.token));
+          return new Set(events.filter(event => event.stage === 'field_upload_requested' && painted.has(event.details.token))
+            .map(event => event.details.display_time)).size >= 3;
+        }, {timeout: 45000});
+        report.scenarios.push('three distinct MRMS mosaics recorded in the map draw');
+
+        const camera = () => page.evaluate(() => __hookechoMapTrace.frames.at(-1).slice(3, 6));
+        const [zoomBeforeDrag, xBeforeDrag] = await camera();
+        await page.mouse.move(cursor.x, cursor.y);
+        await page.mouse.down();
+        await page.mouse.move(cursor.x + 64, cursor.y + 18, {steps: 8});
+        await page.waitForFunction(x => __hookechoMapTrace.frames.at(-1)[4] !== x,
+          {timeout: 15000}, xBeforeDrag);
+        await page.mouse.up();
+        await cdp.send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 2});
+        const fingers = spread => [{x: 1010 - spread, y: 405, id: 1}, {x: 1110 + spread, y: 405, id: 2}];
+        await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: fingers(0).slice(0, 1)});
+        await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: fingers(0)});
+        for (const spread of [8, 20, 32]) {
+          await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: fingers(spread)});
+          await wait(100);
+        }
+        await page.waitForFunction(zoom => Math.abs(__hookechoMapTrace.frames.at(-1)[3] - zoom) > 0.01,
+          {timeout: 15000}, zoomBeforeDrag);
+        await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+        await cdp.send('Emulation.setTouchEmulationEnabled', {enabled: false});
+        report.scenarios.push('drag and pinch move the map before release during playback');
+
+      }
+    } catch (error) {
+      if (exerciseModes) {
+        report.scenarioFailure = await page.evaluate(() => ({
+          controls: Object.keys(globalThis.__hookechoUiTargets?.controls ?? {}),
+          trace: globalThis.motionRadarTrace?.().slice(-30),
+        }));
+        await page.screenshot({path: path.join(output, 'scenario-failure.png')});
+      }
+      throw error;
     } finally {
       await context.close();
     }

@@ -132,6 +132,10 @@ extern "C" { fn clearHookEchoMapCache(); }
 #[wasm_bindgen::prelude::wasm_bindgen(inline_js = "export function showHookEchoHls(title,url){return globalThis.__hookechoPlayHls?.(title,url) ?? false}")]
 extern "C" { fn showHookEchoHls(title: &str, url: &str) -> bool; }
 
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen(inline_js = "export function hookEchoHlsIsLive(url){return globalThis.__hookechoCameraHealth?.(url)?.state === 'live'}")]
+extern "C" { pub(crate) fn hookEchoHlsIsLive(url: &str) -> bool; }
+
 /// Open the on-demand browser HLS player supplied by the web shell.
 #[cfg(target_arch = "wasm32")]
 pub fn open_hls_player(title: &str, url: &str) -> Result<(), String> {

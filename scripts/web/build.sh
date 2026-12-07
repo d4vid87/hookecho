@@ -238,7 +238,11 @@ gz_bytes="$(gzip -9 -c "web/dist/hookecho_bg-$wasm_hash.wasm" | wc -c)"
 # Place-first alerts and saved-place bulletin links measure 5.363 MB gzip locally.
 # Point-specific SPC hazards and forecaster discussions measure about 5.38 MB gzip.
 # Warning revision playback, map inspection, and velocity pins measure about 5.396 MB gzip.
-budget="${HOOKECHO_WASM_BUDGET:-5405000}"
+# Playback pacing, warning timeline events, and storm comparisons add about 40 KB gzip.
+# Burkburnett warning evidence, radar inspection, and selected-location history add about 120 KB gzip.
+# Outbreak analysis, camera replay, and briefing tools measure about 5.70 MB gzip.
+# Warning impact coverage loads on demand as a separate regional asset.
+budget="${HOOKECHO_WASM_BUDGET:-5720000}"
 printf 'wasm: %s raw, %s gzipped (budget %s)\n' \
   "$(stat -c%s "web/dist/hookecho_bg-$wasm_hash.wasm")" "$gz_bytes" "$budget"
 if [ "$gz_bytes" -gt "$budget" ]; then

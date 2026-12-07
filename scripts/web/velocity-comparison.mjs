@@ -3,6 +3,7 @@ import puppeteer from 'puppeteer';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {fixtureRadar} from './fixtures/radar.mjs';
+import {installUiTargets, clickTarget} from './fixtures/ui.mjs';
 
 const base = process.env.HOOKECHO_BASE_URL ?? 'http://127.0.0.1:8765/';
 const output = process.env.HOOKECHO_VELOCITY_OUTPUT ?? 'outputs/velocity-comparison';
@@ -16,8 +17,9 @@ const page = await browser.newPage();
 try {
   await page.setViewport({width: 1280, height: 900});
   await page.setBypassServiceWorker(true);
+  await installUiTargets(page);
   await fixtureRadar(page, {fixturePath: new URL('../../crates/wxdata/tests/data/kfws-velocity-sweep.bin', import.meta.url),
-    loopFrames: true, frameCount: 1, vector: true, vectorResponse: async () => ({status: 200,
+    loopFrames: true, frameCount: 1, emptyOverlays: true, vector: true, vectorResponse: async () => ({status: 200,
       contentType: 'application/json', body: JSON.stringify({tiles: [base + 'vector-fixture/{z}/{x}/{y}.pbf']})})});
   page.on('pageerror', error => report.errors.push(error.message));
   await page.evaluateOnNewDocument(() => {
@@ -54,11 +56,36 @@ try {
   });
   await page.goto(base + '#goto=KFWS,-97.3,32.6,7', {waitUntil: 'domcontentloaded'});
   await page.waitForFunction(() => !document.getElementById('boot') && location.hash.startsWith('#scene='), {timeout: 90000});
+  await page.evaluate(() => document.getElementById('dismiss-install')?.click());
   await wait(1500);
   const command = async text => {
     await page.keyboard.down('Control'); await page.keyboard.press('KeyS'); await page.keyboard.up('Control');
     await wait(300); await page.keyboard.type(text); await wait(300); await page.keyboard.press('Enter');
   };
+  await page.evaluate(async () => {
+    const url = performance.getEntriesByType('resource').find(entry =>
+      /\/dist\/hookecho-[a-f0-9]+\.js$/.test(new URL(entry.name).pathname))?.name;
+    const {radar_trace} = await import(url);
+    globalThis.lastVelocityPaint = () => {
+      const events = JSON.parse(radar_trace());
+      const paint = events.findLast(event => event.stage === 'paint_recorded' && event.details.pane === 0);
+      return events.find(event => event.stage === 'upload_requested'
+        && event.details.token === paint?.details.token)?.details;
+    };
+  });
+  await page.waitForFunction(() => lastVelocityPaint()?.moment === 'Reflectivity', {timeout: 30000});
+  const initial = await page.evaluate(() => lastVelocityPaint());
+  await clickTarget(page, 'Show storm-relative velocity');
+  await page.waitForFunction(() => lastVelocityPaint()?.moment === 'Velocity', {timeout: 30000});
+  const switched = await page.evaluate(() => lastVelocityPaint());
+  assert.equal(switched.site, initial.site);
+  assert.equal(switched.object, initial.object, 'quick comparison must keep the drawn source volume');
+  assert(switched.display_time, 'quick comparison must paint a time-stamped velocity cut');
+  await clickTarget(page, 'Show reflectivity');
+  await page.waitForFunction(() => lastVelocityPaint()?.moment === 'Reflectivity', {timeout: 30000});
+  assert.equal(await page.evaluate(() => lastVelocityPaint()?.object), initial.object);
+  report.checks.push('Quick product control switches both ways against the same painted volume');
+  await page.evaluate(() => { globalThis.__velocityJobs.length = 0; });
   const start = Date.now();
   await command('Compare raw / corrected velocity');
   await page.waitForFunction(() => {

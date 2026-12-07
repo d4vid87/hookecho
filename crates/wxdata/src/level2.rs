@@ -1031,6 +1031,10 @@ pub fn observation_time_at(
 /// A streamed pass can carry retained rays from its predecessor. Only the new pass's
 /// terminating radial can confirm it as a separate acquisition.
 pub fn reflectivity_cut_end(scan: &Scan, angle: f32, require_end_radial: bool) -> Option<i64> {
+    moment_cut_end(scan, Moment::Reflectivity, angle, require_end_radial)
+}
+
+pub fn moment_cut_end(scan: &Scan, moment: Moment, angle: f32, require_end_radial: bool) -> Option<i64> {
     use nexrad_model::data::RadialStatus;
 
     scan.sweeps()
@@ -1045,7 +1049,7 @@ pub fn reflectivity_cut_end(scan: &Scan, angle: f32, require_end_radial: bool) -
             if require_end_radial && !matches!(end.radial_status(), RadialStatus::ElevationEnd | RadialStatus::ScanEnd) {
                 return None;
             }
-            radials().any(|radial| radial.reflectivity().is_some())
+            radials().any(|radial| moment.select(radial).is_some())
                 .then_some(end.collection_timestamp())
         })
         .max()

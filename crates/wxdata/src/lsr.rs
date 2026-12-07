@@ -57,11 +57,24 @@ fn parse_collection(json: &str) -> anyhow::Result<Vec<StormReport>> {
         };
         let valid_time = p.get("valid").and_then(|value| value.as_str())
             .and_then(|time| time.parse::<chrono::DateTime<chrono::Utc>>().ok());
+        let optional = |key: &str| p.get(key).and_then(|v| v.as_str())
+            .map(str::trim).filter(|value| !value.is_empty()).map(str::to_owned);
+        let product_id = optional("product_id");
+        let issued_at = product_id.as_deref()
+            .and_then(|id| id.split_once('-'))
+            .filter(|(stamp, rest)| stamp.len() == 12 && rest.rsplit('-').next().is_some_and(|tag| tag.starts_with("LSR")))
+            .and_then(|(stamp, _)| chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d%H%M").ok())
+            .map(|time| time.and_utc());
         out.push(StormReport {
             kind: kind_of(&s("type")),
             lat,
             lon,
             valid_time,
+            issued_at,
+            product_id,
+            source: optional("source"),
+            wfo: optional("wfo"),
+            qualifier: optional("qualifier"),
             time: valid_time.map(|time| time.format("%H%M").to_string()).unwrap_or_default(),
             magnitude,
             location: s("city"),
@@ -104,6 +117,7 @@ mod tests {
              "geometry":{"type":"Point","coordinates":[-98.77,46.32]}},
             {"type":"Feature","properties":{"wfo":"OUN","type":"T","magf":null,"county":"Cleveland",
              "typetext":"TORNADO","state":"OK","remark":"","city":"Moore","source":"Trained Spotter",
+             "product_id":"201305202011-KOUN-NWUS54-LSROUN",
              "unit":"","valid":"2013-05-20T20:01:00Z","lon":-97.5,"lat":35.33},
              "geometry":{"type":"Point","coordinates":[-97.5,35.33]}},
             {"type":"Feature","properties":{"wfo":"XXX","type":"Z","city":"nowhere","state":"??",
@@ -119,6 +133,11 @@ mod tests {
         assert_eq!(r[1].kind, ReportKind::Tornado);
         assert_eq!(r[1].magnitude, "", "null magf → unmeasured");
         assert_eq!(r[1].location, "Moore");
+        assert_eq!(r[1].source.as_deref(), Some("Trained Spotter"));
+        assert_eq!(r[1].wfo.as_deref(), Some("OUN"));
+        assert_eq!(r[1].issued_at, Some("2013-05-20T20:11:00Z".parse().unwrap()));
+        assert!(!r[1].known_at("2013-05-20T20:05:00Z".parse().unwrap()));
+        assert!(r[1].known_at("2013-05-20T20:11:00Z".parse().unwrap()));
     }
 
     #[test]
@@ -129,5 +148,17 @@ mod tests {
         assert_eq!(kind_of("F"), ReportKind::Flood);
         assert_eq!(kind_of("E"), ReportKind::Flood);
         assert_eq!(kind_of("M"), ReportKind::Other);
+    }
+
+    #[test]
+    fn burkburnett_occurrence_does_not_backdate_the_preliminary_report() {
+        let reports = parse(r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{
+            "type":"T","source":"Broadcast Media","wfo":"OUN","city":"2 W Burkburnett","state":"TX",
+            "lat":34.10,"lon":-98.61,"valid":"2026-12-05T23:03:00Z",
+            "product_id":"202612052314-KOUN-NWUS54-LSROUN"}}]}"#);
+        let report = &reports[0];
+        assert_eq!(report.source.as_deref(), Some("Broadcast Media"));
+        assert!(!report.known_at("2026-12-05T23:09:46Z".parse().unwrap()));
+        assert!(report.known_at("2026-12-05T23:15:59Z".parse().unwrap()));
     }
 }

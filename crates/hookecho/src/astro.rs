@@ -21,7 +21,18 @@ const JD_J2000: f64 = 2_451_545.0;
 pub fn sun_times(lat: f64, lon: f64, date: NaiveDate) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
     let midnight = date.and_hms_opt(0, 0, 0)?.and_utc().timestamp() as f64;
     let jd = midnight / 86_400.0 + JD_UNIX_EPOCH;
+    let (transit, decl) = solar_transit(jd, lon);
+    let lat_rad = lat.to_radians();
+    let cos_omega =
+        (ZENITH.to_radians().cos() - lat_rad.sin() * decl.sin()) / (lat_rad.cos() * decl.cos());
+    if !(-1.0..=1.0).contains(&cos_omega) {
+        return None;
+    }
+    let omega = cos_omega.acos().to_degrees();
+    Some((jd_to_utc(transit - omega / 360.0)?, jd_to_utc(transit + omega / 360.0)?))
+}
 
+fn solar_transit(jd: f64, lon: f64) -> (f64, f64) {
     // Days since J2000 for the solar-noon nearest this date at this longitude.
     let n = (jd - JD_J2000 + 0.0008).round();
     let j_star = n - lon / 360.0;
@@ -38,18 +49,16 @@ pub fn sun_times(lat: f64, lon: f64, date: NaiveDate) -> Option<(DateTime<Utc>, 
 
     // Declination of the sun, then the hour angle at which it hits the sunrise zenith.
     let sin_decl = lambda_rad.sin() * OBLIQUITY.to_radians().sin();
-    let decl = sin_decl.asin();
-    let lat_rad = lat.to_radians();
-    let cos_omega =
-        (ZENITH.to_radians().cos() - lat_rad.sin() * decl.sin()) / (lat_rad.cos() * decl.cos());
-    if !(-1.0..=1.0).contains(&cos_omega) {
-        return None; // sun stays up (or down) all day at this latitude and season
-    }
-    let omega = cos_omega.acos().to_degrees();
+    (j_transit, sin_decl.asin())
+}
 
-    let rise = jd_to_utc(j_transit - omega / 360.0)?;
-    let set = jd_to_utc(j_transit + omega / 360.0)?;
-    Some((rise, set))
+/// Use acquisition time for nighttime imagery, including latitudes with no rise or set that day.
+pub fn is_dark(lat: f64, lon: f64, at: DateTime<Utc>) -> bool {
+    let jd = at.timestamp() as f64 / 86_400.0 + JD_UNIX_EPOCH;
+    let (transit, decl) = solar_transit(jd, lon);
+    let lat = lat.to_radians();
+    let hour = ((jd - transit) * 360.0).to_radians();
+    lat.sin() * decl.sin() + lat.cos() * decl.cos() * hour.cos() < ZENITH.to_radians().cos()
 }
 
 fn jd_to_utc(jd: f64) -> Option<DateTime<Utc>> {

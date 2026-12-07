@@ -2,6 +2,7 @@
 mod shared_edge;
 
 use egui::{Color32, FontId, Painter, Pos2, Rect, Shape, Stroke};
+use chrono::{DateTime, Utc};
 use wxdata::overlay::{AlertInfo, FeatureKind, GeoFeature};
 
 pub const INK: Color32 = Color32::from_rgb(7, 14, 21);
@@ -472,6 +473,7 @@ struct Prepared {
     style: Style,
     warning: Warning,
     key: String,
+    issued: Option<DateTime<Utc>>,
     rings: Vec<WorldRing>,
     date_line_copy: Option<f64>,
 }
@@ -490,6 +492,7 @@ struct ViewKey {
     clip: Rect,
     scale: f32,
     ppp: f32,
+    selected_warning: Option<(String, Option<DateTime<Utc>>)>,
 }
 struct Pane {
     key: ViewKey,
@@ -574,6 +577,7 @@ impl Cache {
                     style,
                     warning,
                     key,
+                    issued: f.alert.as_ref().and_then(|alert| alert.sent_at),
                     rings,
                     date_line_copy: f.bbox().and_then(|(west, _, east, _)| crate::geo::date_line_copy(west, east)),
                 })
@@ -626,6 +630,7 @@ impl Cache {
             key.clip.min + egui::vec2(x, y)
         };
         let mut shapes = Vec::new();
+        let mut selected_outline = Vec::new();
         let mut pulses = Vec::new();
         let mut labels = Vec::new();
         let mut label_seen = std::collections::HashSet::new();
@@ -639,6 +644,7 @@ impl Cache {
             clip_segment(a, b, key.clip.expand(padding))
         };
         let mut advisories = Some(&self.advisories);
+        let selected_color = Color32::from_rgb(229, 247, 255);
         let tolerance = ((INDIVIDUAL_LABEL_ZOOM - key.zoom) * 0.7).clamp(0.0, 1.75) as f32;
         let divider_opacity = ((key.zoom - 5.5) / 1.5).clamp(0.0, 1.0) as f32;
         for p in &self.prepared {
@@ -717,22 +723,31 @@ impl Cache {
                 if p.kind == FeatureKind::Advisory {
                     // Advisory boundaries are drawn together above. Keep the individual labels.
                 } else if p.style.hazard || key.globe || key.pitch_deg != 0.0 || !show_label {
-                    let edges = ring.exterior.iter().enumerate().filter_map(|(i, &exterior)| {
+                    let edges = || ring.exterior.iter().enumerate().filter_map(|(i, &exterior)| {
                         if !exterior { return None; }
                         let start = shifted(ring.points[i]);
                         let end = shifted(ring.points[(i + 1) % ring.points.len()]);
                         project_edge(start, end)
                     });
                     if let Some(strokes) = contour {
+                        if p.kind == FeatureKind::Warning && key.selected_warning.as_ref()
+                            .is_some_and(|(id, issued)| *id == p.key && *issued == p.issued)
+                        {
+                            let existing = strokes.0.unwrap_or(strokes.1).width;
+                            contour_paths(&mut selected_outline, edges(), (
+                                Some(Stroke::new(existing + 6.0 * scale, INK)),
+                                Stroke::new(existing + 3.6 * scale, selected_color),
+                            ), None, tolerance, None);
+                        }
                         let accents = (p.style.emergency || p.warning != Warning::Other).then(|| WarningAccents {
                             pulse: &mut pulse_shapes,
                             glow: Stroke::new(strokes.1.width + 7.0 * scale, p.style.color()),
                             divider: p.style.emergency.then(|| Stroke::new(2.0 * scale, INK)),
                         });
-                        contour_paths(&mut shapes, edges, strokes, dash, tolerance, accents);
+                        contour_paths(&mut shapes, edges(), strokes, dash, tolerance, accents);
                     } else {
                         let stroke = Stroke::new(1.1 * key.scale, p.style.color());
-                        for edge in edges {
+                        for edge in edges() {
                             if p.style.hazard {
                                 boundary_shapes(&mut shapes, &edge, key.clip, p.style, key.scale);
                             } else if let Some((dash, gap)) = p.style.dash {
@@ -779,8 +794,9 @@ impl Cache {
                 pulses.push((p.index, tessellate_mesh(ctx, &key, pulse_shapes)));
             }
         }
+        selected_outline.append(&mut shapes);
         Pane {
-            mesh: std::sync::Arc::new(tessellate_mesh(ctx, &key, shapes)),
+            mesh: std::sync::Arc::new(tessellate_mesh(ctx, &key, selected_outline)),
             key,
             pulses,
             labels,
@@ -797,6 +813,7 @@ impl Cache {
         clip: Rect,
         cam: crate::render::mercator::Camera,
         scale: f32,
+        selected_warning: Option<(&str, Option<DateTime<Utc>>)>,
         pulse: impl Fn(&AlertInfo) -> f32,
     ) {
         self.prepare(generation, features);
@@ -809,6 +826,7 @@ impl Cache {
             clip,
             scale,
             ppp: ui.ctx().pixels_per_point(),
+            selected_warning: selected_warning.map(|(id, issued)| (id.to_owned(), issued)),
         };
         if self.panes.get(&pane).is_none_or(|p| p.key != key) {
             let built = self.build(ui.ctx(), key);
@@ -912,7 +930,7 @@ mod tests {
         let cam = Camera::at_lonlat(-98.0, 35.0, 5.0);
         let draw = |cache: &mut Cache, generation, cam, pane| {
             ctx.run_ui(Default::default(), |ui| {
-                cache.draw(ui, pane, generation, Features([&features, &[], &[]]), clip, cam, 1.0, |_| 0.0);
+                cache.draw(ui, pane, generation, Features([&features, &[], &[]]), clip, cam, 1.0, None, |_| 0.0);
             })
         };
         draw(&mut cache, 1, cam, 0);
@@ -983,13 +1001,13 @@ mod tests {
         let old = start.elapsed();
         let mut cache = Cache::default();
         let _ = ctx.run_ui(Default::default(), |ui| {
-            cache.draw(ui, 0, 1, Features([&features, &[], &[]]), clip, cam, 1.0, |_| 0.0);
+            cache.draw(ui, 0, 1, Features([&features, &[], &[]]), clip, cam, 1.0, None, |_| 0.0);
         });
         let mesh = cache.panes[&0].mesh.clone();
         let start = std::time::Instant::now();
         for _ in 0..5 {
             let _ = ctx.run_ui(Default::default(), |ui| {
-                cache.draw(ui, 0, 1, Features([&features, &[], &[]]), clip, cam, 1.0, |_| 0.0);
+                cache.draw(ui, 0, 1, Features([&features, &[], &[]]), clip, cam, 1.0, None, |_| 0.0);
             });
         }
         eprintln!("1,000 polygon parts, five CPU paint passes: original {:?}, cached {:?} (not full browser frame time)",old,start.elapsed());
@@ -1142,7 +1160,7 @@ mod tests {
                     let pair = [left.clone(), right.clone()];
                     let mut cache = Cache::default();
                     let _ = ctx.run_ui(Default::default(), |ui| {
-                        cache.draw(ui, 0, 1, Features([&pair, &[], &[]]), clip, cam, 1.0, |_| 0.0);
+                        cache.draw(ui, 0, 1, Features([&pair, &[], &[]]), clip, cam, 1.0, None, |_| 0.0);
                     });
                     let mesh = &cache.panes[&0].mesh;
                     assert!(!mesh.vertices.is_empty());
@@ -1217,7 +1235,7 @@ mod tests {
             let (x, y) = cam.world_to_screen(lonlat_to_world(-112.0, 39.0), (800.0, 600.0));
             let divider = Rect::from_center_size(egui::pos2(x, y), egui::vec2(2.0, 2.0));
             let _ = ctx.run_ui(Default::default(), |ui| {
-                cache.draw(ui, 0, 1, Features([&pair, &[], &[]]), clip, cam, 1.0, |_| 0.0);
+                cache.draw(ui, 0, 1, Features([&pair, &[], &[]]), clip, cam, 1.0, None, |_| 0.0);
             });
             let mesh = &cache.panes[&0].mesh;
             assert!(!mesh.vertices.is_empty(), "still draws the outer contour");
@@ -1320,9 +1338,9 @@ mod tests {
         let cam = crate::render::mercator::Camera::at_lonlat(0.5, 0.5, 8.0);
         let clip = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
         let mut cache = Cache::default();
-        let mut draw = |strength| {
+        let mut draw = |strength, selected| {
             ctx.run_ui(Default::default(), |ui| {
-                cache.draw(ui, 0, 1, Features([&features, &[], &[]]), clip, cam, 1.0, |alert| {
+                cache.draw(ui, 0, 1, Features([&features, &[], &[]]), clip, cam, 1.0, selected, |alert| {
                     if alert.id == "Tornado Warning" { strength } else { 0.0 }
                 });
             }).shapes.into_iter().filter_map(|shape| match shape.shape {
@@ -1330,9 +1348,15 @@ mod tests {
                 _ => None,
             }).collect::<Vec<_>>()
         };
-        let quiet = draw(0.0);
-        let low = draw(0.25);
-        let high = draw(1.0);
+        let quiet = draw(0.0, None);
+        let low = draw(0.25, None);
+        let high = draw(1.0, None);
+        let selected = draw(0.0, Some(("Tornado Warning", None)));
+        let different_revision = draw(0.0, Some(("Tornado Warning", DateTime::from_timestamp(1_000_000, 0))));
+        let closed = draw(0.0, None);
+        assert!(selected[0].vertices.iter().any(|v| v.color == Color32::from_rgb(229, 247, 255)));
+        assert!(closed[0].vertices == quiet[0].vertices);
+        assert!(different_revision[0].vertices == quiet[0].vertices);
         assert_eq!((quiet.len(), low.len(), high.len()), (1, 2, 2));
         let colors = [[73, 174, 66], [239, 195, 50], [224, 0, 2], [255, 47, 225]];
         let order = colors.map(|[r, g, b]| {

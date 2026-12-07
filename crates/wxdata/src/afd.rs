@@ -64,8 +64,7 @@ async fn get(client: &reqwest::Client, url: &str) -> anyhow::Result<String> {
 
 /// Fetch the latest AFD for the office covering `(lat, lon)`.
 pub async fn fetch(client: &reqwest::Client, lat: f64, lon: f64) -> anyhow::Result<Afd> {
-    let points = get(client, &format!("{API}/points/{lat:.4},{lon:.4}")).await?;
-    let office = cwa_of(&points).ok_or_else(|| anyhow::anyhow!("no cwa for point"))?;
+    let (office, _) = point_office(client, [lon, lat]).await?;
     let listing = get(
         client,
         &format!("{API}/products/types/AFD/locations/{office}"),
@@ -81,6 +80,26 @@ pub async fn fetch(client: &reqwest::Client, lat: f64, lon: f64) -> anyhow::Resu
         issued,
         text,
     })
+}
+
+/// Forecast office and state assigned to this NWS point, when the service publishes them.
+pub async fn point_office(
+    client: &reqwest::Client,
+    [lon, lat]: [f64; 2],
+) -> anyhow::Result<(String, Option<String>)> {
+    anyhow::ensure!((-180.0..=180.0).contains(&lon) && (-90.0..=90.0).contains(&lat), "Invalid NWS point");
+    let points = get(client, &format!("{API}/points/{lat:.4},{lon:.4}")).await?;
+    let value: serde_json::Value = serde_json::from_str(&points)?;
+    let props = value.get("properties").unwrap_or(&value);
+    let office = props.get("cwa").and_then(|id| id.as_str())
+        .filter(|id| id.len() == 3 && id.bytes().all(|c| c.is_ascii_uppercase()))
+        .ok_or_else(|| anyhow::anyhow!("no cwa for point"))?.to_owned();
+    let relative = &props["relativeLocation"];
+    let relative = relative.get("properties").unwrap_or(relative);
+    let state = relative["state"].as_str()
+        .filter(|s| s.len() == 2 && s.bytes().all(|c| c.is_ascii_uppercase()))
+        .map(str::to_owned);
+    Ok((office, state))
 }
 
 #[cfg(test)]

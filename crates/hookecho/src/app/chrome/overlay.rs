@@ -279,6 +279,7 @@ impl HookEchoApp {
                     }
                 } else {
                     hide |= self.velocity_pin_menu(ui);
+                    hide |= self.storm_slots_menu(ui);
                     chosen = self.mobile_more(ui, &entries);
                 }
                 return;
@@ -303,6 +304,7 @@ impl HookEchoApp {
                 }
                 if !context_bar && section == PanelSection::Tools && settings_page.is_none() {
                     hide |= self.velocity_pin_menu(ui);
+                    hide |= self.storm_slots_menu(ui);
                 }
                 if context_bar && settings_page.is_none() {
                     if split_library {
@@ -322,6 +324,7 @@ impl HookEchoApp {
                     if !all_controls && matches!(section, PanelSection::Overlays | PanelSection::Tools) {
                         if section == PanelSection::Tools && !self.settings.radar_workspace {
                             hide |= self.velocity_pin_menu(ui);
+                            hide |= self.storm_slots_menu(ui);
                         }
                         chosen = ui::layers_panel::context_catalog(ui, &entries, section == PanelSection::Tools, accent);
                         ui.separator();

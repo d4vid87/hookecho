@@ -30,6 +30,8 @@ pub struct DotCam {
     pub agency: String,
     /// What the camera looks at ("Hwy 5 at Pocket").
     pub name: String,
+    /// The operating agency's road designation, independent of the camera name.
+    pub route: String,
     /// Nearest town, where the agency names one.
     pub place: String,
     pub lat: f64,
@@ -146,6 +148,7 @@ pub fn parse_caltrans(json: &str, agency: &str) -> Vec<DotCam> {
             id: format!("{agency}:{}", text(Some(c), "index")),
             agency: agency.to_string(),
             name: text(loc, "locationName"),
+            route: text(loc, "route"),
             place: text(loc, "nearbyPlace"),
             lat,
             lon,
@@ -235,6 +238,7 @@ mod tests {
         let c = &cams[0];
         assert_eq!(c.id, "Caltrans D3:1");
         assert_eq!(c.place, "Sacramento");
+        assert_eq!(c.route, "I-5");
         assert!((c.lat - 38.481128).abs() < 1e-6);
         assert!(c.stream_url.as_ref().unwrap().ends_with(".m3u8"));
         assert!(c.image_url.is_some());

@@ -84,6 +84,24 @@ impl BasemapLabels {
     }
 }
 
+pub(crate) struct FocusedPlaces {
+    labels: Vec<(LabelKey, crate::vector_tiles::PlaceLabel)>,
+    keys: HashSet<LabelKey>,
+}
+
+impl FocusedPlaces {
+    pub(crate) fn new(labels: Vec<(LabelKey, crate::vector_tiles::PlaceLabel)>) -> Self {
+        Self { keys: labels.iter().map(|(id, _)| *id).collect(), labels }
+    }
+
+    pub(crate) fn contains(&self, key: LabelKey) -> bool { self.keys.contains(&key) }
+
+    pub(crate) fn draw_order(&self) -> impl Iterator<Item = (LabelKey, &crate::vector_tiles::PlaceLabel, bool)> {
+        self.labels.iter().map(|(id, label)| (*id, label, true))
+            .chain(self.labels.iter().map(|(id, label)| (*id, label, false)))
+    }
+}
+
 #[derive(Default)]
 pub struct Placer {
     taken: Vec<egui::Rect>,

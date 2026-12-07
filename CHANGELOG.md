@@ -4,6 +4,29 @@ Release notes for the browser, desktop, and Android apps. See the
 [latest downloads](https://github.com/d4vid87/hookecho/releases/latest) or
 [browse the release history](https://hookecho.io/changelog/).
 
+## Radar and storm analysis - 2026-12-07
+
+- Play the last 15, 30, or 60 minutes, step through individual radar cuts,
+  and compare reflectivity and storm-relative velocity at the same scan time.
+- Selecting a warning highlights its boundary. The bulletin groups affected
+  counties by state, shows local expiration, and opens a one-hour warning
+  activity chart. Pinned storms collect changes since the last review.
+- The warning impact panel shows residential estimates and a school and
+  hospital roster in the Wichita Falls and Burkburnett coverage area. It lists
+  the source year and identifies partial Census blocks.
+- Analyze storms with a movable velocity or correlation lens, a storm-centered
+  archive loop, split and merger history, a height-by-time rotation view,
+  and comparisons between projected and observed storm centers.
+- The Storm Inspector ranks eligible cameras by projected arrival. It displays
+  provider bearings, timestamped camera archives, optional vehicle telemetry,
+  and lightning rates with coverage indicators.
+- Compare SPC outlook issuances and HRRR arrival windows, save a briefing,
+  and verify it against observed MRMS radar.
+- Desktop operators can stage radar, a credited camera, or a forecast card in
+  a separate OBS program and save an ordered rundown.
+- The [field-reports service](https://reports.hookecho.io/) accepts media submissions
+  for private review and publishes credited incident timelines with stable correction URLs.
+
 ## Radar playback and live comparisons - 2026-12-06
 
 - Longer single-station live loops buffer the requested window within the radar

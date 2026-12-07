@@ -462,7 +462,7 @@ pub fn demo_alert() -> AlertInfo {
             points: vec![],
         }),
         references: Vec::new(),
-        nws_inline: false,
+        county_codes: Vec::new(), nws_inline: false,
         vtec: None,
     }
 }

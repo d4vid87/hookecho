@@ -27,6 +27,7 @@ mod photo_tests {
 /// The currently-open detail popup.
 pub struct Detail {
     pub(crate) outlook: Option<crate::app::outlook::Selection>,
+    pub(crate) camera: Option<CameraIdentity>,
     pub title: String,
     pub body: String,
     pub color: [u8; 4],
@@ -36,6 +37,53 @@ pub struct Detail {
     pub link: Option<(String, String)>,
     /// Published live camera URL. The caller routes it to the platform's stream player.
     pub stream: Option<String>,
+}
+
+pub(crate) struct CameraIdentity {
+    pub site: String,
+    pub location: String,
+    pub provider: String,
+    pub point: [f64; 2],
+    pub bearing: Option<f32>,
+    pub horizontal_fov: Option<f32>,
+}
+
+impl CameraIdentity {
+    pub(crate) fn paint_pin(
+        &self,
+        painter: &egui::Painter,
+        camera: crate::render::mercator::Camera,
+        rect: egui::Rect,
+    ) {
+        let project = |[lon, lat]: [f64; 2]| {
+            let (x, y) = camera.world_to_screen(
+                crate::render::mercator::lonlat_to_world(lon, lat),
+                (rect.width(), rect.height()),
+            );
+            rect.min + egui::vec2(x, y)
+        };
+        let pin = project(self.point);
+        if !rect.contains(pin) { return; }
+        let color = egui::Color32::from_rgb(154, 222, 255);
+        if let Some(bearing) = self.bearing.filter(|bearing| bearing.is_finite()) {
+            let heading = project(crate::geo::destination_point(self.point, f64::from(bearing), 1.0)) - pin;
+            if heading.length_sq() > 0.0 {
+                if let Some(fov) = self.horizontal_fov.filter(|fov| (1.0..=179.0).contains(fov)) {
+                    let mut points = vec![pin];
+                    for step in 0..=12 {
+                        let angle = f64::from(bearing + fov * (step as f32 / 12.0 - 0.5));
+                        let direction = project(crate::geo::destination_point(self.point, angle, 1.0)) - pin;
+                        points.push(pin + direction.normalized() * 31.0);
+                    }
+                    painter.add(egui::Shape::convex_polygon(points, color.gamma_multiply(0.16), egui::Stroke::new(1.3, color)));
+                } else {
+                    painter.arrow(pin, heading.normalized() * 26.0, egui::Stroke::new(2.0, color));
+                }
+            }
+        }
+        painter.circle_stroke(pin, 10.0, egui::Stroke::new(3.0, egui::Color32::BLACK));
+        painter.circle_stroke(pin, 10.0, egui::Stroke::new(1.5, color));
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -49,11 +97,12 @@ pub struct DetailImage {
     pub request: u64,
     pub source: PhotoSource,
     pub texture: Option<egui::TextureHandle>,
+    pub captured_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 impl DetailImage {
     pub fn new(request: u64, source: PhotoSource) -> Self {
-        Self { request, source, texture: None }
+        Self { request, source, texture: None, captured_at: None }
     }
 
     pub fn receive(&mut self, ctx: &egui::Context, request: u64, image: egui::ColorImage) {
@@ -152,6 +201,11 @@ pub fn show(
                 ui.heading(&detail.title);
             });
             ui.separator();
+            if let Some(camera) = &detail.camera {
+                ui.strong(&camera.site);
+                ui.weak(if camera.location.is_empty() { camera.provider.clone() }
+                    else { format!("{} · {}", camera.location, camera.provider) });
+            }
             if let Some(image) = &detail.image {
                 match image.texture.as_ref() {
                     Some(tex) => {
@@ -166,6 +220,14 @@ pub fn show(
                             0.0
                         };
                         ui.add(egui::Image::new(tex).fit_to_exact_size(egui::vec2(w, h)));
+                        if detail.camera.is_some() {
+                            ui.weak(image.captured_at.map_or_else(|| "Capture time unavailable".to_owned(), |at| {
+                                let time = crate::timefmt::fmt_date_clock(at, None);
+                                if (chrono::Utc::now() - at).num_minutes() >= 20 {
+                                    format!("Camera still is stale · last capture {time}")
+                                } else { format!("Captured {time}") }
+                            }));
+                        }
                     }
                     // Offline, or the camera posted nothing recently: the text below still stands.
                     None => {

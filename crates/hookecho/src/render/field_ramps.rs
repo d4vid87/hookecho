@@ -897,6 +897,8 @@ pub fn ramp_for(layer: FieldLayer) -> Option<&'static FieldRamp> {
         | FL::Mosaic
         | FL::CompositeLocal
         | FL::Hrrr
+        | FL::CompareHrrr
+        | FL::CompareMrms
         | FL::Lightning
         | FL::ModelDiff
         | FL::GoesTrueColor

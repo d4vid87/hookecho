@@ -492,6 +492,8 @@ pub fn run(
     let cb = MapCallback {
         pane: 0,
         retain_only_pane: None, live_pane_count: None,
+        radar_preload: None,
+        field_paint: None,
         camera_center: center,
         camera_scale: scale,
             globe: [0.0; 4],
@@ -553,6 +555,8 @@ pub fn run_multipane(site: &str, out_a: &str, out_b: &str) -> anyhow::Result<()>
         MapCallback {
             pane,
             retain_only_pane: None, live_pane_count: None,
+            radar_preload: None,
+            field_paint: None,
             camera_center: center,
             camera_scale: scale,
             globe: [0.0; 4],
@@ -1227,6 +1231,8 @@ pub fn run_live(out_path: &str, site: &str, moment: Moment) -> anyhow::Result<()
     let cb = MapCallback {
         pane: 0,
         retain_only_pane: None, live_pane_count: None,
+        radar_preload: None,
+        field_paint: None,
         camera_center: center,
         camera_scale: scale,
             globe: [0.0; 4],
@@ -1318,6 +1324,8 @@ pub fn run_placefile(path: &str, out_path: &str) -> anyhow::Result<()> {
     let cb = MapCallback {
         pane: 0,
         retain_only_pane: None, live_pane_count: None,
+        radar_preload: None,
+        field_paint: None,
         camera_center: center,
         camera_scale: scale,
             globe: [0.0; 4],
@@ -1386,6 +1394,8 @@ pub fn run_overlay(out_path: &str) -> anyhow::Result<()> {
     let cb = MapCallback {
         pane: 0,
         retain_only_pane: None, live_pane_count: None,
+        radar_preload: None,
+        field_paint: None,
         camera_center: center,
         camera_scale: scale,
             globe: [0.0; 4],
@@ -1515,6 +1525,8 @@ pub fn run_mrms(out_path: &str) -> anyhow::Result<()> {
     let cb = MapCallback {
         pane: 0,
         retain_only_pane: None, live_pane_count: None,
+        radar_preload: None,
+        field_paint: None,
         camera_center: center,
         camera_scale: scale,
             globe: [0.0; 4],
@@ -1578,6 +1590,8 @@ pub fn run_lightning(out_path: &str) -> anyhow::Result<()> {
     let cb = MapCallback {
         pane: 0,
         retain_only_pane: None, live_pane_count: None,
+        radar_preload: None,
+        field_paint: None,
         camera_center: center,
         camera_scale: scale,
             globe: [0.0; 4],
@@ -1657,6 +1671,8 @@ pub fn run_field(slug: &str, out_path: &str) -> anyhow::Result<()> {
     let cb = MapCallback {
         pane: 0,
         retain_only_pane: None, live_pane_count: None,
+        radar_preload: None,
+        field_paint: None,
         camera_center: center,
         camera_scale: scale,
             globe: [0.0; 4],
@@ -1774,6 +1790,8 @@ pub fn run_global(model: &str, slug: &str, out_path: &str) -> anyhow::Result<()>
     let cb = MapCallback {
         pane: 0,
         retain_only_pane: None, live_pane_count: None,
+        radar_preload: None,
+        field_paint: None,
         camera_center: center,
         camera_scale: scale,
             globe: [0.0; 4],
@@ -1896,6 +1914,8 @@ pub fn run_diff(slug: &str, out_path: &str) -> anyhow::Result<()> {
     let cb = MapCallback {
         pane: 0,
         retain_only_pane: None, live_pane_count: None,
+        radar_preload: None,
+        field_paint: None,
         camera_center: center,
         camera_scale: scale,
             globe: [0.0; 4],
@@ -2231,6 +2251,8 @@ pub fn run_l3grid(kind: &str, site: &str, out_path: &str) -> anyhow::Result<()> 
     let cb = MapCallback {
         pane: 0,
         retain_only_pane: None, live_pane_count: None,
+        radar_preload: None,
+        field_paint: None,
         camera_center: center,
         camera_scale: scale,
             globe: [0.0; 4],
@@ -2312,6 +2334,8 @@ pub fn run_env(slug: &str, out_path: &str) -> anyhow::Result<()> {
     let cb = MapCallback {
         pane: 0,
         retain_only_pane: None, live_pane_count: None,
+        radar_preload: None,
+        field_paint: None,
         camera_center: center,
         camera_scale: scale,
             globe: [0.0; 4],
@@ -2504,6 +2528,8 @@ pub fn run_hrrr_layer(
     let cb = MapCallback {
         pane: 0,
         retain_only_pane: None, live_pane_count: None,
+        radar_preload: None,
+        field_paint: None,
         camera_center: center,
         camera_scale: scale,
             globe: [0.0; 4],
@@ -2548,6 +2574,8 @@ fn render_field_png(
     let cb = MapCallback {
         pane: 0,
         retain_only_pane: None, live_pane_count: None,
+        radar_preload: None,
+        field_paint: None,
         camera_center: center,
         camera_scale: scale,
             globe: [0.0; 4],
@@ -3361,6 +3389,8 @@ mod golden_tests {
         MapCallback {
             pane: 0,
             retain_only_pane: None, live_pane_count: None,
+            radar_preload: None,
+            field_paint: None,
             camera_center: center,
             camera_scale: scale,
             globe: camera.globe_uniform((GOLDEN_SIZE as f32, GOLDEN_SIZE as f32)),
@@ -4081,6 +4111,8 @@ mod golden_tests {
         let mut cb = MapCallback {
             pane: 0,
             retain_only_pane: None, live_pane_count: None,
+            radar_preload: None,
+            field_paint: None,
             camera_center: center,
             camera_scale: scale,
             globe: [0.0; 4],
@@ -4184,7 +4216,7 @@ mod golden_tests {
         let camera = Camera::at_lonlat(sweep.radar_lon as f64, sweep.radar_lat as f64, 8.5);
         let (center, scale) = camera.world_to_clip_uniform((GOLDEN_SIZE as f32, GOLDEN_SIZE as f32));
         let mut cb = MapCallback {
-            pane: 0, retain_only_pane: None, live_pane_count: None, camera_center: center, camera_scale: scale,
+            pane: 0, retain_only_pane: None, live_pane_count: None, radar_preload: None, field_paint: None, camera_center: center, camera_scale: scale,
             globe: [0.0; 4],
             planar: [1.0, 0.0, 1.0, 0.0],
             world_per_pixel: camera.world_per_pixel() as f32, basemap_key: 0, vector_over_raster: false,
@@ -4279,7 +4311,7 @@ mod golden_tests {
         camera.globe = true;
         let (center, scale) = camera.world_to_clip_uniform(vp);
         let mut cb = MapCallback {
-            pane: 0, retain_only_pane: None, live_pane_count: None, camera_center: center, camera_scale: scale,
+            pane: 0, retain_only_pane: None, live_pane_count: None, radar_preload: None, field_paint: None, camera_center: center, camera_scale: scale,
             globe: camera.globe_uniform(vp),
             planar: camera.planar_uniform(vp),
             world_per_pixel: camera.world_per_pixel() as f32, basemap_key: 0, vector_over_raster: false,
@@ -4416,6 +4448,8 @@ mod golden_tests {
             let mut cb = MapCallback {
                 pane: 0,
                 retain_only_pane: None, live_pane_count: None,
+                radar_preload: None,
+                field_paint: None,
                 camera_center: center,
                 camera_scale: scale,
             globe: [0.0; 4],
@@ -4480,7 +4514,7 @@ mod golden_tests {
             let mut upload = crate::app::to_upload(sweep, &table, None, false, None, None, false);
             upload.cache_loop = true;
             MapCallback {
-                pane: 0, retain_only_pane: None, live_pane_count: None,
+                pane: 0, retain_only_pane: None, live_pane_count: None, radar_preload: None, field_paint: None,
                 camera_center: center, camera_scale: scale,
                 globe: [0.0; 4], planar: [1.0, 0.0, 1.0, 0.0],
                 world_per_pixel: camera.world_per_pixel() as f32,
@@ -4497,8 +4531,16 @@ mod golden_tests {
         };
         res.render_once(&device, &queue, &view, &make_callback(&a), clear_color());
         let first = read_target(&device, &queue, &target, GOLDEN_SIZE);
+        let mut hold = make_callback(&a);
+        hold.radar_upload = None;
+        hold.radar_preload = make_callback(&b).radar_upload;
+        res.render_once(&device, &queue, &view, &hold, clear_color());
+        assert_eq!(read_target(&device, &queue, &target, GOLDEN_SIZE), first,
+            "the staged sweep must not replace the visible one during the hold");
+        let before_preload_hit = counter(Counter::RadarCacheHits);
         res.render_once(&device, &queue, &view, &make_callback(&b), clear_color());
         let changed = read_target(&device, &queue, &target, GOLDEN_SIZE);
+        assert_eq!(counter(Counter::RadarCacheHits) - before_preload_hit, 1);
         let before_hits = counter(Counter::RadarCacheHits);
         res.render_once(&device, &queue, &view, &make_callback(&a), clear_color());
         let returned = read_target(&device, &queue, &target, GOLDEN_SIZE);
@@ -4517,6 +4559,8 @@ mod golden_tests {
         let mut cb = MapCallback {
             pane: 0,
             retain_only_pane: None, live_pane_count: None,
+            radar_preload: None,
+            field_paint: None,
             camera_center: center,
             camera_scale: scale,
             globe: [0.0; 4],
@@ -4639,6 +4683,8 @@ mod golden_tests {
         let cb = MapCallback {
             pane: 0,
             retain_only_pane: None, live_pane_count: None,
+            radar_preload: None,
+            field_paint: None,
             camera_center: center,
             camera_scale: scale,
             globe: [0.0; 4],

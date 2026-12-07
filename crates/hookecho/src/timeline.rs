@@ -46,6 +46,8 @@ pub struct Timeline {
     pub loop_enabled: bool,
     /// How many newest frames the live loop cycles over (synced from settings each frame).
     pub live_window: usize,
+    live_lap: Option<(DateTime<Utc>, DateTime<Utc>)>,
+    quick_loop: Option<QuickLoop>,
     /// The (site, date) the current `frames` were listed for — detects a stale listing.
     pub frames_key: Option<(String, NaiveDate)>,
     #[cfg(target_arch = "wasm32")]
@@ -81,10 +83,16 @@ pub struct Timeline {
 
 struct StationPacing {
     source: Identifier,
+    cut: Option<usize>,
     painted: bool,
     since: Instant,
     nominal: Option<Instant>,
     duration: Duration,
+}
+
+enum QuickLoop {
+    Live,
+    Archive(DateTime<Utc>),
 }
 
 pub(crate) struct ExportCursor {
@@ -153,6 +161,8 @@ impl Default for Timeline {
             end_hold: Duration::from_millis(crate::settings::DEFAULT_PLAYBACK_HOLD_MS.into()),
             loop_enabled: true,
             live_window: crate::settings::default_live_loop_frames(),
+            live_lap: None,
+            quick_loop: None,
             frames_key: None,
             #[cfg(target_arch = "wasm32")]
             offline_replay: None,
@@ -176,6 +186,136 @@ impl Default for Timeline {
 }
 
 impl Timeline {
+    pub(crate) fn quick_loop_active(&self) -> bool { self.quick_loop.is_some() }
+
+    pub(crate) fn effective_speed(&self) -> f32 {
+        if self.quick_loop_active() { 8.0 } else { self.speed }
+    }
+
+    pub(crate) fn effective_hold(&self) -> Duration {
+        if self.quick_loop_active() { Duration::from_secs(1) } else { self.end_hold }
+    }
+
+    pub(crate) fn set_quick_loop(&mut self, enabled: bool) -> bool {
+        if enabled {
+            self.quick_loop = if self.following {
+                Some(QuickLoop::Live)
+            } else {
+                self.current().and_then(Identifier::date_time).map(QuickLoop::Archive)
+            };
+            if self.quick_loop.is_none() { return false; }
+            self.playing = true;
+            if !self.following {
+                if let Some((first, _)) = self.loop_bounds() {
+                    self.playhead = first;
+                    self.cut_index = 0;
+                    self.cut_count = 0;
+                }
+            }
+        } else {
+            self.quick_loop = None;
+        }
+        self.buffered_live_end = None;
+        self.starting_live_loop = self.following && self.playing && !self.cut_playback;
+        self.live_lap = None;
+        self.last_advance = None;
+        self.clear_station_pacing();
+        true
+    }
+
+    pub(crate) fn clear_temporary_loop(&mut self) {
+        self.quick_loop = None;
+        self.buffered_live_end = None;
+        self.live_lap = None;
+    }
+
+    pub(crate) fn recent_minute_count(&self, minutes: u16, end: usize) -> usize {
+        let Some(latest) = self.frames.get(end).and_then(Identifier::date_time) else { return 0; };
+        let start = latest - chrono::Duration::minutes(i64::from(minutes));
+        let first = self.frames[..=end].partition_point(|frame| frame.date_time() < Some(start));
+        end + 1 - first
+    }
+
+    pub(crate) fn requested_window(&self, minutes: Option<u16>, count: usize) -> usize {
+        let minutes = if matches!(self.quick_loop, Some(QuickLoop::Live)) { Some(15) } else { minutes };
+        minutes.filter(|minutes| matches!(minutes, 15 | 30 | 60))
+            .and_then(|minutes| self.frames.len().checked_sub(1).map(|end| self.recent_minute_count(minutes, end)))
+            .filter(|count| *count > 0).unwrap_or(count)
+    }
+
+    fn latest_bounds(&self) -> Option<(usize, usize)> {
+        let end = self.frames.len().checked_sub(1)?;
+        Some(((end + 1).saturating_sub(self.live_window.max(1)), end))
+    }
+
+    pub(crate) fn sync_live_lap(&mut self) {
+        if !self.following || !self.playing || self.replay.is_some() {
+            self.live_lap = None;
+        } else if self.live_lap.is_none() {
+            self.begin_live_lap();
+        }
+    }
+
+    fn begin_live_lap(&mut self) {
+        self.live_lap = self.latest_bounds().and_then(|(from, to)| {
+            self.frames[from].date_time().zip(self.frames[to].date_time())
+        });
+    }
+
+    pub(crate) fn loop_bounds(&self) -> Option<(usize, usize)> {
+        let end = self.frames.len().checked_sub(1)?;
+        let replay = self.replay.map(|(from, to)| (from.min(end), to.min(end)));
+        if let Some(QuickLoop::Archive(anchor)) = self.quick_loop {
+            let (from, to) = replay.unwrap_or((0, end));
+            let last = self.frames[..=to].partition_point(|frame| frame.date_time() <= Some(anchor))
+                .saturating_sub(1).max(from);
+            let first = (last + 1).saturating_sub(self.recent_minute_count(15, last)).min(last);
+            return Some((first.max(from), last));
+        }
+        if replay.is_some() { return replay; }
+        if self.following {
+            if let Some(window) = self.buffered_live_frames() {
+                return Some((window.start, window.end - 1));
+            }
+            if let Some((start, finish)) = self.live_lap {
+                let from = self.frames.partition_point(|frame| frame.date_time() < Some(start));
+                let to = self.frames.partition_point(|frame| frame.date_time() <= Some(finish));
+                if from < to { return Some((from, to - 1)); }
+            }
+            return self.latest_bounds();
+        }
+        Some((0, end))
+    }
+
+    pub(crate) fn time_fraction(&self, time: DateTime<Utc>) -> Option<f32> {
+        let start = self.frames.first()?.date_time()?;
+        let end = self.frames.last()?.date_time()?;
+        let span = (end - start).num_milliseconds();
+        (span > 0 && (start..=end).contains(&time))
+            .then(|| (time - start).num_milliseconds() as f32 / span as f32)
+    }
+
+    pub(crate) fn slot_fraction(&self, index: usize) -> f32 {
+        self.frames.get(index).and_then(Identifier::date_time).and_then(|time| self.time_fraction(time))
+            .map_or_else(|| (index as f32 + 0.5) / self.slot_count().max(1) as f32,
+                |fraction| self.observed_fraction(fraction))
+    }
+
+    pub(crate) fn observed_fraction(&self, fraction: f32) -> f32 {
+        if self.forecast_hours == 0 { fraction }
+        else { fraction * self.frames.len() as f32 / self.slot_count().max(1) as f32 }
+    }
+
+    pub(crate) fn advance_ready_cut(&mut self) {
+        self.cut_index += 1;
+    }
+
+    pub(crate) fn at_loop_end(&self) -> bool {
+        self.loop_bounds().is_some_and(|(from, to)| self.playhead >= to && to > from)
+            && (!self.cut_playback || self.cut_index + 1 >= self.cut_count)
+            && (self.loop_enabled || self.quick_loop_active())
+    }
+
     pub(crate) fn export_frames(&self) -> Vec<String> {
         let frames = match self.replay {
             Some((start, end)) => self.frames.get(start..=end.min(self.frames.len().saturating_sub(1))).unwrap_or_default(),
@@ -262,6 +402,10 @@ impl Timeline {
         // frames, a full day is hundreds, so index 8 lands just after 00Z instead of at the head.
         let forecast = self.forecast_hour();
         let switched_site = self.frames_key.as_ref().is_some_and(|(s, _)| *s != key.0);
+        if switched_site {
+            self.live_lap = None;
+            self.quick_loop = None;
+        }
         let selected = self.current().cloned();
         let shared = self.shared_source.as_ref().filter(|source| self.holds_shared_source()
             && source.site() == Some(key.0.as_str()) && source.date_time().is_some_and(|time| time.date_naive() == key.1));
@@ -272,6 +416,13 @@ impl Timeline {
             }
         }
         if self.following {
+            if let Some(source) = selected.as_ref().filter(|source| self.playing && source.name().ends_with("_LIVE")
+                && source.site() == Some(key.0.as_str())
+                && !frames.iter().any(|frame| frame.date_time() == source.date_time()))
+            {
+                let at = frames.partition_point(|frame| frame.date_time() < source.date_time());
+                frames.insert(at, source.clone());
+            }
             if let Some(head) = self.frames.last().filter(|id| id.name().ends_with("_LIVE")
                 && id.site() == Some(key.0.as_str())
                 && frames.last().and_then(Identifier::date_time) < id.date_time()) {
@@ -408,8 +559,9 @@ impl Timeline {
         if !self.following || self.frames.is_empty() {
             return;
         }
-        let oldest_live = self.frames.len().saturating_sub(self.live_window.max(1));
-        self.playhead = self.playhead.clamp(oldest_live, self.frames.len() - 1);
+        if let Some((oldest, newest)) = self.loop_bounds() {
+            self.playhead = self.playhead.clamp(oldest, newest);
+        }
     }
 
     /// Append a live scan without interrupting active playback or an archive selection.
@@ -437,7 +589,8 @@ impl Timeline {
         if self.frames.last() == Some(&id) { return true; }
         let selected = self.current().cloned();
         let replaced = self.frames.last().is_some_and(|frame| frame.name().ends_with("_LIVE"));
-        self.frames.retain(|frame| !frame.name().ends_with("_LIVE"));
+        self.frames.retain(|frame| !frame.name().ends_with("_LIVE")
+            || (self.playing && selected.as_ref() == Some(frame)));
         self.frames.push(id);
         if replaced || self.date != time.date_naive() {
             self.frames_key = None; // reconcile the previous completed volume, including midnight
@@ -471,6 +624,7 @@ impl Timeline {
         self.starting_live_loop = false;
         self.last_advance = self.playing.then(Instant::now);
         self.clear_station_pacing();
+        self.sync_live_lap();
         if self.cut_playback {
             return; // continue from this cut; the volume loop wraps after the last cut
         }
@@ -479,7 +633,7 @@ impl Timeline {
                 self.starting_live_loop = true;
                 self.buffered_live_end = None;
             } else {
-                self.playhead = 0; // archive: replay from the start
+                self.playhead = self.loop_bounds().map_or(0, |(start, _)| start);
             }
         }
     }
@@ -496,7 +650,7 @@ impl Timeline {
     }
 
     /// Index of the frame whose time is closest to `target`.
-    fn nearest_frame(&self, target: DateTime<Utc>) -> Option<usize> {
+    pub(crate) fn nearest_frame(&self, target: DateTime<Utc>) -> Option<usize> {
         self.frames
             .iter()
             .enumerate()
@@ -563,6 +717,7 @@ impl Timeline {
 
     /// Step `delta` slots (observed frames + forecast tail), un-pinning and pausing playback.
     pub fn step(&mut self, delta: i32) {
+        self.clear_temporary_loop();
         self.shared_source = None;
         self.seek_target = None;
         self.seek_forecast_hour = None;
@@ -586,6 +741,7 @@ impl Timeline {
             self.playhead = self.frames.len() - 2;
         }
         self.cut_playback = enabled;
+        self.clear_temporary_loop();
         self.cut_index = 0;
         self.cut_count = 0;
         self.cut_reverse_pending = false;
@@ -622,6 +778,7 @@ impl Timeline {
             return;
         }
         self.playing = false;
+        self.clear_temporary_loop();
         self.replay = None;
         if delta > 0 && self.cut_index + 1 < self.cut_count {
             self.cut_index += 1;
@@ -640,6 +797,7 @@ impl Timeline {
     }
 
     pub fn scrub_to(&mut self, slot: usize, fraction_in_slot: f32) {
+        self.clear_temporary_loop();
         if self.shared_source.take().is_some() { self.seek_target = None; }
         let same_volume = slot == self.playhead;
         self.playhead = slot;
@@ -691,6 +849,7 @@ impl Timeline {
         #[cfg(target_arch = "wasm32")]
         { self.offline_replay = None; }
         self.shared_source = None;
+        self.clear_temporary_loop();
         self.date = Utc::now().date_naive();
         self.seek_target = None;
         self.seek_forecast_hour = None;
@@ -704,6 +863,7 @@ impl Timeline {
 
     /// Jump to the oldest frame.
     pub fn go_begin(&mut self) {
+        self.clear_temporary_loop();
         self.shared_source = None;
         self.seek_target = None;
         self.seek_forecast_hour = None;
@@ -732,9 +892,8 @@ impl Timeline {
     }
 
     fn frame_interval(&self) -> Duration {
-        let wrapping = self.next_volume_from(self.playhead).is_some_and(|next| next < self.playhead)
-            && (!self.cut_playback || self.cut_count > 0 && self.cut_index + 1 >= self.cut_count);
-        playback_duration(self.speed, wrapping, self.end_hold)
+        let wrapping = self.at_loop_end();
+        playback_duration(self.effective_speed(), wrapping, self.effective_hold())
     }
 
     pub(crate) fn clear_station_pacing(&mut self) {
@@ -748,18 +907,19 @@ impl Timeline {
     ) -> Option<(Duration, Duration)> {
         let source = self.current()?;
         let interval = self.frame_interval();
-        let base = playback_duration(self.speed, false, self.end_hold);
-        if self.station_pacing.as_ref().is_none_or(|pacing| pacing.source != *source || pacing.painted != painted.is_some()) {
+        let base = playback_duration(self.effective_speed(), false, self.effective_hold());
+        let cut = self.cut_playback.then_some(self.cut_index);
+        if self.station_pacing.as_ref().is_none_or(|pacing| pacing.source != *source || pacing.cut != cut || pacing.painted != painted.is_some()) {
             let since = painted.map_or(now, |(_, at)| self.last_advance.map_or(at, |started| at.max(started)));
             let nominal = self.station_pacing.as_ref().and_then(|previous| {
-                if previous.source == *source {
+                if previous.source == *source && previous.cut == cut {
                     return (!previous.painted).then_some(previous.nominal).flatten();
                 }
                 previous.painted.then(|| previous.nominal.unwrap_or(previous.since) + previous.duration)
             });
             let nominal = nominal.filter(|target| painted.is_none()
                 || (since >= *target && since.saturating_duration_since(*target) <= base / 4));
-            self.station_pacing = Some(StationPacing { source: source.clone(), painted: painted.is_some(), since, nominal, duration: interval });
+            self.station_pacing = Some(StationPacing { source: source.clone(), cut, painted: painted.is_some(), since, nominal, duration: interval });
         }
         let pacing = self.station_pacing.as_mut()?;
         pacing.duration = interval;
@@ -776,20 +936,13 @@ impl Timeline {
 
     /// The next volume is shared by the tick, readiness check and prefetch.
     pub(crate) fn next_volume_from(&self, index: usize) -> Option<usize> {
-        let end = self.frames.len().checked_sub(1)?;
-        if let Some((from, to)) = self.replay {
-            let to = to.min(end);
-            return if index >= to { self.loop_enabled.then_some(from.min(to)) } else { Some(index + 1) };
-        }
-        if self.following && self.playing {
-            if let Some(window) = self.buffered_live_frames() {
-                return if index + 1 < window.end { Some(index + 1) } else { self.loop_enabled.then_some(window.start) };
-            }
-        }
+        let (start, end) = self.loop_bounds()?;
         if index < end {
             Some(index + 1)
-        } else if self.loop_enabled {
-            Some(if self.following { self.frames.len().saturating_sub(self.live_window.max(1)) } else { 0 })
+        } else if self.loop_enabled || self.quick_loop_active() {
+            Some(if self.following && self.replay.is_none() && self.buffered_live_end.is_none() {
+                self.latest_bounds()?.0
+            } else { start })
         } else {
             None
         }
@@ -799,18 +952,31 @@ impl Timeline {
     /// A still-missing current image has nothing to hold.
     pub(crate) fn wrap_hold_remaining(&self, now: Instant) -> Duration {
         self.station_pacing.as_ref().filter(|p| p.painted).map_or(Duration::ZERO, |p| {
-            (p.since + self.end_hold).saturating_duration_since(now)
+            (p.since + self.effective_hold()).saturating_duration_since(now)
         })
     }
 
+    pub(crate) fn playback_successors(&self, allow_wrap: bool) -> impl Iterator<Item = usize> {
+        let (from, to) = self.loop_bounds().unwrap_or((0, 0));
+        let end = (to + 1).min(self.frames.len());
+        let forward = (self.playhead + 1).min(end)..end;
+        let can_wrap = allow_wrap && (self.loop_enabled || self.quick_loop_active());
+        let rewind = if !can_wrap {
+            0..0
+        } else if self.following && self.replay.is_none() && self.buffered_live_end.is_none() {
+            self.latest_bounds().map_or(0..0, |(start, end)| {
+                let last = if self.live_lap.is_some() && end > to { end + 1 } else { self.playhead.min(end + 1) };
+                start.min(last)..last
+            })
+        } else {
+            from..self.playhead.min(end).max(from)
+        };
+        let playhead = self.playhead;
+        forward.chain(rewind.filter(move |&index| index != playhead))
+    }
+
     pub(crate) fn next_ready_volume(&self, allow_wrap: bool, mut ready: impl FnMut(&Identifier) -> bool) -> Option<usize> {
-        let mut index = self.playhead;
-        for _ in 0..self.frames.len() {
-            index = self.next_volume_from(index)?;
-            if index == self.playhead || (!allow_wrap && index < self.playhead) { break; }
-            if ready(&self.frames[index]) { return Some(index); }
-        }
-        None
+        self.playback_successors(allow_wrap).find(|&index| ready(&self.frames[index]))
     }
 
     pub(crate) fn advance_volume(&mut self, next: Option<usize>) {
@@ -818,8 +984,29 @@ impl Timeline {
         if let Some(next) = next {
             self.shared_source = None;
             let reached_head = next > self.playhead && next + 1 >= self.frames.len();
+            if self.following && self.replay.is_none() && self.buffered_live_end.is_none()
+                && self.loop_bounds().is_some_and(|(_, end)| self.playhead >= end || next < self.playhead || next > end)
+            {
+                self.begin_live_lap();
+            }
             self.playhead = next;
-            if self.replay.is_none() && reached_head && !self.following {
+            if self.following && self.replay.is_none() && self.frames.len() > 1 {
+                let last = self.frames.len() - 1;
+                if self.frames[..last].iter().any(|frame| frame.name().ends_with("_LIVE")) {
+                    let mut index = 0;
+                    self.frames.retain(|frame| {
+                        let keep = index == next || index == last || !frame.name().ends_with("_LIVE");
+                        if !keep && index < next { self.playhead -= 1; }
+                        index += 1;
+                        keep
+                    });
+                }
+            }
+            if self.cut_playback {
+                self.cut_index = 0;
+                self.cut_count = 0;
+            }
+            if self.replay.is_none() && !self.cut_playback && !self.quick_loop_active() && reached_head && !self.following {
                 self.following = self.date >= Utc::now().date_naive();
             }
         } else {
@@ -953,6 +1140,112 @@ mod tests {
     #[test]
     fn default_playback_advances_eight_scans_per_second() {
         assert_eq!(Timeline::default().frame_interval(), Duration::from_millis(125));
+    }
+
+    #[test]
+    fn minute_window_uses_scan_times_over_midnight_and_distinguishes_added_head() {
+        let ids = ["KTLX20261205_234000_V06", "KTLX20261205_235500_V06", "KTLX20261206_000200_V06",
+            "KTLX20261206_001000_V06", "KTLX20261206_001400_V06"].map(|name| Identifier::new(name.to_owned()));
+        let mut timeline = Timeline::default();
+        timeline.frames.extend_from_slice(&ids[..4]);
+        assert_eq!(timeline.recent_minute_count(15, 3), 3);
+        timeline.live_window = 3;
+        timeline.playing = true;
+        timeline.playhead = 3;
+        timeline.sync_live_lap();
+        timeline.append_head(ids[4].clone());
+        assert_eq!(timeline.loop_bounds(), Some((1, 3)));
+        assert_eq!(timeline.next_volume_from(3), Some(2));
+        timeline.advance_volume(Some(2));
+        assert_eq!(timeline.loop_bounds(), Some((2, 4)));
+    }
+
+    #[test]
+    fn advancing_to_last_cut_volume_stays_in_cut_playback() {
+        let mut timeline = Timeline::default();
+        let day = timeline.date.format("%Y%m%d");
+        timeline.frames = ["120000", "120500"].map(|time| Identifier::new(format!("KTLX{day}_{time}_V06"))).into();
+        timeline.enable_cut_playback(true);
+        timeline.playing = true;
+        timeline.cut_index = 2;
+        timeline.cut_count = 3;
+        timeline.advance_volume(timeline.next_volume_from(0));
+        assert_eq!(timeline.playhead, 1);
+        assert_eq!(timeline.cut_index, 0);
+        assert!(!timeline.following);
+    }
+
+    #[test]
+    fn relisting_does_not_move_the_first_frame_of_a_frozen_lap() {
+        let mut timeline = Timeline::default();
+        let day = timeline.date.format("%Y%m%d");
+        let frames = ["120000", "120500", "121000", "121500"]
+            .map(|time| Identifier::new(format!("KTLX{day}_{time}_V06")));
+        let key = ("KTLX".to_owned(), timeline.date);
+        timeline.set_frames(frames[..3].to_vec(), key.clone());
+        timeline.live_window = 3;
+        timeline.playing = true;
+        timeline.playhead = 0;
+        timeline.sync_live_lap();
+        timeline.set_frames(frames.to_vec(), key);
+        assert!(timeline.current() == Some(&frames[0]));
+        assert_eq!(timeline.loop_bounds(), Some((0, 2)));
+    }
+
+    #[test]
+    fn rolling_live_chunks_leave_the_selected_synthetic_head_until_wrap() {
+        let mut timeline = Timeline::default();
+        let day = timeline.date.format("%Y%m%d");
+        let archived = Identifier::new(format!("KTLX{day}_120000_V06"));
+        let old = Identifier::new(format!("KTLX{day}_120500_LIVE"));
+        let new = Identifier::new(format!("KTLX{day}_121000_LIVE"));
+        let key = ("KTLX".to_owned(), timeline.date);
+        timeline.frames.push(archived.clone());
+        assert!(timeline.set_live_head(old.clone()));
+        timeline.live_window = 3;
+        timeline.playing = true;
+        timeline.sync_live_lap();
+        assert!(timeline.set_live_head(new.clone()));
+        assert!(timeline.current() == Some(&old));
+        timeline.set_frames(vec![archived.clone()], key);
+        assert!(timeline.current() == Some(&old));
+        let next = timeline.next_volume_from(timeline.playhead);
+        timeline.advance_volume(next);
+        assert!(timeline.current() == Some(&archived));
+        assert!(timeline.frames == vec![archived, new]);
+    }
+
+    #[test]
+    fn quick_loop_is_temporary_and_keeps_history_bounds_and_saved_speed() {
+        let mut timeline = Timeline {
+            frames: ["KTLX20261205_220000_V06", "KTLX20261205_221000_V06",
+                "KTLX20261205_221500_V06", "KTLX20261205_222000_V06", "KTLX20261205_224000_V06"]
+                .into_iter().map(|name| Identifier::new(name.to_owned())).collect(),
+            following: false, playhead: 3, replay: Some((2, 4)), speed: 3.0,
+            loop_enabled: false, ..Default::default()
+        };
+        assert!(timeline.set_quick_loop(true));
+        assert_eq!(timeline.loop_bounds(), Some((2, 3)));
+        assert_eq!(timeline.effective_speed(), 8.0);
+        assert_eq!(timeline.effective_hold(), Duration::from_secs(1));
+        assert_eq!(timeline.next_volume_from(3), Some(2));
+        assert!(timeline.set_quick_loop(false));
+        assert_eq!(timeline.loop_bounds(), Some((2, 4)));
+        assert_eq!(timeline.effective_speed(), 3.0);
+        assert_eq!(timeline.effective_hold(), Duration::from_secs(2));
+        assert!(!timeline.loop_enabled);
+    }
+
+    #[test]
+    fn time_axis_preserves_real_gaps() {
+        let timeline = Timeline {
+            forecast_hours: 0,
+            frames: ["KTLX20261205_220000_V06", "KTLX20261205_220200_V06",
+                "KTLX20261205_221000_V06"].into_iter().map(|name| Identifier::new(name.to_owned())).collect(),
+            ..Default::default()
+        };
+        assert_eq!(timeline.time_fraction(timeline.frames[1].date_time().unwrap()), Some(0.2));
+        assert_eq!(timeline.slot_fraction(1), 0.2);
     }
 
     #[test]

@@ -64,6 +64,7 @@ self.onmessage = async (e) => {
       : op === "bin" ? wasm.bin_radar_display
       : op === "volume3d" ? wasm.build_volume3d
       : op === "mrms" ? wasm.decode_mrms
+      : op === "mrms-point" ? wasm.sample_mrms_precip_rate
       : op === "model" ? wasm.decode_model
       : op === "opera" ? wasm.decode_opera_composite
       : op === "cwa" ? wasm.decode_cwa

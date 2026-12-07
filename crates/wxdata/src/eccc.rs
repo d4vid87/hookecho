@@ -168,7 +168,7 @@ fn parse(body: &str) -> anyhow::Result<Vec<GeoFeature>> {
                     // Canada issues no VTEC, so `dedupe_key` falls back to this id. ECCC keeps it
                     // stable across an alert's updates, so a continued alert does not re-announce.
                     references: Vec::new(),
-                    nws_inline: false,
+                    county_codes: Vec::new(), nws_inline: false,
                     vtec: None,
                 }),
             });

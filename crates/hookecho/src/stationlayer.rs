@@ -302,6 +302,7 @@ mod tests {
             id: name.into(),
             agency: "Caltrans D3".into(),
             name: name.into(),
+            route: String::new(),
             place: "Sacramento".into(),
             lat,
             lon,

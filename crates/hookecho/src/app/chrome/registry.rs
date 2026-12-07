@@ -1432,6 +1432,12 @@ impl HookEchoApp {
                 false,
             ),
             (
+                W::CameraReplay,
+                "Camera replay…",
+                "Compare timestamped camera stills with a displayed radar scan",
+                false,
+            ),
+            (
                 W::Digest,
                 "Storm digest…",
                 "A plain-language summary of what's happening now",

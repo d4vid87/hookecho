@@ -406,6 +406,34 @@ fn prefix(at: DateTime<Utc>, scene: Scene, band: u8) -> String {
     )
 }
 
+async fn hour_image_listing(
+    http: &reqwest::Client,
+    satellite: Satellite,
+    scene: Scene,
+    band: u8,
+    hour: DateTime<Utc>,
+) -> anyhow::Result<String> {
+    let prefix = prefix(hour, scene, band);
+    let url = format!(
+        "{}/?list-type=2&prefix={prefix}&max-keys=1000",
+        satellite.bucket()
+    );
+    Ok(http
+        .get(crate::net::fetch_url(&url))
+        .timeout(crate::net::FEED_TIMEOUT)
+        .send()
+        .await?
+        .error_for_status()?
+        .text()
+        .await?)
+}
+
+fn image_keys(xml: &str) -> impl Iterator<Item = (DateTime<Utc>, &str)> {
+    xml.split("<Key>").skip(1)
+        .filter_map(|part| part.split_once("</Key>").map(|(key, _)| key))
+        .filter_map(|key| key_time(key).map(|time| (time, key)))
+}
+
 async fn latest_key(
     http: &reqwest::Client,
     satellite: Satellite,
@@ -414,35 +442,41 @@ async fn latest_key(
     at: DateTime<Utc>,
 ) -> anyhow::Result<String> {
     for hour in [at, at - chrono::Duration::hours(1)] {
-        let prefix = prefix(hour, scene, band);
-        let url = format!(
-            "{}/?list-type=2&prefix={prefix}&max-keys=1000",
-            satellite.bucket()
-        );
-        let xml = http
-            .get(crate::net::fetch_url(&url))
-            .timeout(crate::net::FEED_TIMEOUT)
-            .send()
-            .await?
-            .error_for_status()?
-            .text()
-            .await?;
-        if let Some(key) = xml
-            .split("<Key>")
-            .skip(1)
-            .filter_map(|part| part.split_once("</Key>").map(|(key, _)| key))
-            .filter_map(|key| {
-                key_time(key)
-                    .filter(|time| *time <= at)
-                    .map(|time| (time, key))
-            })
+        let listing = hour_image_listing(http, satellite, scene, band, hour).await?;
+        if let Some((_, key)) = image_keys(&listing).filter(|(time, _)| *time <= at)
             .max_by_key(|(time, _)| *time)
-            .map(|(_, key)| key)
         {
-            return Ok(key.to_string());
+            return Ok(key.to_owned());
         }
     }
     anyhow::bail!("GOES ABI: no recent C{band:02} image")
+}
+
+/// Decode the closest band image around an already selected time.
+pub async fn fetch_nearest(
+    http: &reqwest::Client,
+    satellite: Satellite,
+    scene: Scene,
+    band: u8,
+    at: DateTime<Utc>,
+) -> anyhow::Result<Option<Image>> {
+    use chrono::Duration;
+    anyhow::ensure!((1..=16).contains(&band), "GOES ABI: band must be 1 through 16");
+    let span = Duration::minutes(15);
+    let start = at - span;
+    let end = at + span;
+    let first = hour_image_listing(http, satellite, scene, band, start).await?;
+    let mut second = String::new();
+    if start.timestamp().div_euclid(3600) != end.timestamp().div_euclid(3600) {
+        second = hour_image_listing(http, satellite, scene, band, end).await?;
+    }
+    let nearest = image_keys(&first).chain(image_keys(&second))
+        .filter(|(time, _)| (*time - at).abs() <= span)
+        .min_by_key(|(time, _)| ((*time - at).abs(), *time));
+    let Some((_, key)) = nearest else { return Ok(None) };
+    let image = fetch_key(http, satellite, band, key).await?;
+    // The key dates the start of the scan. NetCDF supplies the time used to align the image.
+    Ok(((image.valid_time - at).abs() <= span).then_some(image))
 }
 
 fn key_time(key: &str) -> Option<DateTime<Utc>> {
@@ -473,7 +507,16 @@ pub async fn fetch_at(
         anyhow::bail!("GOES ABI: band must be 1 through 16");
     }
     let key = latest_key(http, satellite, scene, band, at).await?;
-    let (bytes, received_time) = match crate::object_cache::get("satellite", &key).await {
+    fetch_key(http, satellite, band, &key).await
+}
+
+async fn fetch_key(
+    http: &reqwest::Client,
+    satellite: Satellite,
+    band: u8,
+    key: &str,
+) -> anyhow::Result<Image> {
+    let (bytes, received_time) = match crate::object_cache::get("satellite", key).await {
         Some(cached) => (cached.bytes, cached.received_at),
         None => {
             let bytes = http
@@ -490,7 +533,7 @@ pub async fn fetch_at(
                 .await?
                 .to_vec();
             let received = Utc::now();
-            if let Err(error) = crate::object_cache::put("satellite", &key, &bytes, received).await
+            if let Err(error) = crate::object_cache::put("satellite", key, &bytes, received).await
             {
                 log::warn!("GOES ABI browser cache write failed: {error}");
             }
@@ -505,7 +548,7 @@ pub async fn fetch_at(
     };
     #[cfg(not(target_arch = "wasm32"))]
     let mut image = decode_for_display(bytes).await?;
-    image.source_identity = key;
+    image.source_identity = key.to_owned();
     image.received_time = Some(received_time);
     if image.band != band {
         anyhow::bail!(
@@ -641,6 +684,14 @@ impl Image {
     #[cfg(not(target_arch = "wasm32"))]
     pub async fn into_frame_async(self, received_time: DateTime<Utc>) -> anyhow::Result<FieldFrame> {
         process(move || self.into_frame(received_time)).await
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub async fn into_frame_async(self, received_time: DateTime<Utc>) -> anyhow::Result<FieldFrame> {
+        let payload = postcard::to_allocvec(&self)?;
+        let encoded = crate::wasm_worker::project_abi(payload).await
+            .map_err(|error| anyhow::anyhow!("GOES worker: {error}"))?;
+        self.into_frame_with_display(received_time, postcard::from_bytes(&encoded)?)
     }
 
     pub fn into_frame_with_display(

@@ -93,7 +93,7 @@ mod tests {
                 damage_threat: None,
                 source: None,
                 references: Vec::new(),
-                nws_inline: false,
+                county_codes: Vec::new(), nws_inline: false,
                 vtec: None,
                 motion: None,
             }),

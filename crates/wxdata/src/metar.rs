@@ -94,12 +94,34 @@ pub async fn fetch_bbox(
     lat1: f64,
     lon1: f64,
 ) -> anyhow::Result<Vec<SurfaceOb>> {
+    fetch_bbox_window(client, (lat0, lon0, lat1, lon1), None).await
+}
+
+/// Recent METARs as issued at or before the selected analysis time.
+pub async fn fetch_bbox_at(
+    client: &reqwest::Client,
+    bounds: (f64, f64, f64, f64),
+    at: chrono::DateTime<chrono::Utc>,
+) -> anyhow::Result<Vec<SurfaceOb>> {
+    fetch_bbox_window(client, bounds, Some(at)).await
+}
+
+async fn fetch_bbox_window(
+    client: &reqwest::Client,
+    (lat0, lon0, lat1, lon1): (f64, f64, f64, f64),
+    at: Option<chrono::DateTime<chrono::Utc>>,
+) -> anyhow::Result<Vec<SurfaceOb>> {
     let bbox = format!("{lat0},{lon0},{lat1},{lon1}");
-    let body = client
+    let mut request = client
         .get(crate::net::fetch_url(METAR_URL))
         .timeout(crate::net::FEED_TIMEOUT)
         .query(&[("bbox", bbox.as_str()), ("format", "json")])
-        .header("User-Agent", USER_AGENT)
+        .header("User-Agent", USER_AGENT);
+    if let Some(at) = at {
+        request = request.query(&[("date", at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)),
+            ("hours", "2".to_owned())]);
+    }
+    let body = request
         .send()
         .await?
         .error_for_status()?

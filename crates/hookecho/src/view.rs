@@ -56,7 +56,7 @@ const RECENT_VOLUMES: usize = if cfg!(target_os = "android") {
     24
 };
 
-type BinnedKey = (Moment, usize, bool, Option<i64>, bool);
+pub(crate) type BinnedKey = (Moment, usize, bool, Option<i64>, bool);
 
 struct PendingDisplay {
     result: std::sync::mpsc::Receiver<anyhow::Result<BinnedSweep>>,
@@ -236,7 +236,7 @@ impl Volume {
         self.binned_display_at(moment, tilt, dealias, cut_end_ms, false)
     }
 
-    fn cache_display(&mut self, key: BinnedKey, sweep: BinnedSweep) {
+    pub(crate) fn cache_display(&mut self, key: BinnedKey, sweep: BinnedSweep) {
         self.binned.pop(&key);
         let bytes = |s: &BinnedSweep| s.data.len() + s.data16.as_ref().map_or(0, |d| d.len() * 2);
         let budget = BINNED_CACHE * 720 * 1840;
@@ -253,6 +253,10 @@ impl Volume {
 
     pub(crate) fn cached_display_sweep(&self, key: BinnedKey) -> Option<&BinnedSweep> {
         self.binned.peek(&key).map(Arc::as_ref)
+    }
+
+    pub(crate) fn shared_cached_sweep(&self, key: BinnedKey) -> Option<Arc<BinnedSweep>> {
+        self.binned.peek(&key).cloned()
     }
 
     /// A cache miss starts one background job; the caller keeps its last GPU image until ready.
@@ -464,6 +468,7 @@ pub struct MapView {
     /// [`RECENT_VOLUMES`]; use [`MapView::show_volume`] rather than touching this.
     recent: LruCache<String, Volume>,
     next_display: Option<(String, BinnedKey)>,
+    next_display_preloaded: bool,
     /// The site the current volume/fetch belongs to; drives site-change detection.
     pub loaded_site: Option<String>,
     /// Source of the previous scan kept visible while the selected station loads.
@@ -796,6 +801,7 @@ impl MapView {
             presented_frame_details: None,
             recent: LruCache::new(NonZeroUsize::new(RECENT_VOLUMES).unwrap()),
             next_display: None,
+            next_display_preloaded: false,
             loaded_site: None,
             retained_station: None,
             recenter_on_ready: false,
@@ -896,7 +902,8 @@ impl MapView {
     }
 
     pub fn has_decoded_frame(&self, name: &str) -> bool {
-        (name.ends_with("_LIVE") && self.live_head_id().as_ref().is_some_and(|id| id.name() == name))
+        (name.ends_with("_LIVE") && (self.live_head_id().as_ref().is_some_and(|id| id.name() == name)
+            || self.timeline.current().is_some_and(|id| id.name() == name && self.displays_frame(id))))
             || self.volume.as_ref().is_some_and(|volume| volume.name == name) || self.recent.contains(name)
     }
 
@@ -906,10 +913,71 @@ impl MapView {
 
     pub(crate) fn has_recent_scans(&self) -> bool { !self.recent.is_empty() }
 
+    pub(crate) fn comparable_volume(&self, name: &str) -> Option<&Volume> {
+        self.volume.as_ref().filter(|volume| volume.name == name)
+            .or_else(|| self.recent.peek(name))
+    }
+
+    pub(crate) fn comparison_volume(&self, volume: &Volume, key: BinnedKey) -> Volume {
+        let mut preview = Volume::new(Arc::clone(&volume.scan), volume.name.clone(), volume.time);
+        preview.live_status = volume.live_status.clone();
+        if let Some(sweep) = volume.shared_cached_sweep(key) {
+            preview.binned.put(key, sweep);
+        }
+        preview
+    }
+
+    pub(crate) fn archive_marker_observation(&self, name: &str, shared_scan: Option<&Scan>) -> Option<DateTime<Utc>> {
+        if !self.timeline.cut_playback && self.painted_frame_details().is_some_and(|frame| {
+            frame["object"].as_str() == Some(name) && frame["tilt_index"].as_u64() == Some(self.tilt as u64)
+                && frame["derived_product"].as_bool() == Some(self.custom_product.is_some())
+                && serde_json::from_value::<Moment>(frame["moment"].clone()).ok() == Some(self.moment)
+        }) {
+            return self.presented_time();
+        }
+        let volume = self.volume.as_ref().filter(|volume| volume.name == name).or_else(|| self.recent.peek(name));
+        if self.custom_product.is_some() { return volume.map(|volume| volume.time); }
+        let observation = if let Some(volume) = volume {
+            let choice = self.timeline.cut_playback.then(|| volume.cuts.iter().find(|cut|
+                level2::cut_has_moment(&volume.scan, **cut, self.moment))).flatten();
+            let tilt = choice.and_then(|cut| volume.elevations.iter().position(|angle| (angle - cut.elevation_deg).abs() < 0.15))
+                .unwrap_or_else(|| volume.tilt_for_moment(self.moment, self.tilt.min(volume.elevations.len().saturating_sub(1))));
+            volume.observation_time(self.moment, tilt, choice.map(|cut| cut.ended_at_ms))
+        } else if let Some(scan) = shared_scan {
+            let tilt = self.tilt.min(level2::elevation_angles(scan).len().saturating_sub(1));
+            level2::observation_time_at(scan, self.moment, tilt, None)
+        } else { None };
+        observation.and_then(|time| DateTime::from_timestamp_millis(time.newest_radial_ms))
+    }
+
+    pub(crate) fn recent_velocity_sweep(
+        &self, name: &str, scan: &Arc<Scan>, elevation: f32, dealias: bool, precision: bool,
+    ) -> Option<(&BinnedSweep, DateTime<Utc>)> {
+        let volume = self.recent.peek(name).filter(|cached| Arc::ptr_eq(&cached.scan, scan))?;
+        let tilt = volume.elevations.iter().position(|angle| (angle - elevation).abs() < 0.15)?;
+        let sweep = volume.cached_display_sweep((Moment::Velocity, tilt, dealias, None, precision))?;
+        let time = volume.observation_time(Moment::Velocity, tilt, None)
+            .and_then(|observation| DateTime::from_timestamp_millis(observation.newest_radial_ms))
+            .unwrap_or(volume.time);
+        Some((sweep, time))
+    }
+
     pub(crate) fn cancel_next_display(&mut self) {
+        self.next_display_preloaded = false;
         if let Some((name, key)) = self.next_display.take() {
             if let Some(volume) = self.recent.peek_mut(&name) { volume.pending_display.pop(&key); }
         }
+    }
+
+    pub(crate) fn take_loop_preload(&mut self) -> Option<(Arc<BinnedSweep>, DateTime<Utc>)> {
+        if self.next_display_preloaded { return None; }
+        let (name, key) = self.next_display.as_ref()?;
+        let volume = self.recent.peek(name)?;
+        let sweep = Arc::clone(volume.binned.peek(key)?);
+        let time = volume.observation_time(key.0, key.1, key.3)
+            .and_then(|time| DateTime::from_timestamp_millis(time.newest_radial_ms)).unwrap_or(volume.time);
+        self.next_display_preloaded = true;
+        Some((sweep, time))
     }
 
     pub(crate) fn recent_can_prepare_display(&self, name: &str, now: Instant) -> bool {
@@ -967,7 +1035,11 @@ impl MapView {
     pub fn displays_frame(&self, frame: &level2::Identifier) -> bool {
         self.volume.as_ref().is_some_and(|volume| volume.name == frame.name()
             || (self.live_head_id().as_ref() == Some(frame)
-                && self.live_head.as_ref().is_some_and(|head| Arc::ptr_eq(&volume.scan, &head.scan))))
+                && self.live_head.as_ref().is_some_and(|head| Arc::ptr_eq(&volume.scan, &head.scan)))
+            || (self.timeline.playing && self.timeline.frames.len() > 1
+                && frame.name().ends_with("_LIVE") && frame.site() == self.displayed_station()
+                && frame.date_time().is_some_and(|time| volume.live_status.as_ref()
+                    .and_then(|status| status.volume_start_ms.map(|ms| ms.div_euclid(1000))) == Some(time.timestamp()))))
     }
 
     pub fn live_head_id(&self) -> Option<level2::Identifier> {
@@ -1004,6 +1076,11 @@ impl MapView {
         }
         let Some(head) = &self.live_head else { return false; };
         if self.volume.as_ref().is_some_and(|volume| Arc::ptr_eq(&volume.scan, &head.scan)) { return false; }
+        if self.timeline.playing && self.timeline.frames.len() > 1
+            && self.timeline.current().is_some_and(|frame| self.displays_frame(frame))
+        {
+            return false; // The painted volume stays fixed through its hold, including new chunks.
+        }
         let (scan, name, time, changed, status) = (head.scan.clone(), head.name.clone(), head.time, head.changed.clone(), head.status.clone());
         let continuing = self.volume.as_ref().is_some_and(|volume| volume.live
             && volume.live_status.as_ref().is_some_and(|old| old.volume_start_ms == status.volume_start_ms));
@@ -1447,6 +1524,23 @@ mod tests {
     }
 
     #[test]
+    fn live_loop_recognizes_the_drawn_head_after_ingestion_rolls_over() {
+        let history = level2::Identifier::new("KTLX20130520_120000_V06".into());
+        let start = history.date_time().unwrap() + chrono::Duration::minutes(5);
+        let mut view = MapView::new(Some("KTLX".into()), Camera::at_lonlat(-97.0, 35.0, 8.0));
+        view.timeline.frames.push(history);
+        assert!(view.receive_live(streamed_update(start, 10)));
+        assert!(view.show_live_head_if_selected());
+        let selected = view.timeline.current().unwrap().clone();
+        view.timeline.playing = true;
+        view.timeline.sync_live_lap();
+        assert!(view.receive_live(streamed_update(start + chrono::Duration::minutes(5), 20)));
+        assert!(view.timeline.current() == Some(&selected));
+        assert!(view.displays_frame(&selected));
+        assert!(!view.show_live_head_if_selected());
+    }
+
+    #[test]
     fn historical_scrub_rejects_live_ingestion_and_station_switch_discards_buffer() {
         let start = DateTime::from_timestamp(1_369_051_200, 0).unwrap();
         let mut view = MapView::new(Some("KTLX".into()), Camera::at_lonlat(-97.0, 35.0, 8.0));
@@ -1535,6 +1629,9 @@ mod tests {
             }
         }).await.unwrap();
         let ready = view.recent.peek(name).unwrap().binned.peek(&key).unwrap().clone();
+        let (staged, _) = view.take_loop_preload().expect("the ready sweep can stage for rewind");
+        assert!(Arc::ptr_eq(&staged, &ready));
+        assert!(view.take_loop_preload().is_none(), "one GPU preload per target");
         view.show_volume(view.recent_scan(name).unwrap(), name.into(), id.date_time().unwrap());
         assert!(Arc::ptr_eq(&ready, view.volume.as_ref().unwrap().binned.peek(&key).unwrap()));
         assert!(view.next_display.is_none());

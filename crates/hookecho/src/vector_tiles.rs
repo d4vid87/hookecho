@@ -855,6 +855,47 @@ fn extract_pois(reader: &Reader, names: &[String], n: f64, txf: f64, tyf: f64) -
     out
 }
 
+pub(crate) struct NamedHighway {
+    pub name: String,
+    pub points: Vec<[f64; 2]>,
+}
+
+/// Read the named centerlines on demand without tessellating or retaining another map tile.
+pub(crate) fn named_highways(bytes: &[u8], (z, x, y): TileId) -> anyhow::Result<Vec<NamedHighway>> {
+    use geo_types::Geometry;
+    let reader = Reader::new(maybe_gunzip(bytes)?)?;
+    let metadata = reader.get_layer_metadata()?;
+    let Some(layer) = metadata.iter().position(|layer| layer.name == "transportation_name") else {
+        return Ok(Vec::new());
+    };
+    let n = (1u32 << z) as f64;
+    let extent = f64::from(metadata[layer].extent);
+    anyhow::ensure!(extent > 0.0, "Invalid road tile extent");
+    let mut highways = Vec::new();
+    for feature in reader.get_features(layer)? {
+        let class = prop(&feature.properties, "class");
+        let reference = prop(&feature.properties, "ref");
+        if !matches!(class.as_str(), "motorway" | "trunk" | "primary" | "secondary") {
+            continue;
+        }
+        let name = if reference.is_empty() { prop(&feature.properties, "name") } else { reference };
+        if name.is_empty() { continue; }
+        let lines = match &feature.geometry {
+            Geometry::LineString(line) => std::slice::from_ref(line),
+            Geometry::MultiLineString(lines) => lines.0.as_slice(),
+            _ => continue,
+        };
+        for line in lines.iter().filter(|line| line.0.len() >= 2) {
+            let points = line.0.iter().map(|point| {
+                let [wx, wy] = tw(point.x, point.y, n, f64::from(x), f64::from(y), extent);
+                crate::render::mercator::world_to_lonlat(wx, wy)
+            }).map(|(lon, lat)| [lon, lat]).collect();
+            highways.push(NamedHighway { name: name.clone(), points });
+        }
+    }
+    Ok(highways)
+}
+
 pub(crate) fn fill_template(template: &str, z: u8, x: u32, y: u32) -> String {
     template
         .replace("{z}", &z.to_string())

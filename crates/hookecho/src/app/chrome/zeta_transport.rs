@@ -41,6 +41,7 @@ impl HookEchoApp {
     pub(super) fn zeta_transport(&mut self, ctx: &egui::Context) {
         use egui_phosphor::regular as ph;
         let idx = self.active;
+        let next_velocity_cut = self.next_velocity_cut_hint(idx, ctx);
         let active_field = crate::render::FieldLayer::draw_order().rev()
             .find(|field| self.views[idx].fields_on.contains(field));
         let active_mrms = if self.views[idx].show_radar { None } else { active_field };
@@ -50,6 +51,7 @@ impl HookEchoApp {
             self.views[idx].timeline.following,
         );
         let statuses = self.timeline_frame_statuses();
+        let mut warning_selection = None;
         let tz = self.active_tz();
         let max_loop = self.live_loop_limit(idx);
         let v = &self.views[idx];
@@ -120,9 +122,10 @@ impl HookEchoApp {
         };
         let was_cut_playback = v.timeline.cut_playback;
         let mut loop_frames = self.settings.live_loop_frames;
+        let mut loop_minutes = self.settings.live_loop_minutes;
         #[cfg(target_arch = "wasm32")]
         let mut radar_memory_mib = self.settings.web_radar_memory_mib;
-        let effective_loop = loop_frames.clamp(1, max_loop);
+        let effective_loop = v.timeline.requested_window(loop_minutes, loop_frames).clamp(1, max_loop);
         let listed_loop = effective_loop.min(v.timeline.frames.len());
         let cached_loop = cached_loop_tail(&v.timeline.frames, listed_loop, |name| {
             v.has_decoded_frame(name) || self.scan_cache.contains(&name.to_string())
@@ -179,6 +182,8 @@ impl HookEchoApp {
         } else if radar_visible {
             loaded_time.map(|time| crate::timefmt::fmt_clock(time, tz, v.timeline.cut_playback))
         } else { field_time.map(|(time, _, _, _)| crate::timefmt::fmt_clock(time, tz, false)) };
+        let current_clock = crate::timefmt::fmt_clock(Utc::now(), tz, false);
+        let span = radar_visible.then(|| super::scrubber::ready_loop_span(&v.timeline, &statuses, loop_minutes)).flatten();
         let status_hint = format!("Source: {}\nDisplayed scan: {}\nRequested scan: {}\nNewest received cut: {}\nClock: {}\n{}\n{}",
             v.radar_source_label(), scan_timestamp(loaded_time), scan_timestamp(requested_time), scan_timestamp(latest_cut),
             v.painted_frame_details().and_then(|frame| frame["time_basis"].as_str()).unwrap_or_else(|| v.time_basis()),
@@ -206,6 +211,7 @@ impl HookEchoApp {
         let expanded_id = egui::Id::new("zeta_transport_expanded");
         let split = self.chrome_rect.width() >= 1100.0;
         let mut expanded = ctx.data_mut(|d| d.get_temp::<bool>(expanded_id).unwrap_or(false));
+        let warning_markers = if expanded { self.warning_timeline_markers() } else { Arc::from([]) };
         let area = if expanded { egui::Area::new(egui::Id::new("zeta_transport"))
             .order(egui::Order::Middle)
             .constrain_to(self.chrome_rect)
@@ -220,17 +226,25 @@ impl HookEchoApp {
                             egui::ComboBox::from_id_salt("zeta_frame_count")
                                 .width(92.0)
                                 .height(600.0)
-                                .selected_text(egui::RichText::new(format!("{effective_loop} Frames")).color(accent))
+                                .selected_text(egui::RichText::new(loop_minutes.map_or_else(
+                                    || format!("{effective_loop} Frames"), |minutes| format!("{minutes} min")
+                                )).color(accent))
                                 .show_ui(ui, |ui| {
                                     #[cfg(target_arch = "wasm32")]
                                     {
                                         super::scrubber::browser_radar_memory_controls(ui, &mut radar_memory_mib, max_loop);
                                         ui.separator();
                                     }
+                                    if super::scrubber::loop_minute_presets(ui, &mut loop_minutes) { ui.close(); }
+                                    ui.separator();
                                     let choices: &[usize] = &[2, 3, 4, 6, 7, 10, 14, 21, 30, 50, 75, 100, 150, 200, 250];
                                     for &count in choices {
                                         ui.add_enabled_ui(count <= max_loop, |ui| {
-                                            ui.selectable_value(&mut loop_frames, count, format!("{count} Frames"));
+                                            if ui.selectable_label(loop_minutes.is_none() && loop_frames == count, format!("{count} Frames")).clicked() {
+                                                loop_frames = count;
+                                                loop_minutes = None;
+                                                ui.close();
+                                            }
                                         });
                                     }
                                     if !cfg!(target_arch = "wasm32") && max_loop < 7 {
@@ -242,9 +256,10 @@ impl HookEchoApp {
                             let history = ui.button(egui::RichText::new(ph::CLOCK_COUNTER_CLOCKWISE).color(accent))
                                 .named("Open radar history and playback settings");
                             super::scrubber::history_popup(&history, false, |ui| {
-                                let result = super::scrubber::history_controls(ui, &site, &mut self.views[idx].timeline, &mut loop_frames, max_loop,
+                                let result = super::scrubber::history_controls(ui, &site, &mut self.views[idx].timeline, &mut loop_frames, &mut loop_minutes, max_loop,
                                     #[cfg(target_arch = "wasm32")] &mut radar_memory_mib,
                                 );
+                                self.radar_inspection.playback_controls(ui, self.settings.reduce_motion);
                                 if result.go_live { action = Some(PaletteAction::GoLive); }
                                 #[cfg(target_arch = "wasm32")]
                                 {
@@ -395,6 +410,7 @@ impl HookEchoApp {
                             ui.label(egui::RichText::new(format!("● {mode}")).size(11.0).color(color))
                                 .on_hover_text(&status_hint);
                             ui.label(egui::RichText::new(displayed_clock.as_deref().unwrap_or("No displayed scan")).size(12.0));
+                            if displayed_clock.is_some() { ui.weak(format!("Now {current_clock}")); }
                             layout_choice = zeta_layout_menu(ui, self, &mut active_pane);
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     if ui.button(format!("{} Minimal controls", ph::CARET_DOWN))
@@ -403,6 +419,7 @@ impl HookEchoApp {
                                         .clicked() { expanded = false; }
                             });
                         });
+                        if let Some(span) = &span { ui.weak(span); }
                         let t = &mut self.views[idx].timeline;
                         if !radar_visible {
                             ui.weak(if mrms_loading {
@@ -420,7 +437,8 @@ impl HookEchoApp {
                         }
                         if radar_visible && t.slot_count() > 0 {
                             let window = t.live_window;
-                            super::scrubber::track(ui, t, tz, accent, window, false, &statuses);
+                            super::scrubber::track(ui, t, tz, accent, (window, false), &statuses,
+                                (&warning_markers, &mut warning_selection));
                         }
                         if let Some((len, index, _)) = mrms_loop.filter(|(len, _, _)| *len > 1) {
                             let mut selected = index;
@@ -467,11 +485,13 @@ impl HookEchoApp {
                             if zeta_button(ui, ph::PATH, "Draw a manual storm track", self.tool == MapTool::StormTrack).clicked() { action = Some(PaletteAction::Tool(MapTool::StormTrack)); }
                             if zeta_button(ui, ph::PENCIL_SIMPLE, "Draw on the map", self.tool == MapTool::Draw).clicked() { action = Some(PaletteAction::Tool(MapTool::Draw)); }
                             self.velocity_pin_menu(ui);
+                            if self.storm_slots_menu(ui) { ui.close(); }
                         });
 
                         if let Some(gap) = comparison_gap {
                             ui.colored_label(accent, format!("Pane times differ by {}", humanize(gap)));
                         }
+                        if let Some(next) = &next_velocity_cut { ui.weak(next); }
                         if !status.is_empty() {
                             ui.add(egui::Label::new(egui::RichText::new(&status).size(11.0).weak()).wrap())
                                 .on_hover_text(&status_hint);
@@ -521,6 +541,7 @@ impl HookEchoApp {
                                         }
                                     }
                                     if self.velocity_pin_menu(ui) { ui.close(); }
+                                    if self.storm_slots_menu(ui) { ui.close(); }
                                     if ui.button("Choose outlooks").clicked() { action = Some(PaletteAction::OpenOutlooks); ui.close(); }
                                     if ui.button("Layers").clicked() { show_layers = true; ui.close(); }
                                 }).0.named("Map tools");
@@ -532,9 +553,18 @@ impl HookEchoApp {
                                     if self.link_times { "linked" } else { "independent" }));
                             }
                             if !split {
+                                ui.horizontal_wrapped(|ui| {
+                                    let height = ui::style::zeta_control_height(ui);
+                                    self.quick_radar_compare(ui, height);
+                                    self.radar_comparison_status(ui, height);
+                                });
                                 if ui.add(egui::Button::new(format!("{mode} · {}", displayed_clock.as_deref().unwrap_or("No displayed scan"))).wrap())
-                                    .named("Playback status — open full controls").on_hover_text(&status_hint).clicked() { expanded = true; }
+                                    .named("Playback status — open full controls").on_hover_text(
+                                        next_velocity_cut.as_ref().map_or_else(|| status_hint.clone(), |next| format!("{status_hint}\n{next}"))
+                                    ).clicked() { expanded = true; }
                                 ui.add(egui::Label::new(&status).wrap());
+                                if let Some(next) = &next_velocity_cut { ui.weak(next); }
+                                if displayed_clock.is_some() { ui.weak(format!("Now {current_clock}")); }
                             }
                         });
                 })
@@ -560,6 +590,8 @@ impl HookEchoApp {
                             });
                         });
                         ui.add(egui::Label::new(egui::RichText::new(&status).size(11.0).weak()).wrap());
+                        if let Some(next) = &next_velocity_cut { ui.weak(next); }
+                        if displayed_clock.is_some() { ui.weak(format!("Now {current_clock}")); }
                     });
                     if card.response.interact(egui::Sense::click())
                         .named("Playback status — open full controls")
@@ -581,6 +613,9 @@ impl HookEchoApp {
             self.mobile_occlusion.push(product.response.rect);
         }
         ctx.data_mut(|d| d.insert_temp(expanded_id, expanded));
+        if let Some(index) = warning_selection {
+            self.open_warning_timeline_marker(&warning_markers[index], &statuses);
+        }
         if let (Some(layer), Some(index)) = (active_mrms, mrms_seek) {
             if let Some(loop_state) = self.mrms_loops.iter_mut().find(|loop_state| loop_state.layer == layer) {
                 loop_state.index = index;
@@ -629,6 +664,7 @@ impl HookEchoApp {
             self.fields.entry(layer).or_default().last_fetch = None;
         }
         self.settings.live_loop_frames = loop_frames;
+        self.settings.live_loop_minutes = loop_minutes;
         #[cfg(target_arch = "wasm32")]
         { self.settings.web_radar_memory_mib = radar_memory_mib; }
         if was_cut_playback && !self.views[idx].timeline.cut_playback {
@@ -869,7 +905,8 @@ fn zeta_layout_menu(ui: &mut egui::Ui, app: &mut HookEchoApp, active: &mut usize
                 }
             });
             ui.checkbox(link_maps, "Link map positions");
-            ui.checkbox(link_times, "Link timelines");
+            let times_linked = *link_times;
+            ui.checkbox(link_times, "Link timelines").named_toggle("Link timelines", times_linked);
             ui.weak("Product controls apply to the active pane.");
         }
         });

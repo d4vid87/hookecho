@@ -21,6 +21,34 @@ const INSET: f32 = 12.0;
 /// Card padding around the bar: title above, tick labels below.
 const PAD_X: f32 = 6.0;
 
+pub(crate) fn semantics(moment: Moment, storm_relative: bool) -> &'static str {
+    match moment {
+        Moment::Reflectivity => "Weaker → stronger returns",
+        Moment::Velocity if storm_relative => "Storm-relative: − toward · + away",
+        Moment::Velocity => "− Toward radar · + away from radar",
+        Moment::SpectrumWidth => "Less → more variation in motion",
+        Moment::DifferentialReflectivity => "− Taller targets · + wider targets",
+        Moment::DifferentialPhase => "Less → more accumulated phase shift",
+        Moment::SpecificDifferentialPhase => "Slower → faster phase change",
+        Moment::CorrelationCoefficient => "Mixed → more similar targets",
+    }
+}
+
+fn draw_key(painter: &egui::Painter, anchor: egui::Pos2, moment: Moment, srv: bool, table: &ColorTable) {
+    let font = FontId::proportional(10.0);
+    let color = Color32::from_gray(233);
+    let explanation = painter.layout_no_wrap(semantics(moment, srv).into(), font.clone(), color);
+    let labels = painter.layout_no_wrap("Folded   ·   Missing: blank".into(), font, color);
+    let width = explanation.size().x.max(labels.size().x + 12.0);
+    let panel = Rect::from_min_size(anchor - Vec2::new(width + 12.0, 0.0), Vec2::new(width + 12.0, 28.0));
+    painter.rect_filled(panel, 4.0, Color32::from_black_alpha(220));
+    painter.galley(panel.min + Vec2::new(6.0, 2.0), explanation, color);
+    let swatch = panel.min + Vec2::new(6.0, 17.0);
+    let [r, g, b] = table.rf;
+    painter.rect_filled(Rect::from_min_size(swatch, Vec2::splat(7.0)), 1.0, Color32::from_rgb(r, g, b));
+    painter.galley(panel.min + Vec2::new(18.0, 13.0), labels, color);
+}
+
 /// Card backing. Opaque: basemap place labels are baked into the raster tiles underneath, so the
 /// only way to stop them reading through the legend is to not be translucent.
 fn card(painter: &egui::Painter, panel: Rect) {
@@ -46,8 +74,8 @@ pub fn draw_vertical(
     moment: Moment,
     table: &ColorTable,
     bounds: (Option<f32>, Option<f32>),
-    disp_factor: f32,
-    disp_label: &str,
+    (disp_factor, disp_label): (f32, &str),
+    storm_relative: bool,
 ) {
     let (threshold, maximum) = bounds;
     const W: f32 = 14.0;
@@ -200,12 +228,17 @@ pub fn draw_vertical(
             },
         );
     }
+    if rect.height() > 150.0 {
+        let right = rect.right() - INSET;
+        let y = (bar.bottom() + 9.0).min(rect.bottom() - 32.0);
+        draw_key(painter, egui::pos2(right, y), moment, storm_relative, table);
+    }
 }
 
 /// Thin full-width scale for the radar workspace. Uses the active physical palette.
 pub fn draw_horizontal(
     painter: &egui::Painter, rect: Rect, moment: Moment, table: &ColorTable,
-    bounds: (Option<f32>, Option<f32>), disp_factor: f32, disp_label: &str,
+    bounds: (Option<f32>, Option<f32>), (disp_factor, disp_label): (f32, &str), storm_relative: bool,
 ) {
     let (lo, hi) = match (table.stops.first(), table.stops.last()) {
         (Some(a), Some(b)) if b.value > a.value => (a.value, b.value),
@@ -232,6 +265,9 @@ pub fn draw_horizontal(
         painter.text(pos,align,text,FontId::proportional(10.0),Color32::WHITE);
     }
     painter.text(egui::pos2(rect.right()-5.0,bar.bottom()+2.0),Align2::RIGHT_TOP,format!("{} {disp_label}",moment.short_name()),FontId::proportional(10.0),Color32::WHITE);
+    if rect.width() > 225.0 && rect.height() > 195.0 {
+        draw_key(painter, egui::pos2(rect.right() - 8.0, rect.top() + 76.0), moment, storm_relative, table);
+    }
 }
 
 /// Paint a gridded field layer's scale under the moment legend (or at the top-left when the radar

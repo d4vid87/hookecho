@@ -474,7 +474,7 @@ pub fn parse_watches(json: &str) -> anyhow::Result<Vec<GeoFeature>> {
                     source: None,
                     motion: None,
                     references: Vec::new(),
-                    nws_inline: false,
+                    county_codes: Vec::new(), nws_inline: false,
                     vtec: None,
                 }),
             });
@@ -674,6 +674,11 @@ pub struct StormReport {
     pub lon: f64,
     /// Full UTC observation time for playback, when supplied by the source.
     pub valid_time: Option<chrono::DateTime<chrono::Utc>>,
+    pub issued_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub product_id: Option<String>,
+    pub source: Option<String>,
+    pub wfo: Option<String>,
+    pub qualifier: Option<String>,
     /// Short UTC time for report labels.
     pub time: String,
     /// F-scale, wind speed, or hail size column, as issued.
@@ -682,6 +687,13 @@ pub struct StormReport {
     pub county: String,
     pub state: String,
     pub comments: String,
+}
+
+impl StormReport {
+    pub fn known_at(&self, at: chrono::DateTime<chrono::Utc>) -> bool {
+        self.valid_time.is_some_and(|valid| valid <= at)
+            && self.issued_at.is_some_and(|issued| issued <= at)
+    }
 }
 
 // The SPC `today.csv` daily-log fetcher lived here; superseded by the live IEM LSR feed in

@@ -115,10 +115,23 @@ pub fn parse_sites(json: &str) -> Vec<CamSite> {
 
 /// Pull the URL of the newest image out of a `/cameras/{id}/images/last/1` payload.
 pub fn parse_latest_image(json: &str) -> Option<String> {
+    Some(parse_latest_photo(json)?.url)
+}
+
+pub struct WebcamPhoto {
+    pub url: String,
+    pub captured_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+fn parse_latest_photo(json: &str) -> Option<WebcamPhoto> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
     let first = v.get("payload")?.as_array()?.first()?;
     let uri = first.get("imageUri")?.as_str()?;
-    (!uri.is_empty()).then(|| uri.to_string())
+    (!uri.is_empty()).then(|| WebcamPhoto {
+        url: uri.to_owned(),
+        captured_at: first.get("imageDatetime").and_then(|time| time.as_str())
+            .and_then(|time| time.parse().ok()),
+    })
 }
 
 /// Parse a `/webcams/api/v3/webcams` payload into the shared [`CamSite`] shape.
@@ -287,6 +300,14 @@ pub async fn latest_image(
     client: &reqwest::Client,
     camera_id: u64,
 ) -> anyhow::Result<Option<String>> {
+    Ok(latest_photo(client, camera_id).await?.map(|photo| photo.url))
+}
+
+/// Fetch a still URL and its provider-supplied acquisition time, if included.
+pub async fn latest_photo(
+    client: &reqwest::Client,
+    camera_id: u64,
+) -> anyhow::Result<Option<WebcamPhoto>> {
     let body = client
         .get(crate::net::fetch_url(&format!(
             "{API}/cameras/{camera_id}/images/last/1"
@@ -300,7 +321,7 @@ pub async fn latest_image(
         .error_for_status()?
         .text()
         .await?;
-    Ok(parse_latest_image(&body))
+    Ok(parse_latest_photo(&body))
 }
 
 #[cfg(test)]
@@ -402,6 +423,10 @@ mod tests {
           {"cameraId":11611,"imageUri":"https://images.wcams-static.faa.gov/webimages/447/28/11611-1785258226240.jpg",
            "imageDatetime":"2026-07-28T17:04:09.520Z"}]}"#;
         assert!(parse_latest_image(json).unwrap().ends_with(".jpg"));
+        let image = parse_latest_photo(json).unwrap();
+        assert_eq!(image.captured_at.unwrap().to_rfc3339(), "2026-07-28T17:04:09.520+00:00");
+        let untimed = parse_latest_photo(r#"{"payload":[{"imageUri":"https://example.com/latest.jpg"}]}"#).unwrap();
+        assert!(untimed.captured_at.is_none());
         // An empty payload is a camera with nothing posted, not an error.
         assert_eq!(parse_latest_image(r#"{"payload":[]}"#), None);
         assert_eq!(parse_latest_image("not json"), None);

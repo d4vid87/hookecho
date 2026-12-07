@@ -93,7 +93,7 @@ impl HookEchoApp {
         }
     }
 
-    fn shared_scene(&mut self, mode: crate::workspace::SceneTimeMode) -> anyhow::Result<crate::workspace::SharedScene> {
+    pub(in crate::app) fn shared_scene(&mut self, mode: crate::workspace::SceneTimeMode) -> anyhow::Result<crate::workspace::SharedScene> {
         let mut times: Vec<_> = self.views.iter().enumerate().map(|(pane, view)| {
             if mode == crate::workspace::SceneTimeMode::Live { return None; }
             let field_time = view.fields_on.iter().filter_map(|layer|
@@ -201,6 +201,8 @@ impl HookEchoApp {
             link_satellite_times: scene.link_satellite_times,
         });
         self.fetch_overlays(ctx);
+        #[cfg(target_arch = "wasm32")]
+        if program_output().is_some() { self.program_scene_applied = true; }
         self.autoplay_pending = false;
         self.toast(ToastKind::Success, match scene.time_mode {
             crate::workspace::SceneTimeMode::Live => "Opened live scene",
