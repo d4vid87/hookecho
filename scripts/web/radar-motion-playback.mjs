@@ -12,7 +12,12 @@ const output = process.env.HOOKECHO_MOTION_OUTPUT ?? '/tmp/hookecho-radar-motion
 const cache = process.env.RADAR_FRAME_DIR ?? path.join(output, 'frames');
 const base = process.env.HOOKECHO_URL ?? 'http://127.0.0.1:8765/';
 const source = 'https://unidata-nexrad-level2.s3.amazonaws.com/2013/05/20/KTLX/';
+const longLoop = process.env.LONG_LOOP === '1';
 const archiveTimes = ['201229', '201643', '202058', '202511', '202928', '203346'];
+if (longLoop) {
+  archiveTimes.unshift('200356', '200811');
+  archiveTimes.push('203800', '204215', '204630', '205045', '205459', '205914');
+}
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 await fs.mkdir(cache, {recursive: true});
 await fs.mkdir(output, {recursive: true});
@@ -39,7 +44,7 @@ const records = await Promise.all(archiveTimes.map(async (time, index) => {
 assert.equal(new Set(records.map(record => record.sha256)).size, archiveTimes.length);
 const volumes = Object.fromEntries(records.map(record => [record.time, record.bytes]));
 const missing = process.env.MISSING_SCAN === '1' ? records[2].time : null;
-const coldStart = process.env.COLD_START === '1';
+const coldStart = longLoop || process.env.COLD_START === '1';
 const headful = process.env.HEADFUL === '1';
 const browser = await puppeteer.launch({headless: !headful,
   executablePath: process.env.CHROME_BIN ?? '/usr/bin/chromium',
@@ -61,7 +66,7 @@ try {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       const requests = await fixtureRadar(page, {recordedVolumes: volumes, recordedDates,
-        networkState: {failFrame: missing, slowFrame: coldStart ? {time: times[2], delayMs: 4000} : null}, alertsResponse: () => ({
+        networkState: {failFrame: missing, slowFrame: coldStart ? {time: times[longLoop ? 9 : 2], delayMs: 4000} : null}, alertsResponse: () => ({
         status: 200, contentType: 'application/geo+json', body: JSON.stringify({type: 'FeatureCollection', features: [{
           type: 'Feature', geometry: {type: 'Polygon', coordinates: [[[-97.69, 35.5], [-97.2, 35.49],
             [-97.25, 35.14], [-97.64, 35.18], [-97.69, 35.5]]]},
@@ -70,15 +75,16 @@ try {
             status: 'Actual', urgency: 'Immediate', severity: 'Extreme', certainty: 'Observed'},
         }]}),
       })});
-      await page.evaluateOnNewDocument(({speed, count}) => {
+      await page.evaluateOnNewDocument(({speed, count, longLoop}) => {
         localStorage.setItem('hookecho-settings', JSON.stringify({setup_done: true, seeded_workspaces: true,
           default_site: 'KTLX', radar_feed: 'ArchiveOnly', live_loop_frames: count, pause_while_panning: false,
+          ...(longLoop ? {web_radar_memory_mib: 768} : {}),
           ...(speed === 8 ? {} : {source_animation_speeds: {radar: speed}}), mute_alerts: true}));
         globalThis.__hookechoMapTraceEnabled = true;
         globalThis.motionInputs = [];
         addEventListener('wheel', () => motionInputs.push([performance.now(), globalThis.__hookechoMapTrace?.frames.at(-1)?.[3]]),
           {capture: true, passive: true});
-      }, {speed, count: records.length});
+      }, {speed, count: records.length, longLoop});
       await page.goto(new URL('#goto=KTLX,-97.28,35.33,8', base).href, {waitUntil: 'domcontentloaded'});
       await page.waitForFunction(() => !document.getElementById('boot') && globalThis.__hookechoMapTrace?.frames.length,
         {timeout: 90000});

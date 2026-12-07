@@ -6,6 +6,9 @@ Release notes for the browser, desktop, and Android apps. See the
 
 ## Radar playback and live comparisons - 2026-12-06
 
+- Longer single-station live loops buffer the requested window within the radar
+  memory budget, prepare upcoming scans ahead of playback, and take in new
+  completed scans at the loop boundary.
 - The first live radar loop keeps the latest scan visible while it prepares the
   opening frames. A slow download waits its turn, and unavailable scans remain
   marked as gaps.

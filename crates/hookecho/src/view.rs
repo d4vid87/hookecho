@@ -446,6 +446,7 @@ pub struct MapView {
     pub(crate) tdwr_archive_retry: Option<(u8, Instant)>,
     pub load_phase: Option<level2::LoadPhase>,
     pub buffering: bool,
+    pub(crate) largest_loop_scan: usize,
     pub failed_frame: Option<String>,
     pub frame_retry: Option<(String, Instant)>,
     pub frame_history: std::collections::VecDeque<(String, crate::timeline::FrameStatus)>,
@@ -780,6 +781,7 @@ impl MapView {
             tdwr_archive_retry: None,
             load_phase: None,
             buffering: false,
+            largest_loop_scan: 0,
             failed_frame: None,
             frame_retry: None,
             frame_history: Default::default(),
@@ -901,6 +903,8 @@ impl MapView {
     pub(crate) fn recent_scan(&self, name: &str) -> Option<Arc<Scan>> {
         self.recent.peek(name).map(|volume| Arc::clone(&volume.scan))
     }
+
+    pub(crate) fn has_recent_scans(&self) -> bool { !self.recent.is_empty() }
 
     pub(crate) fn cancel_next_display(&mut self) {
         if let Some((name, key)) = self.next_display.take() {
@@ -1041,6 +1045,8 @@ impl MapView {
         { self.timeline.offline_replay = None; }
         self.live_head = None;
         self.timeline.clear_live_head();
+        self.timeline.buffered_live_end = None;
+        self.largest_loop_scan = 0;
         if self.site.is_none() {
             self.volume = None;
             self.retained_station = None;

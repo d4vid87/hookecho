@@ -3414,18 +3414,8 @@ const MAX_PREFETCH_INFLIGHT: usize = if cfg!(target_os = "android") || cfg!(targ
     4
 };
 
-/// Which frames to pull in around the playhead, nearest first.
-///
-/// Playing only ever moves forward, so it looks ahead. Scrubbing can go either way and usually
-/// reverses, so it takes one behind as well — that one is what makes dragging the timeline back a
-/// frame feel instant instead of costing a fresh download.
-fn prefetch_offsets(playing: bool) -> &'static [isize] {
-    if playing {
-        &[1, 2, 3]
-    } else {
-        &[1, -1, 2, -2]
-    }
-}
+/// Scrubbing loads neighboring scans on either side, nearest first.
+const SCRUB_PREFETCH_OFFSETS: &[isize] = &[1, -1, 2, -2];
 
 fn cached_loop_tail(frames: &[Identifier], window: usize, cached: impl Fn(&str) -> bool) -> usize {
     let tail = &frames[frames.len().saturating_sub(window.max(1))..];
@@ -3442,9 +3432,8 @@ pub const NATIVE_SCAN_CACHE_CAPACITY: usize = NATIVE_LOOP_WINDOW + 2;
 
 fn web_loop_window_for_bytes(scan_bytes: usize, budget: usize) -> usize {
     if scan_bytes == 0 { return 4; } // no measured scan yet
-    // Never regress the established four-frame loop for a large volume. The payload budget is
-    // soft, and the memory trimmer still evicts unpinned scans when a site exceeds it.
-    (budget / scan_bytes).saturating_sub(2).clamp(4, WEB_LOOP_WINDOW)
+    // Leave space for the displayed live head and background work during a rolling loop.
+    (budget / scan_bytes).saturating_sub(2).clamp(1, WEB_LOOP_WINDOW)
 }
 
 fn shared_head_source(views: &[MapView], idx: usize, poll_secs: u64) -> Option<usize> {
@@ -14716,11 +14705,13 @@ impl HookEchoApp {
     /// scans vary substantially by site/VCP; a fixed four-frame ceiling wastes the existing
     /// memory budget on small volumes, while a fixed larger ceiling can thrash on large ones.
     pub(crate) fn live_loop_limit(&mut self, idx: usize) -> usize {
-        if cfg!(target_os = "android") { return ANDROID_LOOP_WINDOW; }
-        if !cfg!(target_arch = "wasm32") { return NATIVE_LOOP_WINDOW; }
-        let bytes = self.views.get(idx).and_then(|view| view.volume.as_ref())
-            .map(|volume| self.radar_memory.scan_bytes(&volume.scan)).unwrap_or(0);
-        web_loop_window_for_bytes(bytes, radar_payload_budget(&self.settings))
+        let max = if cfg!(target_os = "android") { ANDROID_LOOP_WINDOW }
+            else if cfg!(target_arch = "wasm32") { WEB_LOOP_WINDOW } else { NATIVE_LOOP_WINDOW };
+        let Some(pane) = self.views.get(idx) else { return max; };
+        let bytes = pane.largest_loop_scan.max(pane.volume.as_ref().filter(|_| pane.retained_station.is_none())
+            .map_or(0, |volume| self.radar_memory.scan_bytes(&volume.scan)));
+        if bytes == 0 && !cfg!(target_arch = "wasm32") { return max; }
+        web_loop_window_for_bytes(bytes, radar_payload_budget(&self.settings)).min(max)
     }
 
     fn trim_radar_memory(&mut self) {
@@ -14732,14 +14723,15 @@ impl HookEchoApp {
             else if cfg!(target_arch = "wasm32") { 32 * 1024 * 1024 } else { 64 * 1024 * 1024 };
         for view in &mut self.views { view.trim_binned_memory(binned_cap); }
         if bytes <= cap { return; }
-        // Displayed frames remain pinned. Recent display bins can be rebuilt from the shared
-        // scan cache; discard their duplicate retention before choosing unpinned LRU victims.
-        for view in &mut self.views { view.forget_recent(); }
         while bytes > cap {
             let victim = self.scan_cache.iter().rev().find(|(_, scan)| Arc::strong_count(scan) == 1).map(|(key, _)| key.clone());
-            let Some(victim) = victim else { break; };
-            self.scan_cache.pop(&victim);
-            self.radar_cache_evictions += 1;
+            if let Some(victim) = victim {
+                self.scan_cache.pop(&victim);
+                self.radar_cache_evictions += 1;
+            } else if self.views.iter().any(MapView::has_recent_scans) {
+                // Only discard prepared sweeps if unpinned scans could not recover the budget.
+                for view in &mut self.views { view.forget_recent(); }
+            } else { break; }
             bytes = self.radar_memory.bytes(self.scan_cache.iter().map(|(_, scan)| scan)
                 .chain(self.views.iter().flat_map(|view| view.retained_scans())));
         }
@@ -14863,10 +14855,12 @@ impl HookEchoApp {
                     ..
                 } => {
                     let scan = Arc::new(scan);
+                    let bytes = self.radar_memory.scan_bytes(&scan);
                     if missing_tdwr_products == 0 && !wxdata::dwd::is_partial_frame(&name) {
                         self.scan_cache.put(name.clone(), Arc::clone(&scan));
                     }
                     let v = &mut self.views[view];
+                    v.largest_loop_scan = v.largest_loop_scan.max(bytes);
                     if selected_frame.is_none() {
                         if let Some(head) = &v.live_head {
                             if head.status.volume_start_ms.is_some_and(|start| time.timestamp_millis() < start)
@@ -14991,9 +14985,14 @@ impl HookEchoApp {
                     self.views[view].loading = false;
                     self.views[view].fetch_failures = 0;
                 }
-                DataMsg::Prefetched { name, scan, .. } => {
+                DataMsg::Prefetched { name, scan, site, .. } => {
                     if !self.scan_cache.contains(&name) {
-                        self.scan_cache.put(name, Arc::new(scan));
+                        let scan = Arc::new(scan);
+                        let bytes = self.radar_memory.scan_bytes(&scan);
+                        for pane in self.views.iter_mut().filter(|pane| pane.loaded_site.as_deref() == Some(site.as_str())) {
+                            pane.largest_loop_scan = pane.largest_loop_scan.max(bytes);
+                        }
+                        self.scan_cache.put(name, scan);
                     }
                 }
                 DataMsg::Error { view, err, site } => {
@@ -15381,13 +15380,7 @@ impl HookEchoApp {
 
         // Advance playback (if playing) then reconcile the displayed volume with the timeline.
         let live_limit = self.live_loop_limit(idx);
-        let wanted_window = if cfg!(target_os = "android") {
-            self.settings.live_loop_frames.clamp(1, ANDROID_LOOP_WINDOW)
-        } else if cfg!(target_arch = "wasm32") {
-            self.settings.live_loop_frames.clamp(1, live_limit)
-        } else {
-            self.settings.live_loop_frames.max(1)
-        };
+        let wanted_window = self.settings.live_loop_frames.clamp(1, live_limit);
         let station_playback = self.views.len() == 1 && !self.views[idx].timeline.cut_playback
             && self.views[idx].site.as_deref().is_some_and(|site| wxdata::sites::is_nexrad(site) || wxdata::tdwr::is_tdwr(site));
         let ready = if cfg!(target_arch = "wasm32") && self.views[idx].timeline.playing {
@@ -15400,6 +15393,12 @@ impl HookEchoApp {
         self.views[idx].timeline.end_hold = self.settings.playback_end_hold();
         let timeline = &mut self.views[idx].timeline;
         timeline.starting_live_loop &= timeline.following && timeline.playing && !timeline.cut_playback;
+        if !timeline.following || !station_playback {
+            timeline.buffered_live_end = None;
+        } else if timeline.buffered_live_end.is_some() && timeline.buffered_live_frames().is_none() {
+            timeline.buffered_live_end = None;
+            timeline.starting_live_loop = timeline.playing;
+        }
         timeline.live_window = if station_playback { wanted_window } else { ready };
 
         // The browser demo opens playing. A single frozen frame is indistinguishable from a broken
@@ -15456,7 +15455,7 @@ impl HookEchoApp {
         }
         self.sync_timeline(idx, ctx, site_changed);
         self.views[idx].sync_cut_playback();
-        if cfg!(target_arch = "wasm32") && self.views[idx].timeline.playing
+        if cfg!(target_arch = "wasm32") && !station_playback && self.views[idx].timeline.playing
             && !self.views[idx].timeline.starting_live_loop && ready < wanted_window {
             self.backfill_loop_frames(idx, ctx);
         }
@@ -15502,13 +15501,14 @@ impl HookEchoApp {
             if due.is_zero() && !paused && !starting { self.views[idx].timeline.advance_volume(None); }
             return (!due.is_zero()).then_some(due);
         };
-        if first == pane.timeline.playhead {
-            self.views[idx].cancel_next_display();
-            return None;
-        }
         let wrap_wait = pane.timeline.wrap_hold_remaining(now);
         let allow_wrap = starting || first < pane.timeline.playhead || wrap_wait.is_zero();
-        let (destination, current_unavailable) = {
+        let candidate = pane.timeline.live_start_frames();
+        let candidate_end = candidate.clone().last().and_then(|last| pane.timeline.frames[last].date_time());
+        let window_ready = pane.timeline.following && (starting || first <= pane.timeline.playhead)
+            && self.live_window_cached(idx, candidate.clone());
+        let new_window = window_ready && candidate_end > pane.timeline.buffered_live_end;
+        let (destination, candidate_first, current_unavailable) = {
             let jobs = book(&self.prefetching);
             let unavailable = |id: &Identifier| {
                 let name = id.name();
@@ -15521,20 +15521,24 @@ impl HookEchoApp {
                 pane.failed_frame.as_deref() == Some(name)
                     || jobs.get(name).is_some_and(|job| job.retry_after.is_some())
             };
-            let destination = if starting {
-                pane.timeline.live_start_frames().find(|&index| !unavailable(&pane.timeline.frames[index]))
-            } else if unavailable(&pane.timeline.frames[first]) && gap_due.is_zero() {
+            let candidate_first = if starting || new_window {
+                candidate.clone().find(|&index| !unavailable(&pane.timeline.frames[index]))
+            } else { None };
+            let destination = if unavailable(&pane.timeline.frames[first]) && gap_due.is_zero() {
                 pane.timeline.next_ready_volume(allow_wrap, |id| !unavailable(id))
             } else { Some(first) };
-            (destination, pane.timeline.current().is_some_and(unavailable))
+            (destination, candidate_first, pane.timeline.current().is_some_and(unavailable))
         };
-        let Some(destination) = destination.filter(|&next| next != self.views[idx].timeline.playhead) else {
+        let adopt = starting || candidate_first.is_some_and(|next|
+            self.prepare_station_display(idx, next, ctx) == Some(true));
+        let destination = if adopt { candidate_first } else { destination };
+        if destination == Some(self.views[idx].timeline.playhead) { return None; }
+        let Some(destination) = destination else {
             self.views[idx].buffering = true;
             return Some(Duration::from_millis(500));
         };
         let ready = if starting {
-            let range = self.views[idx].timeline.live_start_frames();
-            range.into_iter().all(|next| {
+            let opening_ready = candidate.clone().take(6).all(|next| {
                 let pane = &self.views[idx];
                 let id = &pane.timeline.frames[next];
                 let name = id.name();
@@ -15545,9 +15549,24 @@ impl HookEchoApp {
                 self.prepare_station_display(idx, next, ctx) == Some(true)
                     || (next != destination && !self.views[idx].recent_can_prepare_display(
                         self.views[idx].timeline.frames[next].name(), now))
-            })
+            });
+            opening_ready && window_ready
         } else {
-            self.prepare_station_display(idx, destination, ctx) == Some(true)
+            let ready = self.prepare_station_display(idx, destination, ctx) == Some(true);
+            if ready {
+                let pane = &self.views[idx];
+                let upcoming: Vec<_> = if adopt {
+                    (destination + 1..candidate.end).take(5).collect()
+                } else {
+                    std::iter::successors(pane.timeline.next_volume_from(destination), |&next| pane.timeline.next_volume_from(next))
+                        .take_while(|&next| next != pane.timeline.playhead && next != destination)
+                        .take(5).collect()
+                };
+                for next in upcoming {
+                    if self.prepare_station_display(idx, next, ctx) != Some(true) { break; }
+                }
+            }
+            ready
         };
         if !starting && !due.is_zero() { return Some(due); }
         if paused { return None; }
@@ -15562,14 +15581,25 @@ impl HookEchoApp {
                 pane.note_playback_gap(id.name().to_owned());
             }
         }
-        let mut skipped = next;
+        let mut skipped = if adopt { Some(candidate.start) } else { next };
         while let Some(index) = skipped.filter(|&index| index != destination) {
             let name = pane.timeline.frames[index].name().to_owned();
             pane.note_playback_gap(name);
-            skipped = pane.timeline.next_volume_from(index);
+            skipped = if adopt { Some(index + 1) } else { pane.timeline.next_volume_from(index) };
         }
+        if adopt { pane.timeline.buffered_live_end = candidate_end; }
         pane.timeline.advance_volume(Some(destination));
         Some(Duration::ZERO)
+    }
+
+    fn live_window_cached(&self, idx: usize, window: std::ops::Range<usize>) -> bool {
+        let pane = &self.views[idx];
+        let jobs = book(&self.prefetching);
+        !window.is_empty() && pane.timeline.frames[window].iter().all(|id| {
+            let name = id.name();
+            pane.has_decoded_frame(name) || self.scan_cache.contains(name)
+                || jobs.get(name).is_some_and(|job| job.retry_after.is_some())
+        })
     }
 
     fn prepare_station_display(&mut self, idx: usize, next: usize, ctx: &egui::Context) -> Option<bool> {
@@ -15856,9 +15886,7 @@ impl HookEchoApp {
             });
     }
 
-    /// Fetch the two frames after the playhead into the scan cache, so playback isn't a serial
-    /// download-per-frame. At most two are in flight; each task gives its slot back when it ends,
-    /// and anything still booked well past the fetch deadline is aged out.
+    /// Download the opening loop or the next scans into the cache under the shared in-flight cap.
     fn prefetch_frames(&mut self, idx: usize, ctx: &egui::Context) {
         let Some(site) = self.views[idx].site.clone() else {
             return;
@@ -15875,12 +15903,15 @@ impl HookEchoApp {
         let wanted: Vec<Identifier> = if tl.starting_live_loop {
             tl.live_start_frames().map(|index| tl.frames[index].clone()).collect()
         } else if tl.playing {
+            let latest = tl.live_start_frames();
+            let new = tl.buffered_live_frames().map_or(latest.end..latest.end, |lap| latest.start.max(lap.end)..latest.end);
             std::iter::successors(tl.next_volume_from(tl.playhead), |&index| tl.next_volume_from(index))
                 .take_while(|&index| index != tl.playhead)
-                .take(prefetch_offsets(true).len())
+                .take((tl.speed.ceil() as usize * 2).clamp(6, 24))
+                .chain(new)
                 .map(|index| tl.frames[index].clone()).collect()
         } else {
-            prefetch_offsets(false).iter()
+            SCRUB_PREFETCH_OFFSETS.iter()
                 .filter_map(|d| tl.frames.get(tl.playhead.checked_add_signed(*d)?))
                 .cloned().collect()
         };
@@ -15895,7 +15926,7 @@ impl HookEchoApp {
         let mut jobs = book(&self.prefetching);
         let now = Instant::now();
         if prefetch_slots(&mut jobs, now) >= MAX_PREFETCH_INFLIGHT { return false; }
-        if name.ends_with("_LIVE") || self.scan_cache.contains(&name) || self.views[idx].has_decoded_frame(&name)
+        if name.ends_with("_LIVE") || self.scan_cache.get(&name).is_some() || self.views[idx].has_decoded_frame(&name)
             || jobs.contains_key(&name) || self.views.iter().any(|pane| {
                 pane.frame_request.pending_name() == Some(name.as_str()) || pane.frame_retry.as_ref()
                     .is_some_and(|(failed, at)| failed == &name && now < *at)
@@ -29233,7 +29264,7 @@ mod tests {
         assert_eq!(super::web_loop_window_for_bytes(8 * mib, budget), 22);
         assert_eq!(super::web_loop_window_for_bytes(mib / 2, budget), 250);
         assert_eq!(super::web_loop_window_for_bytes(30 * mib, budget), 4);
-        assert_eq!(super::web_loop_window_for_bytes(64 * mib, budget), 4);
+        assert_eq!(super::web_loop_window_for_bytes(64 * mib, budget), 1);
     }
 
     #[test]
@@ -29374,17 +29405,13 @@ mod tests {
     }
 
     #[test]
-    fn prefetch_reaches_backwards_only_when_paused() {
-        let playing = super::prefetch_offsets(true);
-        assert!(playing.iter().all(|d| *d > 0), "playback never looks back");
-        let paused = super::prefetch_offsets(false);
+    fn scrub_prefetch_reaches_both_directions_nearest_first() {
+        let paused = super::SCRUB_PREFETCH_OFFSETS;
         assert!(paused.contains(&-1), "scrubbing back a frame must be warm");
         assert_eq!(paused[0], 1, "nearest frame first");
-        for set in [playing, paused] {
-            let mut sorted = set.to_vec();
-            sorted.sort_by_key(|d| d.abs());
-            assert_eq!(set, sorted.as_slice(), "nearest-first order");
-        }
+        let mut sorted = paused.to_vec();
+        sorted.sort_by_key(|d| d.abs());
+        assert_eq!(paused, sorted.as_slice(), "nearest-first order");
     }
 
     #[test]

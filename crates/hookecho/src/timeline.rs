@@ -38,6 +38,8 @@ pub struct Timeline {
     pub playing: bool,
     /// Keep showing the live head while the first playback scans are prepared.
     pub(crate) starting_live_loop: bool,
+    /// Most recent completed scan admitted to the current live lap.
+    pub(crate) buffered_live_end: Option<DateTime<Utc>>,
     /// Playback rate in frames/second.
     pub speed: f32,
     pub end_hold: Duration,
@@ -146,6 +148,7 @@ impl Default for Timeline {
             following: true,
             playing: false,
             starting_live_loop: false,
+            buffered_live_end: None,
             speed: crate::settings::DEFAULT_PLAYBACK_FPS,
             end_hold: Duration::from_millis(crate::settings::DEFAULT_PLAYBACK_HOLD_MS.into()),
             loop_enabled: true,
@@ -346,7 +349,9 @@ impl Timeline {
         } else if self.following || self.playhead >= self.frames.len() {
             self.playhead = self.frames.len().saturating_sub(1);
         }
-        self.pin_to_live_window();
+        if self.buffered_live_frames().is_none() {
+            self.pin_to_live_window();
+        }
     }
 
     /// Keep per-pane sources from a paused shared scene until playback or navigation resumes.
@@ -455,7 +460,7 @@ impl Timeline {
     /// True when the play button is running a rolling live loop (pinned to head, playing, and the
     /// playhead is somewhere behind the newest frame).
     pub fn live_looping(&self) -> bool {
-        self.following && self.playing && !self.at_head()
+        self.following && self.playing && (self.buffered_live_end.is_some() || !self.at_head())
     }
 
     /// Play/pause toggle. Starting at the live head begins a rolling loop over the newest
@@ -472,6 +477,7 @@ impl Timeline {
         if self.playing && self.at_head() && !self.frames.is_empty() {
             if self.following {
                 self.starting_live_loop = true;
+                self.buffered_live_end = None;
             } else {
                 self.playhead = 0; // archive: replay from the start
             }
@@ -479,8 +485,14 @@ impl Timeline {
     }
 
     pub(crate) fn live_start_frames(&self) -> std::ops::Range<usize> {
-        let start = self.frames.len().saturating_sub(self.live_window.max(1));
-        start..(start + 6).min(self.frames.len())
+        let end = self.frames.len() - usize::from(self.frames.last().is_some_and(|frame| frame.name().ends_with("_LIVE")));
+        end.saturating_sub(self.live_window.max(1))..end
+    }
+
+    pub(crate) fn buffered_live_frames(&self) -> Option<std::ops::Range<usize>> {
+        let last = self.buffered_live_end?;
+        let end = self.frames.partition_point(|frame| frame.date_time() <= Some(last));
+        (end > 0).then(|| end.saturating_sub(self.live_window.max(1))..end)
     }
 
     /// Index of the frame whose time is closest to `target`.
@@ -556,6 +568,7 @@ impl Timeline {
         self.seek_forecast_hour = None;
         self.replay_time_range = None;
         self.playing = false;
+        self.buffered_live_end = None;
         self.replay = None;
         let n = self.slot_count() as i32;
         if n == 0 {
@@ -577,6 +590,7 @@ impl Timeline {
         self.cut_count = 0;
         self.cut_reverse_pending = false;
         self.playing = false;
+        self.buffered_live_end = None;
         if enabled {
             self.following = false;
             self.replay = None;
@@ -766,6 +780,11 @@ impl Timeline {
         if let Some((from, to)) = self.replay {
             let to = to.min(end);
             return if index >= to { self.loop_enabled.then_some(from.min(to)) } else { Some(index + 1) };
+        }
+        if self.following && self.playing {
+            if let Some(window) = self.buffered_live_frames() {
+                return if index + 1 < window.end { Some(index + 1) } else { self.loop_enabled.then_some(window.start) };
+            }
         }
         if index < end {
             Some(index + 1)
@@ -1395,11 +1414,34 @@ mod tests {
         assert!(t.following, "live loop stays pinned to the head");
         assert_eq!(t.playhead, 14, "the live head remains visible while buffering");
         assert!(t.starting_live_loop);
-        assert_eq!(t.live_start_frames(), 5..11);
+        assert_eq!(t.live_start_frames(), 5..15);
         t.append_head(Identifier::new("KTLX20131231_120000".into()));
         assert_eq!(t.playhead, 15, "a newer head can paint while buffering");
         t.advance_volume(Some(6));
         assert!(!t.starting_live_loop);
+    }
+
+    #[test]
+    fn live_loop_keeps_its_completed_endpoint_when_the_head_advances() {
+        let mut t = with_frames(5);
+        t.live_window = 4;
+        t.playing = true;
+        t.playhead = 4;
+        t.buffered_live_end = t.frames[4].date_time();
+        let mut frames = t.frames.clone();
+        t.playhead = 1;
+        frames.push(Identifier::new("KTLX20131231_120000".into()));
+        t.set_frames(frames, ("KTLX".into(), t.date));
+        assert_eq!(t.playhead, 1, "a newer listing must not skip the first scan of the lap");
+        t.playhead = 4;
+        t.set_live_head(Identifier::new("KTLX20131231_120600_LIVE".into()));
+        assert_eq!(t.live_start_frames(), 2..6);
+        assert_eq!(t.buffered_live_frames(), Some(1..5));
+        assert_eq!(t.next_volume_from(4), Some(1), "the active lap must wrap before new scans");
+        t.buffered_live_end = t.frames[5].date_time();
+        assert_eq!(t.next_volume_from(5), Some(2));
+        t.go_head();
+        assert!(t.buffered_live_end.is_none());
     }
 
     #[test]
