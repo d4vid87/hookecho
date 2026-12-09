@@ -1,6 +1,7 @@
 //! Quiet Dock for saved locations. Markers can also be dropped directly on the map.
 
 use crate::settings::{Marker, Settings};
+use crate::ui::a11y::Named;
 use egui::{Color32, RichText, Stroke, TextureHandle};
 use std::collections::HashMap;
 
@@ -196,7 +197,7 @@ impl MarkerWindow {
                         for (name, address, lat, lon) in &self.results {
                             if ui.add_sized([ui.available_width(), 38.0], egui::Button::new(
                                 RichText::new(address).size(12.0).color(Color32::WHITE)
-                            ).fill(CARD).stroke(Stroke::new(1.0, BORDER))).clicked() {
+                            ).fill(CARD).stroke(Stroke::new(1.0, BORDER))).named(address).clicked() {
                                 self.chosen = Some((name.clone(), *lat, *lon));
                             }
                         }
@@ -259,7 +260,9 @@ impl MarkerWindow {
                             self.focus = Some(i);
                         }
                         ui.horizontal(|ui| {
-                            if ui.button("View radar here").clicked() { self.view_place = Some(i); }
+                            if ui.button("View radar here").named(&format!("View radar at {}", marker.name)).clicked() {
+                                self.view_place = Some(i);
+                            }
                             if ui.button("Forecast details").clicked() { self.forecast_place = Some(i); }
                         });
                         ui.add_space(5.0);
@@ -267,7 +270,7 @@ impl MarkerWindow {
                     ui.add_space(5.0);
                     if ui.add_sized([ui.available_width(), 35.0], primary_button(
                         if self.adding { "Adding a place" } else { "+ Add a place" }
-                    )).clicked() {
+                    )).named("Add a place").clicked() {
                         if self.adding { self.adding = false; } else { self.open_add(); }
                     }
                     if self.adding {
@@ -276,14 +279,16 @@ impl MarkerWindow {
                             .corner_radius(10.0).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 ui.label(RichText::new("Name this place").size(11.0).color(MUTED));
-                                ui.add(egui::TextEdit::singleline(&mut self.new_name).hint_text("e.g. Family cabin").desired_width(ui.available_width()));
+                                let name = ui.add(egui::TextEdit::singleline(&mut self.new_name).hint_text("e.g. Family cabin").desired_width(ui.available_width()));
+                                crate::ui::a11y::record_target(&name, "Custom location name");
                                 ui.add_space(6.0);
                                 ui.label(RichText::new("Address or place").size(11.0).color(MUTED));
-                                ui.add(egui::TextEdit::singleline(&mut self.new_address).hint_text("City, address, or place").desired_width(ui.available_width()));
+                                let address = ui.add(egui::TextEdit::singleline(&mut self.new_address).hint_text("City, address, or place").desired_width(ui.available_width()));
+                                crate::ui::a11y::record_target(&address, "Custom location address");
                                 ui.add_space(8.0);
                                 icon_choices(ui, &mut self.new_icon);
                                 ui.add_space(8.0);
-                                if ui.add_sized([ui.available_width(), 32.0], primary_button("Save marker")).clicked() {
+                                if ui.add_sized([ui.available_width(), 32.0], primary_button("Save marker")).named("Save marker").clicked() {
                                     if self.new_address.trim().is_empty() {
                                         self.status = Some("Enter an address or place first.".into());
                                     } else if !self.searching {

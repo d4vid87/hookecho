@@ -12,12 +12,27 @@ struct Place {
     point: [f64; 2],
 }
 
+enum LocationChoice {
+    Search(Place),
+    Saved(String),
+}
+
+impl LocationChoice {
+    fn place(&self, markers: &[crate::settings::Marker]) -> Option<Place> {
+        match self {
+            Self::Search(place) => Some(place.clone()),
+            Self::Saved(id) => markers.iter().find(|marker| &marker.id == id && valid_point([marker.lon, marker.lat]))
+                .map(|marker| Place { label: marker.name.clone(), point: [marker.lon, marker.lat] }),
+        }
+    }
+}
+
 type SearchResults = Result<Vec<(String, String, f64, f64)>, String>;
 
 #[derive(Default)]
 pub(super) struct LeanWarnings {
     place: Option<Place>,
-    searched: Option<Place>,
+    choice: Option<LocationChoice>,
     query: String,
     search: Option<Receiver<SearchResults>>,
     results: Option<SearchResults>,
@@ -59,7 +74,7 @@ fn bulletin_motion(alert: &AlertInfo) -> Option<(&StormMotion, f32)> {
         .then_some((motion, (motion.deg + 180.0).rem_euclid(360.0)))
 }
 
-fn motion_summary(alert: &AlertInfo) -> String {
+pub(super) fn motion_summary(alert: &AlertInfo) -> String {
     match bulletin_motion(alert) {
         None => MOTION_MISSING.into(),
         Some((motion, _)) if motion.kt == 0.0 => "Reported stationary".into(),
@@ -119,6 +134,17 @@ impl HookEchoApp {
         self.lean_warnings.place.as_ref().map(|place| place.point)
     }
 
+    fn set_lean_location(&mut self, choice: Option<LocationChoice>) {
+        self.lean_warnings.choice = choice;
+        self.lean_warnings.watched = None;
+        self.lean_warnings.last_scope = None;
+        self.lean_warnings.last_check = None;
+    }
+
+    pub(super) fn select_lean_saved_location(&mut self, id: String) {
+        self.set_lean_location(Some(LocationChoice::Saved(id)));
+    }
+
     pub(super) fn lean_warning_feed_changed(&mut self) {
         self.lean_warnings.last_check = None;
     }
@@ -172,7 +198,8 @@ impl HookEchoApp {
             return;
         }
         state.last_check = Some(Instant::now());
-        state.place = state.searched.clone().or_else(|| self.chase_pos.map(|(lon, lat)| [lon, lat])
+        state.place = state.choice.as_ref().and_then(|choice| choice.place(&self.settings.markers))
+            .or_else(|| self.chase_pos.map(|(lon, lat)| [lon, lat])
             .filter(|point| valid_point(*point))
             .map(|point| Place { label: "Current location".into(), point }))
             .or_else(|| self.settings.markers.iter().find(|marker| marker.home && valid_point([marker.lon, marker.lat]))
@@ -311,16 +338,20 @@ impl HookEchoApp {
         ctx.request_repaint();
     }
 
-    pub(in crate::app) fn lean_warning_controls(&mut self, ui: &mut egui::Ui) {
-        if ui.button("Location").named("Location").clicked() {
+    pub(in crate::app) fn lean_warning_controls(&mut self, ui: &mut egui::Ui) -> bool {
+        let location = ui.button("Location").named("Location").clicked();
+        if location {
             self.lean_warnings.location_open = true;
         }
-        if ui.add_enabled(self.lean_primary_warning().is_some(), egui::Button::new("Warning details"))
-            .named("Warning details").clicked()
-        {
+        let custom = ui.button("Custom locations").named("Custom locations").clicked();
+        if custom { self.marker_window.open = true; }
+        let details = ui.add_enabled(self.lean_primary_warning().is_some(), egui::Button::new("Warning details"))
+            .named("Warning details").clicked();
+        if details {
             self.lean_warnings.selected = self.lean_primary_warning().map(AlertInfo::event_key);
             self.lean_warnings.details = true;
         }
+        location || custom || details
     }
 
     fn lean_location_dialog(&mut self, ctx: &egui::Context) {
@@ -369,18 +400,14 @@ impl HookEchoApp {
                 None => {}
             }
             if let Some(place) = selected.filter(|place| valid_point(place.point)) {
-                self.lean_warnings.searched = Some(place);
-                self.lean_warnings.watched = None;
-                self.lean_warnings.last_check = None;
+                self.set_lean_location(Some(LocationChoice::Search(place)));
             }
             close |= ui.button("Done").clicked();
         });
         self.lean_warnings.location_open = !(close || modal.should_close());
         self.mobile_occlusion.push(modal.response.rect);
         if locate {
-            self.lean_warnings.searched = None;
-            self.lean_warnings.watched = None;
-            self.lean_warnings.last_check = None;
+            self.set_lean_location(None);
             if self.gps_rx.is_none() || self.chase_pos.is_none() {
                 self.start_lean_location();
             }
@@ -529,7 +556,9 @@ impl HookEchoApp {
                 (world, rect.min + egui::vec2(x, y))
             }).filter(|(_, screen)| rect.contains(*screen))
         };
-        if let Some(place) = &self.lean_warnings.place {
+        // Saved locations already draw their own icon and name at these coordinates.
+        if let Some(place) = self.lean_warnings.place.as_ref().filter(|place|
+            !self.settings.markers.iter().any(|marker| place.point == [marker.lon, marker.lat])) {
             if let Some((_, position)) = to_screen(place.point) {
                 painter.circle_filled(position, 8.0, egui::Color32::from_rgb(14, 22, 36));
                 painter.circle_filled(position, 5.0, egui::Color32::from_rgb(81, 207, 255));
@@ -561,6 +590,21 @@ mod tests {
             "id": "test", "event": "Tornado Warning",
             "headline": "", "area": "", "description": "", "instruction": "",
         })).unwrap()
+    }
+
+    #[test]
+    fn saved_warning_place_tracks_edits_and_does_not_retarget_after_deletion() {
+        let marker: crate::settings::Marker = serde_json::from_value(serde_json::json!({
+            "id": "work", "name": "Office", "lon": -97.44, "lat": 35.22,
+        })).unwrap();
+        let choice = LocationChoice::Saved(marker.id.clone());
+        let mut places = vec![marker.clone(), crate::settings::Marker { id: "other".into(), ..marker }];
+        places[0].name = "Clinic".into();
+        places[0].lon = -97.6;
+        let place = choice.place(&places).unwrap();
+        assert_eq!((place.label.as_str(), place.point), ("Clinic", [-97.6, 35.22]));
+        places.remove(0);
+        assert!(choice.place(&places).is_none());
     }
 
     #[test]

@@ -5651,12 +5651,15 @@ pub struct HookEchoApp {
     volume3d_supported: bool,
 }
 
+const STORM_ANALYSIS_MOMENTS: [Moment; 4] = [
+    Moment::Reflectivity, Moment::Velocity, Moment::CorrelationCoefficient, Moment::DifferentialReflectivity,
+];
+
 /// Existing products arranged by analyst task. The preset changes panes only when selected.
 fn analyst_preset(preset: u8) -> Option<([Moment; 4], [Option<crate::render::FieldLayer>; 4])> {
     use crate::render::FieldLayer as F;
     Some(match preset {
-        0 => ([Moment::Reflectivity, Moment::Velocity, Moment::CorrelationCoefficient,
-            Moment::DifferentialReflectivity], [None; 4]),
+        0 => (STORM_ANALYSIS_MOMENTS, [None; 4]),
         1 => ([Moment::Reflectivity, Moment::DifferentialReflectivity,
             Moment::CorrelationCoefficient, Moment::SpecificDifferentialPhase],
             [Some(F::Mesh), None, None, None]),
@@ -7279,6 +7282,13 @@ impl HookEchoApp {
     fn fetch_overlays(&mut self, ctx: &egui::Context) {
         self.overlay_last_fetch = Some(Instant::now());
         self.fetch_alerts(ctx);
+        // Only fetch the SPC outlook the user has selected (off = day 0 fetches nothing).
+        if (1..=8).contains(&self.filters.outlook_day) {
+            self.spawn_overlay(
+                ctx,
+                OverlaySource::Outlook(self.filters.outlook_day, self.outlook_kind_for_day()),
+            );
+        }
         if LIGHTWEIGHT_VIEWER { return; }
         self.spawn_overlay(ctx, OverlaySource::Mds);
         self.spawn_overlay(ctx, OverlaySource::Watches);
@@ -7293,13 +7303,6 @@ impl HookEchoApp {
         }
         if (1..=5).contains(&self.filters.ero_day) && self.filters.ero_archive.is_none() {
             self.spawn_overlay(ctx, OverlaySource::Ero(self.filters.ero_day, None));
-        }
-        // Only fetch the SPC outlook the user has selected (off = day 0 fetches nothing).
-        if (1..=8).contains(&self.filters.outlook_day) {
-            self.spawn_overlay(
-                ctx,
-                OverlaySource::Outlook(self.filters.outlook_day, self.outlook_kind_for_day()),
-            );
         }
         if (1..=8).contains(&self.filters.fire_weather_day) {
             self.spawn_overlay(ctx, OverlaySource::FireWeather(self.filters.fire_weather_day, self.filters.fire_weather_kind));
@@ -8562,7 +8565,7 @@ impl HookEchoApp {
             return None;
         }
         // At national scale, reserve the rest of each warning polygon for opening its details.
-        let radius_sq = if self.lean_national_active() { 6.0_f32.powi(2) } else { tap_r2(16.0) };
+        let radius_sq = if self.lean_national_active() { 12.0_f32.powi(2) } else { tap_r2(16.0) };
         let hit = wxdata::sites::all()
             .filter(|s| self.settings.radar_site_marker_visible(wxdata::sites::network(s.id)))
             .filter(|s| {
@@ -8574,7 +8577,8 @@ impl HookEchoApp {
                 let p = egui::pos2(prect.left() + sx, prect.top() + sy);
                 let is_current = self.views[idx].site.as_deref() == Some(s.id);
                 to_screen_hit(s.longitude as f64, s.latitude as f64) <= radius_sq
-                    || (is_current && radar_site_pill(p, prect, true).contains(pos))
+                    || (is_current && if LIGHTWEIGHT_VIEWER { ivory_site_badge(p, prect) }
+                        else { radar_site_pill(p, prect, true) }.contains(pos))
             })
             .min_by(|a, b| {
                 to_screen_hit(a.longitude as f64, a.latitude as f64)
@@ -12195,9 +12199,17 @@ impl HookEchoApp {
             PaletteAction::Reload => self.trigger_reload(ctx),
             PaletteAction::InstantReplay => self.instant_replay(),
             PaletteAction::GoLive => {
-                let view = &mut self.views[self.active];
-                view.timeline.go_head();
-                view.pin_low_cut();
+                for (idx, view) in self.views.iter_mut().enumerate() {
+                    if idx == self.active || (LIGHTWEIGHT_VIEWER && self.link_times) {
+                        view.timeline.go_head();
+                        view.pin_low_cut();
+                        if LIGHTWEIGHT_VIEWER {
+                            view.recovery_cut = None;
+                            view.last_poll = None;
+                        }
+                    }
+                }
+                ctx.request_repaint();
             }
             PaletteAction::CopyViewLink => {
                 self.share_scene_link(self.current_scene_time_mode(), ctx);
@@ -15074,7 +15086,8 @@ impl HookEchoApp {
                     if self.settings.radar_feed != crate::settings::RadarFeed::Automatic || !pane.timeline.following {
                         continue;
                     }
-                    let retained = pane.volume.as_ref().filter(|_| pane.retained_station.is_none())
+                    let retained = pane.volume.as_ref().filter(|volume|
+                        pane.retained_station.is_none() && !wxdata::level3::is_base_frame(&volume.name))
                         .and_then(|volume| newest_radial_time(&volume.scan));
                     let success = matches!(*result, DataMsg::Volume { .. } | DataMsg::UpToDate { .. })
                         || matches!(result.as_ref(), DataMsg::Error { err, .. } if err.contains("missing coverage pattern"));
@@ -15182,11 +15195,13 @@ impl HookEchoApp {
                             || volume.name.rsplit_once('_').map(|(_, product)| product)
                                 != name.rsplit_once('_').map(|(_, product)| product)
                             || v.retained_station.is_some());
+                    let first_level2 = !wxdata::level3::is_base_frame(&name)
+                        && v.volume.as_ref().is_some_and(|volume| wxdata::level3::is_base_frame(&volume.name));
                     let recovered_fresh = LIGHTWEIGHT_VIEWER && v.timeline.following
                         && v.presented_time().is_none()
                         && v.displayed_time().is_none_or(|at| !wxdata::level3::base_time_is_fresh(Utc::now(), at))
                         && wxdata::level3::base_time_is_fresh(Utc::now(), time);
-                    if !(comparing || looping && selected_frame.is_none() && !first_base && !recovered_fresh) {
+                    if !(comparing || looping && selected_frame.is_none() && !first_base && !first_level2 && !recovered_fresh) {
                         let same_partial_scan = v.volume.as_ref().is_some_and(|volume| volume.name == name)
                             && v.tdwr_archive_retry.is_some_and(|(missing, _)| missing == missing_tdwr_products);
                         if same_partial_scan {
@@ -15263,6 +15278,7 @@ impl HookEchoApp {
                     ..
                 } => {
                     if self.settings.radar_feed != crate::settings::RadarFeed::Automatic
+                        || self.views[view].preview_base_product.is_some()
                         || self.views[view].feed_recovery.requested() != level2::Level2Provider::S3
                         || !live_update_is_current(self.live_stream.as_ref(), view, &site, gen)
                     {
@@ -15302,12 +15318,10 @@ impl HookEchoApp {
                         self.scan_cache.put(name.clone(), scan);
                     }
                     if let Some(pane) = self.views.get_mut(view).filter(|pane| pane.site.as_deref() == Some(site.as_str())) {
-                        let matches_product = match pane.preview_base_product {
-                            Some(Moment::Reflectivity) => name.ends_with("_N0B"),
-                            Some(Moment::Velocity) => name.ends_with("_N0G"),
-                            _ => false,
-                        };
-                        if matches_product && pane.timeline.following && (pane.volume.is_none() || pane.retained_station.is_some()) {
+                        let first_matching_base = pane.preview_base_product.is_some_and(|moment|
+                            wxdata::level3::is_base_frame_for(&name, moment) && (pane.retained_station.is_some()
+                                || pane.volume.as_ref().is_none_or(|volume| !wxdata::level3::is_base_frame_for(&volume.name, moment))));
+                        if first_matching_base && pane.timeline.following {
                             if let Some((scan, time)) = self.scan_cache.get(&name).cloned()
                                 .zip(Identifier::new(name.clone()).date_time())
                                 .filter(|(_, time)| wxdata::level3::base_time_is_fresh(Utc::now(), *time))
@@ -15338,6 +15352,9 @@ impl HookEchoApp {
                             (chrono::Utc::now() - volume.time).num_minutes() >= 10);
                         if v.fetch_failures >= 3 && stale && v.timeline.following
                             && self.settings.radar_feed != crate::settings::RadarFeed::Automatic
+                            && !(LIGHTWEIGHT_VIEWER && !self.analyst_open
+                                && self.settings.radar_data_level != crate::settings::RadarDataLevel::Auto)
+                            && !(LIGHTWEIGHT_VIEWER && self.analyst_open && self.link_times && view != self.active)
                             && wxdata::sites::is_nexrad(&site)
                         {
                             if let Some(next) = nearest_alternate_nexrad(&site) {
@@ -15654,8 +15671,8 @@ impl HookEchoApp {
                 }
             }
             if idx == self.active && self.analyst_open && self.link_cameras && self.views.len() == 4
-                && !self.views[idx].camera_placed {
-                // A restored workspace or deep link owns each pane's station independently.
+                && (LIGHTWEIGHT_VIEWER || !self.views[idx].camera_placed) {
+                // Lightweight Analysis compares one radar. Full workspaces may restore separate stations.
                 let site = self.views[idx].site.clone();
                 for view in &mut self.views { view.site = site.clone(); }
             }
@@ -15709,10 +15726,10 @@ impl HookEchoApp {
         // Advance playback (if playing) then reconcile the displayed volume with the timeline.
         let live_limit = self.live_loop_limit(idx);
         let wanted_window = self.views[idx].timeline
-            .requested_window(self.lightweight_loop_minutes(), self.settings.live_loop_frames)
+            .requested_window(self.settings.live_loop_minutes, self.settings.live_loop_frames)
             .clamp(1, live_limit);
         let station_playback = self.views[idx].site.as_deref().and_then(wxdata::sites::site_by_id).is_some();
-        let fill_minutes = self.lightweight_loop_minutes().is_some() || self.views[idx].timeline.quick_loop_active();
+        let fill_minutes = self.settings.live_loop_minutes.is_some() || self.views[idx].timeline.quick_loop_active();
         let ready = if (cfg!(target_arch = "wasm32") || fill_minutes) && self.views[idx].timeline.playing {
             cached_loop_tail(&self.views[idx].timeline.frames, wanted_window, |name| {
                 self.views[idx].has_decoded_frame(name) || self.scan_cache.contains(name)
@@ -15722,6 +15739,13 @@ impl HookEchoApp {
         };
         self.views[idx].timeline.end_hold = self.settings.playback_end_hold();
         let timeline = &mut self.views[idx].timeline;
+        if LIGHTWEIGHT_VIEWER {
+            let speed = self.settings.source_animation_speeds.get(crate::settings::AnimationSource::Radar);
+            if timeline.speed != speed {
+                timeline.speed = speed;
+                timeline.clear_station_pacing();
+            }
+        }
         timeline.starting_live_loop &= timeline.following && timeline.playing && !timeline.cut_playback;
         if !timeline.following || !station_playback {
             timeline.buffered_live_end = None;
@@ -16388,7 +16412,7 @@ impl HookEchoApp {
         };
         let live_limit = self.live_loop_limit(idx);
         let tl = &self.views[idx].timeline;
-        let window = tl.requested_window(self.lightweight_loop_minutes(), self.settings.live_loop_frames)
+        let window = tl.requested_window(self.settings.live_loop_minutes, self.settings.live_loop_frames)
             .clamp(1, live_limit);
         let start = tl.frames.len().saturating_sub(window);
         let tail: Vec<Identifier> = tl.frames[start..].iter().rev().cloned().collect();
@@ -20818,6 +20842,26 @@ impl HookEchoApp {
                     _ if focused => egui::Color32::from_rgb(121, 198, 252),
                     _ => egui::Color32::from_rgb(31, 108, 212),
                 };
+                if LIGHTWEIGHT_VIEWER {
+                    if selected && scan_boundary_site != Some(s.id) {
+                        for stroke in [
+                            egui::Stroke::new(6.5, egui::Color32::from_rgb(11, 16, 23)),
+                            egui::Stroke::new(3.0, egui::Color32::from_rgb(245, 232, 205)),
+                        ] {
+                            painter.circle_stroke(p, 83.0, stroke);
+                        }
+                    }
+                    paint_ivory_site(&painter, p, prominent, selected, availability, color);
+                    if selected || focused {
+                        let badge = ivory_site_badge(p, prect);
+                        let ink = egui::Color32::from_rgb(253, 245, 229);
+                        painter.rect(badge, 4, egui::Color32::from_rgb(21, 26, 32),
+                            egui::Stroke::new(1.0, egui::Color32::from_rgb(130, 131, 120)), egui::StrokeKind::Inside);
+                        painter.text(badge.center(), egui::Align2::CENTER_CENTER, s.id,
+                            egui::FontId::monospace(12.0), ink);
+                    }
+                    continue;
+                }
                 if focused {
                     let target = radar_site_pill(p, prect, selected);
                     paint_radar_site_focus(&painter, p, s.id, target, color, scan_boundary_site != Some(s.id));
@@ -24903,6 +24947,35 @@ fn radar_site_pill(site: egui::Pos2, map: egui::Rect, selected: bool) -> egui::R
     egui::Rect::from_min_size(site + egui::vec2(12.0, dy), egui::vec2(78.0, 28.0))
 }
 
+fn ivory_site_badge(site: egui::Pos2, map: egui::Rect) -> egui::Rect {
+    let right = site.x + 15.0 + 50.0 <= map.right();
+    let x = if right { site.x + 40.0 } else { site.x - 40.0 };
+    let y = site.y.clamp(map.top() + 10.0, (map.bottom() - 10.0).max(map.top() + 10.0));
+    egui::Rect::from_center_size(egui::pos2(x, y), egui::vec2(50.0, 20.0))
+}
+
+fn paint_ivory_site(
+    painter: &egui::Painter, site: egui::Pos2, prominent: bool, selected: bool,
+    availability: wxdata::radar_status::Availability, status: egui::Color32,
+) {
+    use egui::{Color32, Shape, Stroke, vec2};
+    use wxdata::radar_status::Availability;
+    let radius = if selected { 11.0 } else if prominent { 7.0 } else { 4.2 };
+    let points = |r: f32| vec![site + vec2(0.0, -r), site + vec2(r, 0.0),
+        site + vec2(0.0, r), site + vec2(-r, 0.0)];
+    let ivory = Color32::from_rgb(244, 236, 219);
+    let dark = Color32::from_rgb(21, 26, 32);
+    let outline = if prominent { ivory } else { Color32::from_rgb(174, 171, 159) };
+    painter.add(Shape::convex_polygon(points(radius + 1.8), dark, Stroke::NONE));
+    painter.add(Shape::convex_polygon(points(radius),
+        if selected { ivory } else { dark }, Stroke::new(if prominent { 1.6 } else { 1.15 }, outline)));
+    let degraded = matches!(availability, Availability::Delayed | Availability::Stale | Availability::NotOperating);
+    if selected || degraded {
+        painter.add(Shape::convex_polygon(points(if selected { 3.3 } else { 2.0 }),
+            if degraded { status } else { dark }, Stroke::NONE));
+    }
+}
+
 /// Every radar site with its world-space position, projected once.
 ///
 /// The table is static and the projection is a `ln(tan(...))` per site; ~350 of them ran every
@@ -26456,7 +26529,7 @@ impl eframe::App for HookEchoApp {
                     crate::settings::RuleTrigger::GlmFed | crate::settings::RuleTrigger::GlmJump
                 )
         });
-        let storm_glm = self.storm_inspector.has_selection()
+        let storm_glm = self.storm_inspector.has_selected_cell()
             && DisplayedOverlayFrame::warnings(&self.views[self.active]) == DisplayedOverlayFrame::Live;
         if storm_glm { ctx.request_repaint_after(Duration::from_secs(20)); }
         if (self.show_glm || glm_fed_on || glm_rule_armed || storm_glm)
@@ -27325,6 +27398,10 @@ impl eframe::App for HookEchoApp {
         if let Some(index) = self.marker_window.view_place.take() {
             if let Some(marker) = self.settings.markers.get(index) {
                 let (lon, lat) = (marker.lon, marker.lat);
+                if LIGHTWEIGHT_VIEWER {
+                    self.select_lean_saved_location(marker.id.clone());
+                    if self.lean_national_active() || self.analyst_open { self.open_lean_radar(ctx); }
+                }
                 if let Some(site) = crate::geo::nearest_site_id(lon, lat) {
                     if self.worldwide_view() { self.set_basemap(crate::tiles::BasemapStyle::Dark); }
                     self.goto_view(&site, lon, lat, 9.0, None);

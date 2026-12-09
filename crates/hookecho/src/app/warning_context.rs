@@ -14,7 +14,15 @@ pub(super) struct WarningContext {
     counties: CountyLookup,
     report: Option<ReportDetail>,
     impact: Option<warning_impact::ImpactRequest>,
+    impact_coverage: Option<ImpactCoverage>,
     impact_focus: Option<[f64; 2]>,
+}
+
+struct ImpactCoverage {
+    revision: (String, Option<DateTime<Utc>>),
+    live: bool,
+    generation: u64,
+    available: bool,
 }
 
 struct RevisionChanges {
@@ -436,6 +444,20 @@ impl HookEchoApp {
             self.warning_context.changes = None;
         }
         let mut out = ui::warning_window::BulletinContext::default();
+        if card.is_warning() && !ended && !card.archive_ended() {
+            let key = revision_key(&card);
+            let generation = if live { self.overlay_gen } else { self.archive_warning_generation };
+            if let Some(cached) = self.warning_context.impact_coverage.as_ref().filter(|cache|
+                cache.revision == key && cache.live == live && cache.generation == generation)
+            {
+                out.impact_available = cached.available;
+            } else {
+                out.impact_available = warning_impact::covers(&self.context_footprint(&card, live));
+                self.warning_context.impact_coverage = Some(ImpactCoverage {
+                    revision: key, live, generation, available: out.impact_available,
+                });
+            }
+        }
         if let Some(impact) = &mut self.warning_context.impact {
             if let Some(receiver) = &impact.receiver {
                 match receiver.try_recv() {

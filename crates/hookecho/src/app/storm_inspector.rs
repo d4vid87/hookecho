@@ -238,6 +238,10 @@ impl StormInspector {
         self.selection.is_some()
     }
 
+    pub(super) fn has_selected_cell(&self) -> bool {
+        self.selection.as_ref().is_some_and(|selection| matches!(selection.source, Source::Cell { .. }))
+    }
+
     pub(super) fn is_picking(&self, pane: usize) -> bool {
         self.picking
             && self
@@ -900,7 +904,7 @@ impl HookEchoApp {
             .or(storm_point);
         let mut slot_action = None;
         let mut full_bulletin = false;
-        let mut browse_cameras = self.storm_inspector.camera_focus.is_some();
+        let mut browse_cameras = cell.is_some() && self.storm_inspector.camera_focus.is_some();
         let mut capture_requests = Vec::new();
         let mut camera_action = None;
         let mut neighbor_action = None;
@@ -993,8 +997,39 @@ impl HookEchoApp {
                         }
                     });
                 });
+                if warning_selection && !picking && picked.is_none() {
+                    if let Some(info) = warning.and_then(|feature| feature.alert.as_ref()) {
+                        egui::ScrollArea::vertical()
+                            .id_salt(("warning_summary", &info.id))
+                            .max_height((max_height - 2.0 * row).max(row))
+                            .show(ui, |ui| {
+                                ui.label(if info.area.trim().is_empty() { "Affected area unavailable" } else { &info.area });
+                                if let Some(expires) = info.expires {
+                                    ui.label(format!("Expires {}", crate::timefmt::fmt_date_clock(expires, tz)));
+                                } else {
+                                    ui.weak("Expiration unavailable");
+                                }
+                                if info.motion.is_some() || matches!(info.event.as_str(), "Tornado Warning" | "Severe Thunderstorm Warning") {
+                                    ui.label(super::lean_warnings::motion_summary(info));
+                                }
+                                if let Some(detection) = &info.tornado_detection {
+                                    ui.label(format!("Detection · {}", detection.replace('_', " ")));
+                                }
+                                if let Some(threat) = &info.damage_threat {
+                                    ui.label(format!("Damage threat · {}", threat.replace('_', " ")));
+                                }
+                            });
+                        full_bulletin = ui.add(egui::Button::new("Open full bulletin")
+                            .min_size(egui::vec2(0.0, row)))
+                            .named("Open full bulletin").clicked();
+                    } else {
+                        ui.weak(self.archive_warning_notice(overlay.key.frame)
+                            .unwrap_or("This warning is not active on the displayed scan."));
+                    }
+                    return;
+                }
                 let can_browse =
-                    !picking && camera_point.is_some() && (warning.is_some() || cell.is_some());
+                    !picking && camera_point.is_some() && cell.is_some();
                 if can_browse {
                     let label = if browse_cameras {
                         "Back to storm"
@@ -1094,7 +1129,7 @@ impl HookEchoApp {
                             }
                             return;
                         }
-                        if !picking {
+                        if !picking && cell.is_some() {
                             if let Some([lon, lat]) = storm_point {
                                 use wxdata::glm::GlmRate;
                                 if live {
@@ -1149,28 +1184,6 @@ impl HookEchoApp {
                                     egui::Button::new("Choose another point"),
                                 )
                                 .clicked();
-                        } else if let Some(info) =
-                            warning.and_then(|feature| feature.alert.as_ref())
-                        {
-                            if !info.area.trim().is_empty() {
-                                ui.label(&info.area);
-                            }
-                            if let Some(expires) = info.expires {
-                                ui.label(format!(
-                                    "Until {}",
-                                    crate::timefmt::fmt_date_clock(expires, tz)
-                                ));
-                            }
-                            if let Some(detection) = &info.tornado_detection {
-                                ui.label(detection.replace('_', " "));
-                            }
-                            full_bulletin = ui
-                                .add(
-                                    egui::Button::new("Open full bulletin")
-                                        .min_size(egui::vec2(0.0, row)),
-                                )
-                                .named("Open full bulletin")
-                                .clicked();
                         } else if let Some(cell) = cell {
                             ui.small(format!(
                                 "Cell {} · Radar storm-cell tracking (SCIT)",
@@ -1211,14 +1224,9 @@ impl HookEchoApp {
                                 cell_details = Some(cell.clone());
                             }
                         } else {
-                            ui.weak(if warning_selection {
-                                self.archive_warning_notice(overlay.key.frame)
-                                    .unwrap_or("This warning is not active on the displayed scan.")
-                            } else {
-                                "This storm cell is unavailable at the displayed scan."
-                            });
+                            ui.weak("This storm cell is unavailable at the displayed scan.");
                         }
-                        if !picking && (warning.is_some() || cell.is_some()) {
+                        if !picking && cell.is_some() {
                             ui.separator();
                             ui.horizontal_wrapped(|ui| {
                                 for (index, slot) in self.storm_inspector.slots.iter().enumerate() {

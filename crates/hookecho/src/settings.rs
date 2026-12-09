@@ -70,6 +70,25 @@ impl SourceAnimationSpeeds {
     }
 }
 
+/// Data level for the lightweight viewer's live NEXRAD base products.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum RadarDataLevel {
+    #[default]
+    Auto,
+    LevelII,
+    LevelIII,
+}
+
+impl RadarDataLevel {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Auto",
+            Self::LevelII => "Level II",
+            Self::LevelIII => "Level III",
+        }
+    }
+}
+
 /// Which public Level II feed supplies the live radar pane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum RadarFeed {
@@ -247,6 +266,10 @@ fn default_volume() -> f32 {
 pub(crate) fn default_live_loop_frames() -> usize {
     14
 }
+fn default_live_loop_minutes() -> Option<u16> {
+    cfg!(feature = "lightweight-viewer").then_some(15)
+}
+
 fn default_web_radar_memory_mib() -> usize {
     384
 }
@@ -261,6 +284,10 @@ fn browser_radar_memory_defaults_and_roundtrips() {
     let loaded = Settings::from_json_lossy(&serde_json::to_string(&saved).unwrap());
     assert_eq!(loaded.web_radar_memory_mib, 768);
     assert_eq!(loaded.live_loop_frames, 21);
+    assert_eq!(legacy.live_loop_minutes, default_live_loop_minutes());
+    let by_count = Settings { live_loop_minutes: None, ..saved };
+    let loaded = Settings::from_json_lossy(&serde_json::to_string(&by_count).unwrap());
+    assert_eq!((loaded.live_loop_minutes, loaded.live_loop_frames), (None, 21));
 }
 
 /// Where the desktop window was last time. Size only, not position: a saved position is wrong the
@@ -287,6 +314,7 @@ pub struct Settings {
     pub poll_interval_secs: u64,
     /// Manual fallback when the low-latency chunk feed is unreliable.
     pub radar_feed: RadarFeed,
+    pub radar_data_level: RadarDataLevel,
     pub theme: Theme,
     /// Desktop Radar Zeta layout; compact phone layouts use their responsive UI.
     pub radar_workspace: bool,
@@ -689,7 +717,7 @@ pub struct Settings {
     #[serde(default = "default_live_loop_frames")]
     pub live_loop_frames: usize,
     /// If selected, measure the live window in weather minutes before applying the frame budget.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default = "default_live_loop_minutes")]
     pub live_loop_minutes: Option<u16>,
     /// Browser encoded radar payload budget; runtime clamps imported values to 192–768 MiB.
     #[serde(default = "default_web_radar_memory_mib")]
@@ -1475,6 +1503,7 @@ impl Default for Settings {
             etop_dbz: default_etop_dbz(),
             poll_interval_secs: 30,
             radar_feed: RadarFeed::default(),
+            radar_data_level: RadarDataLevel::default(),
             theme: Theme::Dark,
             radar_workspace: true,
             show_tdwr_sites: true,
@@ -1589,7 +1618,7 @@ impl Default for Settings {
             emergency_sound: default_emergency_sound(),
             alert_volume: default_volume(),
             live_loop_frames: default_live_loop_frames(),
-            live_loop_minutes: None,
+            live_loop_minutes: default_live_loop_minutes(),
             web_radar_memory_mib: default_web_radar_memory_mib(),
             basemap: String::new(),
             overlays_on: None,
@@ -2447,6 +2476,7 @@ mod tests {
             accent: Some([255, 0, 128]),
             poll_interval_secs: 45,
             radar_feed: RadarFeed::Iem,
+            radar_data_level: RadarDataLevel::LevelIII,
             beam_height_msl: true,
             beam_height_meters: true,
             theme: Theme::Synthwave,
@@ -2784,6 +2814,7 @@ mod tests {
         assert_eq!(s.default_site, "KDMX");
         assert_eq!(s.poll_interval_secs, 30, "missing field defaults");
         assert_eq!(s.radar_feed, RadarFeed::Automatic, "older settings keep live-first behavior");
+        assert_eq!(s.radar_data_level, RadarDataLevel::Auto);
         assert!(!s.android_vibration_only);
     }
 

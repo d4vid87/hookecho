@@ -115,12 +115,21 @@ fn footprint_bounds(features: &[GeoFeature]) -> Result<Bounds, &'static str> {
         .reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]).ok_or(NO_FOOTPRINT)
 }
 
-fn query(features: &[GeoFeature], bounds: Bounds, data: &Bundle) -> Result<Query, &'static str> {
-    if !overlaps(bounds, data.bounds) { return Err(OUTSIDE); }
+pub(super) fn covers(features: &[GeoFeature]) -> bool {
+    footprint_bounds(features).is_ok_and(|bounds| overlaps(bounds, PILOT_BOUNDS))
+        && !clip_footprint(features, PILOT_BOUNDS).2.is_empty()
+}
+
+fn clip_footprint(features: &[GeoFeature], [w, s, e, n]: Bounds) -> (Shapes, Shapes, Shapes) {
     let warning = features.iter().flat_map(|feature| projected(std::slice::from_ref(&feature.rings))).collect::<Shapes>();
-    let [w, s, e, n] = data.bounds;
     let region = projected(&[vec![vec![[w, s], [e, s], [e, n], [w, n], [w, s]]]]);
     let footprint = warning.overlay(&region, OverlayRule::Intersect, FillRule::NonZero);
+    (warning, region, footprint)
+}
+
+fn query(features: &[GeoFeature], bounds: Bounds, data: &Bundle) -> Result<Query, &'static str> {
+    if !overlaps(bounds, data.bounds) { return Err(OUTSIDE); }
+    let (warning, region, footprint) = clip_footprint(features, data.bounds);
     if footprint.is_empty() { return Err(OUTSIDE); }
     let partial = !warning.overlay(&region, OverlayRule::Difference, FillRule::NonZero).is_empty();
     let listed = |sites: &[Facility]| -> Vec<_> {

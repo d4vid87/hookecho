@@ -14,22 +14,54 @@ const warning = {
 const json = value => ({status: 200, contentType: 'application/geo+json', body: JSON.stringify(value)});
 const sites = {KINX: [-95.5647, 36.1750], KTLX: [-97.2778, 35.3331], KFWS: [-97.3031, 32.5731]};
 
-// In the first pane, the central map starts after the navigation's bottom margin and panel inset.
+// The floating controls leave the central panel's map inset at eight points.
 // Use the rendered camera, since a warning or station handoff can move it before the next tap.
 async function mapPoint(page, [lon, lat]) {
   return page.evaluate(([lon, lat]) => {
     const frames = globalThis.__hookechoMapTrace.frames;
     const [, , , zoom, centerX, centerY, width, height] = frames.findLast(frame => frame[1] === 0);
-    const nav = globalThis.__hookechoUiTargets.controls['Local radar'][0];
+    const controls = globalThis.__hookechoUiTargets.controls['Map controls'][0];
     const canvas = document.getElementById('hookecho');
     const rect = canvas.getBoundingClientRect();
     const worldHeight = 0.5 - Math.asinh(Math.tan(lat * Math.PI / 180)) / (2 * Math.PI);
     const scale = 256 * 2 ** zoom;
     const x = 8 + width / 2 + ((lon + 180) / 360 - centerX) * scale;
-    const y = nav.y + nav.h + 14 + height / 2 + (worldHeight - centerY) * scale;
-    return {x: rect.left + x * nav.scale * rect.width / canvas.width,
-      y: rect.top + y * nav.scale * rect.height / canvas.height};
+    const y = 8 + height / 2 + (worldHeight - centerY) * scale;
+    return {x: rect.left + x * controls.scale * rect.width / canvas.width,
+      y: rect.top + y * controls.scale * rect.height / canvas.height};
   }, [lon, lat]);
+}
+
+// Drive the lower-right pane so linking is tested from a follower as well as on first entry.
+async function zoomAnalysis(page, phone, direction) {
+  const {width, height} = page.viewport();
+  const x = Math.round(width * 0.8), y = Math.round(height * 0.65);
+  const initial = await page.evaluate(() => readTestScene().workspace.panes[3].zoom);
+  if (phone) {
+    const session = await page.createCDPSession();
+    const fingers = spread => [{x: x - spread, y, id: 1}, {x: x + spread, y, id: 2}];
+    try {
+      const start = direction > 0 ? 15 : 36;
+      await session.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: fingers(start).slice(0, 1)});
+      await session.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: fingers(start)});
+      for (let step = 1; step <= 3; step++) {
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+        await session.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: fingers(start + direction * step * 7)});
+      }
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      await session.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+    } finally {
+      await session.detach();
+    }
+  } else {
+    await page.mouse.move(x, y);
+    await page.mouse.wheel({deltaY: -direction * 180});
+  }
+  await page.waitForFunction((initial, direction) => {
+    const {panes, active} = readTestScene().workspace;
+    return active === 3 && (panes[3].zoom - initial) * direction > 0.03
+      && panes.every(pane => pane.zoom === panes[3].zoom && pane.lon === panes[3].lon && pane.lat === panes[3].lat);
+  }, {timeout: 15000}, initial, direction);
 }
 
 const browser = await puppeteer.launch({headless: true, executablePath: process.env.CHROME_BIN,
@@ -63,7 +95,7 @@ try {
           radarRequests.push(decodeURIComponent(url.href));
         }
       });
-      await fixtureRadar(page, {emptyOverlays: true, vector: true, loopFrames: true,
+      await fixtureRadar(page, {emptyOverlays: true, vector: true, loopFrames: true, outlooks: true,
         // The canned listing cannot decode a current Level III scan. Hold it while the
         // test confirms the site handoff, before the feed recovery can pick a nearby site.
         networkState: {delayLevel3BaseListingMs: 2500},
@@ -80,6 +112,15 @@ try {
       const tap = (x, y) => phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
       const click = async name => { const {x, y} = await targetPoint(page, name); await tap(x, y); };
       const where = async (fn, ...args) => page.waitForFunction(fn, {timeout: 30000}, ...args);
+      const drawer = async open => {
+        await click('Map controls');
+        await where(open => Boolean(globalThis.__hookechoUiTargets.controls['Local radar']) === open, open);
+      };
+      const mode = async name => {
+        await drawer(true);
+        await click(name);
+        await where(() => !globalThis.__hookechoUiTargets.controls['Local radar']);
+      };
       const tapMap = async coords => { const {x, y} = await mapPoint(page, coords); await tap(x, y); };
       const selectSite = async (site, panes) => {
         const before = radarRequests.length;
@@ -99,33 +140,140 @@ try {
       const url = new URL(base);
       url.hash = 'goto=KTLX,-97.51,35.47,8';
       await page.goto(url.href, {waitUntil: 'domcontentloaded'});
-      await targetPoint(page, 'Local radar');
+      await targetPoint(page, 'Open weather alerts');
+      await targetPoint(page, 'Show velocity');
+      assert.equal(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Local radar'])), false);
+      await click('Open weather alerts');
+      await targetPoint(page, 'Close alert panel');
+      if (phone) {
+        assert.equal(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Map controls'])), false);
+      }
+      await click('Close alert panel');
+      await where(() => !globalThis.__hookechoUiTargets.controls['Close alert panel']);
+      await drawer(true);
       await targetPoint(page, 'Warning details');
+      await targetPoint(page, 'Custom locations');
+      for (const [button, level] of [['Use Level II radar', 'LevelII'], ['Use Level III radar', 'LevelIII'], ['Automatic radar source', 'Auto']]) {
+        await click(button);
+        await where(level => JSON.parse(localStorage.getItem('hookecho-settings')).radar_data_level === level, level);
+      }
+      await click('Frames');
+      const playback = await targetPoint(page, 'Frames');
+      if (phone) {
+        await page.touchscreen.touchStart(playback.x, playback.y);
+        for (const distance of [40, 80, 120, 160]) {
+          await page.touchscreen.touchMove(playback.x, playback.y - distance);
+          await page.evaluate(() => new Promise(requestAnimationFrame));
+        }
+        await page.touchscreen.touchEnd();
+      } else {
+        await page.mouse.move(playback.x, playback.y);
+        await page.mouse.wheel({deltaY: 170});
+      }
+      for (const slider of ['Frame count', 'Playback speed', 'Hold newest scan']) {
+        await targetPoint(page, slider);
+      }
+      await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).live_loop_minutes === null);
+      await click('30 min');
+      await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).live_loop_minutes === 30);
+      await click('15 min');
+      await drawer(false);
       await where(() => readTestScene()?.workspace.panes.length === 1);
       console.log(phone ? 'phone opens local radar' : 'desktop opens local radar');
-      await click('Analysis mode');
+      for (const on of [true, false]) {
+        await click('MRMS mosaic');
+        await where(on => readTestScene().workspace.panes[0].fields_on.includes('mrms.composite-reflectivity') === on, on);
+      }
+      const expectDay = day => where(day => readTestScene().filters.outlook_day === day, day);
+      for (const day of [1, 2, 3]) {
+        if (day !== 1) await click('SPC outlook day');
+        await Promise.all([
+          page.waitForResponse(response => new URL(response.url()).pathname.endsWith(`/day${day}otlk_cat.lyr.geojson`) && response.ok()),
+          click(day === 1 ? 'SPC Outlook' : `SPC outlook Day ${day}`),
+        ]);
+        await expectDay(day);
+        if (day === 1 && !phone) {
+          const toggle = await targetPoint(page, 'SPC Outlook');
+          const picker = await targetPoint(page, 'SPC outlook day');
+          assert(Math.abs(toggle.y - picker.y) < 2, 'the SPC controls share one toolbar row on desktop');
+        }
+      }
+      await click('SPC Outlook');
+      await expectDay(0);
+      await click('SPC Outlook');
+      await expectDay(3);
+      await click('SPC outlook day');
+      await click('SPC outlook Day 1');
+      await expectDay(1);
+      await click('SPC Outlook');
+      await expectDay(0);
+      console.log('local MRMS toggles and SPC loads Days 1–3, remembers the day, and turns off in one tap');
+      const localStation = await page.evaluate(() => readTestScene().workspace.panes[0].site);
+      await mode('Analysis mode');
+      await where(site => {
+        const scene = readTestScene(), view = scene?.workspace;
+        const products = ['Reflectivity', 'Velocity', 'CorrelationCoefficient', 'DifferentialReflectivity'];
+        return view?.panes.length === 4 && view.link_cameras && view.link_times && scene.lock_source_frame
+          && view.panes.every((pane, index) => pane.moment === products[index] && pane.site === site && !pane.srv
+            && globalThis.__hookechoMapTrace?.frames.some(frame => frame[1] === index));
+      }, localStation);
+      const previous = await targetPoint(page, 'Previous scan in linked panes');
+      const play = await targetPoint(page, 'Play radar loop');
+      const next = await targetPoint(page, 'Next scan in linked panes');
+      assert(previous.x < play.x && play.x < next.x, 'The Analysis toolbar puts Play between the scan-step buttons');
+      await click('Play radar loop');
+      await targetPoint(page, 'Pause radar loop');
+      await click('Pause radar loop');
+      await targetPoint(page, 'Play radar loop');
+      await zoomAnalysis(page, phone, 1);
+      await zoomAnalysis(page, phone, -1);
+      await click('Previous scan in linked panes');
       await where(() => {
-        const view = readTestScene()?.workspace;
-        return view?.panes.length === 2 && view.link_cameras && view.link_times
-          && view.panes[0].moment === 'Velocity' && view.panes[1].moment === 'Reflectivity'
-          && globalThis.__hookechoMapTrace?.frames.some(frame => frame[1] === 1);
+        const scene = readTestScene();
+        // Radial acquisition times can differ within one volume. The fixture contains
+        // reflectivity and the dual-pol moments, but no velocity sweep.
+        const sources = scene?.radar_sources;
+        return scene?.time_mode === 'exact' && sources?.[0]?.object
+          && [2, 3].every(i => sources[i]?.object === sources[0].object);
       });
-      console.log('both linked panes rendered');
-      await new Promise(resolve => setTimeout(resolve, 500));
-      await click('Swap correlation coefficient');
-      await where(() => readTestScene()?.workspace.panes[1]?.moment === 'CorrelationCoefficient');
-      console.log('swapped second pane to correlation coefficient');
-      await targetPoint(page, 'Previous scan in both panes');
-      await click('Previous scan in both panes');
-      await where(() => readTestScene()?.time_mode === 'exact');
       console.log('stepped the linked timeline');
-      await click('National Overview');
+      const {width, height} = page.viewport();
+      const x = Math.round(width * 0.25), y = Math.round(height * 0.65);
+      const initialLon = await page.evaluate(() => readTestScene().workspace.panes[2].lon);
+      const afterPaint = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      if (phone) {
+        await page.touchscreen.touchStart(x, y);
+        await afterPaint();
+        for (const offset of [16, 32, 48]) {
+          await page.touchscreen.touchMove(x + offset, y);
+          await afterPaint();
+        }
+        await page.touchscreen.touchEnd();
+      } else {
+        await page.mouse.move(x, y);
+        await afterPaint();
+        await page.mouse.down();
+        await afterPaint();
+        for (const offset of [16, 32, 48]) {
+          await page.mouse.move(x + offset, y);
+          await afterPaint();
+        }
+        await page.mouse.up();
+      }
+      await where(lon => {
+        const {panes, active} = readTestScene().workspace;
+        return active === 2 && Math.abs(lon - panes[2].lon) > 0.001
+          && panes.every(p => p.lon === panes[2].lon && p.lat === panes[2].lat && p.zoom === panes[2].zoom);
+      }, initialLon);
+      console.log('four storm products follow the same center and zoom through drags and zooms');
+      await mode('National Overview');
       await where(() => {
         const view = readTestScene()?.workspace;
         return view?.panes.length === 1 && view.panes[0].show_radar === false && view.panes[0].fields_on.includes('mrms.composite-reflectivity')
+          && view.overlays_on.includes('Fronts')
           && readTestScene()?.filters.outlook_day === 0;
       });
-      console.log('national MRMS mode without outlooks');
+      console.log('national MRMS has surface analysis and starts with outlooks off');
       // Pick a point inside the synthetic warning, well away from any radar marker.
       await tapMap([-92.4, 40.1]);
       await where(() => {
@@ -137,11 +285,11 @@ try {
       await selectSite('KINX', 1);
       console.log('local map marker switches the live radar');
       if (!phone) {
-        await click('Analysis mode');
-        await where(() => readTestScene()?.workspace.panes.length === 2);
-        await selectSite('KTLX', 2);
-        console.log('Analysis map marker switches both linked radars');
-        await click('National Overview');
+        await mode('Analysis mode');
+        await where(() => readTestScene()?.workspace.panes.length === 4);
+        await selectSite('KTLX', 4);
+        console.log('Analysis map marker switches all four linked radars');
+        await mode('National Overview');
         await where(() => {
           const pane = readTestScene()?.workspace.panes[0];
           const lastMap = globalThis.__hookechoMapTrace?.frames.findLast(frame => frame[1] === 0);
@@ -150,6 +298,23 @@ try {
         await selectSite('KFWS', 1);
         console.log('national map marker opens the selected live radar');
       }
+      await page.evaluate(() => { location.hash = 'goto=KTLX,-97.6,35.35,8,2013-05-20T20:38:33Z,bm:highway-spine'; });
+      await where(() => readTestScene()?.time_mode === 'exact');
+      await targetPoint(page, 'Go live');
+      await tapMap([-98.4, 35.1]);
+      assert.equal(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Recent rainfall'])), false);
+      const position = await page.evaluate(() => {
+        const pane = readTestScene().workspace.panes[0];
+        return [pane.site, pane.lon, pane.lat, pane.zoom];
+      });
+      await click('Go live');
+      await where(() => readTestScene()?.time_mode === 'live' && !globalThis.__hookechoUiTargets.controls['Go live']);
+      const livePosition = await page.evaluate(() => {
+        const pane = readTestScene().workspace.panes[0];
+        return [pane.site, pane.lon, pane.lat, pane.zoom];
+      });
+      assert.deepEqual(livePosition, position);
+      console.log('archive returns to live without moving the map and ordinary taps open no point comparison');
       assert(mrmsRequests > 0, 'national mode requested the MRMS mosaic');
       assert.deepEqual(errors, []);
     } finally {

@@ -32,6 +32,10 @@ impl WarnCard {
         self.kind == FeatureKind::Warning && self.info.event == "Tornado Warning"
     }
 
+    pub(crate) fn is_warning(&self) -> bool {
+        self.kind == FeatureKind::Warning
+    }
+
     pub(crate) fn is_watch(&self) -> bool {
         matches!(self.kind, FeatureKind::Watch | FeatureKind::WatchBox)
     }
@@ -127,6 +131,7 @@ pub(crate) struct BulletinContext {
     pub remaining_notice: Option<String>,
     pub changes_on: bool,
     pub change_lines: Vec<String>,
+    pub impact_available: bool,
     pub impact_pending: bool,
     pub impact: Option<Result<std::sync::Arc<crate::app::warning_impact::Exposure>, &'static str>>,
 }
@@ -529,7 +534,7 @@ fn content(ui: &mut Ui, popup: &mut WarningPopup, tz: Option<Tz>, context: &Bull
                         action = MarginAction::Close;
                     }
                     if ui
-                        .add_sized([0.0, minimum], egui::Button::new("‹ All alerts"))
+                        .add(egui::Button::new("‹ All alerts").min_size(egui::vec2(0.0, minimum)))
                         .named("All alerts")
                         .clicked()
                     {
@@ -582,11 +587,48 @@ fn content(ui: &mut Ui, popup: &mut WarningPopup, tz: Option<Tz>, context: &Bull
         }
         let has_text = card.archive.is_none()
             && (!card.info.description.trim().is_empty() || !card.info.instruction.trim().is_empty());
-        let footer = minimum + 20.0;
-        let height = (available.y - (ui.cursor().top() - ui.max_rect().top()) - footer).max(0.0);
+        egui::Panel::bottom("map_margin_bulletin_actions")
+            .frame(Frame::new().fill(band_fill(ui)).inner_margin(Margin::symmetric(inset, 7)))
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if let Some(bounds) = card.bounds {
+                        if ui
+                            .add(egui::Button::new(format!("{} Show on map", ph::MAP_PIN))
+                                .min_size(egui::vec2(0.0, minimum)))
+                            .named("Show on map")
+                            .clicked()
+                        {
+                            action = MarginAction::ShowArea(bounds);
+                        }
+                    }
+                    let label = if reading {
+                        "Stop reading"
+                    } else {
+                        "Read aloud"
+                    };
+                    if has_text
+                        && ui
+                            .add(egui::Button::new(format!("{} {label}", ph::SPEAKER_HIGH))
+                                .min_size(egui::vec2(0.0, minimum)))
+                            .named(label)
+                            .clicked()
+                    {
+                        if reading {
+                            crate::speech::stop_bulletin();
+                        } else {
+                            crate::speech::read_bulletin(format!(
+                                "{}. {}. {}\n{}",
+                                card.info.event,
+                                card.info.area,
+                                card.info.description,
+                                card.info.instruction
+                            ));
+                        }
+                    }
+                });
+            });
         egui::ScrollArea::vertical()
             .id_salt((&card.info.id, "map_margin"))
-            .max_height(height)
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 Frame::new()
@@ -662,51 +704,6 @@ fn content(ui: &mut Ui, popup: &mut WarningPopup, tz: Option<Tz>, context: &Bull
                         }
                     });
             });
-        Frame::new()
-            .fill(band_fill(ui))
-            .inner_margin(Margin::symmetric(inset, 7))
-            .show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if let Some(bounds) = card.bounds {
-                        if ui
-                            .add_sized(
-                                [0.0, minimum],
-                                egui::Button::new(format!("{} Show on map", ph::MAP_PIN)),
-                            )
-                            .named("Show on map")
-                            .clicked()
-                        {
-                            action = MarginAction::ShowArea(bounds);
-                        }
-                    }
-                    let label = if reading {
-                        "Stop reading"
-                    } else {
-                        "Read aloud"
-                    };
-                    if has_text
-                        && ui
-                            .add_sized(
-                                [0.0, minimum],
-                                egui::Button::new(format!("{} {label}", ph::SPEAKER_HIGH)),
-                            )
-                            .named(label)
-                            .clicked()
-                    {
-                        if reading {
-                            crate::speech::stop_bulletin();
-                        } else {
-                            crate::speech::read_bulletin(format!(
-                                "{}. {}. {}\n{}",
-                                card.info.event,
-                                card.info.area,
-                                card.info.description,
-                                card.info.instruction
-                            ));
-                        }
-                    }
-                });
-            });
     } else {
         egui::ScrollArea::vertical()
             .id_salt("overlapping_alerts")
@@ -731,7 +728,7 @@ fn warning_impact(ui: &mut Ui, context: &BulletinContext, minimum: f32) -> Margi
     use crate::app::warning_impact::COVERAGE;
     let Some(result) = &context.impact else {
         if context.impact_pending { ui.weak("Estimating warning exposure…"); }
-        else if ui.add_sized([0.0, minimum], egui::Button::new("Estimate warning exposure"))
+        else if context.impact_available && ui.add(egui::Button::new("Estimate warning exposure").min_size(egui::vec2(0.0, minimum)))
             .named("Estimate warning exposure").clicked() { return MarginAction::WarningImpact; }
         return MarginAction::None;
     };
@@ -774,6 +771,22 @@ fn bulletin_body(ui: &mut Ui, alert: &AlertInfo, archive: Option<&ArchivedBullet
         &alert.area
     });
 
+    ui.add_space(8.0);
+    caption(ui, "TIMING");
+    if let Some(sent_at) = alert.sent_at {
+        ui.label(format!(
+            "Issued {}",
+            crate::timefmt::fmt_date_clock(sent_at, tz)
+        ));
+    }
+    if let Some(expires) = alert.expires {
+        let time = crate::timefmt::fmt_date_clock(expires, tz);
+        if archive.is_some() { ui.label(format!("Archive valid until {time}")); }
+        else { ui.label(format!("Until {time} · {}", countdown(alert))); }
+    } else {
+        ui.weak("Expiry unavailable");
+    }
+
     if !alert.instruction.trim().is_empty() {
         ui.add_space(8.0);
         caption(ui, "PREPAREDNESS ACTIONS");
@@ -810,21 +823,6 @@ fn bulletin_body(ui: &mut Ui, alert: &AlertInfo, archive: Option<&ArchivedBullet
             });
     }
 
-    ui.add_space(8.0);
-    caption(ui, "TIMING");
-    if let Some(sent_at) = alert.sent_at {
-        ui.label(format!(
-            "Issued {}",
-            crate::timefmt::fmt_date_clock(sent_at, tz)
-        ));
-    }
-    if let Some(expires) = alert.expires {
-        let time = crate::timefmt::fmt_date_clock(expires, tz);
-        if archive.is_some() { ui.label(format!("Archive valid until {time}")); }
-        else { ui.label(format!("Until {time} · {}", countdown(alert))); }
-    } else {
-        ui.weak("Expiry unavailable");
-    }
     if let Some(impact) = impact_excerpt(&alert.description) {
         ui.add_space(8.0);
         Frame::new()
@@ -993,6 +991,7 @@ mod tests {
                 "{labels}"
             );
             assert!(labels.contains("Expires"), "{labels}");
+            assert!(!labels.contains("Estimate warning exposure"), "{labels}");
             assert!(labels.contains("Show on map"), "{labels}");
             assert!(labels.contains("Read aloud"), "{labels}");
             assert_eq!(labels.contains("Estimate arrival here"), can_estimate, "{labels}");
@@ -1014,6 +1013,22 @@ mod tests {
             impact_excerpt("Travel may be difficult.\n\n* WHEN...Tonight."),
             None
         );
+    }
+
+    #[test]
+    fn covered_exposure_button_fits_its_label() {
+        let ctx = egui::Context::default();
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.set_width(300.0);
+            let context = BulletinContext { impact_available: true, ..Default::default() };
+            warning_impact(ui, &context, 44.0);
+        });
+        let label = output.shapes.iter().find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) if text.galley.job.text == "Estimate warning exposure" => Some(&text.galley),
+            _ => None,
+        }).expect("A covered warning offers an exposure estimate");
+        assert_eq!(label.rows.len(), 1);
+        assert!(label.size().x > 80.0);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 {
   "name": "HookEcho",
   "short_name": "HookEcho",
-  "description": "NEXRAD radar, satellite and warnings in the browser.",
+  "description": "Live NEXRAD radar, warning polygons, national MRMS, SPC outlooks, and linked storm analysis.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

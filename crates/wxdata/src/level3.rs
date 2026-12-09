@@ -980,38 +980,86 @@ pub fn is_base_frame(name: &str) -> bool {
     name.ends_with("_N0B") || name.ends_with("_N0G")
 }
 
+pub fn is_base_frame_for(name: &str, moment: crate::level2::Moment) -> bool {
+    base_product(moment).is_some_and(|product| name.rsplit_once('_').is_some_and(|(_, code)| code == product))
+}
+
 fn base_id(site: &str, time: chrono::DateTime<chrono::Utc>, product: &str) -> crate::level2::Identifier {
     crate::level2::Identifier::new(format!("{site}{}_{product}", time.format("%Y%m%d_%H%M%S")))
 }
 
-/// A base-product listing is small even across midnight when anchored to the last 15 minutes.
+/// List only the selected site's base product. The timestamp prefix is continuous across UTC
+/// midnight. Keep the most recent scans in chronological order for the playback timeline.
 pub async fn list_base_frames(
     http: &reqwest::Client,
     site: &str,
     moment: crate::level2::Moment,
     now: chrono::DateTime<chrono::Utc>,
+    minutes: Option<u16>,
+    max_frames: usize,
 ) -> anyhow::Result<Vec<crate::level2::Identifier>> {
     let product = base_product(moment).ok_or_else(|| anyhow::anyhow!("No Level III base product"))?;
-    let station = site.get(1..).filter(|station| station.len() == 3)
+    let station = site.get(1..).filter(|station| station.len() == 3 && station.bytes().all(|c| c.is_ascii_alphanumeric()))
         .ok_or_else(|| anyhow::anyhow!("Invalid NEXRAD station"))?;
     let prefix = format!("{station}_{product}_");
-    let cutoff = now - chrono::Duration::minutes(15);
-    let after = format!("{prefix}{}", (cutoff - chrono::Duration::seconds(1)).format("%Y_%m_%d_%H_%M_%S"));
-    let url = format!("{BUCKET}/?list-type=2&prefix={prefix}&start-after={after}");
-    let xml = http.get(crate::net::fetch_url(&url)).timeout(crate::net::FEED_TIMEOUT)
-        .send().await?.error_for_status()?.text().await?;
-    crate::stats::net(xml.len());
-    anyhow::ensure!(!xml.contains("<IsTruncated>true</IsTruncated>"), "Level III listing was truncated");
-    let mut frames: Vec<_> = xml.split("<Key>").skip(1)
-        .filter_map(|entry| entry.split_once("</Key>").map(|(key, _)| key))
-        .filter(|key| key.len() == prefix.len() + 19 && key.starts_with(&prefix))
-        .filter_map(key_time)
-        .filter(|&time| time >= cutoff && time <= now)
-        .map(|time| base_id(site, time, product))
-        .collect();
-    frames.sort_unstable();
-    frames.dedup();
-    Ok(frames)
+    let limit = max_frames.clamp(1, 250);
+    // Include the potential lag of the freshest usable head. Count mode allows fifteen minutes
+    // per requested base scan, enough for clear-air VCPs as well as faster severe-weather scans.
+    let lookback = 15 + minutes.map_or(limit as i64 * 15, |value| i64::from(value.min(1_440)));
+    let cutoff = now - chrono::Duration::minutes(lookback);
+    let mut after = format!("{prefix}{}", (cutoff - chrono::Duration::seconds(1)).format("%Y_%m_%d_%H_%M_%S"));
+    let mut times = Vec::new();
+    for _ in 0..16 {
+        let url = reqwest::Url::parse_with_params(BUCKET, &[
+            ("list-type", "2"), ("prefix", prefix.as_str()), ("start-after", after.as_str()), ("max-keys", "512"),
+        ])?;
+        let bytes = crate::opera::bounded_get(http, url.as_str(), 384 * 1024).await?;
+        let xml = std::str::from_utf8(&bytes)?;
+        let next = base_listing_page(xml, &prefix, &after, now, &mut times)?;
+        let Some(next) = next else {
+            return Ok(select_base_frames(times, site, product, now, minutes, limit));
+        };
+        after = next.to_owned();
+    }
+    anyhow::bail!("Level III listing exceeded the requested history budget")
+}
+
+fn base_listing_page<'a>(
+    xml: &'a str, prefix: &str, after: &str, now: chrono::DateTime<chrono::Utc>,
+    times: &mut Vec<chrono::DateTime<chrono::Utc>>,
+) -> anyhow::Result<Option<&'a str>> {
+    let mut last = None;
+    for key in xml.split("<Key>").skip(1).filter_map(|entry| entry.split_once("</Key>").map(|(key, _)| key)) {
+        last = Some(key);
+        if key.len() != prefix.len() + 19 || !key.starts_with(prefix) || key <= after { continue; }
+        if let Some(time) = key_time(key) {
+            if time > now { return Ok(None); }
+            times.push(time);
+        }
+    }
+    if !xml.contains("<IsTruncated>true</IsTruncated>") { return Ok(None); }
+    // ListObjectsV2 on this bucket is lexicographically ordered. An exclusive start-after
+    // cursor paginates without decoding S3's opaque continuation token.
+    let next = last.filter(|key| key.starts_with(prefix) && *key > after)
+        .ok_or_else(|| anyhow::anyhow!("Level III listing cursor did not advance"))?;
+    Ok(Some(next))
+}
+
+fn select_base_frames(
+    mut times: Vec<chrono::DateTime<chrono::Utc>>, site: &str, product: &str,
+    now: chrono::DateTime<chrono::Utc>, minutes: Option<u16>, limit: usize,
+) -> Vec<crate::level2::Identifier> {
+    times.sort_unstable();
+    times.dedup();
+    let Some(&newest) = times.last().filter(|&&time| base_time_is_fresh(now, time)) else {
+        return Vec::new();
+    };
+    let mut start = times.len().saturating_sub(limit);
+    if let Some(minutes) = minutes {
+        let cutoff = newest - chrono::Duration::minutes(i64::from(minutes));
+        start = start.max(times.partition_point(|&time| time < cutoff));
+    }
+    times[start..].iter().map(|&time| base_id(site, time, product)).collect()
 }
 
 pub async fn cached_base_frame(
@@ -1252,6 +1300,27 @@ mod tests {
         assert!(matches!(gate, Some(MomentValue::Value(value)) if (value - 28.0).abs() < 0.001));
         assert!(decode_base_scan(&base_id("KFWS", time, "N0G"), bytes).is_err());
         assert!(decode_base_scan(&base_id("KTLX", time, "N0B"), bytes).is_err());
+    }
+
+    #[test]
+    fn base_listing_crosses_midnight_and_paginates_without_skipping_scans() {
+        let now = key_time("TLX_N0B_2026_08_02_00_10_00").unwrap();
+        let mut times = Vec::new();
+        let first = "<Key>TLX_N0B_2026_08_01_23_20_00</Key><Key>TLX_N0B_2026_08_01_23_50_00</Key><IsTruncated>true</IsTruncated>";
+        let cursor = base_listing_page(first, "TLX_N0B_", "", now, &mut times).unwrap().unwrap();
+        let second = "<Key>TLX_N0B_2026_08_01_23_50_00</Key><Key>TLX_N0B_2026_08_01_23_54_00</Key><Key>TLX_N0B_2026_08_02_00_04_00</Key><Key>TLX_N0B_2026_08_02_00_12_00</Key>";
+        assert_eq!(base_listing_page(second, "TLX_N0B_", cursor, now, &mut times).unwrap(), None);
+        assert_eq!(times.len(), 4);
+        let names = |minutes, limit| select_base_frames(times.clone(), "KTLX", "N0B", now, minutes, limit)
+            .into_iter().map(|frame| frame.name().to_owned()).collect::<Vec<_>>();
+        let all = names(Some(60), 10);
+        assert_eq!(all.len(), 4);
+        let recent = names(Some(15), 10);
+        assert_eq!(recent, all[1..]); // 23:50 lies within 15 minutes of the 00:04 scan
+        assert_eq!(names(None, 2), all[2..]);
+        assert_eq!(names(Some(60), 2), all[2..]);
+        assert!(select_base_frames(times, "KTLX", "N0B", now + chrono::Duration::minutes(10), None, 5).is_empty());
+        assert!(base_listing_page(first, "TLX_N0B_", cursor, now, &mut Vec::new()).is_err());
     }
 
     #[test]

@@ -134,6 +134,9 @@ impl HookEchoApp {
                 return;
             }
         }
+        if LIGHTWEIGHT_VIEWER {
+            return;
+        }
         // Match MRMS CONUS availability and use the painted archive time if there is one.
         if (-130.0..=-60.0).contains(&location[0]) && (20.0..=55.0).contains(&location[1]) {
             let view = &self.views[pane];

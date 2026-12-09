@@ -18,6 +18,16 @@ pub(super) fn national_warning_priority(feature: &GeoFeature, now: DateTime<Utc>
     }
 }
 
+fn elevation_volume(view: &MapView) -> Option<&Volume> {
+    view.volume.as_ref().filter(|volume| {
+        let base = wxdata::level3::is_base_frame(&volume.name);
+        view.retained_station.is_none() && match view.preview_base_product {
+            Some(moment) => base && volume.moments[moment.index()],
+            None => !base,
+        }
+    })
+}
+
 fn national_camera(rect: egui::Rect) -> Camera {
     let (west, north) = lonlat_to_world(-125.0, 50.0);
     let (east, south) = lonlat_to_world(-66.0, 24.0);
@@ -39,6 +49,7 @@ impl HookEchoApp {
     }
 
     pub(in crate::app) fn open_lean_radar(&mut self, ctx: &egui::Context) {
+        self.storm_inspector.clear_selection();
         if self.lean_national_active() {
             if let Some(session) = self.workspace_return_session.take() {
                 self.restore_mode_session(session, ctx);
@@ -60,7 +71,6 @@ impl HookEchoApp {
         view.custom_product = None;
         if view.moment != Moment::Velocity { view.moment = Moment::Reflectivity; }
         view.srv = false;
-        view.tilt = 0;
         view.fields_on.clear();
         if view.basemap.weather_product_kind().is_some() {
             view.basemap = crate::tiles::BasemapStyle::default();
@@ -77,7 +87,7 @@ impl HookEchoApp {
     }
 
     pub(in crate::app) fn open_lean_analysis(&mut self, ctx: &egui::Context) {
-        if self.analyst_open && self.views.len() == 2 { return; }
+        if self.analyst_open && self.views.len() == STORM_ANALYSIS_MOMENTS.len() { return; }
         self.open_lean_radar(ctx);
         let source = &self.views[0];
         let pane = crate::workspace::PaneSnap::capture(source);
@@ -86,11 +96,13 @@ impl HookEchoApp {
         session.cut_playback = false;
         session.follow_low_cut = false;
         self.switch_mode(ViewMode::Analyst, ctx);
-        self.set_pane_count(2);
+        self.set_pane_count(STORM_ANALYSIS_MOMENTS.len());
         self.active = 0;
-        for (view, moment) in self.views.iter_mut().zip([Moment::Velocity, Moment::Reflectivity]) {
+        for (view, moment) in self.views.iter_mut().zip(STORM_ANALYSIS_MOMENTS) {
             pane.apply(view);
             session.restore(view);
+            view.camera_motion.cancel();
+            view.recenter_on_ready = false;
             view.show_radar = true;
             view.custom_product = None;
             view.fields_on.clear();
@@ -121,6 +133,7 @@ impl HookEchoApp {
         view.fields_on.insert(FieldLayer::Mrms);
         view.timeline.go_head();
         self.active_workspace = Some(NATIONAL.into());
+        self.show_fronts = true;
         self.filters.outlook_day = 0;
         self.filters.show_alerts = true;
         self.warning_popup = None;
@@ -146,48 +159,65 @@ impl HookEchoApp {
         true
     }
 
-    pub(in crate::app) fn lean_analysis_controls(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        if self.views.len() != 2 { return; }
-        ui.horizontal_wrapped(|ui| {
-            let active = self.active;
-            let can_step = self.views[active].timeline.frames.len() > 1;
-            if ui.add_enabled(can_step, egui::Button::new("‹ Scan").min_size(egui::vec2(44.0, 36.0)))
-                .named("Previous scan in both panes").clicked() {
-                self.views[active].timeline.step(-1);
+    pub(super) fn lean_tilt_controls(&mut self, ui: &mut egui::Ui) {
+        let view = &self.views[self.active];
+        let Some(volume) = elevation_volume(view) else {
+            ui.weak("Elevation · Waiting for the selected radar scan");
+            return;
+        };
+        if !volume.moments[view.moment.index()] {
+            ui.weak("Elevation unavailable for this product on this scan");
+            return;
+        }
+        let angle = volume.elevations.get(view.tilt);
+        if view.preview_base_product.is_some() {
+            if let Some(angle) = angle {
+                ui.label(format!("Elevation · {angle:.1}°"));
             }
-            if ui.add_enabled(can_step, egui::Button::new("Scan ›").min_size(egui::vec2(44.0, 36.0)))
-                .named("Next scan in both panes").clicked() {
-                self.views[active].timeline.step(1);
-            }
-            let cc = self.views[1].moment == Moment::CorrelationCoefficient;
-            if ui.add(egui::Button::selectable(cc, "CC").min_size(egui::vec2(44.0, 36.0)))
-                .named_toggle("Swap correlation coefficient", cc).clicked() {
-                let view = &mut self.views[1];
-                view.fields_on.remove(&FieldLayer::StormRelativeVelocity);
-                view.custom_product = None;
-                view.moment = if cc { Moment::Reflectivity } else { Moment::CorrelationCoefficient };
-                view.srv = false;
+            ui.small("Choose Level II for additional elevations.");
+            return;
+        }
+        let text = angle.map_or_else(|| "Elevation".into(), |angle| format!("Elevation · {angle:.1}°"));
+        let mut pick = None;
+        ui.menu_button(text, |ui| {
+            ui.spacing_mut().interact_size.y = 38.0;
+            egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
+                for index in volume.available_tilts(view.moment) {
+                    let label = format!("{:.1}°", volume.elevations[index]);
+                    if ui.selectable_label(index == view.tilt, &label)
+                        .named_toggle(&format!("Select elevation {label}"), index == view.tilt).clicked() {
+                        pick = Some(index);
+                        ui.close();
+                    }
+                }
+            });
+        }).response.named("Radar elevation");
+        if let Some(tilt) = pick {
+            for view in &mut self.views {
+                view.follow_low_cut = false;
+                view.cut_selection = None;
+                if view.timeline.cut_playback { view.timeline.enable_cut_playback(false); }
+                view.tilt = tilt;
+                view.clamp_tilt();
                 view.clamp_tilt_to_moment();
             }
-            let choices = self.views[active].volume.as_ref().map(|v| v.elevations.clone());
-            let current_tilt = self.views[active].tilt;
-            if let Some(angles) = choices.as_ref() {
-                let text = angles.get(current_tilt).map_or_else(|| "Tilt".into(), |a| format!("{a:.1}°"));
-                ui.menu_button(text, |ui| {
-                    for (idx, angle) in angles.iter().enumerate() {
-                        if ui.selectable_label(current_tilt == idx, format!("{angle:.1}°")).clicked() {
-                            for view in &mut self.views {
-                                view.tilt = idx;
-                                view.follow_low_cut = false;
-                                view.cut_selection = None;
-                                view.clamp_tilt();
-                            }
-                            ui.close();
-                        }
-                    }
-                });
-            }
-        });
+        }
+    }
+
+    pub(in crate::app) fn lean_analysis_scan_controls(&mut self, ui: &mut egui::Ui) {
+        let can_step = self.views[self.active].timeline.frames.len() > 1;
+        if ui.add_enabled(can_step, egui::Button::new("‹ Scan").min_size(egui::vec2(44.0, 40.0)))
+            .named("Previous scan in linked panes").clicked() {
+            self.views[self.active].timeline.step(-1);
+        }
+        self.lean_playback_button(ui);
+        if ui.add_enabled(can_step, egui::Button::new("Scan ›").min_size(egui::vec2(44.0, 40.0)))
+            .named("Next scan in linked panes").clicked() {
+            self.views[self.active].timeline.step(1);
+        }
+    }
+
+    pub(in crate::app) fn lean_analysis_controls(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         ui.horizontal_wrapped(|ui| {
             let view = &self.views[self.active];
             let selected = (view.moment, view.srv);
@@ -291,6 +321,26 @@ impl HookEchoApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn elevation_choices_wait_for_the_selected_station_and_source() {
+        let mut view = MapView::new(Some("KDMX".into()), Camera::at_lonlat(-93.7, 41.7, 7.0));
+        assert!(elevation_volume(&view).is_none());
+        let scan = Arc::new(level2::decode_volume(
+            include_bytes!("../../../wxdata/tests/data/kdmx-one-sweep.bin").to_vec(),
+        ).unwrap());
+        view.show_volume(scan.clone(), "KDMX20260819_000000_V06".into(), Utc::now());
+        assert!(elevation_volume(&view).is_some());
+        view.preview_base_product = Some(Moment::Reflectivity);
+        assert!(elevation_volume(&view).is_none());
+        view.show_volume(scan, "KDMX20260819_000000_N0B".into(), Utc::now());
+        assert!(elevation_volume(&view).is_some());
+        view.preview_base_product = None;
+        assert!(elevation_volume(&view).is_none());
+        view.preview_base_product = Some(Moment::Reflectivity);
+        view.retained_station = Some("KDMX".into());
+        assert!(elevation_volume(&view).is_none());
+    }
 
     #[test]
     fn national_camera_keeps_the_contiguous_us_inside_a_phone_view() {

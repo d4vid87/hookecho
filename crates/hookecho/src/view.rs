@@ -1182,6 +1182,15 @@ impl MapView {
             .unwrap_or_else(|| self.decoded_radar_source_label())
     }
 
+    pub(crate) fn painted_nexrad_level(&self) -> Option<crate::settings::RadarDataLevel> {
+        use crate::settings::RadarDataLevel;
+        let frame = self.painted_frame_details()?;
+        let site = frame["site"].as_str()?;
+        if !wxdata::sites::is_nexrad(site) { return None; }
+        let name = frame["object"].as_str()?;
+        Some(if wxdata::level3::is_base_frame(name) { RadarDataLevel::LevelIII } else { RadarDataLevel::LevelII })
+    }
+
     fn decoded_radar_source_label(&self) -> &'static str {
         let site = self.displayed_station();
         if !site.is_some_and(wxdata::sites::is_nexrad) { return "Radar feed"; }
@@ -2080,6 +2089,24 @@ mod tests {
         assert!(!v.volume.as_ref().unwrap().moments[Moment::Velocity.index()]);
         assert_eq!(v.moment, Moment::Velocity);
         assert!(v.product_unavailable());
+    }
+
+    #[test]
+    fn radar_level_tracks_the_painted_scan_during_a_switch() {
+        use crate::settings::RadarDataLevel::{LevelII, LevelIII};
+        let mut view = MapView::new(Some("KTLX".into()), Camera::at_lonlat(-97.0, 35.0, 8.0));
+        view.loaded_site = view.site.clone();
+        for (token, name, previous, expected) in [
+            (1, "KTLX20261209_190000_N0B", None, LevelIII),
+            (2, "KTLX20261209_190300_V06", Some(LevelIII), LevelII),
+            (3, "KTLX20261209_190500_N0G", Some(LevelII), LevelIII),
+        ] {
+            view.show_volume(scan_at(&[0.5]), name.into(), Utc::now());
+            view.stage_presentation(token);
+            assert_eq!(view.painted_nexrad_level(), previous);
+            view.acknowledge_presentation(token);
+            assert_eq!(view.painted_nexrad_level(), Some(expected));
+        }
     }
 
     #[test]
