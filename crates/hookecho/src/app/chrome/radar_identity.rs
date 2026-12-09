@@ -214,7 +214,7 @@ impl HookEchoApp {
                             let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 30.0), egui::Sense::hover());
                             crate::ui::legend::draw_horizontal(ui.painter(), rect, view.moment,
                                 &view.appearance.table(&self.palettes, view.moment, self.settings.theme),
-                                (view.active_threshold(), view.appearance.upper_bounds[view.moment.index()]), (scale, units), view.srv);
+                                (view.active_threshold(), view.appearance.upper_bounds[view.moment.index()]), (scale, units));
                             if view.custom_product.is_none() {
                                 ui.label(crate::ui::legend::semantics(view.moment, view.srv));
                                 ui.label("Folded: the radar could not resolve the measurement. Missing: blank on the map.");

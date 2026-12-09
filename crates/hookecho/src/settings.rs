@@ -1745,7 +1745,6 @@ impl Settings {
                 let mut defaults = Self::default();
                 if radar_workspace {
                     defaults.radar_workspace = true;
-                    defaults.basemap = crate::tiles::BasemapStyle::Presentation.slug().into();
                     defaults.mqtt_prefix = "hookecho-radar-workspace".into();
                 }
                 defaults
@@ -2944,7 +2943,7 @@ mod standalone_profile_tests {
         let standalone = Settings::from_saved_profile(None, true);
         assert!(standalone.radar_workspace);
         assert_eq!(standalone.mqtt_prefix, "hookecho-radar-workspace");
-        assert_eq!(standalone.basemap, crate::tiles::BasemapStyle::Presentation.slug());
+        assert!(standalone.basemap.is_empty());
         let ordinary = Settings::from_saved_profile(None, false);
         assert!(ordinary.radar_workspace);
         assert_eq!(serde_json::to_value(ordinary).unwrap(), serde_json::to_value(Settings::default()).unwrap());

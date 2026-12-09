@@ -34,11 +34,12 @@ pub enum Palette {
     Presentation,
     /// Independently authored blue canvas with readable geography under radar.
     Blue,
+    HighwaySpine,
 }
 
 impl Palette {
     /// Every selectable vector look, in menu order.
-    pub const ALL: [Palette; 8] = [
+    pub const ALL: [Palette; 9] = [
         Palette::Dark,
         Palette::Light,
         Palette::Liberty,
@@ -47,6 +48,7 @@ impl Palette {
         Palette::Midnight,
         Palette::Presentation,
         Palette::Blue,
+        Palette::HighwaySpine,
     ];
 }
 
@@ -314,6 +316,23 @@ const C_BLUE: Colors = Colors {
     casing: 0x15202e,
 };
 
+const C_HIGHWAY_SPINE: Colors = Colors {
+    water: 0x21343e,
+    wood: 0x172129,
+    park: 0x1a252c,
+    residential: 0x1b262e,
+    building: 0x212f38,
+    motorway: 0x9aa6ab,
+    primary: 0x688089,
+    secondary: 0x42535d,
+    minor: 0x2c3a40,
+    rail: 0x34434a,
+    admin2: 0x688089,
+    admin4: 0x53656e,
+    county: 0x303b43,
+    casing: 0x172129,
+};
+
 fn colors(p: Palette) -> &'static Colors {
     match p {
         Palette::Dark => &C_DARK,
@@ -324,6 +343,7 @@ fn colors(p: Palette) -> &'static Colors {
         Palette::Midnight => &C_MIDNIGHT,
         Palette::Presentation => &C_PRESENTATION,
         Palette::Blue => &C_BLUE,
+        Palette::HighwaySpine => &C_HIGHWAY_SPINE,
         // Never asked for: `fill` and `stroke` handle the overlay before they get here.
         Palette::HybridOverlay => &C_DARK,
     }
@@ -393,6 +413,12 @@ const BLUE: VecStyle = VecStyle {
     label_halo: rgb(0x111b28),
 };
 
+const HIGHWAY_SPINE: VecStyle = VecStyle {
+    background: Some(rgb(0x172129)),
+    label: rgb(0xdce9ef),
+    label_halo: rgb(0x152028),
+};
+
 pub fn style(p: Palette) -> &'static VecStyle {
     match p {
         Palette::Dark => &DARK,
@@ -404,6 +430,7 @@ pub fn style(p: Palette) -> &'static VecStyle {
         Palette::Midnight => &MIDNIGHT,
         Palette::Presentation => &PRESENTATION,
         Palette::Blue => &BLUE,
+        Palette::HighwaySpine => &HIGHWAY_SPINE,
     }
 }
 
@@ -420,6 +447,9 @@ pub fn road_scale(zoom: f64) -> f64 {
 /// road would cover it entirely.
 pub fn casing(p: Palette, layer: &str, class: &str) -> Option<([u8; 4], f32)> {
     if layer != "transportation" || p == Palette::Presentation {
+        return None;
+    }
+    if p == Palette::HighwaySpine && !matches!(class, "motorway" | "trunk") {
         return None;
     }
     // Only the classes wide enough for a casing to be visible. Below tertiary the casing and the
@@ -444,6 +474,9 @@ pub fn casing(p: Palette, layer: &str, class: &str) -> Option<([u8; 4], f32)> {
 pub fn fill(p: Palette, layer: &str, class: &str) -> Option<[u8; 4]> {
     // Nothing is filled over imagery — the imagery *is* the land cover.
     if p == Palette::HybridOverlay {
+        return None;
+    }
+    if p == Palette::HighwaySpine && matches!(layer, "landcover" | "landuse" | "park") {
         return None;
     }
     let k = colors(p);
@@ -526,7 +559,17 @@ pub fn stroke(p: Palette, layer: &str, class: &str) -> Option<([u8; 4], f32)> {
         },
         _ => return None,
     };
-    let w = if p == Palette::Presentation {
+    let w = if p == Palette::HighwaySpine {
+        match (layer, class) {
+            ("transportation", "motorway" | "trunk") => 4.4,
+            ("transportation", "primary") => 2.4,
+            ("transportation", "secondary" | "tertiary") => 1.2,
+            ("transportation", "minor" | "street") => 0.7,
+            ("transportation" | "aeroway", _) => return None,
+            ("boundary", "6") => 0.35,
+            _ => w,
+        }
+    } else if p == Palette::Presentation {
         match layer {
             "boundary" => match class {
                 "2" => 1.8,
@@ -551,6 +594,19 @@ pub fn stroke(p: Palette, layer: &str, class: &str) -> Option<([u8; 4], f32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn highway_spine_prioritizes_highways_and_preserves_local_streets() {
+        let p = Palette::HighwaySpine;
+        let (major, major_width) = stroke(p, "transportation", "motorway").unwrap();
+        let (minor, minor_width) = stroke(p, "transportation", "minor").unwrap();
+        assert_eq!(style(p).background, Some(rgb(0x172129)));
+        assert!(major[0] > minor[0] && major_width > 4.0 * minor_width);
+        assert!(casing(p, "transportation", "motorway").unwrap().1 > major_width);
+        assert!(casing(p, "transportation", "minor").is_none());
+        assert!(fill(p, "landuse", "residential").is_none());
+        assert!(fill(p, "water", "").is_some());
+    }
 
     #[test]
     fn detail_preferences_preserve_defaults_and_roundtrip_partial_json() {

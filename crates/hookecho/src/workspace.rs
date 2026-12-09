@@ -729,7 +729,7 @@ fn pane(moment: wxdata::level2::Moment, tilt: usize, srv: bool) -> PaneSnap {
         srv,
         storm_motion: None,
         dealias_override: None,
-        basemap: "dark".into(),
+        basemap: crate::tiles::BasemapStyle::default().slug().into(),
         // Centered on the southern plains at a single-radar zoom; overwritten the moment the
         // pane adopts a site and recenters on it.
         lon: -97.5,
@@ -766,7 +766,7 @@ impl Workspace {
             pane.site = None;
             pane.show_radar = false;
             pane.fields_on = Some(self.fields_on.clone());
-            pane.basemap = if conus { "dark".into() }
+            pane.basemap = if conus { crate::tiles::BasemapStyle::default().slug().into() }
                 else { crate::tiles::BasemapStyle::worldwide_for_location(lon, lat).slug().into() };
             pane.satellite = Default::default();
             pane.satellite.follow_radar = false;
@@ -816,7 +816,7 @@ pub fn starters() -> Vec<Workspace> {
                 srv: false,
                 storm_motion: None,
                 dealias_override: None,
-                basemap: "dark".into(),
+                basemap: crate::tiles::BasemapStyle::default().slug().into(),
                 lon: -97.0,
                 lat: 38.5,
                 zoom: 4.0,

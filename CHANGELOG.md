@@ -4,6 +4,15 @@ Release notes for the browser, desktop, and Android apps. See the
 [latest downloads](https://github.com/d4vid87/hookecho/releases/latest) or
 [browse the release history](https://hookecho.io/changelog/).
 
+## Highway Spine and live startup - 2026-12-08
+
+- New profiles use Highway Spine. Major roads use shaped highway shields, and
+  local streets and names appear as you zoom in.
+- The radar color scale stays on the map. Its explanations are available under
+  **Read the color scale**.
+- The browser and desktop apps reopen at live radar while remembering the
+  station and view. Opening a dated replay link still selects that scan.
+
 ## Radar and storm analysis - 2026-12-07
 
 - Play the last 15, 30, or 60 minutes, step through individual radar cuts,

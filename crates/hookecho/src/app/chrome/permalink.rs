@@ -43,7 +43,7 @@ impl HookEchoApp {
             // The rest of the URL is left exactly as it is — the recovery reload's `?relaunched`
             // lives in the query, and stamping over it would spend the retry it is tracking.
             if let Ok(h) = win.history() {
-                if h.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&frag)).is_ok() {
+                if h.replace_state_with_url(&wasm_bindgen::JsValue::from_str(&frag), "", Some(&frag)).is_ok() {
                     // This is our own camera snapshot, not an incoming navigation. Otherwise
                     // apply_goto_hash replays this stale zoom on its next one-second poll.
                     self.last_goto_hash = Some(frag.clone());
@@ -179,15 +179,24 @@ impl HookEchoApp {
     }
 
     /// Returns true for a scene link, including a rejected one, so it never falls into legacy goto.
-    pub(crate) fn apply_scene_link(&mut self, link: &str, ctx: &egui::Context) -> bool {
+    pub(crate) fn apply_scene_link(&mut self, link: &str, ctx: &egui::Context, start_live: bool) -> bool {
         let Some(token) = scene_link_token(link) else { return false };
-        let scene = match crate::workspace::SharedScene::decode(token) {
+        let mut scene = match crate::workspace::SharedScene::decode(token) {
             Ok(scene) => scene,
             Err(error) => {
                 self.toast(ToastKind::Error, format!("Could not open shared scene: {error}"));
                 return true;
             }
         };
+        if start_live {
+            scene.time_mode = crate::workspace::SceneTimeMode::Live;
+            scene.times.fill(None);
+            scene.radar_sources.clear();
+            for pane in &mut scene.workspace.panes {
+                pane.satellite.time = None;
+                pane.satellite.follow_radar = true;
+            }
+        }
         self.firstrun.open = false;
         self.settings.setup_done = true;
         self.ndfd_probe_rx = None;
@@ -203,11 +212,13 @@ impl HookEchoApp {
         self.fetch_overlays(ctx);
         #[cfg(target_arch = "wasm32")]
         if program_output().is_some() { self.program_scene_applied = true; }
-        self.autoplay_pending = false;
-        self.toast(ToastKind::Success, match scene.time_mode {
-            crate::workspace::SceneTimeMode::Live => "Opened live scene",
-            crate::workspace::SceneTimeMode::Exact => "Opened shared time; archive availability varies by layer",
-        });
+        if !start_live {
+            self.autoplay_pending = false;
+            self.toast(ToastKind::Success, match scene.time_mode {
+                crate::workspace::SceneTimeMode::Live => "Opened live scene",
+                crate::workspace::SceneTimeMode::Exact => "Opened shared time; archive availability varies by layer",
+            });
+        }
         true
     }
 

@@ -4070,6 +4070,24 @@ impl CaseArchive {
 }
 
 impl RecoverySnapshot {
+    fn start_live(&mut self) {
+        let today = Utc::now().date_naive();
+        for (view, pane) in self.session.workspace.panes.iter_mut().zip(&mut self.session.panes) {
+            view.satellite.time = None;
+            view.satellite.follow_radar = true;
+            pane.date = today;
+            pane.following = true;
+            pane.time = None;
+            pane.cut = None;
+            pane.cut_volume_ms = None;
+            pane.cut_playback = false;
+            pane.cut_index = 0;
+            pane.forecast_hour = None;
+            pane.replay_times = None;
+        }
+        self.playing.fill(false);
+    }
+
     fn valid(&self) -> bool {
         self.version == 1
             && !self.session.workspace.panes.is_empty()
@@ -4629,6 +4647,15 @@ mod mode_session_tests {
         assert_eq!(view.timeline.selected_time(), snapshot.session.panes[0].time);
         assert!(back.playing[0]);
         assert_eq!(back.speed[0], 2.0);
+        back.start_live();
+        back.session.panes[0].restore(&mut view);
+        assert!(view.timeline.following);
+        assert_eq!(view.timeline.date, chrono::Utc::now().date_naive());
+        assert!(view.timeline.selected_time().is_none());
+        assert!(view.recovery_cut.is_none());
+        assert!(!back.playing[0]);
+        assert_eq!(back.speed[0], 2.0);
+        assert_eq!(view.thresholds[Moment::Reflectivity.index()], Some(27.0));
         back.version = 2;
         assert!(!back.valid());
         back.version = 1;
@@ -6566,8 +6593,9 @@ impl HookEchoApp {
         let mut recovered_session = false;
         if !app.embed && (app.settings.start_view.is_none() || graphics_relaunch) {
             if let Some(json) = crate::recovery::load() {
-                if let Ok(snapshot) = serde_json::from_str::<RecoverySnapshot>(&json) {
+                if let Ok(mut snapshot) = serde_json::from_str::<RecoverySnapshot>(&json) {
                     if snapshot.valid() {
+                        snapshot.start_live();
                         app.restore_mode_session(snapshot.session, &cc.egui_ctx);
                         if let Some(scene) = snapshot.scene {
                             app.restore_scene_state(*scene);
@@ -6592,7 +6620,7 @@ impl HookEchoApp {
         app.apply_goto_env(&cc.egui_ctx);
         app.drain_goto_file(&cc.egui_ctx);
         #[cfg(target_arch = "wasm32")]
-        app.apply_goto_hash(&cc.egui_ctx);
+        app.apply_goto_hash(&cc.egui_ctx, true);
         #[cfg(target_arch = "wasm32")]
         if opened_on_default && !recovered_session {
             app.locate_by_ip(&cc.egui_ctx.clone());
@@ -6634,7 +6662,7 @@ impl HookEchoApp {
 
     /// `SITE[,lon,lat,zoom][,extra…]`, with or without the `hookecho://goto/` prefix.
     fn apply_goto(&mut self, v: &str, ctx: &egui::Context) {
-        if self.apply_scene_link(v, ctx) { return; }
+        if self.apply_scene_link(v, ctx, false) { return; }
         let Some(g) = parse_goto(v) else {
             log::warn!("HOOKECHO_GOTO: want SITE[,lon,lat,zoom[,RFC3339|product|tilt]], got {v:?}");
             return;
@@ -6693,16 +6721,25 @@ impl HookEchoApp {
     /// Percent-escapes are decoded by `parse_goto`, so a fragment that came back from a chat
     /// client with its commas and colons escaped still opens.
     #[cfg(target_arch = "wasm32")]
-    fn apply_goto_hash(&mut self, ctx: &egui::Context) {
-        let Some(h) = web_sys::window().and_then(|w| w.location().hash().ok()) else {
-            return;
-        };
+    fn apply_goto_hash(&mut self, ctx: &egui::Context, startup: bool) {
+        let Some(window) = web_sys::window() else { return; };
+        let Ok(h) = window.location().hash() else { return; };
         if self.last_goto_hash.as_deref() == Some(h.as_str()) {
             return;
         }
         self.last_goto_hash = Some(h.clone());
         if h.starts_with("#scene=") {
-            self.apply_scene_link(&h, ctx);
+            // The app writes its own scene fragment as the map moves. A new document should
+            // recover that view at live time. Detect older bookmarks on same-tab reloads too.
+            let restore_view = startup && !self.embed && program_output().is_none()
+                && (window.history().ok().and_then(|history| history.state().ok())
+                    .and_then(|state| state.as_string()).as_deref() == Some(h.as_str())
+                    || window.performance().is_some_and(|performance| {
+                        let navigation = performance.get_entries_by_type("navigation").get(0);
+                        js_sys::Reflect::get(&navigation, &"type".into())
+                            .is_ok_and(|kind| kind.as_string().as_deref() == Some("reload"))
+                    }));
+            self.apply_scene_link(&h, ctx, restore_view);
         } else if let Some(v) = h.strip_prefix("#goto=") {
             self.apply_goto(v, ctx);
             // A shared link points at one moment on purpose. Auto-playing away from it would
@@ -10658,7 +10695,7 @@ impl HookEchoApp {
         let z_lo = (self.views[self.active].camera.zoom.floor() as i64).clamp(2, 18) as u8;
         let max_z = if style.is_raster() {
             self.tiles.max_pack_z(style)
-        } else if matches!(style, BasemapStyle::Dark | BasemapStyle::Light) {
+        } else if matches!(style, BasemapStyle::Dark | BasemapStyle::Light | BasemapStyle::HighwaySpine) {
             self.vtiles.max_pack_z()
         } else {
             z_lo
@@ -10670,12 +10707,11 @@ impl HookEchoApp {
     /// Per-frame chase-pack estimate + progress [`map_rows`](Self::map_rows) renders.
     fn chasepack_ui(&self) -> ui::layer_options::ChasePackUi {
         use crate::tiles::BasemapStyle;
-        // Dark and Light pack the same vector tiles (the `.pbf` cache is palette-agnostic), so
-        // resolving `Auto` either way gives the same pack.
+        // The downloaded vector tiles are palette-agnostic.
         let style = self.views[self.active].basemap.resolve(true);
         let packable = if style.is_raster() {
             self.tiles.packable(style)
-        } else if matches!(style, BasemapStyle::Dark | BasemapStyle::Light) {
+        } else if matches!(style, BasemapStyle::Dark | BasemapStyle::Light | BasemapStyle::HighwaySpine) {
             self.vtiles.packable()
         } else {
             false
@@ -10750,7 +10786,7 @@ impl HookEchoApp {
         let mut jobs = if style.is_raster() {
             self.tiles
                 .pack_jobs(style, min_lon, min_lat, max_lon, max_lat, z_lo, z_hi)
-        } else if matches!(style, BasemapStyle::Dark | BasemapStyle::Light) {
+        } else if matches!(style, BasemapStyle::Dark | BasemapStyle::Light | BasemapStyle::HighwaySpine) {
             self.vtiles
                 .pack_jobs(min_lon, min_lat, max_lon, max_lat, z_lo, z_hi)
         } else {
@@ -18621,6 +18657,7 @@ impl HookEchoApp {
                 )
             };
             let z = cam.zoom;
+            let highway_spine = basemap == BasemapStyle::HighwaySpine;
             let blue_regional = basemap.vector_palette() == Some(crate::basemap_style::Palette::Blue)
                 && z < 9.0;
             let moving_auto = self.gesture_live && self.settings.map_quality == crate::settings::MapQuality::Auto;
@@ -18653,10 +18690,18 @@ impl HookEchoApp {
                 if !prect.contains(p) || (!is_shield && !seen.insert(l.name.as_str())) {
                     continue;
                 }
+                if highway_spine && is_shield && z < 10.0
+                    && (placed_shields.len() >= if vp.0 < 600.0 { 5 } else { 8 }
+                        || z < 9.0 && !matches!(l.shield,
+                            crate::vector_tiles::RoadShield::Interstate | crate::vector_tiles::RoadShield::Us))
+                {
+                    continue;
+                }
                 // Stable cap: returning labels are offered first and a gesture does not
                 // suddenly reduce their allowance. Weather warnings keep their separate pass.
                 if is_shield && placed_shields.iter().any(|(name, shield, position)| {
-                    *name == l.name && *shield == l.shield && position.distance(p) < if z < 8.0 { 160.0 } else { 220.0 }
+                    *name == l.name && *shield == l.shield && ((highway_spine && z < 12.0)
+                        || position.distance(p) < if z < 8.0 { 160.0 } else { 220.0 })
                 }) { continue; }
                 if !place_label_budget.take(is_shield) { continue; }
                 place_label_work += 1;
@@ -18688,6 +18733,11 @@ impl HookEchoApp {
                     placed_shields.push((&l.name, l.shield, p));
                     match l.shield {
                         RoadShield::Interstate => {
+                            let (red, blue) = if highway_spine {
+                                (egui::Color32::from_rgb(183, 48, 67), egui::Color32::from_rgb(26, 90, 152))
+                            } else {
+                                (egui::Color32::from_rgb(126, 66, 72), egui::Color32::from_rgb(55, 73, 105))
+                            };
                             let shield = |rect: egui::Rect| {
                                 vec![
                                     egui::pos2(rect.left() + 3.0, rect.top() + 2.0),
@@ -18710,7 +18760,7 @@ impl HookEchoApp {
                             let inner = r.shrink(1.2);
                             painter.add(egui::Shape::convex_polygon(
                                 shield(inner),
-                                egui::Color32::from_rgb(55, 73, 105),
+                                blue,
                                 egui::Stroke::NONE,
                             ));
                             painter.add(egui::Shape::convex_polygon(
@@ -18721,7 +18771,7 @@ impl HookEchoApp {
                                     egui::pos2(inner.right() - 3.0, inner.top() + 2.0),
                                     egui::pos2(inner.right() - 1.0, inner.top() + 6.5),
                                 ],
-                                egui::Color32::from_rgb(126, 66, 72),
+                                red,
                                 egui::Stroke::NONE,
                             ));
                             painter.line_segment(
@@ -18786,7 +18836,8 @@ impl HookEchoApp {
                 }
                 let font = egui::FontId::proportional(if l.city { big } else { big - 2.5 });
                 let galley = painter.layout_no_wrap(l.name.clone(), font, text_col);
-                let r = egui::Rect::from_min_size(p, galley.size()).expand(4.0);
+                let r = egui::Rect::from_min_size(p, galley.size())
+                    .expand(if highway_spine && z < 10.0 { 12.0 } else { 4.0 });
                 if !self.labels.place(
                     key,
                     r,
@@ -21214,7 +21265,6 @@ impl HookEchoApp {
                     &view.appearance.table(&self.palettes, view.moment, self.settings.theme),
                     (view.active_threshold(), view.appearance.upper_bounds[view.moment.index()].filter(|_| view.custom_product.is_none())),
                     (df, dl),
-                    view.srv,
                 );
             }
             // The field cards stack down the pane's top-left corner, which in the full-overlay
@@ -25748,7 +25798,7 @@ impl eframe::App for HookEchoApp {
             self.goto_poll = Some(Instant::now());
             self.drain_goto_file(ctx);
             #[cfg(target_arch = "wasm32")]
-            self.apply_goto_hash(ctx);
+            self.apply_goto_hash(ctx, false);
         }
         // The settings window has no HTTP client or runtime, so the voice-download button raises
         // a flag and the work happens here, on the same spawner everything else fetches on.

@@ -70,7 +70,6 @@ impl Category {
 /// are provider raster tiles, available only when the matching Settings API key is set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BasemapStyle {
-    #[default]
     Dark,
     Light,
     Satellite,
@@ -193,6 +192,9 @@ pub enum BasemapStyle {
     TaiwanRadar,
     /// KMA observed hybrid reflectivity, when enabled by the server administrator.
     KoreaRadar,
+    /// Road hierarchy and muted reference detail for radar.
+    #[default]
+    HighwaySpine,
 }
 
 impl BasemapStyle {
@@ -201,7 +203,7 @@ impl BasemapStyle {
     }
 
     /// Cycle order for the `z` hotkey; provider styles trail the built-ins.
-    pub const ALL: [BasemapStyle; 82] = [
+    pub const ALL: [BasemapStyle; 83] = [
         BasemapStyle::Dark,
         BasemapStyle::Light,
         BasemapStyle::Satellite,
@@ -285,14 +287,16 @@ impl BasemapStyle {
         BasemapStyle::JmaRadar,
         BasemapStyle::TaiwanRadar,
         BasemapStyle::KoreaRadar,
+        BasemapStyle::HighwaySpine,
     ];
 
     /// The handful worth a one-tap chip on a phone: two vector styles, three ways of seeing the
     /// ground, roads, terrain, live satellite, and nothing at all. Everything else in [`Self::ALL`]
     /// is a variation on one of these and lives behind the picker's "All basemaps".
-    pub const COMMON: [BasemapStyle; 8] = [
+    pub const COMMON: [BasemapStyle; 9] = [
         // The shipped default leads: a phone's quick chips are the only basemap UI most people
         // will use, and a default they cannot get back to from there is not much of a default.
+        BasemapStyle::HighwaySpine,
         BasemapStyle::Dark,
         BasemapStyle::UsgsImageryTopo,
         BasemapStyle::Light,
@@ -327,6 +331,7 @@ impl BasemapStyle {
     pub fn label(self) -> &'static str {
         match self {
             BasemapStyle::Dark => "Dark Streets",
+            BasemapStyle::HighwaySpine => "Highway Spine",
             BasemapStyle::Light => "Light",
             BasemapStyle::Satellite => "USGS Imagery",
             BasemapStyle::None => "None",
@@ -415,6 +420,7 @@ impl BasemapStyle {
     pub fn slug(self) -> &'static str {
         match self {
             BasemapStyle::Dark => "dark",
+            BasemapStyle::HighwaySpine => "highway-spine",
             BasemapStyle::Light => "light",
             BasemapStyle::Satellite => "satellite",
             BasemapStyle::None => "none",
@@ -725,6 +731,7 @@ impl BasemapStyle {
                 | BasemapStyle::None
                 | BasemapStyle::BlankWhite
                 | BasemapStyle::BlueMap
+                | BasemapStyle::HighwaySpine
                 | BasemapStyle::Auto
                 | BasemapStyle::VectorLiberty
                 | BasemapStyle::VectorBright
@@ -864,7 +871,7 @@ impl BasemapStyle {
             | BasemapStyle::VectorPositron
             | BasemapStyle::VectorMidnight
             | BasemapStyle::Presentation => Category::Vector,
-            BasemapStyle::BlueMap => Category::Vector,
+            BasemapStyle::BlueMap | BasemapStyle::HighwaySpine => Category::Vector,
             BasemapStyle::Satellite
             | BasemapStyle::EsriImagery
             | BasemapStyle::HybridSatellite
@@ -915,6 +922,7 @@ impl BasemapStyle {
             BasemapStyle::VectorMidnight => Some(crate::basemap_style::Palette::Midnight),
             BasemapStyle::Presentation => Some(crate::basemap_style::Palette::Presentation),
             BasemapStyle::BlueMap => Some(crate::basemap_style::Palette::Blue),
+            BasemapStyle::HighwaySpine => Some(crate::basemap_style::Palette::HighwaySpine),
             BasemapStyle::HybridSatellite => Some(crate::basemap_style::Palette::HybridOverlay),
             _ if self.worldwide_radar() => Some(crate::basemap_style::Palette::Dark),
             _ if self.ndfd_layer().is_some() => Some(crate::basemap_style::Palette::HybridOverlay),
@@ -3250,15 +3258,15 @@ mod tests {
     #[test]
     fn the_default_basemap_ships_usable() {
         let d = BasemapStyle::default();
-        assert_eq!(d, BasemapStyle::Dark);
-        assert_eq!(d.slug(), "dark");
+        assert_eq!(d, BasemapStyle::HighwaySpine);
+        assert_eq!(d.slug(), "highway-spine");
         // Keyless: `available` says yes with no Mapbox key, no MapTiler key, no custom template.
         assert!(d.available(false, false, false));
         // One vector source supplies the dark ground, streets and labels; no second raster layer.
         assert!(!d.is_raster());
         assert_eq!(
             d.vector_palette(),
-            Some(crate::basemap_style::Palette::Dark)
+            Some(crate::basemap_style::Palette::HighwaySpine)
         );
         // Reachable from the phone's quick chips, and named short enough to fit one.
         assert_eq!(BasemapStyle::COMMON[0], d);

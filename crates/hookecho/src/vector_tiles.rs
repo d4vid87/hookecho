@@ -456,13 +456,15 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
                 continue;
             }
             if *layer == "transportation" {
-                let min_zoom = match cls.as_str() {
-                    "service" | "track" => 14.0,
-                    "path" | "footway" | "cycleway" | "pedestrian" => 15.0,
-                    "minor" | "street" => 12.0,
-                    "tertiary" => 10.0,
-                    "secondary" => 8.0,
-                    "primary" => 7.0,
+                let min_zoom = match (palette, cls.as_str()) {
+                    (basemap_style::Palette::HighwaySpine, "tertiary") => 11.0,
+                    (basemap_style::Palette::HighwaySpine, "secondary") => 9.0,
+                    (_, "service" | "track") => 14.0,
+                    (_, "path" | "footway" | "cycleway" | "pedestrian") => 15.0,
+                    (_, "minor" | "street") => 12.0,
+                    (_, "tertiary") => 10.0,
+                    (_, "secondary") => 8.0,
+                    (_, "primary") => 7.0,
                     _ => 0.0,
                 };
                 if tess_zoom < min_zoom {
@@ -520,10 +522,10 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
                             if *layer == "transportation" { 1.0 } else { 0.0 }])
                 }),
             );
-            // The radar sits below the complete road layer, not just major highways. Keep each
-            // stroke in one geometry band so local streets and their casings remain visible over
-            // intense echoes without paying for a duplicate under-radar draw.
-            if *layer == "transportation" {
+            // Highway Spine reserves the foreground for major routes until street scale.
+            if *layer == "transportation" && (palette != basemap_style::Palette::HighwaySpine
+                || tess_zoom >= 12.0 || matches!(cls.as_str(), "motorway" | "trunk"))
+            {
                 append(&mut foreground_verts, &mut foreground_indices, buf);
             } else {
                 append(&mut verts, &mut indices, buf);
@@ -1798,6 +1800,20 @@ mod tests {
         let last_casing = roads.2.iter().rposition(|vertex| vertex.color == casing).unwrap();
         let first_road = roads.2.iter().position(|vertex| vertex.color == road).unwrap();
         assert!(last_casing < first_road, "all casings must be drawn before the road surfaces");
+    }
+
+    #[test]
+    fn highway_spine_reveals_secondary_roads_as_the_map_zooms() {
+        let bytes = detail_fixture();
+        let p = basemap_style::Palette::HighwaySpine;
+        let secondary = color(basemap_style::stroke(p, "transportation", "secondary").unwrap().0);
+        let motorway = color(basemap_style::stroke(p, "transportation", "motorway").unwrap().0);
+        for (zoom, below, above) in [(8, false, false), (10, true, false), (13, false, true)] {
+            let (base, _, foreground, _, _) = build_tile(&bytes, (zoom, 65, 95), p, f64::from(zoom)).unwrap();
+            assert_eq!(base.iter().any(|v| v.color == secondary), below);
+            assert_eq!(foreground.iter().any(|v| v.color == secondary), above);
+            assert!(foreground.iter().any(|v| v.color == motorway));
+        }
     }
 
     #[test]

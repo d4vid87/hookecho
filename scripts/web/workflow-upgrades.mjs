@@ -80,6 +80,7 @@ try {
   checks.push('Toolbar product pin persists across reload alongside default MRMS and SPC');
   const scene = await page.evaluate(() => JSON.parse(atob(location.hash.slice(7).replaceAll('-', '+').replaceAll('_', '/'))));
   assert.equal(scene.time_mode, 'live');
+  assert.equal(scene.workspace.panes[0].basemap, 'highway-spine');
   const serialized = JSON.stringify(scene);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('hookecho-settings')).youtube_key), 'PRIVATE-KEY-MUST-NOT-BE-SHARED');
   assert(!serialized.includes('PRIVATE-KEY') && !serialized.includes('Private home label'), 'shared scenes must exclude credentials and saved places');
@@ -165,6 +166,21 @@ try {
   }, {timeout: 30000}, compareStation);
   checks.push('Compare raw / corrected velocity retains the station and creates linked raw/corrected panes');
   await page.screenshot({path: `${output}/raw-corrected-velocity.png`});
+
+  await page.evaluate(token => { location.hash = 'scene=' + token; }, Buffer.from(JSON.stringify(scene)).toString('base64url'));
+  await page.waitForFunction(() => {
+    const session = JSON.parse(localStorage.getItem('hookecho.recovery.v1'))?.session;
+    return session?.workspace.panes[1]?.site === 'KTLX' && session.panes.every(pane => !pane.following);
+  }, {timeout: 30000});
+  await page.reload({waitUntil: 'domcontentloaded'});
+  await page.waitForFunction(() => {
+    if (document.getElementById('boot') || !location.hash.startsWith('#scene=')) return false;
+    const scene = JSON.parse(atob(location.hash.slice(7).replaceAll('-', '+').replaceAll('_', '/')));
+    const session = JSON.parse(localStorage.getItem('hookecho.recovery.v1'))?.session;
+    return scene.time_mode === 'live' && scene.times.every(time => time === null)
+      && session?.workspace.panes[1]?.site === 'KTLX' && session.panes.every(pane => pane.following);
+  }, {timeout: 30000});
+  checks.push('Reload resumes both panes live after a dated scene while retaining the stations');
   assert.deepEqual(errors, []);
 } catch (error) {
   await page.screenshot({path: `${output}/failure.png`});
