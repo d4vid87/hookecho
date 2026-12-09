@@ -15,9 +15,25 @@ const report = {checks: [], errors: [], limits: ['Historical NOAA sweep under sy
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const page = await browser.newPage();
 async function clickProduct(name) {
+  // The bottom-anchored dock moves as the new product's tools and status arrive.
+  await page.evaluate(() => { delete globalThis.__lastRailLayout; });
+  await page.waitForFunction(label => {
+    const {pass, controls} = globalThis.__hookechoUiTargets;
+    const rect = controls[label]?.[0];
+    if (!rect) return false;
+    const last = globalThis.__lastRailLayout;
+    if (!last || rect.x !== last.x || rect.y !== last.y) {
+      globalThis.__lastRailLayout = {pass, x: rect.x, y: rect.y};
+      return false;
+    }
+    return pass >= last.pass + 2;
+  }, {}, name);
   const {x, y} = await targetPoint(page, name);
   await page.mouse.move(x, y);
-  await page.mouse.click(x, y, {delay: 80});
+  await page.mouse.down();
+  const down = await page.evaluate(() => globalThis.__hookechoUiTargets.pass);
+  await page.waitForFunction(pass => globalThis.__hookechoUiTargets.pass > pass, {}, down);
+  await page.mouse.up();
 }
 try {
   await page.setViewport({width: 1280, height: 900});
