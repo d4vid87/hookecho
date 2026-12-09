@@ -453,6 +453,9 @@ pub struct MapView {
     pub(crate) largest_loop_scan: usize,
     pub failed_frame: Option<String>,
     pub frame_retry: Option<(String, Instant)>,
+    pub(crate) preview_base_product: Option<Moment>,
+    pub(crate) level2_upgrade: Option<(String, Instant, std::sync::mpsc::Receiver<Vec<level2::Identifier>>)>,
+    pub(crate) level2_candidates: Vec<level2::Identifier>,
     pub frame_history: std::collections::VecDeque<(String, crate::timeline::FrameStatus)>,
     pub skipped_frames: u64,
     pub last_skipped_at: Option<wxdata::clock::Instant>,
@@ -789,6 +792,9 @@ impl MapView {
             largest_loop_scan: 0,
             failed_frame: None,
             frame_retry: None,
+            preview_base_product: None,
+            level2_upgrade: None,
+            level2_candidates: Vec::new(),
             frame_history: Default::default(),
             skipped_frames: 0,
             last_skipped_at: None,
@@ -1180,6 +1186,7 @@ impl MapView {
         let site = self.displayed_station();
         if !site.is_some_and(wxdata::sites::is_nexrad) { return "Radar feed"; }
         match self.volume.as_ref() {
+            Some(volume) if wxdata::level3::is_base_frame(&volume.name) => "NEXRAD Level III",
             Some(volume) if volume.name.ends_with("_IEM.bz2") => "Iowa State",
             Some(volume) if volume.live_status.as_ref().is_some_and(|status| status.stream_active) => "NOAA live",
             _ => "NOAA S3",

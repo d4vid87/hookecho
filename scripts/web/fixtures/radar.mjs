@@ -70,6 +70,8 @@ export async function fixtureRadar(page, options = {}) {
    if(url.searchParams.has('list-type')) {
     counts.list++;
     const prefix=url.searchParams.get('prefix');
+    const delay=options.networkState?.delayLevel3BaseListingMs;
+    if(delay && /_N0[BG]_?$/.test(prefix)) await new Promise(resolve=>setTimeout(resolve, delay));
     await request.respond({status:200,contentType:'application/xml',body:`<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>${prefix}_17_00_00</Key></Contents></ListBucketResult>`});
    } else { counts.volume++; await request.respond({status:200,contentType:'application/octet-stream',body:l3}); }
   } else if(url.href.includes('nexrad-level2.s3.amazonaws.com')) {

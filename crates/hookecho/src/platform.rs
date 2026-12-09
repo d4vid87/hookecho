@@ -1379,15 +1379,23 @@ mod android_location {
     /// the grant each pass and starts reporting once the user says yes. Until then (and if they
     /// say no) the tap-to-set-position path keeps working.
     pub fn start_location() -> Option<Receiver<(f64, f64)>> {
+        spawn_location(true)
+    }
+
+    pub(crate) fn watch_location_if_allowed() -> Option<Receiver<(f64, f64)>> {
+        spawn_location(false)
+    }
+
+    fn spawn_location(ask_permission: bool) -> Option<Receiver<(f64, f64)>> {
         super::android::app()?;
         let (tx, rx) = mpsc::channel();
-        std::thread::spawn(move || poll_loop(tx));
+        std::thread::spawn(move || poll_loop(tx, ask_permission));
         Some(rx)
     }
 
-    fn poll_loop(tx: Sender<(f64, f64)>) {
+    fn poll_loop(tx: Sender<(f64, f64)>, ask_permission: bool) {
         let mut last: Option<(f64, f64)> = None;
-        let mut asked = false;
+        let mut asked = !ask_permission;
         loop {
             if !super::activity::is_active() {
                 // Backgrounded: skip both JNI round trips, keep the thread parked.
@@ -1537,6 +1545,8 @@ pub use android_back::{set_back_consumed, take_back_pressed};
 pub use android_ime::{clipboard_text, pump_ime, show_soft_input};
 #[cfg(target_os = "android")]
 pub use android_location::start_location;
+#[cfg(target_os = "android")]
+pub(crate) use android_location::watch_location_if_allowed;
 #[cfg(target_os = "android")]
 pub use android_tts::speak;
 #[cfg(target_os = "android")]

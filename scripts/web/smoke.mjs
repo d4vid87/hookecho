@@ -13,6 +13,7 @@ import puppeteer from "puppeteer";
 const args = process.argv.slice(2);
 // Only meaningful against a deployed origin, where `/proxy/` is real and volumes actually arrive.
 const expectLoop = args.includes("--expect-loop");
+const lightweight = args.includes("--lightweight");
 const webgl = args.includes("--webgl");
 const familyHub = args.includes("--family-hub");
 const url = args.find((a) => !a.startsWith("--")) ?? "http://127.0.0.1:8080/";
@@ -87,12 +88,14 @@ page.on("console", (m) => {
   }
 });
 
-// Distinct archived volumes fetched. One is the live frame; a loop needs the tail behind it, and
+// Distinct radar objects fetched. One is the live frame; a loop needs the tail behind it, and
 // counting URLs rather than requests keeps a retry from reading as progress.
 const volumes = new Set();
 page.on("request", (r) => {
   const u = r.url();
-  if (/unidata-nexrad-level2\.s3\.amazonaws\.com/.test(u) && !u.includes("list-type=")) {
+  const level2 = /unidata-nexrad-level2\.s3\.amazonaws\.com/.test(u) && !u.includes("list-type=");
+  const level3 = /unidata-nexrad-level3\.s3\.amazonaws\.com\/[A-Z0-9]{3}_(N0B|N0G)_\d/.test(u);
+  if (level2 || (lightweight && level3)) {
     volumes.add(u);
   }
 });
@@ -136,13 +139,14 @@ try {
   if (expectLoop) {
     // The demo is supposed to open *playing* the last few volumes. Both halves are checked: the
     // app said it started a loop, and the frames behind the live one were really fetched.
+    const minimumFrames = lightweight ? 2 : 3;
     const deadline = Date.now() + 120_000;
-    while (Date.now() < deadline && !(loopStarted && volumes.size >= 3)) {
+    while (Date.now() < deadline && !(loopStarted && volumes.size >= minimumFrames)) {
       await new Promise((r) => setTimeout(r, 1_000));
     }
     if (!loopStarted) errors.push("the loop never started playing");
-    if (volumes.size < 3) {
-      errors.push(`only ${volumes.size} archived volumes fetched, expected at least 3`);
+    if (volumes.size < minimumFrames) {
+      errors.push(`only ${volumes.size} radar objects fetched, expected at least ${minimumFrames}`);
     }
   }
 } catch (e) {

@@ -149,6 +149,8 @@ pub enum FieldLayer {
     Vil,
     /// Enhanced Echo Tops (L3 EET packet-16 product).
     EchoTops,
+    /// NOAA Level III storm-relative mean radial velocity (N0S, 0.5°).
+    StormRelativeVelocity,
     /// 24-hour MESH max — hail swaths / damage tracks (MRMS).
     HailSwath,
     /// Hybrid Hydrometeor Classification (L3 HHC packet-16 product, categorical).
@@ -260,7 +262,7 @@ impl FieldLayer {
     }
 
     /// Fixed bottom-to-top paint order within each band.
-    pub const BASE_DRAW_ORDER: [FieldLayer; 74] = [
+    pub const BASE_DRAW_ORDER: [FieldLayer; 75] = [
         // Below-radar context band (bottom to top). The global models sit at the very bottom:
         // they are the synoptic backdrop everything else is drawn against.
         FieldLayer::GoesC13,
@@ -325,6 +327,7 @@ impl FieldLayer {
         FieldLayer::Vil,
         FieldLayer::VilLocal,
         FieldLayer::EchoTops,
+        FieldLayer::StormRelativeVelocity,
         FieldLayer::EtopLocal,
         FieldLayer::VilDensity,
         FieldLayer::HailMehs,
@@ -345,7 +348,7 @@ impl FieldLayer {
     }
 
     pub fn is_l3_grid(self) -> bool {
-        matches!(self, Self::Vil | Self::EchoTops | Self::Hca | Self::Daa | Self::Oha | Self::Dsa)
+        matches!(self, Self::Vil | Self::EchoTops | Self::StormRelativeVelocity | Self::Hca | Self::Daa | Self::Oha | Self::Dsa)
     }
 
     pub fn is_pane_field(self) -> bool {
@@ -401,6 +404,7 @@ impl FieldLayer {
             FieldLayer::FlashFlood => "flashflood",
             FieldLayer::Vil => "vil",
             FieldLayer::EchoTops => "echotops",
+            FieldLayer::StormRelativeVelocity => "storm-relative-velocity",
             FieldLayer::HailSwath => "hailswath",
             FieldLayer::SnowBands => "snowbands",
             FieldLayer::ThunderProb => "thunderprob",
@@ -506,6 +510,7 @@ impl FieldLayer {
             FL::ModelDiff => &crate::fielddiff::MODEL_DIFF_DESCRIPTOR,
             FL::Vil => &wxdata::level3::VIL_DESCRIPTOR,
             FL::EchoTops => &wxdata::level3::ECHO_TOPS_DESCRIPTOR,
+            FL::StormRelativeVelocity => &wxdata::level3::SRM_DESCRIPTOR,
             FL::Hca => &wxdata::level3::HCA_DESCRIPTOR,
             FL::GlmFed => &wxdata::glm::FLASH_DENSITY_DESCRIPTOR,
             FL::Mosaic => &wxdata::mosaic::DESCRIPTOR,

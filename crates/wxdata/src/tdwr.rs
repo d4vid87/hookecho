@@ -270,7 +270,7 @@ where
 /// `offset = 2 − minimum/increment`, `(raw − offset)/scale` reproduces the product's own
 /// `minimum + (level − 2) × increment` exactly, and levels 0/1 keep their below-threshold and
 /// range-folded meanings.
-fn sweep_from(
+pub(crate) fn sweep_from(
     p: &nexrad_level3::Level3Product,
     elevation_number: u8,
     gate_len_m: u16,
@@ -285,7 +285,7 @@ fn sweep_from(
         return None;
     }
     let (scale, offset) = (1.0 / inc, 2.0 - min / inc);
-    let first_gate = ra.first_bin * gate_len_m;
+    let first_gate = ra.first_bin.checked_mul(gate_len_m)?;
     let spacing = ra.radials[0].delta_deg;
     let radials = ra
         .radials
@@ -596,11 +596,13 @@ fn decode_sweep(p: &nexrad_level3::Level3Product, index: usize, product: &str, g
 }
 
 fn build_scan(meta: &SiteEntry, sweeps: Vec<Sweep>) -> Scan {
-    // No separate tower height is published for these.
-    let site: Site = meta.to_site();
     // TDWRs have no VCP number; 80 is what the products report as their scan strategy.
+    build_packet16_scan(meta.to_site(), sweeps, 80)
+}
+
+pub(crate) fn build_packet16_scan(site: Site, sweeps: Vec<Sweep>, pattern: u16) -> Scan {
     let vcp = VolumeCoveragePattern::new(
-        80,
+        pattern,
         1,
         0.5,
         PulseWidth::Short,

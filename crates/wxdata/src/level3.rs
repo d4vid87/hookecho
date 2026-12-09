@@ -51,6 +51,22 @@ pub static ECHO_TOPS_DESCRIPTOR: FieldDescriptor = FieldDescriptor {
     supports_contours: false,
     supports_difference: false,
 };
+pub static SRM_DESCRIPTOR: FieldDescriptor = FieldDescriptor {
+    id: FieldId("radar.level3.storm-relative-velocity"),
+    source: "NEXRAD Level III",
+    family: FieldFamily::Radar,
+    display_name: "Storm-relative velocity",
+    short_name: "SRM",
+    search_aliases: &["storm rotation", "N0S", "SRV"],
+    units: "kt",
+    value_kind: ValueKind::Scalar,
+    palette_key: "radar.level3.storm-relative-velocity",
+    sampling: SamplingPolicy::Nearest,
+    missing: MissingData::Nan,
+    time_policy: None,
+    supports_contours: false,
+    supports_difference: false,
+};
 pub static HCA_DESCRIPTOR: FieldDescriptor = FieldDescriptor {
     id: FieldId("radar.level3.hydrometeor-class"),
     source: "NEXRAD Level III",
@@ -951,6 +967,116 @@ fn key_time(key: &str) -> Option<chrono::DateTime<chrono::Utc>> {
         .map(|t| t.and_utc())
 }
 
+fn base_product(moment: crate::level2::Moment) -> Option<&'static str> {
+    use crate::level2::Moment;
+    match moment {
+        Moment::Reflectivity => Some("N0B"),
+        Moment::Velocity => Some("N0G"),
+        _ => None,
+    }
+}
+
+pub fn is_base_frame(name: &str) -> bool {
+    name.ends_with("_N0B") || name.ends_with("_N0G")
+}
+
+fn base_id(site: &str, time: chrono::DateTime<chrono::Utc>, product: &str) -> crate::level2::Identifier {
+    crate::level2::Identifier::new(format!("{site}{}_{product}", time.format("%Y%m%d_%H%M%S")))
+}
+
+/// A base-product listing is small even across midnight when anchored to the last 15 minutes.
+pub async fn list_base_frames(
+    http: &reqwest::Client,
+    site: &str,
+    moment: crate::level2::Moment,
+    now: chrono::DateTime<chrono::Utc>,
+) -> anyhow::Result<Vec<crate::level2::Identifier>> {
+    let product = base_product(moment).ok_or_else(|| anyhow::anyhow!("No Level III base product"))?;
+    let station = site.get(1..).filter(|station| station.len() == 3)
+        .ok_or_else(|| anyhow::anyhow!("Invalid NEXRAD station"))?;
+    let prefix = format!("{station}_{product}_");
+    let cutoff = now - chrono::Duration::minutes(15);
+    let after = format!("{prefix}{}", (cutoff - chrono::Duration::seconds(1)).format("%Y_%m_%d_%H_%M_%S"));
+    let url = format!("{BUCKET}/?list-type=2&prefix={prefix}&start-after={after}");
+    let xml = http.get(crate::net::fetch_url(&url)).timeout(crate::net::FEED_TIMEOUT)
+        .send().await?.error_for_status()?.text().await?;
+    crate::stats::net(xml.len());
+    anyhow::ensure!(!xml.contains("<IsTruncated>true</IsTruncated>"), "Level III listing was truncated");
+    let mut frames: Vec<_> = xml.split("<Key>").skip(1)
+        .filter_map(|entry| entry.split_once("</Key>").map(|(key, _)| key))
+        .filter(|key| key.len() == prefix.len() + 19 && key.starts_with(&prefix))
+        .filter_map(key_time)
+        .filter(|&time| time >= cutoff && time <= now)
+        .map(|time| base_id(site, time, product))
+        .collect();
+    frames.sort_unstable();
+    frames.dedup();
+    Ok(frames)
+}
+
+pub async fn cached_base_frame(
+    site: &str,
+    moment: crate::level2::Moment,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Option<(crate::level2::Identifier, crate::level2::Scan)> {
+    let product = base_product(moment)?;
+    let prefix = format!("level3/{site}/{product}/");
+    let key = crate::object_cache::latest_key("radar", &prefix).await?;
+    let name = key.strip_prefix(&prefix)?;
+    let id = crate::level2::Identifier::new(name.into());
+    let time = id.date_time()?;
+    if !base_time_is_fresh(now, time) { return None; }
+    let object = crate::object_cache::get("radar", &key).await?;
+    let scan = decode_base_scan(&id, &object.bytes).ok()?;
+    Some((id, scan))
+}
+
+pub fn base_time_is_fresh(now: chrono::DateTime<chrono::Utc>, time: chrono::DateTime<chrono::Utc>) -> bool {
+    (chrono::Duration::zero()..=chrono::Duration::minutes(15)).contains(&(now - time))
+}
+
+pub async fn fetch_base_frame(http: &reqwest::Client, id: &crate::level2::Identifier) -> anyhow::Result<crate::level2::Scan> {
+    let (site, product, time) = base_frame_parts(id)?;
+    let key = format!("level3/{site}/{product}/{}", id.name());
+    if let Some(cached) = crate::object_cache::get("radar", &key).await {
+        if let Ok(scan) = decode_base_scan(id, &cached.bytes) { return Ok(scan); }
+    }
+    let station = &site[1..];
+    let url = format!("{BUCKET}/{station}_{product}_{}", time.format("%Y_%m_%d_%H_%M_%S"));
+    let response = http.get(crate::net::fetch_url(&url)).timeout(crate::net::FEED_TIMEOUT)
+        .send().await?.error_for_status()?;
+    const MAX_PRODUCT_BYTES: u64 = 4 * 1024 * 1024;
+    anyhow::ensure!(response.content_length().is_none_or(|n| n <= MAX_PRODUCT_BYTES), "Level III frame is too large");
+    let bytes = response.bytes().await?;
+    anyhow::ensure!(bytes.len() as u64 <= MAX_PRODUCT_BYTES, "Level III frame is too large");
+    crate::stats::net(bytes.len());
+    let scan = decode_base_scan(id, &bytes)?;
+    let _ = crate::object_cache::put("radar", &key, &bytes, chrono::Utc::now()).await;
+    Ok(scan)
+}
+
+fn base_frame_parts(id: &crate::level2::Identifier) -> anyhow::Result<(&str, &str, chrono::DateTime<chrono::Utc>)> {
+    let (Some(site), Some(time), Some((_, product))) = (id.site(), id.date_time(), id.name().rsplit_once('_')) else {
+        anyhow::bail!("Invalid Level III frame identifier");
+    };
+    anyhow::ensure!(matches!(product, "N0B" | "N0G") && site.bytes().all(|b| b.is_ascii_alphanumeric())
+        && base_id(site, time, product) == *id, "Invalid Level III base product identifier");
+    Ok((site, product, time))
+}
+
+fn decode_base_scan(id: &crate::level2::Identifier, bytes: &[u8]) -> anyhow::Result<crate::level2::Scan> {
+    let (site, code, time) = base_frame_parts(id)?;
+    let site = crate::sites::site_by_id(site).ok_or_else(|| anyhow::anyhow!("Unknown Level III station"))?;
+    let product = decode(bytes)?;
+    let velocity = code == "N0G";
+    anyhow::ensure!(product.code == if velocity { 154 } else { 153 }, "Unexpected Level III product code");
+    anyhow::ensure!((f64::from(product.lat) - f64::from(site.latitude)).abs() < 0.05
+        && (f64::from(product.lon) - f64::from(site.longitude)).abs() < 0.05, "Level III station differs from the requested station");
+    let sweep = crate::tdwr::sweep_from(&product, 1, 250, velocity, time.timestamp_millis())
+        .ok_or_else(|| anyhow::anyhow!("Level III base sweep missing or invalid"))?;
+    Ok(crate::tdwr::build_packet16_scan(site.to_site(), vec![sweep], 0))
+}
+
 /// Fetch the latest Hybrid Hydrometeor Classification (HHC, product 177) grid for `site`.
 /// Cell values are the raw HCA class codes (10 = biological … 150 = range-folded); the caller
 /// colors them with a categorical LUT. 0.25-km range bins per the ICD.
@@ -964,6 +1090,30 @@ pub async fn fetch_hhc_frame(http: &reqwest::Client, site: &str) -> Option<Field
         fetch_tgftp_with_metadata(http, &l3_site(site).to_lowercase(), "177hh").await?;
     let field = radial_to_field(&p, 0.25, |lvl, _| (lvl >= 10).then_some(lvl as f32))?;
     field_frame(field, &HCA_DESCRIPTOR, source, received)
+}
+
+/// Product 56 supplies labeled velocity bands in knots. Its two flagged levels have no velocity.
+fn srm_knots(level: u8, thresholds: &[i16; 16]) -> Option<f32> {
+    let code = *thresholds.get(usize::from(level))? as u16;
+    if code & 0x8000 != 0 { return None; }
+    let magnitude = f32::from(code & 0xff);
+    Some(if code & 0x0100 != 0 { -magnitude } else { magnitude })
+}
+
+pub async fn fetch_srm_frame(http: &reqwest::Client, site: &str) -> Option<FieldFrame> {
+    let (product, source, received) = fetch_tgftp_with_metadata(http, &l3_site(site), "56rm0").await?;
+    let station = crate::sites::site_by_id(site)?;
+    let radial = product.radial.as_ref()?;
+    if product.code != 56 || (product.lat - station.latitude).abs() >= 0.05
+        || (product.lon - station.longitude).abs() >= 0.05
+        || u32::from(radial.first_bin) + u32::from(radial.nbins) > 230
+        || product.volume_scan_time >= 86_400 {
+        return None;
+    }
+    let mut field = radial_to_field(&product, 1.0, srm_knots)?;
+    field.time = chrono::DateTime::UNIX_EPOCH + chrono::Duration::days(i64::from(product.volume_scan_date.checked_sub(1)?))
+        + chrono::Duration::seconds(i64::from(product.volume_scan_time));
+    field_frame(field, &SRM_DESCRIPTOR, source, received)
 }
 
 async fn fetch_accumulation_frame(
@@ -1034,7 +1184,9 @@ async fn fetch_tgftp_with_metadata(
     site: &str,
     ds: &str,
 ) -> Option<(Level3Product, String, chrono::DateTime<chrono::Utc>)> {
-    let url = format!("{TGFTP}/DS.{ds}/SI.k{}/sn.last", site.to_lowercase());
+    let station = site.to_ascii_lowercase();
+    let us_prefix = if station.len() == 3 { "k" } else { "" };
+    let url = format!("{TGFTP}/DS.{ds}/SI.{us_prefix}{station}/sn.last");
     // NOAA redirects a missing sn.last to a directory URL. The browser proxy rejects that
     // redirect; native clients may follow it to an HTML error. Neither is radar data.
     let bytes = http
@@ -1071,7 +1223,44 @@ fn last_key(xml: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn srm_thresholds_preserve_inbound_outbound_and_missing() {
+        let mut levels = [0; 16];
+        levels[0] = 0x8002_u16 as i16;
+        levels[1] = 0x0140;
+        levels[9] = 0x020a;
+        levels[15] = 0x8003_u16 as i16;
+        assert_eq!(super::srm_knots(0, &levels), None);
+        assert_eq!(super::srm_knots(1, &levels), Some(-64.0));
+        assert_eq!(super::srm_knots(8, &levels), Some(0.0));
+        assert_eq!(super::srm_knots(9, &levels), Some(10.0));
+        assert_eq!(super::srm_knots(15, &levels), None);
+    }
     use super::*;
+
+    #[test]
+    fn level3_base_velocity_preserves_the_radar_measurement() {
+        use nexrad_model::data::MomentValue;
+        let time = key_time("TLX_N0G_2026_08_01_18_00_00").unwrap();
+        let id = base_id("KTLX", time, "N0G");
+        let bytes = include_bytes!("../../nexrad-level3/tests/data/n0g_tlx.l3");
+        let scan = decode_base_scan(&id, bytes).unwrap();
+        let radial = &scan.sweeps()[0].radials()[32];
+        assert_eq!(radial.collection_timestamp(), time.timestamp_millis());
+        assert!(radial.reflectivity().is_none());
+        let gate = radial.velocity().unwrap().iter().nth(56);
+        assert!(matches!(gate, Some(MomentValue::Value(value)) if (value - 28.0).abs() < 0.001));
+        assert!(decode_base_scan(&base_id("KFWS", time, "N0G"), bytes).is_err());
+        assert!(decode_base_scan(&base_id("KTLX", time, "N0B"), bytes).is_err());
+    }
+
+    #[test]
+    fn lightweight_cache_has_a_fifteen_minute_age_limit() {
+        let now = key_time("TLX_N0B_2026_08_01_18_00_00").unwrap();
+        assert!(base_time_is_fresh(now, now - chrono::Duration::minutes(15)));
+        assert!(!base_time_is_fresh(now, now - chrono::Duration::minutes(15) - chrono::Duration::seconds(1)));
+        assert!(!base_time_is_fresh(now, now + chrono::Duration::seconds(1)));
+    }
 
     #[test]
     fn public_accumulation_samples_project_to_geographic_fields() {

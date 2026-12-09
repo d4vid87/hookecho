@@ -107,6 +107,18 @@ macro_rules! ramp {
     };
 }
 
+static STORM_RELATIVE_VELOCITY: FieldRamp = ramp!(
+    "Storm-relative velocity",
+    "kt",
+    -64.0,
+    64.0,
+    RampScale::Linear,
+    255,
+    &[(0.0, [0, 224, 255]), (0.2, [26, 107, 202]), (0.43, [0, 157, 97]),
+        (0.5, [118, 118, 118]), (0.62, [224, 60, 49]), (0.86, [255, 151, 22]),
+        (1.0, [255, 234, 64])]
+);
+
 static ROTATION: FieldRamp = ramp!(
     "Rotation",
     "\u{d7}10\u{207b}\u{b3} s\u{207b}\u{b9}",
@@ -861,6 +873,7 @@ pub fn ramp_for(layer: FieldLayer) -> Option<&'static FieldRamp> {
         // a number means the same thing whichever source drew it.
         FL::Vil | FL::VilLocal => &VIL,
         FL::EchoTops | FL::EtopLocal => &ECHO_TOPS,
+        FL::StormRelativeVelocity => &STORM_RELATIVE_VELOCITY,
         FL::VilDensity => &VIL_DENSITY,
         // MEHS shares the MRMS MESH scale: one hail scale app-wide.
         FL::HailMehs => &MESH,

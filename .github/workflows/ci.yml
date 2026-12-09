@@ -122,6 +122,8 @@ jobs:
         run: bash scripts/web/install-binaryen.sh
 
       - name: Build the bundle
+        env:
+          HOOKECHO_LIGHTWEIGHT: "0"
         run: scripts/web/build.sh
 
       - uses: actions/setup-node@v4

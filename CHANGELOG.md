@@ -4,6 +4,19 @@ Release notes for the browser, desktop, and Android apps. See the
 [latest downloads](https://github.com/d4vid87/hookecho/releases/latest) or
 [browse the release history](https://hookecho.io/changelog/).
 
+## Lightweight radar viewer - 2026-12-09
+
+- Open to live rain intensity and velocity. The latest scan appears first, then
+  the rolling 15-minute loop starts when its scans are ready. Tap a radar site
+  on the map to switch stations.
+- See whether a warning covers your current location, Home, or a town or ZIP
+  you choose. Open warning details for the bulletin's storm motion and local
+  expiration time.
+- National Overview shows MRMS radar under active tornado and severe
+  thunderstorm warnings. Open a warning to frame it on local radar.
+- Analysis links velocity and reflectivity for scan-by-scan comparison. Swap in
+  correlation coefficient or turn on estimated hail size and rotation tracks.
+
 ## Signal Rail radar controls - 2026-12-09
 
 - Select **Rain intensity** or **Velocity** on the playback toolbar to pause

@@ -21,7 +21,11 @@ export RUSTFLAGS="${RUSTFLAGS:-} --cfg getrandom_backend=\"wasm_js\""
 
 # `--profile web` is release + opt-level="s", with the decode crates pinned back to 3. See the
 # `[profile.web]` block in the workspace Cargo.toml.
-cargo build --profile web --target wasm32-unknown-unknown -p hookecho --lib
+viewer_features=()
+if [ "${HOOKECHO_LIGHTWEIGHT:-1}" = 0 ]; then
+  viewer_features+=(--no-default-features)
+fi
+cargo build --profile web --target wasm32-unknown-unknown -p hookecho --lib "${viewer_features[@]}"
 wasm-bindgen --target web --no-typescript \
   --out-dir web/dist --out-name hookecho \
   target/wasm32-unknown-unknown/web/hookecho.wasm

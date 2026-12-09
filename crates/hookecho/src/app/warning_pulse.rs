@@ -26,6 +26,11 @@ impl WarningPulse {
         self.stop();
     }
 
+    pub(super) fn pulse_event(&mut self, key: String, now: Instant) {
+        self.active.retain(|_, since| now.duration_since(*since) < LENGTH);
+        self.active.insert(key, now);
+    }
+
     pub(super) fn observe(
         &mut self,
         features: &[GeoFeature],

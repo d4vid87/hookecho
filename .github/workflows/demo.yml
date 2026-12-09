@@ -133,7 +133,9 @@ jobs:
           exit 1
 
       - name: Smoke-test the deployed demo
-        run: node scripts/web/smoke.mjs "$DEPLOY_URL/" --expect-loop
+        run: |
+          node scripts/web/smoke.mjs "$DEPLOY_URL/" --expect-loop --lightweight
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/lightweight-viewer.mjs
 
       # The lite viewer is a separate page with its own wasm; it boots without WebGL, so a failure
       # here is its own decode or projection, not the GPU.
@@ -170,20 +172,23 @@ jobs:
       # A proxied response has to be cacheable and revalidatable, or every repeat poll pays for
       # the whole body again. The two calls land inside the 15 s edge TTL, so the second sees the
       # same cached upstream response — which is the point: the 304 is answered at the edge.
-      # Deploying is not shipping. Pages promotes a `--branch=main` deployment to the production
-      # alias itself, and when that lags (or silently does not happen) every check above still
-      # passes against the deployment URL while visitors keep getting the old bundle. Ask the
-      # alias which wasm it names and wait for it to be this one.
+      # The Pages domain and the custom domain can propagate at different times. Require both
+      # to advertise this build and serve all of its startup assets.
       - name: Wait for the deployment to become the live site
         run: |
           asset=$(grep -o 'dist/hookecho_bg-[0-9a-f]*\.wasm' web/index.html | head -1)
+          current_bundle() {
+            curl -fsS --max-time 10 "$1" | grep -o 'dist/hookecho_bg-[0-9a-f]*\.wasm' | head -1
+          }
+          app=https://app.hookecho.io/
+          pages=https://hookecho.pages.dev/
           for _ in $(seq 1 30); do
-            live=$(curl -s https://hookecho.pages.dev/ | grep -o 'dist/hookecho_bg-[0-9a-f]*\.wasm' | head -1)
-            [ "$live" = "$asset" ] && { echo "live: $live"; exit 0; }
+            if [ "$(current_bundle "$app")" = "$asset" ] && [ "$(current_bundle "$pages")" = "$asset" ] \
+              && node scripts/web/check-assets.mjs "$app" "$pages"; then
+              echo "live on both addresses: $asset"
+              exit 0
+            fi
             sleep 20
           done
-          echo "::error::the alias still serves $live, not $asset — this deploy did not go live"
+          echo "::error::the complete $asset build did not become available on both public addresses"
           exit 1
-
-      - name: Check executable assets on both public app addresses
-        run: node scripts/web/check-assets.mjs https://app.hookecho.io/ https://hookecho.pages.dev/
