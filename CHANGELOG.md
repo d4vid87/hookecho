@@ -4,6 +4,33 @@ Release notes for the browser, desktop, and Android apps. See the
 [latest downloads](https://github.com/d4vid87/hookecho/releases/latest) or
 [browse the release history](https://hookecho.io/changelog/).
 
+## Live radar controls and SPC outlooks - 2026-12-09
+
+- Open into live radar with a map-first Controls drawer, visible radar sites,
+  and an ivory marker and outline for the selected site. The newest scan
+  appears first and the 15-minute loop starts after its frames load.
+- Switch live NEXRAD between Auto, Level II and Level III. The status labels the
+  source of the displayed image. Choose from the available Level II elevations
+  in local Radar and Analysis.
+- Save a named place with **Custom locations** and use **View radar here** to
+  check warnings at that place. The local warning banner tells you when a
+  warning covers the chosen place and shows reported motion when available.
+- Use the toolbar's one-tap play/pause, Rain and Velocity switch, and MRMS mosaic.
+  Set the loop window or frame count, playback speed, and hold on the newest scan
+  in Controls. **Go live** returns from archive playback.
+- Tap **SPC** to show or hide the convective outlook. Choose **Day 1**, **Day 2**,
+  or **Day 3** next to it. The toggle restores the last selected day for the session.
+- National Overview puts MRMS underneath active tornado and severe thunderstorm
+  warnings and shows surface fronts, highs, lows and troughs. Tap a warning to
+  frame it on local radar.
+- Analysis opens four linked views of reflectivity, velocity, correlation
+  coefficient, and differential reflectivity. Pan and zoom together, then play
+  the loop or step between linked scans. Other radar products, estimated hail
+  size, rotation tracks, and radar tools live in Controls.
+- Warning popups focus on bulletin information. Map Margin handles long bulletins
+  and keeps its footer actions reachable. **Estimate warning exposure** appears
+  only in supported areas.
+
 ## Lightweight radar viewer - 2026-12-09
 
 - Open to live rain intensity and velocity. The latest scan appears first, then

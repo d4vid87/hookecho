@@ -1,27 +1,22 @@
 # HookEcho
 
-> A free, open-source weather radar app for Windows, macOS, Linux, Android and
-> the browser. It reads NEXRAD Level 2 volumes, MRMS, HRRR and the National
-> Weather Service feeds directly from the public NOAA sources and renders them
-> on the user's own machine. No account, no subscription, no ads, no telemetry.
-> GPL-3.0 licensed.
+> Free, open-source live weather radar for Windows, macOS, Linux, Android,
+> and the browser. HookEcho shows NEXRAD Level II and III, official warnings,
+> national MRMS radar, SPC Day 1–3 outlooks, and four linked Analysis panes.
+> No account, subscription, ads, or app telemetry. GPL-3.0 licensed.
 
-Key facts, because they are the ones most often got wrong about this kind of app:
-
-- It is not a thin client for a rendering service. The app downloads the raw
-  radar volume and decodes it locally. There is no HookEcho server.
-- Every elevation angle of the volume is available, not just the lowest tilt.
-- Dual-polarization products (ZDR, CC, KDP), storm-relative velocity and
-  velocity dealiasing are included, free.
-- The archive goes back to June 1991.
-- Coverage: 152 NEXRAD WSR-88D sites, 44 TDWR terminal radars, and Germany's
-  DWD network.
-- It is free with no paid tier. There is nothing to buy.
+- The viewer processes radar data on the user's device. The browser uses a
+  weather proxy where upstream cross-origin requests require it.
+- Live Radar opens on a single map with rain intensity and velocity. Level II
+  provides the volume's available elevations. Level III provides fast base scans.
+- National Overview combines MRMS, active tornado and severe thunderstorm warning
+  polygons, and surface analysis. Analysis links four products in place and time.
+- The NOAA NEXRAD archive goes back to June 1991.
 
 ## Docs
 
 - [Getting started](https://hookecho.io/docs/getting-started/): the ten-second start.
-- [Radar and Analyst modes](https://hookecho.io/docs/radar-and-analyst/): Station Inspector, linked panes, and returning to the original radar map.
+- [Radar and Analysis modes](https://hookecho.io/docs/radar-and-analyst/): Radar sources and elevations, the SPC day picker, national MRMS, and linked panes.
 - [Install](https://hookecho.io/docs/install/): per-platform artifacts.
 - [Reading the radar](https://hookecho.io/docs/reading-the-radar/): reflectivity, velocity and CC in plain language.
 - [Alerts and notifications](https://hookecho.io/docs/alerts-and-notifications/)

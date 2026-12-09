@@ -10,19 +10,21 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
   <name>HookEcho</name>
-  <summary>Advanced NEXRAD weather radar viewer</summary>
+  <summary>Live weather radar, warnings, and storm analysis</summary>
 
   <description>
     <p>
-      A desktop radar viewer that talks straight to the public NEXRAD, MRMS, HRRR and NWS feeds
-      from your own machine: no account, no hosted service, no telemetry.
+      Open live radar, follow storms, and see whether an official warning covers a saved place
+      or your current location.
     </p>
     <p>
-      Level 2 volumes at every tilt with dual-polarization products, storm-relative velocity and
-      dealiasing; the national MRMS mosaic, rotation tracks, hail and flash-flood layers; warnings,
-      storm reports, spotters and surface observations over an interactive basemap; Skew-T
-      soundings with severe composite parameters; archive playback to 1991; and offline chase
-      packs for when the data connection is the thing that fails.
+      Switch between NEXRAD Level II and Level III, explore the available scan elevations,
+      and read warning bulletins beside the map. See national MRMS radar with active warning
+      polygons and surface analysis. Choose SPC Day 1, Day 2, or Day 3.
+    </p>
+    <p>
+      Analysis opens four linked radar products for scan-by-scan comparison. Use estimated hail
+      size, rotation tracks, and radar tools when you need a closer look.
     </p>
   </description>
 
@@ -30,27 +32,22 @@
     <name>David May</name>
   </developer>
 
-  <!--
-    Flathub requires at least one screenshot, fetched over https at build time — so these point at
-    the current screenshot gallery on main so the listing reflects the shipped layout and warning
-    styling instead of retaining images pinned to an old beta.
-  -->
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/d4vid87/hookecho/main/docs/shots/alltilts.jpg</image>
-      <caption>Four-product analysis: reflectivity, storm-relative velocity, CC and ZDR</caption>
+      <image>https://raw.githubusercontent.com/d4vid87/hookecho/main/site/public/shots/hookecho-radar-controls.webp</image>
+      <caption>Radar and Controls over an archived storm</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/d4vid87/hookecho/main/docs/shots/mosaic.jpg</image>
-      <caption>The national MRMS mosaic</caption>
+      <image>https://raw.githubusercontent.com/d4vid87/hookecho/main/site/public/shots/hookecho-analysis.webp</image>
+      <caption>Four linked radar products in Analysis</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/d4vid87/hookecho/main/docs/shots/alerts.jpg</image>
-      <caption>Archived tornado warning bulletin for the May 20, 2013 Moore storm</caption>
+      <image>https://raw.githubusercontent.com/d4vid87/hookecho/main/site/public/shots/hookecho-spc-outlook.webp</image>
+      <caption>SPC convective outlook day picker</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/d4vid87/hookecho/main/docs/shots/hrrr.jpg</image>
-      <caption>HRRR one-hour forecast, valid November 11, 2026 at 18:00 UTC</caption>
+      <image>https://raw.githubusercontent.com/d4vid87/hookecho/main/site/public/shots/hookecho-warning.webp</image>
+      <caption>Archived tornado warning and bulletin</caption>
     </screenshot>
   </screenshots>
 

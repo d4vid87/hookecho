@@ -2,35 +2,28 @@
 import Base from "../layouts/Base.astro";
 import ShotGallery from "../components/ShotGallery.astro";
 
-const repoShots = "https://raw.githubusercontent.com/d4vid87/hookecho/main/docs/shots";
-
 const shots = [
   {
-    src: `${repoShots}/products.jpg?v=20261204`,
-    alt: "The current searchable radar product library filtered to hail products",
-    caption: "Search the product library by name or weather feature.",
+    src: "/shots/hookecho-radar-controls.webp",
+    alt: "The HookEcho Controls drawer showing the recorded Level II source and available elevation",
+    caption: "Archived radar uses recorded Level II scans. The drawer shows the available elevations and playback settings.",
   },
   {
-    src: `${repoShots}/fronts.jpg?v=20261204`,
-    alt: "National radar view with surface analysis enabled",
-    caption: "National view with surface analysis enabled; no front symbols were available in this capture.",
+    src: "/shots/hookecho-national.webp",
+    alt: "HookEcho National Overview with the MRMS reflectivity mosaic",
+    caption: "National Overview combines MRMS radar, current warnings, and available surface analysis.",
   },
   {
-    src: `${repoShots}/forecast.jpg?v=20261204`,
-    alt: "A point forecast panel opened by clicking a location on the map",
-    caption: "Recorded NWS point forecast with local conditions and the SPC risk summary.",
-  },
-  {
-    src: `${repoShots}/qpe.jpg?v=20261204`,
-    alt: "Multi-hour precipitation accumulation shaded across a region",
-    caption: "Recorded MRMS 24-hour accumulation over Mississippi · December 4, 2026.",
+    src: "/shots/hookecho-spc-outlook.webp",
+    alt: "SPC outlook day picker open on the HookEcho map",
+    caption: "The SPC feed supplies distinct convective outlooks for Days 1, 2, and 3.",
   },
 ];
 ---
 
 <Base
   title="How HookEcho works | HookEcho"
-  description="Where the data comes from and how HookEcho decodes and renders NEXRAD Level 2, MRMS, HRRR and NWS data on your device."
+  description="How HookEcho reads NEXRAD Level II and III, draws the national MRMS mosaic, and shows official warnings and SPC outlooks."
 >
   <section>
     <div class="wrap prose">
@@ -48,39 +41,35 @@ const shots = [
       </p>
       <ul>
         <li>
-          <strong>NEXRAD Level 2</strong> — the full volume scan from a WSR-88D: every elevation
+          <strong>NEXRAD Level II</strong> — the full volume scan from a WSR-88D: every elevation
           angle, reflectivity, velocity, spectrum width and the dual-polarization fields. Live from
           the real-time feed, and archived back to 1991.
         </li>
         <li>
-          <strong>NEXRAD Level 3</strong> — the algorithm products the radar itself computes:
-          storm tracks, hail, mesocyclone detections, precipitation totals.
+          <strong>NEXRAD Level III</strong> — base reflectivity and velocity products that load quickly, plus products such as echo tops and one-hour rainfall for Analysis.
         </li>
         <li>
           <strong>MRMS</strong> — the national mosaic, rotation tracks, hail swaths and quantitative
           precipitation estimates, blended across every radar at once.
         </li>
         <li>
-          <strong>HRRR and NAM</strong> — hourly model fields, including the severe composite
-          parameters, read straight from the public model buckets.
+          <strong>Storm Prediction Center</strong> — the current Day 1, Day 2, and Day 3 convective outlooks.
         </li>
         <li>
-          <strong>The National Weather Service API</strong> — warnings, watches, point forecasts,
-          storm reports, surface observations and text products.
+          <strong>National Weather Service</strong> — official warning polygons, bulletin text, and timing.
         </li>
       </ul>
 
       <h2>What happens on your machine</h2>
       <p>
-        The app decodes the raw volume, corrects the velocity aliasing, builds the sweep geometry
-        and rasterizes it on your GPU. Nothing has been resampled, smoothed or downscaled by anyone
-        before you see it, because nobody else touched it. When you switch tilts, the data for that
-        tilt is already in memory — it came down in the same volume.
+        The app decodes radar and draws it on your device. Auto can show a Level III base scan
+        while the Level II volume downloads as you zoom in. A Level II volume contains the
+        available elevations, so changing tilt can reuse the volume already in memory.
       </p>
       <p>
-        It also means the app works in places a thin client cannot. Offline chase packs are just
-        the volumes you already downloaded, and the archive is the same decoder pointed at an older
-        file.
+        MRMS combines returns from multiple radars. The SPC outlook is a forecast layer with its
+        own valid times. In an archive replay, HookEcho pairs recorded radar with the warning
+        information available for that scan time.
       </p>
 
       <ShotGallery shots={shots} />

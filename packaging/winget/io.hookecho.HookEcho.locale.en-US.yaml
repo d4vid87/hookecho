@@ -7,13 +7,11 @@ PackageName: HookEcho
 PackageUrl: https://github.com/d4vid87/hookecho
 License: GPL-3.0-only
 LicenseUrl: https://github.com/d4vid87/hookecho/blob/main/LICENSE
-ShortDescription: Advanced NEXRAD weather radar viewer
+ShortDescription: Live weather radar, warnings, and storm analysis
 Description: |-
-  A desktop radar viewer that talks straight to the public NEXRAD, MRMS, HRRR and NWS feeds from
-  your own machine: no account, no hosted service, no telemetry. Level 2 volumes at every tilt
-  with dual-polarization products, the national MRMS mosaic and its severe layers, warnings and
-  surface observations over an interactive basemap, Skew-T soundings, archive playback to 1991,
-  and offline chase packs.
+  Follow storms with NEXRAD Level II and Level III radar, local warning polygons,
+  the national MRMS mosaic, and SPC Day 1, Day 2, and Day 3 outlooks. Compare four
+  linked products in Analysis and check warning coverage for your saved places.
 Tags:
   - weather
   - radar

@@ -14,24 +14,13 @@ main [README](../README.md). Start there if you only want to open or install the
 
 ### **[hookecho.io](https://hookecho.io/)** · **[Try it in your browser →](https://app.hookecho.io/)** · **[Discord](https://discord.gg/VNMW2Gyg4V)**
 
-The whole app as wasm, on live data, with nothing to install.
-
-If HookEcho is useful to you, please [give the project a star](https://github.com/d4vid87/hookecho/stargazers).
+The browser runs the default viewer on live data. Shared replay links open archived scans.
 
 <a id="screenshots"></a>
 
-![Current Radar view stepping through a KTLX archive replay](shots/radar-mode.gif?v=20261204)
+![The current map controls over archived KTLX radar](../site/public/shots/hookecho-radar-controls.webp)
 
-<sub>**Radar Zeta — KTLX, May 20, 2013.** Recaptured December 4, 2026 over an archived storm; not live weather.</sub>
-
-![Analyst Workstation advancing four linked radar products](shots/analyst-mode.gif?v=20261204)
-
-<sub>**Analyst mode.** Linked four-pane comparison with an inspector. Radar restores the earlier single-map view.</sub>
-
-![HRRR 10 m wind drawn as drifting particles across the CONUS](shots/wind.gif?v=20261204)
-
-<sub>**Animated wind.** HRRR 10 m wind as drifting particles coloured by speed —
-built from NOAA's free GRIB grids, so it needs no API key.</sub>
+![The current Analysis view with four linked KTLX radar products](../site/public/shots/hookecho-analysis.webp)
 
 ## Install
 
@@ -48,8 +37,7 @@ built from NOAA's free GRIB grids, so it needs no API key.</sub>
   `hookecho-windows-x86_64.zip` is there too: unzip, run `hookecho.exe`.
 - **Android** (arm64, Android 10+): sideload `HookEcho-arm64-v8a.apk` from
   [Releases](https://github.com/d4vid87/hookecho/releases) (`adb install -r …`, or open it on-device with
-  "install unknown apps" enabled). The same Rust app as desktop,
-  with a Material 3 phone UI — see [`android/README.md`](../android/README.md).
+  "install unknown apps" enabled). It shares the radar engine and map controls and adds native Android integrations. See [`android/README.md`](../android/README.md).
 - **macOS** (experimental): `HookEcho-macos.zip` from
   [Releases](https://github.com/d4vid87/hookecho/releases). The build is made and smoke-tested in CI but has
   never been run on real Apple hardware, and it is ad-hoc signed, so Gatekeeper
@@ -75,55 +63,40 @@ together; older releases stay public for rollback. The [releases page](https://g
 includes earlier releases for rollback. Container `:latest` follows tested main
 builds and stable version tags; `:sha-<commit>` identifies an exact image.
 
-First launch can choose a nearby radar from your location; you can also search
-for a site. Everything else — map, theme, accent color, how warnings reach you —
-has a default and lives in **Settings**. A short tour is optional.
-
 ## The interface
 
-HookEcho opens in **Radar Zeta**, a full-bleed single map with a compact command
-row at the top and playback and map tools along the bottom. **Layout** in the
-playback dock switches between Radar, Chase, National overview, and Analysis.
-Menu and search reach the weather layers, product catalog, and settings. Ctrl+K
-opens search; Space plays or pauses radar. Escape dismisses an open panel before
-hiding or restoring map controls.
+The default build starts in **Radar** at the latest available scan. Use **Controls**
+to switch to **National Overview** or **Analysis**, manage saved places, choose
+the radar source and elevation, or change playback settings. See the
+[interface guide](INTERFACE.md) and [user guide](GUIDE.md) for the default workflow.
 
-**Analysis** opens the Analyst workbench with a toolbar for presets, pane count,
-linked map/time, active pane and Inspector. **Layout → Radar** restores the
-earlier single map; **Layout → Analysis** resumes its arrangement. The [interface guide](INTERFACE.md)
-explains mode sessions and workspace persistence.
+On a live NEXRAD station, **Auto** uses Level III first and prepares Level II when
+the view zooms in. **Level II** and **Level III** pin a source. The status names the
+source that painted the visible image. Analysis uses Level II for its four linked
+radar products by default. Additional Level III fields are available under **Products**.
 
-- **The menu** shows one task at a time. Alerts do not expand automatically.
-- **Full playback controls** expand the compact dock to show the clock, play, a LIVE badge that
-  snaps back to the newest scan, and a time track marked with one tick per volume
-  and labelled by the hour, in the radar's own timezone. Drag it or click anywhere
-  on it. The shaded stretch at the live end is the loop the play button cycles.
-  Right-click the badge for the archive day, loop and playback speed.
-- **The map edge** carries the color scale for the selected product.
+### Optional full workbench
 
-| Radar mode | Analyst Workstation |
-|---|---|
-| ![Single map with the current compact playback dock](shots/radar-mode.jpg?v=20261204) | ![Four products with the inspector](shots/analyst-mode.jpg?v=20261204) |
+Developers can run the full workbench with `cargo run --release -p hookecho --no-default-features`
+or build that interface for the browser with `HOOKECHO_LIGHTWEIGHT=0 scripts/web/build.sh`.
+The workbench guides and historical images below cover features outside the default
+viewer, including legacy layouts, environment overlays, chase tools, and their
+integrations. The [workbench interface reference](INTERFACE.md#optional-full-workbench)
+describes its menus.
 
-Radar times read in **the selected radar's local time**, not Zulu — a KEPZ pane
-shows MDT while a KTLX pane shows CDT, side by side. Settings → Units puts it
-back to UTC if you'd rather work in Zulu.
+The December 4 gallery records the earlier interface.
 
-Advanced product settings remain collapsed until requested. The Tools section
-provides search for less common fields and actions.
-
-[See the current product library](shots/products.jpg?v=20261204).
-
-Search a place in the panel and it flies there, with a **Save marker** button
-if you want to keep it. Markers are what the warning, lightning and rain-arrival
-alerts watch. Tap one on the map to rename or remove it.
+- Desktop [Radar](shots/radar-mode.jpg) and [playback](shots/radar-mode.gif)
+- Desktop [Analysis](shots/analyst-mode.jpg) and [linked playback](shots/analyst-mode.gif)
+- Desktop [Station Inspector](shots/station-inspector.jpg), [map overlays](shots/map-overlays.jpg), and [product library](shots/products.jpg)
+- Desktop [animated wind](shots/wind.gif)
+- [Phone browser playback](shots/mobile/hero.gif) and [earlier phone controls](shots/mobile/radar-mode.jpg)
 
 ## Walkthrough
 
 *Storm screenshots are historic events replayed through the app's own archive
 timeline — the same scrubbing you'd do live. Forecast and national layers are
-live data, captured as they came in. Captures use the current dark map and Shared edge advisory boundaries. Other basemaps
-ship too, including satellite imagery.*
+live data, captured as they came in. The following captures show earlier builds or the optional full workbench.*
 
 ### Watching a storm
 
@@ -458,29 +431,20 @@ clearing a cache costs the next fetch and nothing else.
 
 ### On your phone
 
-These captures show the current responsive web app in a 430 × 932 phone viewport,
-recorded on December 4, 2026. They are browser captures, not native Android device tests.
+The default viewer uses the same Controls drawer and linked Analysis panes on
+phone and desktop. Warning details occupy a phone sheet or a side panel on a
+larger display.
 
-![Current HookEcho mobile browser replaying archived Moore radar](shots/mobile/hero.gif?v=20261204)
-
-<sub>**Mobile browser.** KTLX reflectivity from May 20, 2013, with the current
-compact controls and the current warning boundaries.</sub>
-
-![Current compact HookEcho radar controls in a mobile browser](shots/mobile/radar-mode.jpg?v=20261204)
-
-**Current compact layout.** Playback and map controls stay close to the radar.
-The site picker sorts nearby radar sites first.
-
-[Map](shots/mobile/map.jpg?v=20261204) · [Layers](shots/mobile/layers.jpg?v=20261204) · [Alerts](shots/mobile/alerts.jpg?v=20261204) · [Station Inspector](shots/mobile/more.jpg?v=20261204-si)
+<img src="../site/public/shots/hookecho-mobile.webp" alt="HookEcho with the Controls drawer in a mobile browser" width="320">
 
 #### Native Android captures
 
-<img src="shots/android/map.jpg?v=20261204" alt="Current native Android HookEcho interface replaying archived Moore radar with the current warning boundaries" width="320">
+<img src="shots/android/map.jpg?v=20261204" alt="December 4 native Android build replaying archived Moore radar" width="320">
 
 Recorded December 4, 2026 in an Android 15 / API 35 Pixel 7 emulator, using an
 x86_64 debug-signed APK with release-optimized Rust code. These show the actual
 native Radar Focus layout, Station Inspector, and Map Margin over the KTLX archive from May 20, 2013.
-They do not represent physical-device or signed-release validation.
+This gallery records the December 4 layout. The [Android guide](../android/README.md) describes the current build and the hardware checks it requires.
 
 [Playback GIF](shots/android/hero.gif?v=20261204) · [Layers](shots/android/layers.jpg?v=20261204-si) · [Alerts](shots/android/alerts.jpg?v=20261204) · [Station Inspector](shots/android/more.jpg?v=20261204-si)
 

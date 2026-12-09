@@ -4,7 +4,7 @@
 # signed and explicitly experimental, and `brew install` compiling from a tag is the honest
 # version of that.
 class Hookecho < Formula
-  desc "Advanced NEXRAD weather radar viewer"
+  desc "Live NEXRAD radar, warnings, MRMS, and storm analysis"
   homepage "https://github.com/d4vid87/hookecho"
   url "https://github.com/d4vid87/hookecho/archive/refs/tags/v0.8.0.tar.gz"
   # Filled in at tag time: `brew fetch --build-from-source hookecho` prints the checksum.

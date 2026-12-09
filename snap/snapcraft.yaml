@@ -5,15 +5,14 @@
 # is network and a window.
 name: hookecho
 adopt-info: hookecho
-summary: Advanced NEXRAD weather radar viewer
+summary: Live weather radar, warnings, and storm analysis
 description: |
-  A desktop radar viewer that talks straight to the public NEXRAD, MRMS, HRRR and NWS feeds from
-  your own machine: no account, no hosted service, no telemetry.
+  Follow storms with NEXRAD Level II and Level III radar, local warning polygons,
+  and the national MRMS mosaic. Choose an SPC Day 1, Day 2, or Day 3 outlook and
+  check whether a warning covers your location.
 
-  Level 2 volumes at every tilt with dual-polarization products, storm-relative velocity and
-  dealiasing; the national MRMS mosaic, rotation tracks, hail and flash-flood layers; warnings,
-  storm reports, spotters and surface observations over an interactive basemap; Skew-T soundings
-  with severe composite parameters; archive playback to 1991; and offline chase packs.
+  Compare four linked radar products in Analysis. Save important places, select
+  an available elevation, or play and step through radar scans.
 
 base: core22
 confinement: strict

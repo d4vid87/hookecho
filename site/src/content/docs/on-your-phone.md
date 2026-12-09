@@ -12,26 +12,17 @@ interface built for a phone. Install it from
 
 ## Getting around
 
-The map opens with controls closed. Tap the radar name above the map to change
-its product, site, tilt, or threshold. The timeline stays above the bottom
-navigation so you can scrub without opening a menu.
+The viewer opens in live Radar mode. Tap a radar marker on the map, or use **Controls → Radar sites** to change stations. On the toolbar, tap **Rain** or **Velocity** to switch products and the play button to start or pause the loop.
 
-Tap the map menu to open **Station Inspector** above the bottom edge.
-**Station radar** opens the products and playback for the selected station.
-**Around this station** opens local weather layers, saved places, sensors and
-weather alerts. Choose an alert to read its bulletin in **Map Margin** while
-the radar stays visible above it.
+- **Controls → Radar source** selects Auto, Level II, or Level III on live NEXRAD radar. Select Level II for more **Elevation** choices.
+- **Controls → Radar playback** sets the loop window or frame count, playback speed, and the hold time on the newest scan.
+- **Controls → National Overview** shows MRMS and active warnings across the country. Turn on **SPC** to choose a Day 1–3 outlook.
+- **Controls → Analysis** opens four linked panes. Pinching or panning one pane keeps the others on the same place.
+- **Warnings** opens the alert list. Tap a warning to read its details in the bottom sheet.
 
-On Android, the system Back gesture closes search or the open sheet before
-leaving HookEcho.
+![HookEcho's mobile browser viewer](/shots/hookecho-mobile.webp)
 
-- **Long-press** the map to inspect what's under your finger.
-- **Double-tap and drag** up or down to zoom with one hand.
-- **Other views & tools → Zoom to area** lets you frame a storm. Press on its
-  center, drag outward with one finger, and lift to zoom.
-- **Open Other views & tools → Analysis** to use presets and linked panes. Pane tabs show
-  one map at a time on a phone. Tap **Back to Radar** to restore your radar view.
-- The app buzzes on scrubber ticks, sheet snaps, and new warnings.
+*Mobile browser capture. The browser and installed viewer use the same map controls.*
 
 ## Notifications with the app closed
 
@@ -44,19 +35,6 @@ permission only at the moment you switch an alert feature on — never at instal
 A **home-screen widget** shows current radar and what's warned at your saved
 locations, and there's a **quick-settings tile** for a one-swipe look.
 
-## Out in the field
-
-- **Chase mode** puts your live GPS position on the map as a blue dot, with a
-  storm-relative readout: closest approach, and an escape bearing.
-- **Offline chase packs** pre-download the basemap tiles for an area before you
-  drive into it. Radar still needs a data connection; the map underneath it
-  won't.
-- **Position sharing** — opt in, and every HookEcho on the same network sees
-  everyone's dot. Off-network, point it at a relay URL you host yourself.
-
 ## Keeping it fast
 
-Phones are not workstations. Drop the 3D quality preset, turn off the animated
-wind particles, and close station cards you aren't reading. There's a
-battery-saver mode that slows the polling and repaint cadence when you're
-running on what's left of the battery.
+Use **Auto** for a quick first scan. The viewer can show a recent cached scan with its age while the latest scan loads. Use a shorter playback window or fewer frames if the loop is slow on your connection.

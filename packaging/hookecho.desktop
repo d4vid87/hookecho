@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=HookEcho
-Comment=Advanced NEXRAD weather radar viewer
+Comment=Live weather radar, warnings, and storm analysis
 Exec=hookecho %u
 Icon=hookecho
 Terminal=false

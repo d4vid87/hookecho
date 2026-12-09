@@ -38,26 +38,19 @@ try {
   await desktop.waitForFunction(() => document.querySelector('[data-stage="single"] video')?.currentTime > 1.7);
   await desktop.locator('#analyst [data-action="play"]').click();
   for (const [label, poster] of [
-    ["Station Inspector", "features.png"], ["Map Margin", "map-margin.webp"], ["MRMS national radar", "mrms.png"],
-    ["Storm Prediction Center", "spc.png"], ["Flexible layouts", "layouts.png"],
-    ["Compare four tilts", "four-tilts.png"],
+    ["Radar controls", "hookecho-radar-controls.webp"], ["Warnings", "hookecho-warning.webp"],
+    ["MRMS national radar", "hookecho-national.webp"], ["Storm Prediction Center", "hookecho-spc-outlook.webp"],
+    ["Linked Analysis", "hookecho-analysis.webp"], ["Saved places", "hookecho-mobile.webp"],
   ]) {
-    const choice = desktop.getByRole("button", { name: new RegExp(label) });
+    const choice = desktop.locator("[data-feature-showcase]").getByRole("button", { name: new RegExp(label) });
     await choice.click();
     assert.equal(await choice.getAttribute("aria-pressed"), "true");
     assert.ok((await desktop.locator('[data-feature-image]').getAttribute("src")).includes(poster));
     await desktop.locator('[data-feature-image]').evaluate(image => image.decode());
-    await desktop.locator('[data-feature-play]').click();
-    await desktop.waitForFunction(() => document.querySelector('[data-feature-video]')?.currentTime > 0);
   }
-  const phone = desktop.locator('.guided-media.phone');
+  const phone = desktop.locator('.phone-capture img');
   await phone.scrollIntoViewIfNeeded();
-  await phone.locator('.guided-frame img').evaluate(image => image.decode());
-  await desktop.waitForFunction(() => document.querySelector('.phone .guided-frame video')?.currentTime > 0);
-  await phone.locator('[data-action="toggle"]').click();
-  assert.ok(await phone.locator('.guided-frame video').evaluate(video => video.paused));
-  await phone.locator('[data-action="replay"]').click();
-  await desktop.waitForFunction(() => !document.querySelector('.phone .guided-frame video')?.paused);
+  await phone.evaluate(image => image.decode());
   assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
   await desktop.close();
 

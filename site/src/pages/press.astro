@@ -2,34 +2,17 @@
 import { DISCORD_INVITE } from "../data/community";
 import Base from "../layouts/Base.astro";
 
-const raw = "https://raw.githubusercontent.com/d4vid87/hookecho/main";
 // Keep the press screenshots aligned with the rolling app and GitHub gallery.
 const assets = [
-  { href: `${raw}/docs/shots/radar-mode.jpg?v=20261204`, label: "Radar Zeta hero", note: "Current single-map interface over archived KTLX radar" },
-  { href: "/showcase/national-to-local/features.png?v=20261204-si", label: "Station Inspector", note: "KTLX radar controls over the May 20, 2013 Moore archive" },
-  { href: "/shots/station-inspector.webp?v=20261204-si", label: "Station tools and Map Margin", note: "Around this station beside the archived Moore warning bulletin" },
-  { href: `${raw}/docs/shots/mobile/more.jpg?v=20261204-si`, label: "Phone Station Inspector", note: "Menu open on the 430 × 932 mobile web map" },
-  { href: `${raw}/docs/shots/android/more.jpg?v=20261204-si`, label: "Android Station Inspector", note: "KTLX station menu in the native Android 15 emulator" },
-  { href: "/shots/map-margin.webp?v=20261204", label: "Map Margin", note: "Archived Moore tornado warning alongside reflectivity" },
-  { href: `${raw}/docs/shots/analyst-mode.jpg?v=20261204`, label: "Analyst Workstation hero", note: "Four linked radar products and the inspector" },
-  { href: `${raw}/docs/shots/radar-mode.gif?v=20261204`, label: "Radar mode GIF", note: "Stepping through archived radar scans" },
-  { href: `${raw}/docs/shots/analyst-mode.gif?v=20261204`, label: "Analyst mode GIF", note: "Four linked radar products advancing together" },
-  { href: "/shots/map-overlays.webp?v=20261204", label: "Map overlays", note: "Archived tornado and severe thunderstorm warning outlines over KTLX reflectivity" },
-  { href: `${raw}/docs/shots/mobile/map.jpg?v=20261204`, label: "Mobile browser", note: "Current responsive web app · 430 × 932 browser viewport · December 4, 2026" },
-  { href: `${raw}/docs/shots/mobile/hero.gif?v=20261204`, label: "Mobile radar GIF", note: "Archived Moore radar playback in the responsive web app" },
-  { href: `${raw}/docs/shots/android/map.jpg?v=20261204`, label: "Native Android", note: "Radar Focus layout · Android 15 Pixel 7 emulator · December 4, 2026" },
-  { href: `${raw}/docs/shots/android/hero.gif?v=20261204`, label: "Native Android radar GIF", note: "Archived Moore playback in the native x86_64 emulator build" },
-  { href: "/showcase/android-current.mp4?v=20261204", label: "Native Android radar MP4", note: "540 × 1104 · five seconds · emulator capture" },
-  { href: `${raw}/docs/shots/cellconsole.jpg?v=20261204`, label: "Storm dock", note: "Current selected-cell attributes beside the radar" },
-  { href: `${raw}/docs/shots/stormtable.jpg?v=20261204`, label: "Storm attributes", note: "Storm list with selected cell details" },
-  { href: `${raw}/docs/shots/layers.jpg?v=20261204`, label: "Layers", note: "Floating controls and grouped layers" },
+  { href: "/shots/hookecho-radar.webp", label: "Radar", note: "Current lightweight viewer replaying archived KTLX radar from May 20, 2013" },
+  { href: "/shots/hookecho-radar-controls.webp", label: "Controls drawer", note: "Elevation, playback, and saved places during archived KTLX radar replay" },
+  { href: "/shots/hookecho-national.webp", label: "National Overview", note: "MRMS and surface analysis in the current viewer" },
+  { href: "/shots/hookecho-spc-outlook.webp", label: "SPC outlook picker", note: "The Day 1, Day 2, and Day 3 map overlay controls" },
+  { href: "/shots/hookecho-analysis.webp", label: "Analysis", note: "Four linked radar products over the archived Moore storm" },
+  { href: "/shots/hookecho-warning.webp", label: "Warning details", note: "Official warning information beside archived radar" },
+  { href: "/shots/hookecho-mobile.webp", label: "Mobile browser", note: "Current lightweight viewer at a phone viewport" },
   { href: "https://raw.githubusercontent.com/d4vid87/hookecho/main/assets/brand/hookecho-logo.png", label: "App icon", note: "Current artwork · PNG, 1254×1254" },
-  { href: `${raw}/docs/shots/alltilts.jpg?v=20261204`, label: "Four radar views", note: "Reflectivity, velocity and dual-polarization" },
-  { href: `${raw}/docs/shots/velocity.jpg?v=20261204`, label: "Raw velocity", note: "Raw base velocity from the archived El Reno storm" },
-  { href: `${raw}/docs/shots/alerts.jpg?v=20261204`, label: "Warnings", note: "Archived KBMX tornado warning from April 27, 2011" },
-  { href: `${raw}/docs/shots/warning-detail.jpg?v=20261204`, label: "Archived tornado warning", note: "Warning details over the archived Moore storm" },
-  { href: `${raw}/docs/shots/mosaic.jpg?v=20261204`, label: "Regional mosaic", note: "Neighboring radar coverage over central Mississippi" },
-  { href: `${raw}/docs/shots/hrrr.jpg?v=20261204`, label: "Model fields", note: "HRRR one-hour forecast · recorded December 4, 2026" },
+  { href: "/showcase/moore-2013-four.mp4?v=full-frame-20261204", label: "Recorded four-product replay", note: "Moore radar from May 20, 2013, in the December 4, 2026 viewer capture" },
 ];
 ---
 
@@ -48,12 +31,11 @@ const assets = [
 
       <h2>Boilerplate</h2>
       <blockquote>
-        HookEcho is a free, open-source weather radar app for Windows, macOS, Linux, Android and
-        the browser. It reads NEXRAD Level 2 volumes, MRMS, HRRR and the National Weather Service
-        feeds directly from the public NOAA sources and renders them on the user's own machine —
-        every radar tilt, dual-polarization products, storm-relative velocity, warnings and archive
-        playback back to 1991 — with no account, no subscription, no ads and no telemetry. It is
-        GPL licensed.
+        HookEcho is a free, open-source weather radar viewer for the browser, Windows, macOS,
+        Linux, and Android. Watch live NEXRAD radar, check official warnings for a location,
+        view the national MRMS mosaic and SPC Day 1–3 outlooks, or compare four linked radar
+        products in Analysis. The app draws radar on your device and can replay archived
+        NEXRAD scans back to 1991. No account, subscription, ads, or app telemetry.
       </blockquote>
 
       <h2>Fact sheet</h2>
@@ -63,7 +45,7 @@ const assets = [
         <div><dt>Platforms</dt><dd>Windows, macOS, Linux, Android, any modern browser</dd></div>
         <div><dt>Price</dt><dd>Free. No paid tier, no in-app purchase</dd></div>
         <div><dt>Licence</dt><dd>GPL-3.0</dd></div>
-        <div><dt>Data sources</dt><dd>NOAA NEXRAD, MRMS, HRRR/NAM, National Weather Service API</dd></div>
+        <div><dt>Data sources</dt><dd>NEXRAD Level II and III, MRMS, Storm Prediction Center, National Weather Service</dd></div>
         <div><dt>Coverage</dt><dd>152 NEXRAD sites, 44 TDWR terminal radars, Germany's DWD network</dd></div>
         <div><dt>Archive</dt><dd>Back to 1991</dd></div>
         <div><dt>Source</dt><dd><a href="https://github.com/d4vid87/hookecho">github.com/d4vid87/hookecho</a></dd></div>

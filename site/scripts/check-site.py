@@ -37,7 +37,9 @@ class Page(HTMLParser):
             self.media.append(attrs.get("content", ""))
         if "data-features" in attrs:
             for feature in json.loads(attrs["data-features"]):
-                self.media.extend(feature[key] for key in ("src", "poster"))
+                self.media.append(feature["poster"])
+                if feature.get("src"):
+                    self.media.append(feature["src"])
 
 
 dist = Path(__file__).resolve().parents[1] / "dist"

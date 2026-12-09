@@ -77,7 +77,7 @@ your head.
 
 Climbing the tilts tells you how a storm leans. A rotating column that stands
 straight up through several tilts is a much bigger deal than one that falls
-apart at the second sweep. Choose **Analyst** and select four panes to compare
+apart at the second sweep. Choose **Controls → Analysis** to compare
 products or tilts side by side; use **Maps** and **Time** to link them.
 
 ## A caveat about old storms

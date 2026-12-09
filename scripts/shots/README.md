@@ -1,6 +1,13 @@
 # HookEcho media capture
 
-The desktop media set uses the Radar Zeta layout in reproducible archive scenes, live weather scenes, and browser captures of the deployed web app. The native Android media shows Radar Focus with Station Inspector and is captured separately. Review each image before committing: a successful screenshot command does not prove that radar data or a panel populated.
+The current viewer gallery is shared by the repository and the website under
+`site/public/shots/hookecho-*.webp`. The radar, Controls, Analysis, and mobile-browser
+captures use the May 20, 2013 KTLX archive. National Overview and SPC use conditions
+at capture time. Keep the captions tied to their data and capture environments.
+
+The tools below also build the historical Radar Zeta, Station Inspector, and native
+Android media. Review the output before committing. A successful screenshot command
+only confirms that a file was written.
 
 ```sh
 ./scripts/shots/shoot.sh archive   # desktop archive stills and hero GIF

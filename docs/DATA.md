@@ -29,6 +29,11 @@ and mutable latest pointers have bounded freshness; the service worker does not
 cache radar/proxy responses. User-requested offline packs remain a separate
 feature. Upstream Last-Modified is HTTP object metadata, not observation time.
 
+In the local viewer, **Auto** uses the base Level III product first and loads Level II
+when zoomed in. The radar status names the station, scan time, and source of the
+image on screen. **Controls → Radar source** selects Level II or Level III at
+live NEXRAD sites. **Elevation** lists supported tilts for the scan and product.
+
 ## Warnings, outlooks and reports
 
 | Feed | Source | Cadence | Latency | Key |
@@ -44,6 +49,11 @@ feature. Upstream Last-Modified is HTTP object metadata, not observation time.
 | ProbSevere v3 | NOAA/CIMSS | ~2 min | ~2–4 min | no |
 | Aviation SIGMET/AIRMET | aviationweather.gov | as issued | minutes | no |
 | Winter storm severity index | WPC map service | per day/issue | minutes | no |
+
+The **SPC** day picker requests and refreshes the selected operational outlook.
+An outlook can contain a valid all-area status from SPC and no polygons. Archived
+radar times apply to archived warning polygons; an enabled SPC overlay still
+shows the current operational outlook.
 
 ## Observations
 

@@ -4,21 +4,20 @@ description: Build a four-product workspace, verify the source and scan time, an
 order: 2.5
 ---
 
-Start with one storm and a question. Use **Analyst** to compare products, check their actual source times, and revisit the same feature through successive scans. This workflow uses the existing Radar and Analyst controls; it does not assume every item in the development roadmap has shipped.
+Start with a question about one storm. Use **Controls → Analysis** to compare measurements and revisit the same feature through successive scans.
 
 ## Build the workspace
 
-1. In **Radar**, select the radar site nearest the storm and let the scan load. Choose a live or archive time deliberately.
-2. Select **Layout → Analysis** in the playback dock, then choose each pane’s product.
-3. Compare **reflectivity**, **velocity**, **correlation coefficient (CC)**, and **differential reflectivity (ZDR)**. Select a pane before changing its product or tilt.
-4. Use **Options** to link maps and time. Open **Inspector** for values and the actual source time.
-5. Keep the same geographic feature in view as you inspect each pane. Select **Layout → Radar** for a single-map overview.
+1. In **Radar**, tap a station marker or choose **Controls → Radar sites** to select a radar near the storm.
+2. Select **Controls → Analysis**. Four panes open with **reflectivity**, **velocity**, **correlation coefficient (CC)**, and **differential reflectivity (ZDR)**. Their map positions and playback are linked.
+3. Use play/pause or the previous and next scan buttons to revisit the same feature. Select a pane, then open **Controls → Products** to show a different radar product.
+4. Open **Controls → Elevation** to compare available tilts across the panes. Choose **Controls → Radar** to return to a single map.
 
-![Actual HookEcho four-pane Analyst workspace](/shots/analyst-mode-20261111.webp?v=20261204)
+![Four linked radar products in the HookEcho Analysis workspace](/shots/hookecho-analysis.webp)
 
-*KTLX archive replay from May 20, 2013, recaptured December 1, 2026; not current weather. Reflectivity, velocity, CC, and ZDR provide different measurements.*
+*Archived KTLX radar from the May 20, 2013 Moore event.*
 
-For pane selection, workspace persistence, and phone behavior, see [Radar and Analyst modes](/docs/radar-and-analyst/).
+For local and national map controls, see [Radar and Analysis modes](/docs/radar-and-analyst/).
 
 ## Verify the scan
 
@@ -27,12 +26,12 @@ Before comparing a pattern, establish what each pane is showing.
 | Check | What to record |
 | --- | --- |
 | Source | Radar site and product. A different site views the storm from a different direction. |
-| Scan time | Actual source time in the Inspector and timeline. Linked controls do not remove the need to compare timestamps. |
+| Scan time | Read each pane's displayed scan time and any reported linked scan offset. The products can be sampled seconds apart. |
 | Product and units | Read the product name and its legend. A palette color is not a measurement on its own. |
 | Tilt and range | Record the selected elevation angle and the storm's distance from the radar. |
 | Processing | Note storm-relative velocity, thresholds, smoothing, or other enabled settings when comparing views. |
 
-If the app reports old data, or a pane has no valid scan, resolve that before interpreting apparent changes. Use [Troubleshooting](/docs/troubleshooting/) for loading and freshness problems. **LIVE** returns the timeline to the newest available scan; always check its timestamp.
+If the app reports old data, or a pane has no valid scan, resolve that before interpreting apparent changes. Use [Troubleshooting](/docs/troubleshooting/) for loading and freshness problems. **Go live** returns playback to the newest available scan; always check its timestamp.
 
 ## Investigate rotation and debris
 
@@ -48,13 +47,13 @@ Compare reflectivity with ZDR and CC. These products describe different properti
 
 Move through the available tilts and keep the feature geographically aligned. Remember that beam height increases with distance from the radar. Differences across tilts can reflect sampling geometry as well as storm structure.
 
-Open **Your Map → Storm attributes** for the available tracked-cell measurements. Compare those indicators with the radar panes and source times. Read [Reading the radar](/docs/reading-the-radar/) for product definitions and interpretation limits.
+Open **Controls → MRMS** in Analysis for estimated hail size or rotation tracks. Compare those fields with the radar panes and their source times. Read [Reading the radar](/docs/reading-the-radar/) for product definitions and interpretation limits.
 
-## Add context and preserve the view
+## Add warning and scan context
 
-- Open **Alerts** to read warnings in the map area. Use [Alerts and notifications](/docs/alerts-and-notifications/) to configure saved-place alerts.
-- Review neighboring scans on the timeline to distinguish a persistent feature from a momentary one.
-- Save a **Workspace** in **Tools** to retain your arrangement across restarts. Record the site, scan time, products, tilts, and relevant settings with your analysis.
+- Open **Warnings** to read official bulletins. Use [Alerts and notifications](/docs/alerts-and-notifications/) to configure saved-place alerts.
+- Step through neighboring scans to distinguish a persistent feature from a momentary one.
+- Record the site, scan time, products, and tilts with your analysis.
 - For a historical case, follow [Replay something that already happened](/docs/getting-started/#replay-something-that-already-happened). Check which products exist for that radar and date.
 
 ## Where the roadmap goes next

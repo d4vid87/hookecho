@@ -15,7 +15,7 @@ interface Props {
   jsonld?: object;
 }
 
-const { title, description, image = "/shots/analyst-mode-20261111.webp?v=20261204", jsonld } = Astro.props;
+const { title, description, image = "/shots/hookecho-analysis.webp", jsonld } = Astro.props;
 const url = new URL(Astro.url.pathname, Astro.site);
 const social = new URL(image, Astro.site);
 const analytics = import.meta.env.PUBLIC_CF_ANALYTICS_TOKEN;
@@ -178,7 +178,7 @@ const current = (href: string) => href.startsWith("/") && (path === href || path
     <main id="main-content"><slot /></main>
 
     <aside class="analysis-route" aria-label="Explore storm analysis">
-      <div class="wrap"><div><p class="eyebrow">Radar → Analyst</p><strong>Read the storm. Check the evidence.</strong><p>Linked products, source times, and a deeper view of severe weather.</p></div><nav aria-label="Analysis resources"><a href="/docs/storm-analysis/">Analysis field guide ↗</a><a href="/roadmap/">Workstation roadmap ↗</a></nav></div>
+      <div class="wrap"><div><p class="eyebrow">Radar → Analysis</p><strong>Read the storm. Check the evidence.</strong><p>Linked products, source times, and a deeper view of severe weather.</p></div><nav aria-label="Analysis resources"><a href="/docs/storm-analysis/">Analysis field guide ↗</a><a href="/roadmap/">Workstation roadmap ↗</a></nav></div>
     </aside>
     <footer class="site-foot">
       <div class="wrap foot-grid">

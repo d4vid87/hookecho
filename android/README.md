@@ -3,8 +3,8 @@
 The Android app is the **same Rust codebase** as the desktop build, compiled to a `cdylib`
 (`libhookecho.so`) and loaded by a `GameActivity` — `android_main` in
 [`crates/hookecho/src/lib.rs`](../crates/hookecho/src/lib.rs) is the entry point. Rust draws the
-radar and shared UI; Kotlin hosts the Compose quick-action shelf, platform integrations,
-background alert service, and home-screen widgets.
+radar and shared map controls. Kotlin hosts native platform integrations, the background
+alert service, and home-screen widgets.
 
 GameActivity rather than NativeActivity for one reason — GameTextInput is the real system IME.
 Its editor state is bridged into egui events by `platform::pump_ime`; nothing upstream does that
@@ -15,17 +15,18 @@ creation.
 - **What differs from desktop:** storage routes to the app-private data dir
   ([`paths.rs`](../crates/hookecho/src/paths.rs)); file imports use Android's document picker and
   completed exports offer Save to files or Share ([`dialog.rs`](../crates/hookecho/src/dialog.rs)).
-  Imported palettes and alert sounds survive cache clearing. The tray, gpsd GPS, and MP4
-  export (ffmpeg) are hidden; the UI is a Material 3 layout (map-first, one persistent bottom sheet with snap points, a docked
-  toolbar, full-screen surfaces instead of floating windows) rather than the desktop chrome —
-  see [`app/mobile/`](../crates/hookecho/src/app/mobile/) and the tokens in
-  [`ui/m3.rs`](../crates/hookecho/src/ui/m3.rs); field grids decimate to
-  the device's real texture cap. Everything else — the radar/MRMS/HRRR pipelines and every data
-  feature — is shared, unchanged.
+  The tray, gpsd GPS, and MP4 export (ffmpeg) are hidden. Field grids use the
+  device's real texture cap.
+- **Default viewer:** Radar, National Overview, and linked four-pane Analysis use
+  the same map controls as the browser and desktop. Use the bottom **Controls**
+  drawer for locations, NEXRAD source and elevation, and loop settings. Toggle
+  **SPC** and choose **Day 1**, **Day 2**, or **Day 3** beside it.
+- **Optional workbench:** the alternate build retains the phone-specific layout and
+  Compose shelf. See [workbench build options](../docs/technical-reference.md#optional-full-workbench).
 
 ## Build locally
 
-[See the native Android gallery](../docs/technical-reference.md#native-android-captures) for the radar, layer controls, and alerts on a phone-sized screen.
+[See the native Android gallery](../docs/technical-reference.md#native-android-captures) for historical APK captures of the radar, layer controls, and alerts.
 
 Prerequisites:
 
@@ -90,10 +91,10 @@ a Gradle `preBuild` hook deletes anything in that directory that is not `libhook
 
 ## First run
 
-A single card opens asking for your home radar, with a **Use my location** button that picks the
-nearest one (this is the only place the app asks for the location permission outside chase mode).
-It also offers an optional 60-second tour. Both re-run from **Layers → App** and
-**Settings → General**.
+The app opens in live Radar. Choose **Controls → Location** to use the phone's
+location, choose Home, or enter a town or ZIP code. Manage named places under
+**Custom locations**. Use **Warnings** to read the affected area, timing, and
+official bulletin. See the [user guide](../docs/GUIDE.md) for map and playback controls.
 
 Background alerting is opt-in from Settings. When it is on, a foreground service polls
 `api.weather.gov` for your saved markers (60 s while something is warned, 5 min otherwise,

@@ -1,12 +1,36 @@
 # Radar and Analyst interface
 
-HookEcho opens in **Radar**: one map with compact playback controls. Select **Layout** in the bottom dock to choose **Radar**, **Chase**, **National overview**, or **Analysis**. Analysis opens the Analyst workbench for comparing products. Menu and search stay at the upper left; the radar site and product have their own controls over the map.
+The default HookEcho viewer opens in **Radar**. The map fills the window and a small toolbar holds the controls used most often. Open **Controls** for additional options.
 
-![Current Radar layout with its compact playback dock](shots/radar-mode.jpg?v=20261204)
+![The radar map and open Controls drawer in the current browser build](../site/public/shots/hookecho-radar-controls.webp)
 
-*Current interface captured December 4, 2026, replaying KTLX on May 20, 2013; not current weather.*
+| Control | What it does |
+| --- | --- |
+| **Radar**, **National Overview**, **Analysis** in Controls | Switch between the local map, national MRMS with surface analysis, and linked four-pane storm analysis. |
+| **Radar sites** | Find a radar. You can also tap an ivory station marker on the map. |
+| **Location** and **Custom locations** | Check warnings for your current location or a named place. |
+| **Radar source** and **Elevation** | Select Auto, Level II, or Level III on live local NEXRAD and choose an available tilt. |
+| **Radar playback** | Change window, frame count, playback speed, and the hold on the newest scan. |
+| **Rain / Velocity**, **Play / Pause**, **MRMS** | Switch to the other local product, control the loop, or toggle the national radar mosaic on the map. |
+| **SPC** and the day menu | Toggle outlooks and choose **Day 1**, **Day 2**, or **Day 3**. |
+| **Warnings** | Browse warning details and source bulletins. |
+| **Go live** | Leave archive playback at the current map position. |
 
-## Find a control
+The selected radar has an ivory diamond and a dark-edged ivory ring. Highway Spine shows major roads with shaped route shields and reveals local streets as you zoom in.
+
+![SPC day picker with choices for Day 1, Day 2, and Day 3](../site/public/shots/hookecho-spc-outlook.webp)
+
+**Analysis** starts with four linked panes for reflectivity, velocity, correlation coefficient, and differential reflectivity. Pan and zoom stay linked across the panes. Play or step scans with the shared toolbar. Open **Controls** from Analysis for the selected pane's products, elevation, estimated hail size, rotation tracks, and radar tools.
+
+![Four linked panes in Analysis with archived KTLX radar](../site/public/shots/hookecho-analysis.webp)
+
+Read the [user guide](GUIDE.md) for warning, playback, and source selection workflows.
+
+## Optional full workbench
+
+The following controls and screenshots describe the full workbench, available in a build without the default `lightweight-viewer` Cargo feature. See [build options](technical-reference.md#optional-full-workbench). The workbench includes the December 4, 2026 Station Inspector and more layouts and overlays.
+
+### Workbench controls
 
 Open the map menu to inspect the selected station. Four choices lead to the controls used with that radar.
 
@@ -35,7 +59,7 @@ Radar appearance offers individual resets for smoothing, precision, range-folded
 
 **Storm chasers** and map beacons can open a chaser's self-published YouTube link when their source record supplies one. An optional YouTube Data API key under **Settings → Integrations** enables broadcast-status checks. Unchecked, failed or expired checks say **unknown**; a recent position alone never means the video is live. Links do not independently verify someone's identity.
 
-## Map detail and hazard polygons
+### Workbench map detail and hazard polygons
 
 On Dark Streets, the wide overview shows city names and major roads. Interstate shields appear around zoom 6, followed by local street detail as you zoom closer.
 
@@ -47,7 +71,7 @@ Radar sites remain selectable as small dots at wide zooms. A fine ring and stati
 
 Outline meshes are cached per pane and viewport. New feeds, camera changes, scale changes and display-density changes invalidate the cache. Offscreen rings are rejected before projecting their vertices; source polygons and hit testing retain their original detail.
 
-## Build an analysis view
+### Build a workbench analysis view
 
 1. Select **Layout → Analysis** from the playback dock. On the first entry, the current radar map becomes pane 1.
 2. Use the analysis toolbar to select a preset or choose 1, 2, or 4 panes.

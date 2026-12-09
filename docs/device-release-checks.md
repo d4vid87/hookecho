@@ -26,8 +26,13 @@ Then check these flows on the phone:
 
 - Open radar, pan/zoom, play through the full loop, and switch stations while
   offline. The previous scan must keep its original station label until replaced.
-- Open every Quiet Shelf tab and close it; verify the map and playback stay usable.
-- Switch between two and four panes and Radar, Chase, National, and Analysis.
+- Open and close the Controls drawer. Verify radar sites, Custom locations,
+  elevation, radar source, and playback settings remain usable.
+- Switch among Radar, National Overview, and four-pane Analysis. Pan, zoom, play,
+  and step linked scans. Check that station changes reach all four panes.
+- Turn on SPC and choose Day 1, Day 2, and Day 3 on a narrow screen. Toggle it off
+  and back on to verify the last selected day returns.
+- Open a dated replay and use Go live to return to the current scan.
 - Change the system language to German and tap a warning notification and widget.
   The destination must be the saved point; restore the original language afterward.
 - Check quiet hours across midnight. With deterministic test alerts, verify that
@@ -45,7 +50,7 @@ Then check these flows on the phone:
 On the actual refrigerator browser, record the full model and browser version:
 
 - Open `app.hookecho.io`, load the saved radar, and run playback for 30 minutes.
-- Pan/zoom, switch stations, and exercise two/four panes and every view mode.
+- Pan and zoom, switch stations, and test Radar, National Overview, four-pane Analysis, and the SPC day picker.
 - Interrupt and restore Wi-Fi; verify recovery and honest scan-age/station labels.
 - Leave the app visible past the appliance's normal sleep interval. Verify the
   screen remains awake where the browser/appliance permits it. Record any device

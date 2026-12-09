@@ -8,12 +8,11 @@ order: 7
 to WebAssembly, running on live data, with nothing to install and no account.
 It's the fastest way to try it, and it's a perfectly good way to *use* it.
 
-## What's the same
+## What you can do
 
-Nearly everything. Radar products and tilts, velocity dealiasing, Radar and
-Analyst modes, the task sections and <kbd>Ctrl</kbd>+<kbd>S</kbd> search, warnings and storm reports, the national mosaic,
-model layers, soundings, cross-sections, the 3D volume, and archive playback all
-the way back to 1991.
+Choose a live radar site, switch between rain intensity and velocity, and see current warnings. **Controls** brings up source and elevation choices, playback settings, saved places, **National Overview**, and four linked **Analysis** panes. Turn on **SPC** and select **Day 1**, **Day 2**, or **Day 3** to display the current convective outlook.
+
+See [Radar and Analysis modes](/docs/radar-and-analyst/) for the controls shared with the installed viewer.
 
 ## On an old machine
 
@@ -29,17 +28,7 @@ archive and no other product — for those, use the full app or the desktop buil
 
 ## What's different
 
-The browser doesn't hand a web page everything a native app gets:
-
-- **Files.** Importing colour tables or placefiles from disk, and exporting GIFs
-  and MP4s, work best on the desktop build.
-- **Location.** The browser asks before it shares it, and there's no background
-  GPS — chase mode is a desktop and Android feature.
-- **Background alerting.** A tab that isn't open can't warn you. For alerts that
-  reach you when the app is closed, use the [phone
-  app](/docs/on-your-phone/) or leave the desktop build running.
-- **Speed.** WebAssembly is fast, but a native build with your own GPU is
-  faster. On a modest laptop, keep the pane count down.
+The browser asks before sharing your position. If that permission is unavailable, choose a saved Home location or search for a town or ZIP code. Keep the page open to receive in-app warning cues. Where Web Push is configured, a saved place can subscribe separately to notifications. See [Alerts and notifications](/docs/alerts-and-notifications/).
 
 Settings you change in the browser stay in that browser, on that machine.
 

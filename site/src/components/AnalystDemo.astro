@@ -11,11 +11,11 @@ const products = [
     <div>
       <p class="eyebrow">Explore HookEcho</p>
       <h2>From the national picture to the storm.</h2>
-      <p>Begin with MRMS and Storm Prediction Center outlooks. Use the menu to choose a layout, then inspect the storm with four reflectivity tilts and linked maps.</p>
+      <p>Open National Overview for MRMS, then use Analysis to compare four products over the same storm. The archived captures below show the May 2013 Moore event.</p>
     </div>
     <div class="mode-switch" aria-label="Radar demonstration view">
-      <button type="button" data-mode="radar" aria-pressed="true">Feature tour</button>
-      <button type="button" data-mode="analyst" aria-pressed="false">Four-product Analyst</button>
+      <button type="button" data-mode="radar" aria-pressed="true">Recorded tour</button>
+      <button type="button" data-mode="analyst" aria-pressed="false">Four-product Analysis</button>
     </div>
   </div>
 
@@ -26,7 +26,7 @@ const products = [
       <noscript><style>.stage-single > img { display: none; }</style><img src="/showcase/national-to-local/mrms.png?v=20261204" alt="HookEcho national MRMS radar mosaic" width="1600" height="1000" loading="lazy" /></noscript>
     </div>
     <div class="stage stage-four" data-stage="four" hidden>
-      <img data-src="/showcase/moore-2013-four.webp?v=full-frame-20261204" alt="HookEcho Analyst showing synchronized reflectivity, velocity, correlation coefficient, and differential reflectivity from the same KTLX scan" width="1600" height="1000" loading="lazy" />
+      <img data-src="/shots/hookecho-analysis.webp" alt="HookEcho Analyst showing synchronized reflectivity, velocity, correlation coefficient, and differential reflectivity from the same KTLX scan" width="1440" height="900" loading="lazy" />
       <video muted loop playsinline preload="none" aria-hidden="true"><source data-src="/showcase/moore-2013-four.mp4?v=full-frame-20261204" type="video/mp4" /></video>
     </div>
     <div class="stage stage-mobile" data-stage="mobile" hidden>
@@ -42,7 +42,7 @@ const products = [
       <button type="button" data-action="play" aria-label="Pause demonstration">Pause</button>
       <button type="button" data-action="replay">Replay</button>
     </div>
-    <p class="capture">Feature tour: screenshot sequence captured December 4, 2026 · Four-product Analyst captured December 4, 2026 · KTLX archive: May 20, 2013 · MRMS / SPC: December 4, 2026</p>
+    <p class="capture">Videos recorded December 4, 2026 · Updated Analysis still · KTLX archive from May 20, 2013</p>
   </div>
 
   <div class="product-nav" hidden>
@@ -54,8 +54,8 @@ const products = [
   <div class="desktop-explainer" hidden>
     {products.map((product, index) => <div class:list={["explainer", { "is-velocity": index === 1 }]}><span>{product.name}</span><p>{product.detail}</p></div>)}
   </div>
-  <p class="demo-caution">Four tilts compare elevations; four products compare different radar measurements. Archived storm imagery is separate from the MRMS and SPC capture date. <a href="https://www.weather.gov/oun/events-20130520">Read the NWS Moore tornado event report</a>.</p>
-  <noscript><p>The still images show the recorded radar view. <a href="/docs/radar-and-analyst/">Read the Analyst guide</a> or <a href="https://app.hookecho.io/">open the app</a>.</p></noscript>
+  <p class="demo-caution">The recorded tour includes MRMS and SPC from December 4, 2026. The Moore radar replay uses May 20, 2013 data. <a href="https://www.weather.gov/oun/events-20130520">Read the NWS Moore tornado event report</a>.</p>
+  <noscript><p>The still images show the recorded radar view. <a href="/docs/radar-and-analyst/">Read the Analysis guide</a> or <a href="https://app.hookecho.io/">open the app</a>.</p></noscript>
 </div>
 
 <script>

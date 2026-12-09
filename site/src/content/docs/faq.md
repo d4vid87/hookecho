@@ -7,7 +7,7 @@ order: 9
 ## Questions
 
 **Is it free? Is there an account?**
-Yes, and no. HookEcho is open source under the MIT licence. There's no account,
+Yes, and no. HookEcho is open source under the GPL 3.0 licence. There's no account,
 no subscription and no telemetry — the app talks to the public NOAA and National
 Weather Service feeds directly from your machine.
 
@@ -18,24 +18,18 @@ off the back-right of the storm. It was one of the first radar signatures ever
 tied to tornadoes, and it's still one of the first things a forecaster looks for.
 
 **Where does the data come from?**
-NEXRAD Level 2 and Level 3 from the radar network, MRMS for the national mosaic
-and gridded products, HRRR/NAM/RAP for the model layers, and the NWS for
-warnings, forecasts and storm reports. All of it public, all of it free.
+The viewer uses NEXRAD Level II and Level III for individual radar sites, MRMS for the national mosaic and analysis grids, official National Weather Service warnings, and Storm Prediction Center outlooks.
+
+**How do I change the SPC outlook day?**
+Tap **SPC** on the bottom toolbar, then tap the day selector beside it. Choose **Day 1**, **Day 2**, or **Day 3**. SPC starts off in National Overview.
 
 **How far back does the archive go?**
 June 1991. Any archived storm loads the same way the live one does. Products
 that didn't exist yet — CC and ZDR before the dual-pol upgrade around 2012 —
 aren't there for old events.
 
-**Is the future radar real?**
-No, and the app says so the whole time it's on. HRRR future radar, forecast
-rotation tracks and smoke are model output, and they carry a banner for as long
-as they're drawn.
-
-**Do I need an API key?**
-Not for the weather. A couple of optional basemaps use commercial tile services
-and want their own key; a layer that needs one stays empty and says so rather
-than nagging. Keys go in Settings and stay on your machine.
+**Why does the SPC outlook stay current when I replay a storm?**
+The viewer loads the current operational outlook. Historical radar and warning bulletins follow the archive time; the SPC outlook has its own issue and valid times.
 
 ## Things that look broken
 
