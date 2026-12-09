@@ -167,20 +167,25 @@ try {
   checks.push('Compare raw / corrected velocity retains the station and creates linked raw/corrected panes');
   await page.screenshot({path: `${output}/raw-corrected-velocity.png`});
 
+  scene.workspace.panes[0].basemap = 'dark';
+  scene.workspace.panes[1].basemap = 'light';
   await page.evaluate(token => { location.hash = 'scene=' + token; }, Buffer.from(JSON.stringify(scene)).toString('base64url'));
   await page.waitForFunction(() => {
     const session = JSON.parse(localStorage.getItem('hookecho.recovery.v1'))?.session;
-    return session?.workspace.panes[1]?.site === 'KTLX' && session.panes.every(pane => !pane.following);
+    return session?.workspace.panes[1]?.site === 'KTLX' && session.panes.every(pane => !pane.following)
+      && session.workspace.panes[0].basemap === 'dark' && session.workspace.panes[1].basemap === 'light';
   }, {timeout: 30000});
+  await page.evaluate(() => history.replaceState(null, '', location.href)); // Older builds saved no history marker.
   await page.reload({waitUntil: 'domcontentloaded'});
   await page.waitForFunction(() => {
     if (document.getElementById('boot') || !location.hash.startsWith('#scene=')) return false;
     const scene = JSON.parse(atob(location.hash.slice(7).replaceAll('-', '+').replaceAll('_', '/')));
     const session = JSON.parse(localStorage.getItem('hookecho.recovery.v1'))?.session;
     return scene.time_mode === 'live' && scene.times.every(time => time === null)
-      && session?.workspace.panes[1]?.site === 'KTLX' && session.panes.every(pane => pane.following);
+      && session?.workspace.panes[1]?.site === 'KTLX' && session.panes.every(pane => pane.following)
+      && scene.workspace.panes[0].basemap === 'highway-spine' && scene.workspace.panes[1].basemap === 'light';
   }, {timeout: 30000});
-  checks.push('Reload resumes both panes live after a dated scene while retaining the stations');
+  checks.push('Reload resumes both panes live, upgrades inherited Dark Streets, and retains Light and both stations');
   assert.deepEqual(errors, []);
 } catch (error) {
   await page.screenshot({path: `${output}/failure.png`});

@@ -189,6 +189,7 @@ impl HookEchoApp {
             }
         };
         if start_live {
+            scene.workspace.upgrade_default_basemap(&self.settings.basemap);
             scene.time_mode = crate::workspace::SceneTimeMode::Live;
             scene.times.fill(None);
             scene.radar_sources.clear();

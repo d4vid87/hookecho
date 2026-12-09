@@ -545,6 +545,16 @@ mod scene_tests {
 }
 
 impl Workspace {
+    pub(crate) fn upgrade_default_basemap(&mut self, saved_basemap: &str) {
+        if saved_basemap.is_empty() {
+            for pane in &mut self.panes {
+                if pane.basemap == "dark" {
+                    pane.basemap = crate::tiles::BasemapStyle::default().slug().into();
+                }
+            }
+        }
+    }
+
     pub fn adopted_site(&self, current: Option<&str>, default: &str) -> Option<String> {
         self.adopt_site
             .then(|| current.unwrap_or(default).to_owned())

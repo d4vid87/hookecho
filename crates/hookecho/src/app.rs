@@ -4070,7 +4070,8 @@ impl CaseArchive {
 }
 
 impl RecoverySnapshot {
-    fn start_live(&mut self) {
+    fn start_live(&mut self, saved_basemap: &str) {
+        self.session.workspace.upgrade_default_basemap(saved_basemap);
         let today = Utc::now().date_naive();
         for (view, pane) in self.session.workspace.panes.iter_mut().zip(&mut self.session.panes) {
             view.satellite.time = None;
@@ -4613,6 +4614,7 @@ mod mode_session_tests {
     #[test]
     fn recovery_roundtrip_keeps_unsaved_appearance_and_archive_position() {
         let mut view = MapView::new(Some("KFWS".into()), crate::render::mercator::Camera::at_lonlat(-97.3, 32.6, 8.0));
+        view.basemap = crate::tiles::BasemapStyle::Dark;
         view.timeline.following = false;
         view.timeline.seek_target = Some(chrono::DateTime::parse_from_rfc3339("2026-09-22T21:00:00Z").unwrap().with_timezone(&chrono::Utc));
         view.thresholds[Moment::Reflectivity.index()] = Some(27.0);
@@ -4647,7 +4649,10 @@ mod mode_session_tests {
         assert_eq!(view.timeline.selected_time(), snapshot.session.panes[0].time);
         assert!(back.playing[0]);
         assert_eq!(back.speed[0], 2.0);
-        back.start_live();
+        back.start_live("dark");
+        assert_eq!(back.session.workspace.panes[0].basemap, "dark");
+        back.start_live("");
+        assert_eq!(back.session.workspace.panes[0].basemap, "highway-spine");
         back.session.panes[0].restore(&mut view);
         assert!(view.timeline.following);
         assert_eq!(view.timeline.date, chrono::Utc::now().date_naive());
@@ -6595,7 +6600,7 @@ impl HookEchoApp {
             if let Some(json) = crate::recovery::load() {
                 if let Ok(mut snapshot) = serde_json::from_str::<RecoverySnapshot>(&json) {
                     if snapshot.valid() {
-                        snapshot.start_live();
+                        snapshot.start_live(&app.settings.basemap);
                         app.restore_mode_session(snapshot.session, &cc.egui_ctx);
                         if let Some(scene) = snapshot.scene {
                             app.restore_scene_state(*scene);

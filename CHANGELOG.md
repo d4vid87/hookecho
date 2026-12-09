@@ -6,8 +6,9 @@ Release notes for the browser, desktop, and Android apps. See the
 
 ## Highway Spine and live startup - 2026-12-08
 
-- New profiles use Highway Spine. Major roads use shaped highway shields, and
-  local streets and names appear as you zoom in.
+- Highway Spine is the default for new profiles and for sessions that carried
+  over the old Dark Streets default without a saved map preference. Major roads
+  use shaped highway shields, and local streets and names appear as you zoom in.
 - The radar color scale stays on the map. Its explanations are available under
   **Read the color scale**.
 - The browser and desktop apps reopen at live radar while remembering the
