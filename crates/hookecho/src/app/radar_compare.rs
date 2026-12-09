@@ -77,21 +77,6 @@ fn product_key(view: &MapView) -> ProductKey {
     (view.moment, view.srv, view.tilt, view.selected_cut_ms())
 }
 
-fn alternate_product(view: &MapView) -> Option<Moment> {
-    if !view.show_radar
-        || view.site.is_none()
-        || view.custom_product.is_some()
-        || view.timeline.forecast_hour().is_some()
-    {
-        return None;
-    }
-    match view.moment {
-        Moment::Reflectivity => Some(Moment::Velocity),
-        Moment::Velocity => Some(Moment::Reflectivity),
-        _ => None,
-    }
-}
-
 fn closest_cut(
     volume: &Volume,
     moment: Moment,
@@ -145,37 +130,107 @@ fn hold_comparison_scan(view: &mut MapView, name: &str) -> bool {
 }
 
 impl HookEchoApp {
-    pub(in crate::app) fn quick_radar_compare(&mut self, ui: &mut egui::Ui, height: f32) {
+    pub(in crate::app) fn quick_radar_compare(
+        &mut self, ui: &mut egui::Ui, height: f32,
+    ) -> Option<egui::Rect> {
+        use egui::{Color32, RichText};
+        use egui_phosphor::regular as icon;
+
         let pane = self.active;
         let view = &self.views[pane];
-        let Some(moment) = alternate_product(view) else {
-            return;
-        };
+        if !view.show_radar
+            || view.site.is_none()
+            || view.custom_product.is_some()
+            || view.timeline.forecast_hour().is_some()
+            || !matches!(view.moment, Moment::Reflectivity | Moment::Velocity)
+        {
+            return None;
+        }
+        let ready = self.station_measurement_is_painted(pane);
         let preparing = self
             .radar_comparison
             .swap
             .as_ref()
-            .is_some_and(|swap| swap.pane == pane);
-        let label = if moment == Moment::Velocity {
-            "Show storm-relative velocity"
-        } else {
-            "Show reflectivity"
-        };
-        let ready = self.station_measurement_is_painted(pane);
-        let button = egui::Button::new(if preparing {
-            "Preparing…"
-        } else {
-            "REF ↔ SRV"
-        })
-        .min_size(egui::vec2(0.0, height));
-        if ui
-            .add_enabled(ready && !preparing, button)
-            .named(label)
-            .on_hover_text(format!("{label} at the current scan time"))
-            .clicked()
-        {
+            .is_some_and(|swap| swap.pane == pane)
+            || (!ready
+                && self.radar_comparison.product_time.as_ref()
+                    .is_some_and(|target| target.matches(pane, view)));
+
+        let mut pick = None;
+        let width = 160.0;
+        let accent = Color32::from_rgb(120, 219, 237);
+        let rail = egui::Frame::new()
+            .fill(Color32::from_rgb(17, 37, 52))
+            .stroke(egui::Stroke::new(1.0, Color32::from_rgb(79, 109, 126)))
+            .corner_radius(7)
+            .inner_margin(3)
+            .show(ui, |ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(width);
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.spacing_mut().button_padding.x = 9.0;
+                    let mut status = preparing.then_some("Preparing…");
+                    for (moment, label, glyph) in [
+                        (Moment::Reflectivity, "Rain intensity", icon::CLOUD_RAIN),
+                        (Moment::Velocity, "Velocity", icon::SWAP),
+                    ] {
+                        let selected = moment == view.moment && (moment != Moment::Velocity || !view.srv);
+                        let available = view.volume.as_ref().is_some_and(|v| v.moments[moment.index()]);
+                        if ready && !preparing && !selected && !available {
+                            status = Some(missing_comparison_product(moment));
+                        }
+                        let color = if selected { Color32::from_rgb(237, 252, 255) }
+                            else { Color32::from_rgb(195, 212, 223) };
+                        let mut button = egui::Button::new((
+                            RichText::new(glyph).size(16.0).color(color),
+                            RichText::new(label).color(color),
+                        ))
+                        .right_text(RichText::new(if selected { icon::CHECK } else { "" }).color(accent))
+                        .selected(selected)
+                        .corner_radius(3)
+                        .frame_when_inactive(selected)
+                        .min_size(egui::vec2(width, height));
+                        if selected {
+                            button = button.fill(Color32::from_rgb(35, 67, 84));
+                        }
+                        let response = ui.add_enabled(ready && !preparing && (selected || available), button);
+                        crate::ui::a11y::record_target(&response, label);
+                        response.widget_info(|| egui::WidgetInfo::selected(
+                            egui::WidgetType::Button, response.enabled(), selected, label,
+                        ));
+                        if selected {
+                            let stripe = egui::Rect::from_min_size(
+                                response.rect.left_top() + egui::vec2(1.0, 4.0),
+                                egui::vec2(3.0, response.rect.height() - 8.0),
+                            );
+                            ui.painter().rect_filled(stripe, 1.5, accent);
+                        } else {
+                            let tooltip = if response.has_focus() {
+                                egui::Tooltip::for_widget(&response)
+                            } else {
+                                egui::Tooltip::for_enabled(&response)
+                            };
+                            tooltip.show(|ui| {
+                                let hint = "Switching pauses the loop on the displayed scan.";
+                                crate::ui::a11y::record_target(&ui.label(hint), hint);
+                            });
+                            if response.clicked() {
+                                pick = Some(moment);
+                            }
+                        }
+                    }
+                    if let Some(status) = status {
+                        let response = ui.add(egui::Label::new(
+                            RichText::new(status).small().color(Color32::from_rgb(195, 212, 223)),
+                        ).wrap());
+                        crate::ui::a11y::record_target(&response, status);
+                    }
+                });
+            });
+        if let Some(moment) = pick {
             self.request_product_swap(pane, moment, ui.ctx());
         }
+        Some(rail.response.rect)
     }
 
     pub(in crate::app) fn radar_comparison_status(&mut self, ui: &mut egui::Ui, height: f32) {
@@ -189,8 +244,10 @@ impl HookEchoApp {
         {
             if self.station_measurement_is_painted(pane) {
                 if let Some(actual) = view.presented_time() {
-                    let seconds = (actual - target.anchor).num_milliseconds() as f64 / 1000.0;
-                    ui.weak(format!("Scan offset {seconds:+.1} s"));
+                    let offset_ms = (actual - target.anchor).num_milliseconds();
+                    if offset_ms.unsigned_abs() >= 100 {
+                        ui.weak(format!("Scan offset {:+.1} s", offset_ms as f64 / 1000.0));
+                    }
                 }
             }
         }
@@ -246,14 +303,7 @@ impl HookEchoApp {
                 (target.anchor, target.elevation)
             });
         let Some((cut_index, tilt, cut)) = closest_cut(volume, moment, elevation, anchor) else {
-            self.toast(
-                ToastKind::Info,
-                if moment == Moment::Velocity {
-                    "Storm-relative velocity is unavailable for this scan"
-                } else {
-                    "Reflectivity is unavailable for this scan"
-                },
-            );
+            self.toast(ToastKind::Info, missing_comparison_product(moment));
             return;
         };
         let dealias = moment == Moment::Velocity
@@ -387,7 +437,11 @@ impl HookEchoApp {
             Ok(Err(_)) | Err(mpsc::TryRecvError::Disconnected) => {
                 self.toast(
                     ToastKind::Info,
-                    "This scan’s alternate product could not be prepared",
+                    if swap.target.0 == Moment::Velocity {
+                        "Velocity data in this scan could not be prepared"
+                    } else {
+                        "Rain intensity data in this scan could not be prepared"
+                    },
                 );
             }
         }
@@ -402,7 +456,7 @@ impl HookEchoApp {
             }
         }
         view.moment = moment;
-        view.srv = moment == Moment::Velocity;
+        view.srv = false;
         view.tilt = tilt;
         view.follow_low_cut = false;
         view.error = None;
@@ -574,6 +628,14 @@ impl HookEchoApp {
             }
         }
         ctx.request_repaint();
+    }
+}
+
+fn missing_comparison_product(moment: Moment) -> &'static str {
+    if moment == Moment::Velocity {
+        "This scan contains no usable velocity data"
+    } else {
+        "This scan contains no usable rain intensity data"
     }
 }
 

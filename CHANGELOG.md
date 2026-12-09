@@ -4,6 +4,12 @@ Release notes for the browser, desktop, and Android apps. See the
 [latest downloads](https://github.com/d4vid87/hookecho/releases/latest) or
 [browse the release history](https://hookecho.io/changelog/).
 
+## Signal Rail radar controls - 2026-12-09
+
+- Select **Rain intensity** or **Velocity** on the playback toolbar to pause
+  on the displayed radar volume and compare the two products. A checkmark
+  marks the active product. Velocity shows motion toward or away from the radar.
+
 ## Highway Spine and live startup - 2026-12-08
 
 - Highway Spine is the default for new profiles and for sessions that carried

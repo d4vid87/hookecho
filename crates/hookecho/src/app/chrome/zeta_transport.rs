@@ -209,8 +209,10 @@ impl HookEchoApp {
         let live_color = if dark { ui::style::ZETA_GREEN }
             else { egui::Color32::from_rgb(22, 110, 57) };
         let expanded_id = egui::Id::new("zeta_transport_expanded");
-        let split = self.chrome_rect.width() >= 1100.0;
+        let map_width = self.chrome_rect.width();
+        let split = map_width >= 1100.0;
         let mut expanded = ctx.data_mut(|d| d.get_temp::<bool>(expanded_id).unwrap_or(false));
+        let was_expanded = expanded;
         let warning_markers = if expanded { self.warning_timeline_markers() } else { Arc::from([]) };
         let area = if expanded { egui::Area::new(egui::Id::new("zeta_transport"))
             .order(egui::Order::Middle)
@@ -219,7 +221,7 @@ impl HookEchoApp {
             .show(ctx, |ui| {
                 ui::style::zeta_glass(ui)
                     .show(ui, |ui| {
-                        ui.set_width(440.0_f32.min((self.chrome_rect.width() - 48.0).max(240.0)));
+                        ui.set_width((map_width - 48.0).clamp(1.0, 440.0));
                         ui::style::zeta_controls(ui);
                         ui.horizontal_wrapped(|ui| {
                             if radar_visible {
@@ -267,7 +269,7 @@ impl HookEchoApp {
                                     if result.load_pack.is_some() { load_pack = result.load_pack; }
                                 }
                             });
-                            self.radar_product_controls(ui, true);
+                            ui.vertical(|ui| self.radar_product_controls(ui, true));
                             }
                             if !radar_visible {
                                 ui.label(egui::RichText::new(field_name).size(12.0).color(accent));
@@ -405,19 +407,19 @@ impl HookEchoApp {
                                 }
                             }
                         });
-                        ui.horizontal_wrapped(|ui| {
+                        ui.horizontal(|ui| {
                             let color = if mode == "Live" { live_color } else { accent };
                             ui.label(egui::RichText::new(format!("● {mode}")).size(11.0).color(color))
                                 .on_hover_text(&status_hint);
                             ui.label(egui::RichText::new(displayed_clock.as_deref().unwrap_or("No displayed scan")).size(12.0));
                             if displayed_clock.is_some() { ui.weak(format!("Now {current_clock}")); }
+                        });
+                        ui.horizontal_wrapped(|ui| {
                             layout_choice = zeta_layout_menu(ui, self, &mut active_pane);
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.button(format!("{} Minimal controls", ph::CARET_DOWN))
-                                        .named("Minimal playback controls")
-                                        .on_hover_text("Collapse playback controls")
-                                        .clicked() { expanded = false; }
-                            });
+                            if ui.button(format!("{} Minimal controls", ph::CARET_DOWN))
+                                .named("Minimal playback controls")
+                                .on_hover_text("Collapse playback controls")
+                                .clicked() { expanded = false; }
                         });
                         if let Some(span) = &span { ui.weak(span); }
                         let t = &mut self.views[idx].timeline;
@@ -507,8 +509,8 @@ impl HookEchoApp {
                     ui::style::zeta_glass(ui)
                         .show(ui, |ui| {
                             // Reserve both corner cards; additional pinned shortcuts wrap within the dock.
-                            ui.set_max_width((self.chrome_rect.width() - if split { 560.0 } else { 48.0 })
-                                .clamp(240.0, 760.0));
+                            ui.set_max_width((map_width - if split { 560.0 } else { 48.0 })
+                                .clamp(1.0, 760.0));
                             ui::style::zeta_controls(ui);
                             ui.horizontal_wrapped(|ui| {
                                 if radar_visible {
@@ -555,7 +557,7 @@ impl HookEchoApp {
                             if !split {
                                 ui.horizontal_wrapped(|ui| {
                                     let height = ui::style::zeta_control_height(ui);
-                                    self.quick_radar_compare(ui, height);
+                                    let _ = self.quick_radar_compare(ui, height);
                                     self.radar_comparison_status(ui, height);
                                 });
                                 if ui.add(egui::Button::new(format!("{mode} · {}", displayed_clock.as_deref().unwrap_or("No displayed scan"))).wrap())
@@ -569,7 +571,7 @@ impl HookEchoApp {
                         });
                 })
         };
-        if split && !expanded {
+        if split && !was_expanded {
             let history = egui::Area::new(egui::Id::new("zeta_history_compact"))
                 .order(egui::Order::Middle)
                 .constrain_to(self.chrome_rect)
@@ -605,10 +607,21 @@ impl HookEchoApp {
                 .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-12.0, -18.0))
                 .show(ctx, |ui| {
                     ui::style::zeta_glass(ui).show(ui, |ui| {
-                            ui.set_max_width(228.0);
-                            ui::style::zeta_controls(ui);
+                        ui.set_max_width(228.0);
+                        ui::style::zeta_controls(ui);
+                        let height = ui::style::zeta_control_height(ui);
+                        let rail = if self.worldwide_view() {
+                            None
+                        } else {
+                            self.quick_radar_compare(ui, height)
+                        };
+                        if let Some(rect) = rail {
+                            self.tour_anchors.product = Some(rect);
+                            self.radar_comparison_status(ui, height);
+                        } else {
                             self.radar_product_controls(ui, true);
-                        });
+                        }
+                    });
                 });
             self.mobile_occlusion.push(product.response.rect);
         }

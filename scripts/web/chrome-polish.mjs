@@ -138,6 +138,9 @@ try {
   await targetPoint(page, 'Open alerts');
   await summaryVisible(false);
   report.checks.push('Older saved settings start without a floating warning summary; alert access remains visible');
+  await targetPoint(page, 'This scan contains no usable velocity data');
+  assert(!(await rectangles())['Velocity'], 'the reflectivity-only scan cannot switch products');
+  report.checks.push('A reflectivity-only scan explains why velocity is unavailable');
 
   for (const [width, height] of [[1464, 1029], [1280, 900], [1024, 900], [390, 844], [320, 720]]) {
     await page.setViewport({width, height});
@@ -167,9 +170,9 @@ try {
       const status = rect(all, 'Playback status — open full controls');
       contained(status, width, height);
       if (width >= 1100) {
-        const product = rect(all, 'Choose radar product');
+        const product = rect(all, 'Rain intensity');
         contained(product, width, height);
-        assert(Math.abs(product.h - 36) < 1, 'Product picker matches 36px controls');
+        assert(Math.abs(product.h - 36) < 1, 'Signal Rail matches 36px controls');
         for (const control of controls) {
           separate(status, control, 5);
           separate(product, control, 5);
@@ -263,7 +266,7 @@ try {
   for (let i = 0; i < pinControls.length; i++) {
     contained(pinControls[i], 1120, 900);
     separate(pinControls[i], rect(pinned, 'Playback status — open full controls'), 5);
-    separate(pinControls[i], rect(pinned, 'Choose radar product'), 5);
+    separate(pinControls[i], rect(pinned, 'Rain intensity'), 5);
     for (let j = i + 1; j < pinControls.length; j++) separate(pinControls[i], pinControls[j], 5);
   }
   await page.mouse.move(560, 400);

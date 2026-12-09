@@ -30,7 +30,7 @@ pub const PRODUCTS: [ProductInfo; 7] = [
     },
     ProductInfo {
         short: "VEL",
-        name: "Wind toward/away (velocity)",
+        name: "Velocity",
         blurb: "Wind blowing toward or away from the radar — how you spot rotation",
         hotkey: 2,
         moment: Moment::Velocity,

@@ -341,7 +341,7 @@ impl HookEchoApp {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            self.quick_radar_compare(ui, control_height);
+            let _ = self.quick_radar_compare(ui, control_height);
             self.radar_comparison_status(ui, control_height);
         });
         if compare_velocity {

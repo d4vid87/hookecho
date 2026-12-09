@@ -3,7 +3,7 @@ import puppeteer from 'puppeteer';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {fixtureRadar} from './fixtures/radar.mjs';
-import {installUiTargets, clickTarget} from './fixtures/ui.mjs';
+import {installUiTargets, clickTarget, targetPoint} from './fixtures/ui.mjs';
 
 const base = process.env.HOOKECHO_BASE_URL ?? 'http://127.0.0.1:8765/';
 const output = process.env.HOOKECHO_VELOCITY_OUTPUT ?? 'outputs/velocity-comparison';
@@ -14,6 +14,11 @@ const browser = await puppeteer.launch({headless: true,
 const report = {checks: [], errors: [], limits: ['Historical NOAA sweep under synthetic listing times; software GPU; no live-feed or real-device latency claim.']};
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const page = await browser.newPage();
+async function clickProduct(name) {
+  const {x, y} = await targetPoint(page, name);
+  await page.mouse.move(x, y);
+  await page.mouse.click(x, y, {delay: 80});
+}
 try {
   await page.setViewport({width: 1280, height: 900});
   await page.setBypassServiceWorker(true);
@@ -75,16 +80,92 @@ try {
   });
   await page.waitForFunction(() => lastVelocityPaint()?.moment === 'Reflectivity', {timeout: 30000});
   const initial = await page.evaluate(() => lastVelocityPaint());
-  await clickTarget(page, 'Show storm-relative velocity');
-  await page.waitForFunction(() => lastVelocityPaint()?.moment === 'Velocity', {timeout: 30000});
-  const switched = await page.evaluate(() => lastVelocityPaint());
-  assert.equal(switched.site, initial.site);
-  assert.equal(switched.object, initial.object, 'quick comparison must keep the drawn source volume');
-  assert(switched.display_time, 'quick comparison must paint a time-stamped velocity cut');
-  await clickTarget(page, 'Show reflectivity');
-  await page.waitForFunction(() => lastVelocityPaint()?.moment === 'Reflectivity', {timeout: 30000});
+  await targetPoint(page, 'Rain intensity');
+  await targetPoint(page, 'Velocity');
+  assert.equal(await page.evaluate(() =>
+    Boolean(globalThis.__hookechoUiTargets.controls['Choose radar product'])), false,
+  'the compact desktop rail replaces the duplicate product picker');
+  const switchToVelocity = 'Velocity';
+  for (const [width, height, expanded] of [[1280, 900, true], [1024, 900, false], [390, 844, false]]) {
+    await page.setViewport({width, height});
+    await wait(750);
+    if (expanded) {
+      await clickTarget(page, 'Full playback controls');
+      await targetPoint(page, 'Choose radar product');
+    }
+    await page.waitForFunction(() => {
+      const controls = globalThis.__hookechoUiTargets?.controls;
+      const rain = controls?.['Rain intensity']?.[0];
+      const velocity = controls?.Velocity?.[0];
+      return rain && velocity && Math.abs(rain.x - velocity.x) < 2
+        && Math.abs(rain.w - velocity.w) < 2 && velocity.y >= rain.y + rain.h;
+    }, {timeout: 15000});
+    const velocity = await targetPoint(page, switchToVelocity);
+    assert(velocity.x < width && velocity.y < height, 'the lower Signal Rail button fits on-screen');
+    if (expanded) {
+      if (await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls.Play))) {
+        await clickTarget(page, 'Play');
+      }
+      await targetPoint(page, 'Pause');
+      const hint = 'Switching pauses the loop on the displayed scan.';
+      const {x, y} = await targetPoint(page, switchToVelocity);
+      await page.mouse.move(x, y);
+      await targetPoint(page, hint);
+      await page.mouse.move(width / 2, height / 2);
+      const hintVisible = name => Boolean(globalThis.__hookechoUiTargets?.controls[name]?.length);
+      await page.waitForFunction(name => !globalThis.__hookechoUiTargets?.controls[name]?.length, {}, hint);
+      let focused = false;
+      for (let tab = 0; tab < 40 && !focused; tab++) {
+        await page.keyboard.press('Tab');
+        await wait(100);
+        focused = await page.evaluate(hintVisible, hint);
+      }
+      assert(focused, 'keyboard focus shows the same explanation as pointer hover');
+      await page.keyboard.press('Enter');
+    } else {
+      await clickProduct(switchToVelocity);
+    }
+    await page.waitForFunction(() => lastVelocityPaint()?.moment === 'Velocity', {timeout: 30000});
+    const switched = await page.evaluate(() => lastVelocityPaint());
+    assert.equal(switched.site, initial.site);
+    assert.equal(switched.object, initial.object, 'quick comparison must keep the drawn source volume');
+    assert(switched.display_time, 'quick comparison must paint a time-stamped velocity cut');
+    await page.waitForFunction(() =>
+      JSON.parse(localStorage.getItem('hookecho.recovery.v1'))?.session?.workspace.panes[0].moment === 'Velocity');
+    assert.equal(await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('hookecho.recovery.v1')).session.workspace.panes[0].srv), false,
+      'the quick switch must show velocity relative to the radar site');
+    if (expanded) {
+      await targetPoint(page, 'Play');
+      report.checks.push('Pointer hover and keyboard focus explain that switching pauses the displayed scan, and Enter pauses the active loop');
+    }
+    await clickProduct('Rain intensity');
+    await page.waitForFunction(() => lastVelocityPaint()?.moment === 'Reflectivity', {timeout: 30000});
+    assert.equal(await page.evaluate(() => lastVelocityPaint()?.object), initial.object);
+    await page.waitForFunction(() => {
+      const recovery = JSON.parse(localStorage.getItem('hookecho.recovery.v1'));
+      const pane = recovery?.session?.panes?.[0];
+      return pane && !pane.following && recovery.playing?.[0] === false;
+    });
+    if (expanded) await clickTarget(page, 'Minimal playback controls');
+  }
+  report.checks.push('Expanded, compact and phone Signal Rails show both products and switch on the same scan');
+  await page.setViewport({width: 1280, height: 900});
+  await targetPoint(page, 'Full playback controls');
+  await command('Storm rotation (SRV)');
+  await page.waitForFunction(() =>
+    JSON.parse(localStorage.getItem('hookecho.recovery.v1'))?.session?.workspace.panes[0].srv === true
+    && lastVelocityPaint()?.moment === 'Velocity');
+  const relativeToken = await page.evaluate(() => lastVelocityPaint()?.token);
+  await clickProduct('Velocity');
+  await page.waitForFunction(token =>
+    JSON.parse(localStorage.getItem('hookecho.recovery.v1'))?.session?.workspace.panes[0].srv === false
+    && lastVelocityPaint()?.moment === 'Velocity' && lastVelocityPaint().token !== token, {}, relativeToken);
   assert.equal(await page.evaluate(() => lastVelocityPaint()?.object), initial.object);
-  report.checks.push('Quick product control switches both ways against the same painted volume');
+  await clickProduct('Rain intensity');
+  await page.waitForFunction(() => lastVelocityPaint()?.moment === 'Reflectivity');
+  assert.equal(await page.evaluate(() => lastVelocityPaint()?.object), initial.object);
+  report.checks.push('An explicitly selected storm-relative view can switch to base Velocity and Rain intensity on the same volume');
   await page.evaluate(() => { globalThis.__velocityJobs.length = 0; });
   const start = Date.now();
   await command('Compare raw / corrected velocity');
@@ -150,6 +231,7 @@ try {
   assert.deepEqual(report.errors, []);
 } catch (error) {
   report.failureState = await page.evaluate(() => ({
+    rail: ['Rain intensity', 'Velocity'].map(name => [name, globalThis.__hookechoUiTargets?.controls[name]]),
     recovery: JSON.parse(localStorage.getItem('hookecho.recovery.v1')),
     jobs: globalThis.__velocityJobs?.map(job => ({corrected: job.corrected,
       elapsedMs: job.elapsedMs, inputBytes: job.input.length, outputBytes: job.result.length})),
