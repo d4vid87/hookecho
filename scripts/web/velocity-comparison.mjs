@@ -64,8 +64,12 @@ try {
   await page.evaluate(() => document.getElementById('dismiss-install')?.click());
   await wait(1500);
   const command = async text => {
-    await page.keyboard.down('Control'); await page.keyboard.press('KeyS'); await page.keyboard.up('Control');
-    await wait(300); await page.keyboard.type(text); await wait(300); await page.keyboard.press('Enter');
+    await clickTarget(page, 'Search places and tools');
+    await targetPoint(page, 'Close menu');
+    await page.waitForFunction(() => document.activeElement?.tagName === 'INPUT');
+    await page.keyboard.type(text);
+    await targetPoint(page, `Details for ${text}`);
+    await page.keyboard.press('Enter');
   };
   await page.evaluate(async () => {
     const url = performance.getEntriesByType('resource').find(entry =>
