@@ -141,6 +141,8 @@ impl HookEchoApp {
                                 self.lean_playback_settings(ui);
                                 ui.separator();
                                 ui.strong("Display");
+                                self.lean_basemap_control(ui);
+                                self.lean_radar_palette_controls(ui);
                                 ui.add(egui::Slider::new(&mut self.views[self.active].appearance.opacity, 0.0..=1.0)
                                     .text("Radar opacity"));
                                 ui.checkbox(&mut self.settings.reduce_motion, "Reduce motion");
@@ -239,6 +241,65 @@ impl HookEchoApp {
                 }
             }) {
                 self.mobile_occlusion.push(menu.response.rect);
+            }
+        }
+    }
+
+    fn lean_radar_palette_controls(&mut self, ui: &mut egui::Ui) {
+        use crate::colormap::{BUILTIN_PREFIX, alt_names};
+
+        let drawer_layer = ui.layer_id();
+        for (moment, label) in [
+            (Moment::Reflectivity, "Rain intensity palette"),
+            (Moment::Velocity, "Velocity palette"),
+        ] {
+            let key = moment.short_name();
+            let current = self.settings.palettes.get(key).map(String::as_str);
+            let overridden = self.views.iter().any(|view| view.appearance.palettes.contains_key(key));
+            let selected = if overridden {
+                "Scene palette"
+            } else {
+                current.map_or("Default", |value| {
+                    value.strip_prefix(BUILTIN_PREFIX).unwrap_or("Custom palette")
+                })
+            };
+            let mut choice = None;
+            ui.horizontal_wrapped(|ui| {
+                ui.label(label);
+                egui::ComboBox::from_id_salt(("lean_palette", key))
+                    .width(155.0)
+                    .selected_text(selected)
+                    .show_ui(ui, |ui| {
+                        ui.ctx().set_sublayer(drawer_layer, ui.layer_id());
+                        ui.spacing_mut().interact_size.y = 38.0;
+                        for name in std::iter::once("Default").chain(alt_names(moment)) {
+                            let value = (name != "Default").then(|| format!("{BUILTIN_PREFIX}{name}"));
+                            let is_selected = !overridden && current == value.as_deref();
+                            if ui.selectable_label(is_selected, name)
+                                .named_toggle(&format!("{label}: {name}"), is_selected).clicked() {
+                                choice = Some(value);
+                                ui.close();
+                            }
+                        }
+                    }).response.named(label);
+            });
+            if let Some(value) = choice {
+                if let Some(value) = value {
+                    self.settings.palettes.insert(key.into(), value);
+                } else {
+                    self.settings.palettes.remove(key);
+                }
+                for view in &mut self.views {
+                    view.appearance.palettes.remove(key);
+                }
+                for session in [&mut self.radar_session, &mut self.analyst_session, &mut self.workspace_return_session]
+                    .into_iter().flatten() {
+                    for pane in &mut session.workspace.panes {
+                        pane.appearance.palettes.remove(key);
+                    }
+                }
+                self.settings_checked = None;
+                self.request_settings_save();
             }
         }
     }

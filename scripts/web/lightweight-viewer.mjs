@@ -112,6 +112,20 @@ try {
       const tap = (x, y) => phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
       const click = async name => { const {x, y} = await targetPoint(page, name); await tap(x, y); };
       const where = async (fn, ...args) => page.waitForFunction(fn, {timeout: 30000}, ...args);
+      const scrollDrawer = async (name, pixels) => {
+        const {x, y} = await targetPoint(page, name);
+        if (phone) {
+          await page.touchscreen.touchStart(x, y);
+          for (let step = 1; step <= 4; step++) {
+            await page.touchscreen.touchMove(x, y - pixels * step / 4);
+            await page.evaluate(() => new Promise(requestAnimationFrame));
+          }
+          await page.touchscreen.touchEnd();
+        } else {
+          await page.mouse.move(x, y);
+          await page.mouse.wheel({deltaY: pixels});
+        }
+      };
       const drawer = async open => {
         await click('Map controls');
         await where(open => Boolean(globalThis.__hookechoUiTargets.controls['Local radar']) === open, open);
@@ -158,18 +172,7 @@ try {
         await where(level => JSON.parse(localStorage.getItem('hookecho-settings')).radar_data_level === level, level);
       }
       await click('Frames');
-      const playback = await targetPoint(page, 'Frames');
-      if (phone) {
-        await page.touchscreen.touchStart(playback.x, playback.y);
-        for (const distance of [40, 80, 120, 160]) {
-          await page.touchscreen.touchMove(playback.x, playback.y - distance);
-          await page.evaluate(() => new Promise(requestAnimationFrame));
-        }
-        await page.touchscreen.touchEnd();
-      } else {
-        await page.mouse.move(playback.x, playback.y);
-        await page.mouse.wheel({deltaY: 170});
-      }
+      await scrollDrawer('Frames', phone ? 160 : 170);
       for (const slider of ['Frame count', 'Playback speed', 'Hold newest scan']) {
         await targetPoint(page, slider);
       }
@@ -307,6 +310,45 @@ try {
         const pane = readTestScene().workspace.panes[0];
         return [pane.site, pane.lon, pane.lat, pane.zoom];
       });
+      // Use a paused archive scan so changes to the legend can only come from the palette.
+      await where(() => readTestScene()?.radar_sources?.[0]?.object);
+      await drawer(true);
+      await scrollDrawer('15 min', 275);
+      const displayChoice = async (picker, option) => {
+        const label = `${picker}: ${option}`;
+        await click(picker);
+        await targetPoint(page, label);
+        // The popup measures its contents on the first frame before settling above the drawer.
+        await afterPaint();
+        await click(label);
+        await where(label => !globalThis.__hookechoUiTargets.controls[label], label);
+      };
+      await displayChoice('Basemap', 'Light');
+      await where(() => readTestScene().workspace.panes[0].basemap === 'light'
+        && JSON.parse(localStorage.getItem('hookecho-settings')).basemap === 'light');
+      await displayChoice('Basemap', 'Highway Spine');
+      await where(() => readTestScene().workspace.panes[0].basemap === 'highway-spine'
+        && JSON.parse(localStorage.getItem('hookecho-settings')).basemap === 'highway-spine');
+      const legend = async () => {
+        await afterPaint();
+        return page.screenshot({clip: {x: 65, y: 17, width: width - 130, height: 3}, encoding: 'base64'});
+      };
+      const defaultLegend = await legend();
+      await displayChoice('Rain intensity palette', 'Colorblind-safe (viridis)');
+      await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).palettes.REF === 'builtin:Colorblind-safe (viridis)');
+      const rainLegend = await legend();
+      assert.notEqual(rainLegend, defaultLegend, 'the rain intensity legend recolors on the displayed scan');
+      await displayChoice('Velocity palette', 'High contrast (velocity)');
+      await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).palettes.VEL === 'builtin:High contrast (velocity)');
+      assert.equal(await legend(), rainLegend, 'the velocity palette does not change rain intensity');
+      await displayChoice('Rain intensity palette', 'Default');
+      await where(() => !JSON.parse(localStorage.getItem('hookecho-settings')).palettes.REF);
+      assert.equal(await legend(), defaultLegend, 'the default rain intensity palette is restored');
+      await displayChoice('Velocity palette', 'Default');
+      await where(() => !JSON.parse(localStorage.getItem('hookecho-settings')).palettes.VEL);
+      await drawer(false);
+      console.log('basemaps persist and per-product palettes recolor the displayed legend');
+
       await click('Go live');
       await where(() => readTestScene()?.time_mode === 'live' && !globalThis.__hookechoUiTargets.controls['Go live']);
       const livePosition = await page.evaluate(() => {

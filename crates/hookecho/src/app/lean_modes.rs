@@ -140,6 +140,45 @@ impl HookEchoApp {
         self.rebuild_overlays();
     }
 
+    pub(super) fn lean_basemap_control(&mut self, ui: &mut egui::Ui) {
+        use crate::tiles::BasemapStyle;
+
+        let current = self.views[self.active].basemap;
+        let drawer_layer = ui.layer_id();
+        let mut picked = None;
+        egui::ComboBox::from_id_salt("lean_basemap")
+            .selected_text(format!("Basemap · {}", current.short_label()))
+            .height(240.0)
+            .show_ui(ui, |ui| {
+                // Both surfaces use Foreground, so keep the picker above the drawer on touch.
+                ui.ctx().set_sublayer(drawer_layer, ui.layer_id());
+                ui.spacing_mut().interact_size.y = 38.0;
+                for style in BasemapStyle::COMMON.into_iter().filter(|style| style.goes_layer().is_none()) {
+                    let label = style.label();
+                    if ui.selectable_label(style == current, label)
+                        .named_toggle(&format!("Basemap: {label}"), style == current).clicked() {
+                        picked = Some(style);
+                        ui.close();
+                    }
+                }
+            }).response.named("Basemap");
+        if let Some(style) = picked {
+            self.set_basemap(style);
+            self.settings_checked = None;
+            for view in &mut self.views {
+                view.basemap = style;
+            }
+            // Keep the preference when a mode switch restores a previous view.
+            for session in [&mut self.radar_session, &mut self.analyst_session, &mut self.workspace_return_session]
+                .into_iter().flatten()
+            {
+                for pane in &mut session.workspace.panes {
+                    style.slug().clone_into(&mut pane.basemap);
+                }
+            }
+        }
+    }
+
     pub(in crate::app) fn open_lean_warning_on_map(&mut self, ctx: &egui::Context, lon: f64, lat: f64) -> bool {
         if !self.lean_national_active() { return false; }
         let now = Utc::now();
