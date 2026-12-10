@@ -1,5 +1,5 @@
 use super::*;
-use crate::render::mercator::{lonlat_to_world, world_to_lonlat};
+use crate::render::mercator::{in_north_america, lonlat_to_world, world_to_lonlat};
 use crate::ui::a11y::Named;
 use wxdata::overlay::{AlertInfo, FeatureKind, StormMotion};
 
@@ -41,6 +41,7 @@ pub(super) struct LeanWarnings {
     location_checked: bool,
     location_unavailable: bool,
     location_open: bool,
+    edit_location: Option<String>,
     last_check: Option<Instant>,
     last_scope: Option<(Place, Option<String>)>,
     /// A polygon the user explicitly selected in National Overview.
@@ -141,8 +142,9 @@ impl HookEchoApp {
         self.lean_warnings.last_check = None;
     }
 
-    pub(super) fn select_lean_saved_location(&mut self, id: String) {
-        self.set_lean_location(Some(LocationChoice::Saved(id)));
+    pub(super) fn open_lean_location(&mut self, marker: Option<String>) {
+        self.lean_warnings.location_open = true;
+        self.lean_warnings.edit_location = marker;
     }
 
     pub(super) fn lean_warning_feed_changed(&mut self) {
@@ -191,7 +193,10 @@ impl HookEchoApp {
         let state = &mut self.lean_warnings;
         if let Some(result) = state.search.as_ref().and_then(|rx| rx.try_recv().ok()) {
             state.search = None;
-            state.results = Some(result);
+            state.results = Some(result.and_then(|mut results| {
+                results.retain(|(_, _, lat, lon)| in_north_america(*lon, *lat));
+                if results.is_empty() { Err("No matches in the North America map area".into()) } else { Ok(results) }
+            }));
         }
         ctx.request_repaint_after(Duration::from_secs(1));
         if state.last_check.is_some_and(|time| time.elapsed() < Duration::from_secs(1)) {
@@ -338,81 +343,176 @@ impl HookEchoApp {
         ctx.request_repaint();
     }
 
-    pub(in crate::app) fn lean_warning_controls(&mut self, ui: &mut egui::Ui) -> bool {
-        let location = ui.button("Location").named("Location").clicked();
-        if location {
-            self.lean_warnings.location_open = true;
-        }
-        let custom = ui.button("Custom locations").named("Custom locations").clicked();
-        if custom { self.marker_window.open = true; }
-        let details = ui.add_enabled(self.lean_primary_warning().is_some(), egui::Button::new("Warning details"))
-            .named("Warning details").clicked();
-        if details {
-            self.lean_warnings.selected = self.lean_primary_warning().map(AlertInfo::event_key);
-            self.lean_warnings.details = true;
-        }
-        location || custom || details
+    pub(in crate::app) fn lean_map_actions(&mut self, ui: &mut egui::Ui, national: bool) -> bool {
+        use egui_phosphor::regular as ph;
+        let spacing = ui.spacing().item_spacing;
+        let width = ((ui.available_width() - spacing.x) / 2.0).max(1.0);
+        let action = |ui: &mut egui::Ui, enabled, icon, name| {
+            ui.add_enabled(enabled, egui::Button::new((icon, name))
+                .wrap().min_size(egui::vec2(width, 44.0))).named(name).clicked()
+        };
+        egui::Grid::new("lightweight_map_actions").num_columns(2).spacing(spacing)
+            .min_col_width(width).max_col_width(width).show(ui, |ui| {
+                let site = action(ui, !national, ph::BROADCAST, "Radar sites");
+                let location = action(ui, true, ph::MAP_PIN, "Find a location");
+                ui.end_row();
+                let details = action(ui, self.lean_primary_warning().is_some(), ph::WARNING, "Warning details");
+                if site { self.site_dialog = Some(Default::default()); }
+                if location { self.open_lean_location(None); }
+                if details {
+                    self.lean_warnings.selected = self.lean_primary_warning().map(AlertInfo::event_key);
+                    self.lean_warnings.details = true;
+                }
+                site || location || details
+            }).inner
     }
 
     fn lean_location_dialog(&mut self, ctx: &egui::Context) {
+        #[cfg(target_os = "android")]
+        {
+            if crate::platform::take_back_pressed() && self.lean_warnings.edit_location.take().is_none() {
+                self.lean_warnings.location_open = false;
+            }
+            crate::platform::set_back_consumed(self.lean_warnings.location_open);
+        }
         if !self.lean_warnings.location_open { return; }
-        let mut close = false;
-        let mut locate = false;
-        let mut search = false;
+        let edit = self.lean_warnings.edit_location.as_deref()
+            .and_then(|id| crate::settings::marker_index(&self.settings.markers, id));
         let modal = egui::Modal::new(egui::Id::new("lightweight_location")).show(ctx, |ui| {
             let width = (ctx.content_rect().width() - 42.0).clamp(150.0, 320.0);
             ui.set_width(width);
             ui.spacing_mut().interact_size.y = 36.0;
-            ui.heading("Check a location");
-            if let Some(place) = &self.lean_warnings.place { ui.strong(&place.label); }
-            if ui.button("Use my location").named("Use my location").clicked() {
-                locate = true;
-            }
-            if self.lean_warnings.location_unavailable {
-                ui.weak("Device location unavailable");
-            } else if self.gps_rx.is_some() && self.chase_pos.is_none() {
-                ui.weak("Waiting for device location");
-            }
-            ui.separator();
-            let response = ui.add(egui::TextEdit::singleline(&mut self.lean_warnings.query)
-                .hint_text("Town or ZIP code"));
-            ui::a11y::record_target(&response, "Town or ZIP code");
-            let enter = response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-            if ui.add_enabled(self.lean_warnings.search.is_none() && !self.lean_warnings.query.trim().is_empty(),
-                egui::Button::new("Find place")).named("Find place").clicked() || enter {
-                search = !self.lean_warnings.query.trim().is_empty();
-            }
-            if self.lean_warnings.search.is_some() { ui.weak("Searching…"); }
-            let mut selected = None;
-            match &self.lean_warnings.results {
-                Some(Ok(results)) => {
-                    egui::ScrollArea::vertical().max_height((ctx.content_rect().height() - 250.0).clamp(90.0, 260.0))
-                        .show(ui, |ui| {
-                            for (label, address, lat, lon) in results {
-                                if ui.add(egui::Button::new(address).wrap()).named(address).clicked() {
-                                    selected = Some(Place { label: label.clone(), point: [*lon, *lat] });
-                                    close = true;
-                                }
-                            }
-                        });
-                }
-                Some(Err(error)) => { ui.weak(error); }
-                None => {}
-            }
-            if let Some(place) = selected.filter(|place| valid_point(place.point)) {
-                self.set_lean_location(Some(LocationChoice::Search(place)));
-            }
-            close |= ui.button("Done").clicked();
+            ui.heading(if edit.is_some() { "Edit saved place" } else { "Check a location" });
+            let close = egui::ScrollArea::vertical().id_salt(edit.is_some())
+                .max_height((ctx.content_rect().height() - 120.0).max(48.0))
+                .show(ui, |ui| match edit {
+                    Some(i) => self.lean_edit_location(ui, i, ctx),
+                    None => self.lean_find_location(ui, ctx),
+                }).inner;
+            ui.button("Done").named("Done").clicked() || close
         });
-        self.lean_warnings.location_open = !(close || modal.should_close());
+        self.lean_warnings.location_open = !(modal.inner || modal.should_close());
         self.mobile_occlusion.push(modal.response.rect);
+    }
+
+    fn lean_find_location(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) -> bool {
+        if let Some(place) = &self.lean_warnings.place { ui.strong(&place.label); }
+        let mut close = false;
+        let mut locate = false;
+        let mut clear = false;
+        let mut save = None;
+        ui.horizontal_wrapped(|ui| {
+            locate = ui.button("Use my location").named("Use my location").clicked();
+            if let Some(LocationChoice::Search(place)) = &self.lean_warnings.choice {
+                clear = ui.button("Clear location").named("Clear location").clicked();
+                if ui.button("Save place").named("Save place").clicked() {
+                    save = Some(place.clone());
+                }
+            }
+        });
+        if self.lean_warnings.location_unavailable {
+            ui.weak("Device location unavailable");
+        } else if self.gps_rx.is_some() && self.chase_pos.is_none() {
+            ui.weak("Waiting for device location");
+        }
+        ui.separator();
+        let label = ui.label("U.S. street address, town, or ZIP code");
+        let searching = self.lean_warnings.search.is_some();
+        let response = ui.add_enabled(!searching, egui::TextEdit::singleline(&mut self.lean_warnings.query)
+            .desired_width(ui.available_width())).labelled_by(label.id);
+        ui::a11y::record_target(&response, "U.S. street address, town, or ZIP code");
+        if response.changed() { self.lean_warnings.results = None; }
+        let enter = response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+        let has_query = !self.lean_warnings.query.trim().is_empty();
+        let submit = ui.add_enabled(!searching && has_query, egui::Button::new("Find place"))
+            .named("Find place").clicked();
+        if searching { ui.weak("Searching…"); }
+        let mut selected = None;
+        match &self.lean_warnings.results {
+            Some(Ok(results)) => {
+                for (label, address, lat, lon) in results {
+                    ui.horizontal(|ui| {
+                        let place = || Place { label: label.clone(), point: [*lon, *lat] };
+                        if ui.button("Save").named(&format!("Save {address}")).clicked() {
+                            save = Some(place());
+                        }
+                        if ui.add(egui::Button::new(address).wrap()).named(address).clicked() {
+                            selected = Some(place());
+                        }
+                    });
+                }
+            }
+            Some(Err(error)) => { ui.weak(error); }
+            None => {}
+        }
+        if let Some(place) = selected {
+            self.show_lean_location(LocationChoice::Search(place), ctx);
+            close = true;
+        }
+        if let Some(place) = save.filter(|place| valid_point(place.point)) {
+            self.save_lean_location(place, ctx);
+        }
+
+        ui.separator();
+        let metric = self.metric();
+        if let Some(home) = self.settings.markers.iter_mut().find(|marker| marker.home) {
+            if ui::marker_window::watch_radius(ui, "Home radius", &mut home.alert_radius_mi, metric) {
+                self.request_settings_save();
+                ctx.request_repaint();
+            }
+        } else {
+            ui.weak("Save a place and set it as Home to show its watch radius.");
+        }
+        if !self.settings.markers.is_empty() {
+            ui.strong("Saved places");
+        }
+        let mut view = None;
+        for marker in &self.settings.markers {
+            ui.push_id(&marker.id, |ui| ui.horizontal(|ui| {
+                if ui.button("Edit").named(&format!("Edit {}", marker.name)).clicked() {
+                    self.lean_warnings.edit_location = Some(marker.id.clone());
+                }
+                let label = if marker.home { format!("{} · Home", marker.name) } else { marker.name.clone() };
+                if ui.add_enabled(in_north_america(marker.lon, marker.lat), egui::Button::new(label).wrap())
+                    .named(&format!("View radar at {}", marker.name)).clicked()
+                {
+                    view = Some(marker.id.clone());
+                }
+            }));
+        }
+        if let Some(id) = view {
+            self.show_lean_location(LocationChoice::Saved(id), ctx);
+            close = true;
+        }
+        if matches!(self.undo_history.back(), Some((UndoEntry::Marker { .. }, _)))
+            && ui.button("Undo remove").named("Undo remove").clicked()
+        {
+            self.undo_workspace_action(ctx);
+            self.request_settings_save();
+            self.lean_warnings.last_check = None;
+        }
+        if clear {
+            self.set_lean_location(None);
+            let state = &mut self.lean_warnings;
+            state.place = None;
+            state.query.clear();
+            state.results = None;
+            state.search = None;
+            state.covering.clear();
+            state.nearby = None;
+            state.selected = None;
+            state.details = false;
+            state.motion = None;
+            ctx.request_repaint();
+            return true;
+        }
         if locate {
             self.set_lean_location(None);
             if self.gps_rx.is_none() || self.chase_pos.is_none() {
                 self.start_lean_location();
             }
         }
-        if search {
+        if !searching && has_query && (submit || enter) {
             self.lean_warnings.results = None;
             let query = self.lean_warnings.query.trim().to_owned();
             let http = self.http.clone();
@@ -424,6 +524,89 @@ impl HookEchoApp {
                 ctx.request_repaint();
             });
         }
+        close
+    }
+
+    fn lean_edit_location(&mut self, ui: &mut egui::Ui, i: usize, ctx: &egui::Context) -> bool {
+        let marker = &self.settings.markers[i];
+        let on_map = in_north_america(marker.lon, marker.lat);
+        let mut view = false;
+        let mut forecast = false;
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Back to locations").named("Back to locations").clicked() {
+                self.lean_warnings.edit_location = None;
+            }
+            view = ui.add_enabled(on_map, egui::Button::new("View radar here")).named("View radar here").clicked();
+            forecast = ui.button("Forecast details").named("Forecast details").clicked();
+        });
+        if !on_map { ui.weak("This place is outside the North America map area."); }
+        let metric = self.metric();
+        let marker = &mut self.settings.markers[i];
+        let mut remove = None;
+        if ui::marker_window::marker_editor(ui, marker, i, &self.marker_icon_tex, metric, &mut remove) {
+            ui::marker_window::set_home(&mut self.settings.markers, i);
+            self.lean_warnings.last_check = None;
+            self.request_settings_save();
+        }
+        if let Some(index) = remove {
+            let marker = self.settings.markers.remove(index);
+            if matches!(&self.lean_warnings.choice, Some(LocationChoice::Saved(id)) if *id == marker.id) {
+                self.set_lean_location(None);
+            }
+            self.lean_warnings.edit_location = None;
+            self.lean_warnings.last_check = None;
+            self.push_undo(UndoEntry::Marker { marker, index });
+            self.record_interaction("delete_marker");
+            self.request_settings_save();
+            return false;
+        }
+        if view {
+            let id = self.settings.markers[i].id.clone();
+            self.show_lean_location(LocationChoice::Saved(id), ctx);
+        }
+        if forecast {
+            let marker = &self.settings.markers[i];
+            self.fetch_point_forecast(ctx, marker.lon, marker.lat);
+        }
+        view || forecast
+    }
+
+    fn save_lean_location(&mut self, place: Place, ctx: &egui::Context) {
+        let id = crate::settings::new_marker_id();
+        let [lon, lat] = place.point;
+        self.settings.markers.push(crate::settings::Marker {
+            id: id.clone(), name: place.label, lat, lon, icon: None,
+            alert_radius_mi: crate::settings::default_alert_radius_mi(),
+            video_url: String::new(), home: false,
+        });
+        self.request_settings_save();
+        self.set_lean_location(Some(LocationChoice::Saved(id.clone())));
+        self.open_lean_location(Some(id));
+        self.lean_warnings.results = None;
+        ctx.request_repaint();
+    }
+
+    fn show_lean_location(&mut self, choice: LocationChoice, ctx: &egui::Context) {
+        let Some(place) = choice.place(&self.settings.markers).filter(|place| valid_point(place.point)) else { return; };
+        let [lon, lat] = place.point;
+        if matches!(choice, LocationChoice::Saved(_)) {
+            if self.lean_national_active() || self.analyst_open { self.open_lean_radar(ctx); }
+            let site = crate::geo::nearest_nexrad_site_id(lon, lat).unwrap_or_default();
+            self.goto_view(&site, lon, lat, 9.0, None);
+            self.views[self.active].camera_motion.cancel();
+        } else {
+            let center = lonlat_to_world(lon, lat);
+            for (index, view) in self.views.iter_mut().enumerate() {
+                if index == self.active || self.link_cameras {
+                    view.camera.center = center;
+                    view.camera.zoom = view.camera.zoom.max(9.0);
+                    view.camera_motion.cancel();
+                    view.camera_placed = true;
+                }
+            }
+        }
+        self.set_lean_location(Some(choice));
+        ctx.request_repaint();
     }
 
     fn lean_warning_by_event(&self, key: &str) -> Option<&AlertInfo> {

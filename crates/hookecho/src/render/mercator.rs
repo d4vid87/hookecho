@@ -10,6 +10,17 @@ pub const MAX_ZOOM: f64 = 20.0;
 /// Max latitude representable in web mercator (where y would go to infinity).
 pub const MAX_LAT: f64 = 85.05112878;
 
+// The western edge crosses the antimeridian to include the Aleutian Islands.
+const NORTH_AMERICA_WEST: f64 = -190.0;
+const NORTH_AMERICA_EAST: f64 = -10.0;
+const NORTH_AMERICA_SOUTH: f64 = 5.0;
+const NORTH_AMERICA_NORTH: f64 = 84.0;
+
+pub(crate) fn in_north_america(lon: f64, lat: f64) -> bool {
+    let lon = NORTH_AMERICA_WEST + (lon - NORTH_AMERICA_WEST).rem_euclid(360.0);
+    lon <= NORTH_AMERICA_EAST && (NORTH_AMERICA_SOUTH..=NORTH_AMERICA_NORTH).contains(&lat)
+}
+
 /// Longitude/latitude (degrees) -> normalized mercator world coord.
 pub fn lonlat_to_world(lon: f64, lat: f64) -> (f64, f64) {
     let x = (lon + 180.0) / 360.0;
@@ -48,6 +59,9 @@ pub struct Camera {
     pub pitch_deg: f64,
     /// Clockwise compass bearing at the top of the map, in degrees.
     pub bearing_deg: f64,
+    /// Runtime viewport policy, selected by the lightweight map.
+    #[serde(skip)]
+    pub(crate) north_america: bool,
 }
 
 impl Camera {
@@ -58,7 +72,31 @@ impl Camera {
             globe: false,
             pitch_deg: 0.0,
             bearing_deg: 0.0,
+            north_america: false,
         }
+    }
+
+    pub(crate) fn restrict_north_america(&mut self, vp: (f32, f32)) {
+        self.north_america = true;
+        self.globe = false;
+        self.zoom = self.zoom.max(self.min_zoom(vp));
+        self.settle(vp);
+    }
+
+    pub(crate) fn regional_bounds(&self) -> Option<((f64, f64), (f64, f64))> {
+        self.north_america.then(|| {
+            let (west, north) = lonlat_to_world(NORTH_AMERICA_WEST, NORTH_AMERICA_NORTH);
+            let (east, south) = lonlat_to_world(NORTH_AMERICA_EAST, NORTH_AMERICA_SOUTH);
+            let shift = (self.center.0 - (west + east) * 0.5).round();
+            ((west + shift, north), (east + shift, south))
+        })
+    }
+
+    pub(crate) fn min_zoom(&self, vp: (f32, f32)) -> f64 {
+        self.regional_bounds().map_or(-2.0, |((west, north), (east, south))| {
+            let fit = (f64::from(vp.0) / (east - west)).min(f64::from(vp.1) / (south - north));
+            (fit / 256.0).log2().clamp(-2.0, MAX_ZOOM)
+        })
     }
 
     /// Switch projections without changing the center or central ground scale.
@@ -149,6 +187,19 @@ impl Camera {
     /// Zoomed far enough out that the whole world is shorter than the viewport, there is no
     /// legal range left and the world is simply centered.
     fn settle(&mut self, viewport_px: (f32, f32)) {
+        if let Some(((west, north), (east, south))) = self.regional_bounds() {
+            let ((left, top), (right, bottom)) = self.visible_bounds(viewport_px);
+            let fit_center = |center: f64, visible_min: f64, visible_max: f64, min: f64, max: f64| {
+                let low = min + (center - visible_min);
+                let high = max - (visible_max - center);
+                if low <= high { center.clamp(low, high) } else { (low + high) * 0.5 }
+            };
+            self.center = (
+                fit_center(self.center.0, left, right, west, east).rem_euclid(1.0),
+                fit_center(self.center.1, top, bottom, north, south),
+            );
+            return;
+        }
         self.center.0 = self.center.0.rem_euclid(1.0);
         if self.globe { self.center.1 = self.center.1.clamp(0.0, 1.0); return; }
         if self.pitch_deg != 0.0 || self.bearing_deg != 0.0 {
@@ -234,7 +285,7 @@ impl Camera {
         // 20 rather than the tile providers' 18: `tile_cover` clamps the tile z on its own, so the
         // last two levels overzoom the resident tiles instead of turning a spread-pinch into a
         // silent no-op — which is what it felt like at the old ceiling.
-        self.zoom = (self.zoom + delta).clamp(-2.0, MAX_ZOOM);
+        self.zoom = (self.zoom + delta).clamp(self.min_zoom(viewport_px), MAX_ZOOM);
         let after = self.screen_to_world(cursor_px, viewport_px);
         self.center.0 += before.0 - after.0;
         self.center.1 += before.1 - after.1;
@@ -411,6 +462,21 @@ impl Camera {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn regional_camera_stops_at_north_america_on_desktop_and_phone() {
+        for viewport in [(1328.0, 1132.0), (393.0, 852.0)] {
+            let mut camera = Camera::at_lonlat(-69.0, 0.0, 1.0);
+            camera.restrict_north_america(viewport);
+            let zoom = camera.zoom;
+            camera.zoom_at(-3.0, (viewport.0 * 0.8, viewport.1 * 0.8), viewport);
+            assert_eq!(camera.zoom, zoom);
+            for _ in 0..8 {
+                camera.pan_pixels(-viewport.0 / 5.0, -viewport.1 / 5.0, viewport);
+                let (lon, lat) = world_to_lonlat(camera.center.0, camera.center.1);
+                assert!(super::in_north_america(lon, lat), "{lon}, {lat}");
+            }
+        }
+    }
 
     #[test]
     fn split_positions_preserve_one_pixel_pans_at_closest_zoom() {
@@ -462,6 +528,7 @@ mod tests {
             globe: false,
             pitch_deg: 0.0,
             bearing_deg: 0.0,
+            north_america: false,
         };
         c.pan_pixels(0.0, 100_000.0, vp);
         let half = 400.0 / (256.0 * 8.0);
@@ -484,6 +551,7 @@ mod tests {
             globe: false,
             pitch_deg: 0.0,
             bearing_deg: 0.0,
+            north_america: false,
         };
         c.pan_pixels(0.0, 300.0, (2000.0, 2000.0));
         assert_eq!(c.center.1, 0.5);
@@ -500,6 +568,7 @@ mod tests {
             globe: false,
             pitch_deg: 0.0,
             bearing_deg: 0.0,
+            north_america: false,
         };
         c.zoom_at(-1.0, (799.0, 400.0), vp);
         assert!(

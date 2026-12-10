@@ -1,0 +1,28 @@
+units: MPH
+step: 10
+product: BV
+Scale: 2.237
+
+Color: 180 255 225 255
+Color: 120 255 225 225
+Color: 90 255 174 174 
+Color: 60 237 110 105
+Color: 45 227 15 3
+Color: 30 162 32 21
+Color: 15 80 8 4
+Color: 3 110 110 110
+Color: 0 110 110 110
+Color: -3 110 110 110
+Color: -15 0 55 5
+Color: -30 0 140 30
+Color: -50 0 215 53
+Color: -55 60 225 70
+Color: -60 75 235 85
+Color: -70 140 255 140
+Color: -75 175 255 175
+Color: -80 180 255 180
+Color: -90 185 255 185
+Color: -120 205 255 205
+Color: -180 235 255 235
+
+RF: 85 85 85

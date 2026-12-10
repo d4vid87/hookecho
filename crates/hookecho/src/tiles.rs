@@ -1197,7 +1197,13 @@ pub(crate) fn fit_playback_cover(
 }
 
 fn tile_cover_at_level(cam: &Camera, viewport_px: (f32, f32), mut z: u8) -> Vec<VisibleTile> {
-    let ((west, north), (east, south)) = cam.visible_bounds(viewport_px);
+    let ((mut west, mut north), (mut east, mut south)) = cam.visible_bounds(viewport_px);
+    if let Some(((left, top), (right, bottom))) = cam.regional_bounds() {
+        west = west.max(left);
+        north = north.max(top);
+        east = east.min(right);
+        south = south.min(bottom);
+    }
     if cam.globe || cam.pitch_deg != 0.0 || cam.bearing_deg != 0.0 {
         while z > if cam.globe { 2 } else { 0 } {
             let n = (1u32 << z) as f64;
@@ -3294,6 +3300,26 @@ mod tests {
         assert_eq!(volume_cache_bytes(), 128 * 1024 * 1024);
         set_cache_caps(0, 0);
         assert_eq!(tile_cache_bytes(), DISK_CACHE_BYTES);
+    }
+
+    #[test]
+    fn north_america_tile_cover_includes_hawaii_and_the_aleutians_once() {
+        let viewport = (4500.0, 560.0);
+        let mut camera = Camera::at_lonlat(-110.0, 35.0, 1.0);
+        camera.restrict_north_america(viewport);
+        let tiles = tile_cover(&camera, viewport, 18, 0.0);
+        let unique: std::collections::HashSet<_> = tiles.iter().map(|tile| tile.id).collect();
+        assert_eq!(tiles.len(), unique.len());
+        let z = tiles[0].id.0;
+        let n = (1u32 << z) as f64;
+        let at = |lon, lat| {
+            let (x, y) = crate::render::mercator::lonlat_to_world(lon, lat);
+            unique.contains(&(z, (x * n) as u32, (y * n) as u32))
+        };
+        assert!(at(-155.5, 19.5), "Hawaii");
+        assert!(at(173.2, 52.8), "western Aleutians");
+        assert!(!at(13.4, 52.5), "Europe");
+        assert!(!at(-47.9, -15.8), "inland South America");
     }
 
     #[test]

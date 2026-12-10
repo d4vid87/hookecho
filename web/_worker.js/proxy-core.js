@@ -55,6 +55,7 @@ export const ALLOWED_HOSTS = [
   "www.spotternetwork.org",
   "api.open-meteo.com",
   "nominatim.openstreetmap.org",
+  "geocoding.geo.census.gov",
   "gibs.earthdata.nasa.gov",
   // MeteoAlarm: the CAP warnings every European met service publishes in common.
   "feeds.meteoalarm.org",
@@ -255,6 +256,9 @@ export async function handleProxy(request, { fetchInit = () => ({}), extraHeader
   if (range === false) return refused("invalid model byte range");
 
   const path = `/${rest.slice(slash + 1)}`;
+  const lookupPath = host === "geocoding.geo.census.gov" ? "/geocoder/locations/onelineaddress"
+    : host === "nominatim.openstreetmap.org" ? "/search" : null;
+  if (lookupPath && path !== lookupPath) return refused("unsupported address lookup path");
   const target = `https://${host}${path}${url.search}`;
   let upstream;
   try {
@@ -267,7 +271,7 @@ export async function handleProxy(request, { fetchInit = () => ({}), extraHeader
         ...(host === "weathercams.faa.gov" ? { referer: "https://weathercams.faa.gov/" } : {}),
         ...(range ? { range } : {}),
       },
-      ...fetchInit(host, url.search, !!range, path),
+      ...(lookupPath ? { cache: "no-store" } : fetchInit(host, url.search, !!range, path)),
       // An allowed upstream must not redirect this proxy to a host outside the allowlist.
       redirect: "manual",
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(timeoutMs)]),
@@ -295,13 +299,13 @@ export async function handleProxy(request, { fetchInit = () => ({}), extraHeader
   }
 
   const length = Number(upstream.headers.get("content-length") || 0);
-  const limit = responseLimit(host);
+  const limit = lookupPath ? 64 * 1024 : responseLimit(host);
   if (length > limit) {
     upstream.body?.cancel().catch(() => {});
     return refused("response over cap");
   }
 
-  const validators = validatorsOf(upstream);
+  const validators = lookupPath ? {} : validatorsOf(upstream);
   const age = upstream.headers.get("age");
   const date = Date.parse(upstream.headers.get("date") ?? "");
   const headers = {
@@ -312,12 +316,12 @@ export async function handleProxy(request, { fetchInit = () => ({}), extraHeader
     ...(age && /^\d+$/.test(age) ? { age } : {}),
     ...(Number.isFinite(date) ? { date: new Date(date).toUTCString() } : {}),
     ...(range && upstream.headers.get("content-range") ? { "content-range": upstream.headers.get("content-range") } : {}),
-    ...extraHeaders(host, url.search, path),
+    ...(lookupPath ? { "cache-control": "private, no-store" } : extraHeaders(host, url.search, path)),
   };
 
   // Answered at the edge: the upstream fetch above was served from `cf.cacheTtl` in the common
   // case, so this costs no origin call and no bytes on the wire back.
-  if (!range && notModified(request, validators)) {
+  if (!range && !lookupPath && notModified(request, validators)) {
     upstream.body?.cancel().catch(() => {});
     return new Response(null, { status: 304, headers });
   }

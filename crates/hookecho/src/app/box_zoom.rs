@@ -1,6 +1,6 @@
-//! The first press selects the center. Dragging sets the extent of the destination view.
+//! Drag between opposite corners to select the area to fit in the pane.
 use super::{map_input_at, HookEchoApp, MapTool};
-use egui::{Context, Event, PointerButton, Pos2, Rect, Vec2};
+use egui::{Context, Event, PointerButton, Pos2, Rect};
 
 pub(super) struct Drag {
     pane: usize,
@@ -11,19 +11,8 @@ pub(super) struct Drag {
 }
 
 fn selection(bounds: Rect, origin: Pos2, cursor: Pos2) -> Option<Rect> {
-    let delta = (cursor - origin).abs();
-    if delta.max_elem() < 6.0 || !bounds.is_positive() {
-        return None;
-    }
-    let aspect = bounds.aspect_ratio();
-    let half_width = delta
-        .x
-        .max(delta.y * aspect)
-        .min(origin.x - bounds.left())
-        .min(bounds.right() - origin.x)
-        .min((origin.y - bounds.top()).min(bounds.bottom() - origin.y) * aspect);
-    let size = 2.0 * Vec2::new(half_width, half_width / aspect);
-    (size.min_elem() >= 6.0).then(|| Rect::from_center_size(origin, size))
+    let rect = Rect::from_two_pos(origin, cursor).intersect(bounds);
+    (rect.width().min(rect.height()) >= 6.0).then_some(rect)
 }
 
 impl HookEchoApp {
@@ -55,6 +44,7 @@ impl HookEchoApp {
         if let Some(origin) = start.filter(|&p| {
             bounds.contains(p)
                 && map_input_at(ctx, p, &self.mobile_occlusion)
+                && !self.lens_contains(pane, bounds, p)
                 && self.views[pane]
                     .camera
                     .pick_world((p.x - bounds.left(), p.y - bounds.top()), vp)
@@ -79,10 +69,14 @@ impl HookEchoApp {
             return false;
         };
         let (down, released, pos, interrupted) = ctx.input(|i| {
+            let released = i.events.iter().find_map(|event| match event {
+                Event::PointerButton { pos, button: PointerButton::Primary, pressed: false, .. } => Some(*pos),
+                _ => None,
+            });
             (
                 i.pointer.primary_down(),
-                i.pointer.button_released(PointerButton::Primary),
-                i.pointer.interact_pos(),
+                released.is_some(),
+                released.or(i.pointer.interact_pos()),
                 !i.focused
                     || i.events.iter().any(|event| {
                         matches!(
@@ -102,12 +96,7 @@ impl HookEchoApp {
             pos.and_then(|p| selection(bounds, drag.origin, p))
         };
         if released || !down {
-            if let Some(rect) = drag.preview.filter(|_| {
-                released
-                    && pos.is_some_and(|p| {
-                        bounds.contains(p) && map_input_at(ctx, p, &self.mobile_occlusion)
-                    })
-            }) {
+            if let Some(rect) = drag.preview.filter(|_| released) {
                 let view = &mut self.views[pane];
                 view.camera_motion.zoom_to_box(
                     &mut view.camera,
@@ -155,25 +144,25 @@ impl HookEchoApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui::Vec2;
 
     #[test]
-    fn box_zoom_uses_the_press_as_center_in_any_direction() {
+    fn box_zoom_keeps_the_drag_corners_in_any_direction() {
         let pane = Rect::from_min_size(egui::pos2(20.0, 60.0), Vec2::new(600.0, 400.0));
         let origin = egui::pos2(320.0, 250.0);
         for delta in [
-            Vec2::new(-2.0, 40.0),
-            Vec2::new(0.0, -40.0),
-            Vec2::new(60.0, 0.0),
+            Vec2::new(-20.0, 40.0),
+            Vec2::new(20.0, -40.0),
+            Vec2::new(60.0, 20.0),
             Vec2::new(-60.0, -20.0),
         ] {
             let rect = selection(pane, origin, origin + delta).unwrap();
-            assert_eq!(rect.center(), origin);
-            assert_eq!(rect.size(), Vec2::new(120.0, 80.0));
+            assert_eq!(rect, Rect::from_two_pos(origin, origin + delta));
         }
         assert!(selection(pane, origin, origin + Vec2::splat(2.0)).is_none());
+        assert!(selection(pane, origin, origin + Vec2::new(40.0, 2.0)).is_none());
         let near_edge = egui::pos2(30.0, 250.0);
-        let clipped = selection(pane, near_edge, pane.max).unwrap();
-        assert!(pane.contains_rect(clipped));
-        assert_eq!(clipped.center(), near_edge);
+        let clipped = selection(pane, near_edge, pane.max + Vec2::splat(25.0)).unwrap();
+        assert_eq!(clipped, Rect::from_min_max(near_edge, pane.max));
     }
 }

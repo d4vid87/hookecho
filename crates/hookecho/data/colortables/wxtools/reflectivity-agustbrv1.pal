@@ -1,0 +1,20 @@
+; Made with the WxTools Color Table Creator
+Product: BR
+Units: DBZ
+Step: 5
+RF: 64 64 64
+
+Color: -30 27 0 66
+Color: -20 0 0 0
+Color: -10 0 0 0
+Color: 0 67 94 160
+Color: 15 153 241 168
+Color: 20 49 227 49 0 128 0
+Color: 34 38 115 28
+Color: 40 255 225 0 255 115 0
+Color: 50 255 0 102 97 0 61
+SolidColor: 60 255 255 255
+SolidColor: 65 255 117 255
+SolidColor: 70 137 185 255
+Color: 75 223 254 255 1 32 32
+Color: 90 0 0 0

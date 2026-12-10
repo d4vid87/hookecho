@@ -621,6 +621,7 @@ impl Cache {
             globe: key.globe,
             pitch_deg: key.pitch_deg,
             bearing_deg: key.bearing_deg,
+            north_america: false,
         };
         let vp = (key.clip.width(), key.clip.height());
         let padding = (8.0 * key.scale).max(10.0);

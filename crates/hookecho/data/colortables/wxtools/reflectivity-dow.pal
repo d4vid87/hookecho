@@ -1,0 +1,18 @@
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+
+Color: 0 119 1 165
+Color: 5 55 6 176
+Color: 10 114 142 255
+Color: 20 40 162 41
+Color: 28 209 227 210
+Color: 30 230 228 185
+Color: 40 210 147 34
+Color: 49 123 82 74
+Color: 50 161 78 94
+Color: 55 222 50 89
+Color: 60 237 61 52
+Color: 68 0 0 0

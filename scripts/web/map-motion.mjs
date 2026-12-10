@@ -90,7 +90,7 @@ try {
    await fs.writeFile(out+'/drag-trace.json',JSON.stringify(drag));
   }
   if (name === 'warm' && process.env.EXPECT_MOTION === '1') {
-   const x = 520, y = 385, halfHeight = 74;
+   const x = 520, y = 385, width = 130, height = 74;
    const latestCamera = () => page.evaluate(() => __hookechoMapTrace.frames.at(-1).slice(3, 8));
    async function selectBox() {
     await page.mouse.move(x, y);
@@ -98,7 +98,7 @@ try {
     await page.mouse.down();
     await wait(150);
     const before = await latestCamera();
-    await page.mouse.move(x, y + halfHeight, {steps: 6});
+    await page.mouse.move(x + width, y + height, {steps: 6});
     await wait(150);
     assert.deepEqual(await latestCamera(), before, 'box preview must leave the camera in place');
     return before;
@@ -110,17 +110,18 @@ try {
    await wait(250);
    assert.deepEqual(await latestCamera(), cancelled, 'Escape must discard the selection');
    const [zoom, worldX, worldY, w, h] = await selectBox();
-   const targetZoom = zoom + Math.log2(h / (2 * halfHeight));
+   const targetZoom = zoom + Math.log2(Math.min(w / width, h / height));
    const mapTop = page.viewport().height - 8 - h;
    const scale = 256 * 2 ** zoom;
-   const center = [worldX + (x - 8 - w / 2) / scale, worldY + (y - mapTop - h / 2) / scale];
+   const center = [worldX + (x + width / 2 - 8 - w / 2) / scale,
+     worldY + (y + height / 2 - mapTop - h / 2) / scale];
    await page.mouse.up();
    await page.keyboard.up('Shift');
    await page.waitForFunction(z => Math.abs(__hookechoMapTrace.frames.at(-1)[3] - z) < 1e-5,
      {timeout: 8000}, targetZoom);
    const [, finalX, finalY] = await latestCamera();
    assert(Math.hypot(finalX - center[0], finalY - center[1]) * 256 * 2 ** targetZoom < 0.5,
-     'box zoom must center the original press within half a pixel');
+     'box zoom must center the dragged rectangle within half a pixel');
   }
   if(name==='warm') {
    await page.evaluate(()=>{globalThis.__hookechoMapTrace={version:1,frames:[],dropped:0};});

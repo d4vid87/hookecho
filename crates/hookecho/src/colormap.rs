@@ -287,7 +287,7 @@ static BUILTINS: LazyLock<[ColorTable; Moment::ALL.len()]> = LazyLock::new(|| {
 ///
 /// ponytail: the alternates are `.pal` text like every other table, so they cost one array entry
 /// and no new code path — no `enum PaletteSource`, no migration.
-const ALT_SRC: [(&str, usize, &str); 4] = [
+const ALT_SRC: [(&str, usize, &str); 24] = [
     (
         "Colorblind-safe (viridis)",
         0, // Moment::Reflectivity
@@ -307,6 +307,107 @@ const ALT_SRC: [(&str, usize, &str); 4] = [
         "High contrast (velocity)",
         1, // Moment::Velocity
         include_str!("../data/colortables/VEL-HC.pal"),
+    ),
+    // WxTools Most loved, in the order listed for each radar product.
+    (
+        "Ben's BR",
+        0,
+        include_str!("../data/colortables/wxtools/reflectivity-bens-br.pal"),
+    ),
+    (
+        "RadarScope",
+        0,
+        include_str!("../data/colortables/wxtools/reflectivity-radarscope.pal"),
+    ),
+    (
+        "SparkRadar",
+        0,
+        include_str!("../data/colortables/wxtools/reflectivity-sparkradar.pal"),
+    ),
+    (
+        "DOW",
+        0,
+        include_str!("../data/colortables/wxtools/reflectivity-dow.pal"),
+    ),
+    (
+        "Apoc's BR",
+        0,
+        include_str!("../data/colortables/wxtools/reflectivity-apocs-br.pal"),
+    ),
+    (
+        "GR2Analyst",
+        0,
+        include_str!("../data/colortables/wxtools/reflectivity-gr2analyst.pal"),
+    ),
+    (
+        "Viper HD",
+        0,
+        include_str!("../data/colortables/wxtools/reflectivity-viper-hd.pal"),
+    ),
+    (
+        "Custom Baron",
+        0,
+        include_str!("../data/colortables/wxtools/reflectivity-custom-baron.pal"),
+    ),
+    (
+        "Classic GRLevelX",
+        0,
+        include_str!("../data/colortables/wxtools/reflectivity-classic-grlevelx.pal"),
+    ),
+    (
+        "AgustBr",
+        0,
+        include_str!("../data/colortables/wxtools/reflectivity-agustbrv1.pal"),
+    ),
+    (
+        "SamBV",
+        1,
+        include_str!("../data/colortables/wxtools/velocity-sambv.pal"),
+    ),
+    (
+        "KWTV News 9",
+        1,
+        include_str!("../data/colortables/wxtools/velocity-kwtv-news-9-bv.pal"),
+    ),
+    (
+        "VORTEX",
+        1,
+        include_str!("../data/colortables/wxtools/velocity-vortex.pal"),
+    ),
+    (
+        "Baron Max Velocity",
+        1,
+        include_str!("../data/colortables/wxtools/velocity-baron-max-velocity.pal"),
+    ),
+    (
+        "SRRadarLoopsSRV",
+        1,
+        include_str!("../data/colortables/wxtools/velocity-srradarloopssrv.pal"),
+    ),
+    (
+        "SatSquatch",
+        1,
+        include_str!("../data/colortables/wxtools/velocity-satsquatch.pal"),
+    ),
+    (
+        "Russian Velocity",
+        1,
+        include_str!("../data/colortables/wxtools/velocity-russian-velocity.pal"),
+    ),
+    (
+        "RadarOmega BV",
+        1,
+        include_str!("../data/colortables/wxtools/velocity-radaromega-bv.pal"),
+    ),
+    (
+        "NWS BV",
+        1,
+        include_str!("../data/colortables/wxtools/velocity-nws-bv.pal"),
+    ),
+    (
+        "NWS Birmingham",
+        1,
+        include_str!("../data/colortables/wxtools/velocity-nws-birmingham.pal"),
     ),
 ];
 
@@ -465,9 +566,19 @@ mod tests {
         // The hardcoded moment indices in ALT_SRC have to match Moment::index().
         assert_eq!(Moment::Reflectivity.index(), 0);
         assert_eq!(Moment::Velocity.index(), 1);
-        assert_eq!(alt_names(Moment::Reflectivity).count(), 2);
-        assert_eq!(alt_names(Moment::Velocity).count(), 2);
+        assert_eq!(alt_names(Moment::Reflectivity).count(), 12);
+        assert_eq!(alt_names(Moment::Velocity).count(), 12);
         assert_eq!(alt_names(Moment::SpectrumWidth).count(), 0);
+        let mut names = std::collections::HashSet::new();
+        for moment in [Moment::Reflectivity, Moment::Velocity] {
+            for name in alt_names(moment) {
+                assert!(names.insert(name), "duplicate palette name: {name}");
+                let table = builtin_alt(name).unwrap_or_else(|| panic!("{name} must parse"));
+                assert!(table.stops.len() > 1 && table.stops.iter().all(|stop| stop.value.is_finite()));
+                assert!(bake_lut(&table, moment.value_range(), None)[8..]
+                    .chunks_exact(4).any(|color| color[3] > 0), "{name} must color radar values");
+            }
+        }
 
         let mut p = Palettes::default();
         let mut paths: [Option<std::path::PathBuf>; Moment::ALL.len()] = Default::default();

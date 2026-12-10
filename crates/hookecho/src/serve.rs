@@ -1582,6 +1582,7 @@ const ALLOWED_HOSTS: &[&str] = &[
     "www.spotternetwork.org",
     "api.open-meteo.com",
     "nominatim.openstreetmap.org",
+    "geocoding.geo.census.gov",
     "gibs.earthdata.nasa.gov",
     // MeteoAlarm: the CAP warnings every European met service publishes in common.
     "feeds.meteoalarm.org",
@@ -1913,6 +1914,27 @@ fn proxy(server: &Server, path: &str, query: &str, if_none_match: Option<&str>, 
     };
     if !ALLOWED_HOSTS.contains(&host) {
         return forbidden("host not in allowlist");
+    }
+    let lookup_path = match host {
+        "geocoding.geo.census.gov" => Some("geocoder/locations/onelineaddress"),
+        "nominatim.openstreetmap.org" => Some("search"),
+        _ => None,
+    };
+    if let Some(lookup_path) = lookup_path {
+        if rest != lookup_path {
+            return forbidden("unsupported address lookup path");
+        }
+        let url = format!("https://{host}/{rest}?{query}");
+        // An individual address can be sensitive. Keep it out of the shared feed cache and logs.
+        return match server.rt.block_on(fetch_capped(&server.proxy_http, &url, 64 * 1024)) {
+            Ok((ctype, body, _)) => Reply {
+                status: "200 OK",
+                ctype,
+                body,
+                headers: vec![("Cache-Control", "private, no-store".into())],
+            },
+            Err(error) => proxy_error_reply(&error, "502 Bad Gateway"),
+        };
     }
     // Browsers may attach a Range header while resuming a small cached object. For ordinary
     // feeds, strip it and serve the capped whole object; only model GRIB hosts need byte ranges.

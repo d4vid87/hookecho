@@ -97,7 +97,7 @@ impl Motion {
             return;
         }
         let queued: f64 = self.zoom_impulses.iter().map(|impulse| impulse.remaining).sum();
-        let mut remaining = (cam.zoom + queued + delta).clamp(-2.0, MAX_ZOOM) - cam.zoom - queued;
+        let mut remaining = (cam.zoom + queued + delta).clamp(cam.min_zoom(vp), MAX_ZOOM) - cam.zoom - queued;
         while let Some(last) = self.zoom_impulses.last_mut() {
             // Opposing events cancel unfinished zoom before introducing movement at a new anchor.
             if remaining * last.remaining < 0.0 {
@@ -135,7 +135,7 @@ impl Motion {
         self.cancel();
         self.sync(cam, vp);
         let anchor = (vp.0 / 2.0, vp.1 / 2.0);
-        let remaining = zoom.clamp(-2.0, MAX_ZOOM) - cam.zoom;
+        let remaining = zoom.clamp(cam.min_zoom(vp), MAX_ZOOM) - cam.zoom;
         if reduced {
             cam.zoom_at(remaining, anchor, vp);
             self.expected = Some(*cam);
@@ -231,7 +231,7 @@ impl Motion {
         self.fresh_input = false;
         if let Some(flight) = &mut self.box_flight {
             flight.elapsed += dt;
-            let progress = (flight.elapsed / 1.2).min(1.0);
+            let progress = (flight.elapsed / 0.24).min(1.0);
             if progress >= 1.0 {
                 *cam = flight.target;
                 self.box_flight = None;
@@ -248,6 +248,8 @@ impl Motion {
                     (start.center.0 + center_progress * dx).rem_euclid(1.0),
                     start.center.1 + center_progress * (end.center.1 - start.center.1),
                 );
+                // Keep the next pane render from correcting the center and canceling the flight.
+                if cam.north_america { cam.restrict_north_america(vp); }
             }
         }
         for impulse in &mut self.zoom_impulses {
@@ -317,23 +319,40 @@ mod tests {
         assert!(cam.zoom > start.zoom && cam.zoom < instant.zoom);
         assert!(cam.center.0 > start.center.0 || cam.center.0 < instant.center.0);
         assert!(cam.center.1 < start.center.1 && cam.center.1 > instant.center.1);
-        for _ in 0..33 { motion.advance(&mut cam, 1.0 / 60.0, VP, false); }
+        assert!(motion.advance(&mut cam, 0.1, VP, false));
         assert!(cam.zoom > start.zoom + 0.8 * (instant.zoom - start.zoom));
-        assert!(motion.active());
-        for _ in 0..34 { motion.advance(&mut cam, 1.0 / 60.0, VP, false); }
-        assert!(motion.active(), "release should settle over about 1.2 seconds");
-        for _ in 0..4 { motion.advance(&mut cam, 1.0 / 60.0, VP, false); }
+        assert!(!motion.advance(&mut cam, 0.12, VP, false));
         assert_eq!(cam, instant);
-        assert!(!motion.active());
 
         cam = start;
         motion.zoom_to_box(&mut cam, rect, VP, false);
         motion.advance(&mut cam, 0.03, VP, false);
-        assert!(motion.advance(&mut cam, 0.3, VP, false), "a dropped frame must not finish the flight early");
+        assert!(!motion.advance(&mut cam, 0.3, VP, false));
+        assert_eq!(cam, instant, "a dropped frame settles at the requested fit");
+
+        cam = start;
+        motion.zoom_to_box(&mut cam, rect, VP, false);
+        assert!(motion.advance(&mut cam, 0.03, VP, false));
         motion.pan_input(&mut cam, (60.0, 0.0), VP);
         let after_pan = cam;
         assert!(!motion.advance(&mut cam, 0.03, VP, false));
         assert_eq!(cam, after_pan);
+    }
+
+    #[test]
+    fn box_zoom_reaches_its_target_at_the_regional_edge() {
+        let mut cam = Camera::at_lonlat(-10.0, 40.0, 5.0);
+        cam.restrict_north_america(VP);
+        let rect = egui::Rect::from_min_max(egui::pos2(760.0, 300.0), egui::pos2(1000.0, 492.0));
+        let target = cam.box_zoom_target(rect, VP).unwrap();
+        let mut motion = Motion::default();
+        motion.zoom_to_box(&mut cam, rect, VP, false);
+        for _ in 0..80 {
+            // The lightweight map settles its camera again before each pane render.
+            cam.restrict_north_america(VP);
+            motion.advance(&mut cam, 1.0 / 60.0, VP, false);
+        }
+        assert_eq!(cam, target);
     }
 
     #[test]

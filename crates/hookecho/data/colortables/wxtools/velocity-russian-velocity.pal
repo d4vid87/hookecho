@@ -1,0 +1,27 @@
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BV
+Units: m/s
+Scale: 1
+Offset: 0
+Step: 2
+RF: 56 56 56
+
+Color: -50 164 254 248 76 133 104
+Color: -40 76 133 104 45 88 54
+Color: -30 45 88 54 91 169 96
+Color: -25 91 169 96 81 189 66
+Color: -20 81 189 66 77 255 79
+Color: -15 77 255 79 149 254 151
+Color: -10 149 254 151 124 162 135
+Color: -5 124 162 135 185 243 206
+Color: -1 185 243 206 255 255 255
+Color: 0 255 255 255 255 255 255
+Color: 1 255 255 255 158 0 116
+Color: 5 158 0 116 112 0 71
+Color: 10 112 0 71 102 0 0
+Color: 15 102 0 0 163 36 36
+Color: 20 163 36 36 185 65 65
+Color: 25 185 65 65 234 62 62
+Color: 30 234 62 62 253 129 129
+Color: 40 253 129 129 254 180 180
+Color: 50 254 180 180 255 255 255

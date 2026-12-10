@@ -110,25 +110,33 @@ try {
         },
       });
       const tap = (x, y) => phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
-      const click = async name => { const {x, y} = await targetPoint(page, name); await tap(x, y); };
-      const where = async (fn, ...args) => page.waitForFunction(fn, {timeout: 30000}, ...args);
-      const scrollDrawer = async (name, pixels) => {
-        const {x, y} = await targetPoint(page, name);
+      const afterPaint = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const click = async name => {
         if (phone) {
-          await page.touchscreen.touchStart(x, y);
-          for (let step = 1; step <= 4; step++) {
-            await page.touchscreen.touchMove(x, y - pixels * step / 4);
-            await page.evaluate(() => new Promise(requestAnimationFrame));
-          }
-          await page.touchscreen.touchEnd();
-        } else {
-          await page.mouse.move(x, y);
-          await page.mouse.wheel({deltaY: pixels});
+          // Read the final target after the anchored sheet measures and moves to fit its contents.
+          await targetPoint(page, name);
+          await new Promise(resolve => setTimeout(resolve, 150));
         }
+        const {x, y} = await targetPoint(page, name);
+        await tap(x, y);
+        await afterPaint();
       };
+      const where = async (fn, ...args) => page.waitForFunction(fn, {timeout: 30000}, ...args);
       const drawer = async open => {
         await click('Map controls');
-        await where(open => Boolean(globalThis.__hookechoUiTargets.controls['Local radar']) === open, open);
+        await where(open => {
+          const controls = globalThis.__hookechoUiTargets.controls;
+          return open ? Boolean(controls['Local radar'])
+            : !controls['Local radar'] && !controls['Back to map controls'] && !controls['Back to settings'];
+        }, open);
+      };
+      const settings = async () => {
+        await click('Settings');
+        await targetPoint(page, 'Back to map controls');
+      };
+      const settingPage = async name => {
+        await click(name);
+        await targetPoint(page, 'Back to settings');
       };
       const mode = async name => {
         await drawer(true);
@@ -165,14 +173,38 @@ try {
       await click('Close alert panel');
       await where(() => !globalThis.__hookechoUiTargets.controls['Close alert panel']);
       await drawer(true);
-      await targetPoint(page, 'Warning details');
-      await targetPoint(page, 'Custom locations');
+      assert(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Settings'])),
+        'the Essentials Sheet opens with a separate Settings entry');
+      for (const label of ['Radar sites', 'Find a location', 'Warning details']) {
+        await targetPoint(page, label);
+      }
+      assert.equal(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Saved locations'])), false,
+        'saved places are managed in Find a location');
+      const withoutSettings = () => page.evaluate(() => {
+        const controls = globalThis.__hookechoUiTargets.controls;
+        return ['Automatic radar source', 'Playback speed', 'Basemap', 'Mute warning tone']
+          .every(name => !controls[name]);
+      });
+      assert(await withoutSettings(), 'Controls home shows actions without settings fields');
+      await click('Find a location');
+      await targetPoint(page, 'Home radius');
+      await click('Edit Home');
+      await targetPoint(page, 'Place name');
+      await click('Back to locations');
+      await targetPoint(page, 'View radar at Home');
+      await click('Done');
+      await where(() => !globalThis.__hookechoUiTargets.controls['Done']);
+      await drawer(true);
+      await settings();
+      assert(await withoutSettings(), 'the Settings index shows categories without settings fields');
+      await settingPage('Radar detail');
       for (const [button, level] of [['Use Level II radar', 'LevelII'], ['Use Level III radar', 'LevelIII'], ['Automatic radar source', 'Auto']]) {
         await click(button);
         await where(level => JSON.parse(localStorage.getItem('hookecho-settings')).radar_data_level === level, level);
       }
+      await click('Back to settings');
+      await settingPage('Playback');
       await click('Frames');
-      await scrollDrawer('Frames', phone ? 160 : 170);
       for (const slider of ['Frame count', 'Playback speed', 'Hold newest scan']) {
         await targetPoint(page, slider);
       }
@@ -180,6 +212,12 @@ try {
       await click('30 min');
       await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).live_loop_minutes === 30);
       await click('15 min');
+      await click('Back to settings');
+      await settingPage('Warning preferences');
+      await targetPoint(page, 'Mute warning tone');
+      await click('Back to settings');
+      await click('Back to map controls');
+      await targetPoint(page, 'Local radar');
       await drawer(false);
       await where(() => readTestScene()?.workspace.panes.length === 1);
       console.log(phone ? 'phone opens local radar' : 'desktop opens local radar');
@@ -220,6 +258,11 @@ try {
           && view.panes.every((pane, index) => pane.moment === products[index] && pane.site === site && !pane.srv
             && globalThis.__hookechoMapTrace?.frames.some(frame => frame[1] === index));
       }, localStation);
+      await drawer(true);
+      for (const label of ['Analysis products', 'Analysis MRMS', 'Analysis radar tools']) {
+        await targetPoint(page, label);
+      }
+      await drawer(false);
       const previous = await targetPoint(page, 'Previous scan in linked panes');
       const play = await targetPoint(page, 'Play radar loop');
       const next = await targetPoint(page, 'Next scan in linked panes');
@@ -243,7 +286,6 @@ try {
       const {width, height} = page.viewport();
       const x = Math.round(width * 0.25), y = Math.round(height * 0.65);
       const initialLon = await page.evaluate(() => readTestScene().workspace.panes[2].lon);
-      const afterPaint = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       if (phone) {
         await page.touchscreen.touchStart(x, y);
         await afterPaint();
@@ -313,7 +355,8 @@ try {
       // Use a paused archive scan so changes to the legend can only come from the palette.
       await where(() => readTestScene()?.radar_sources?.[0]?.object);
       await drawer(true);
-      await scrollDrawer('15 min', 275);
+      await settings();
+      await settingPage('Display');
       const displayChoice = async (picker, option) => {
         const label = `${picker}: ${option}`;
         await click(picker);

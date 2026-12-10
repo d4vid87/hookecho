@@ -143,11 +143,30 @@ test("the trust boundary is unchanged", async () => {
 });
 
 test("address search reaches Nominatim through the browser proxy", async () => {
-  const calls = stubFetch(upstream({}, '[{"lat":"33.0664867","lon":"-96.0898612"}]'));
-  const res = await proxy(ask("nominatim.openstreetmap.org/search?q=532+brooke+street+greenville+tx&format=json&limit=1"));
+  const calls = stubFetch(upstream({}, '[{"lat":"39.2908833","lon":"-76.6107116"}]'));
+  const res = await proxy(ask("nominatim.openstreetmap.org/search?q=100+N+Holliday+St+Baltimore+MD&format=json&limit=1"));
   assert.equal(res.status, 200);
   assert.match(calls[0].url, /^https:\/\/nominatim\.openstreetmap\.org\/search\?/);
   assert.equal(calls[0].init.headers["user-agent"].includes("hookecho"), true);
+  assert.equal(res.headers.get("cache-control"), "private, no-store");
+  assert.equal(calls[0].init.cache, "no-store");
+});
+
+test("the Census address fallback exposes only the single-address endpoint without caching", async () => {
+  const host = "geocoding.geo.census.gov";
+  const path = "/geocoder/locations/onelineaddress";
+  const calls = stubFetch(upstream({ etag: '"address"' }, '{"result":{"addressMatches":[]}}'));
+  const res = await handleProxy(ask(host + path + "?address=917+County+Road+2108+Greenville+TX", { "if-none-match": '"address"' }), {
+    fetchInit: () => ({ cf: { cacheEverything: true } }),
+    extraHeaders: () => ({ "cache-control": "public, max-age=300" }),
+  });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("cache-control"), "private, no-store");
+  assert.equal(res.headers.has("etag"), false);
+  assert.equal(calls[0].init.cache, "no-store");
+  assert.equal(calls[0].init.cf, undefined);
+  assert.equal((await proxy(ask(host + "/geocoder/locations/addressbatch"))).status, 403);
+  assert.equal(calls.length, 1);
 });
 
 test("model byte ranges reach the upstream and remain partial responses", async () => {

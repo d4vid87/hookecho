@@ -1,6 +1,29 @@
 use super::*;
 use crate::ui::a11y::Named as _;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum ControlsPage {
+    Home,
+    Settings,
+    Playback,
+    Display,
+    RadarDetail,
+    WarningPreferences,
+}
+
+impl ControlsPage {
+    fn title(self) -> &'static str {
+        match self {
+            Self::Home => "Controls",
+            Self::Settings => "Settings",
+            Self::Playback => "Playback",
+            Self::Display => "Display",
+            Self::RadarDetail => "Radar detail",
+            Self::WarningPreferences => "Warning preferences",
+        }
+    }
+}
+
 impl HookEchoApp {
     pub(super) fn start_lightweight(&mut self, ctx: &egui::Context) {
         self.open_lean_radar(ctx);
@@ -53,10 +76,19 @@ impl HookEchoApp {
         }
         let national = self.lean_national_active();
         let analysis = self.analyst_open;
-        let width = (map.width() - 36.0).min(380.0);
+        let width = (map.width() - 36.0).clamp(1.0, 440.0);
         let id = egui::Id::new("lightweight_controls_drawer");
-        let was_open = ctx.data(|data| data.get_temp::<bool>(id).unwrap_or(false));
-        let mut open = was_open;
+        let previous = ctx.data(|data| data.get_temp::<ControlsPage>(id));
+        let mut page = previous;
+        let focus_id = id.with("focus");
+        let entering = ctx.data_mut(|data| data.remove_temp::<bool>(focus_id).unwrap_or(false));
+        if page.is_some()
+            && !egui::Popup::is_any_open(ctx)
+            && ctx.memory(|memory| memory.top_modal_layer().is_none())
+            && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            page = None;
+        }
 
         let toolbar = egui::Area::new(egui::Id::new("lightweight_toolbar"))
             .order(egui::Order::Foreground)
@@ -69,19 +101,21 @@ impl HookEchoApp {
                     let available = egui::vec2((map.width() - 24.0).clamp(1.0, 480.0), 40.0);
                     let row = egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true);
                     ui.allocate_ui_with_layout(available, row, |ui| {
+                        let open = page.is_some();
                         let handle = ui.add(egui::Button::selectable(open, "Controls")
                             .min_size(egui::vec2(72.0, 40.0))).named_toggle("Map controls", open);
+                        if !open && (entering || previous.is_some()) { handle.request_focus(); }
                         let grip = handle.rect.center_top() + egui::vec2(0.0, 3.0);
                         ui.painter().line_segment(
                             [grip - egui::vec2(11.0, 0.0), grip + egui::vec2(11.0, 0.0)],
                             egui::Stroke::new(2.0, egui::Color32::from_rgb(165, 194, 193)),
                         );
-                        if handle.clicked() { open = !open; }
+                        if handle.clicked() { page = (!open).then_some(ControlsPage::Home); }
                         if analysis {
                             self.lean_analysis_scan_controls(ui);
                         } else {
                             if !national { self.lean_radar_controls(ui, ctx); }
-                            self.lean_outlook_toggle(ui, ctx, &mut open);
+                            if self.lean_outlook_toggle(ui, ctx) { page = None; }
                         }
                         let timeline = &self.views[self.active].timeline;
                         if !national && (!timeline.following || timeline.cut_playback)
@@ -93,68 +127,62 @@ impl HookEchoApp {
                 });
             });
         self.mobile_occlusion.push(toolbar.response.rect);
-        if open {
+        if let Some(current) = page {
+            use egui_phosphor::regular as ph;
+            let height = toolbar.response.rect.top() - map.top() - 30.0;
             let drawer = egui::Area::new(id)
                 .order(egui::Order::Foreground)
                 .constrain_to(map)
                 .anchor(egui::Align2::CENTER_BOTTOM,
                     egui::vec2(0.0, toolbar.response.rect.top() - map.bottom() - 6.0))
                 .show(ctx, |ui| {
-                    lean_surface().show(ui, |ui| {
+                    lean_surface().inner_margin(egui::Margin::same(10)).show(ui, |ui| {
                         ui.set_width(width);
-                        ui.spacing_mut().interact_size.y = 38.0;
-                        ui.heading("Map controls");
-                        let scroll = egui::ScrollArea::vertical()
-                            .max_height((map.height() - toolbar.response.rect.height() - 90.0).max(72.0));
-                        let scroll = if was_open { scroll } else { scroll.vertical_scroll_offset(0.0) };
-                        scroll.show(ui, |ui| {
-                                ui.horizontal_wrapped(|ui| {
-                                    if ui.selectable_label(!analysis && !national, "Radar").named("Local radar").clicked() {
-                                        self.open_lean_radar(ctx);
-                                        open = false;
-                                    }
-                                    if ui.selectable_label(national, "National Overview").named("National Overview").clicked() {
-                                        self.open_lean_national(ctx);
-                                        open = false;
-                                    }
-                                    if ui.selectable_label(analysis, "Analysis").named("Analysis mode").clicked() {
-                                        self.open_lean_analysis(ctx);
-                                        open = false;
-                                    }
-                                });
-                                ui.horizontal_wrapped(|ui| {
-                                    if !national && ui.button("Radar sites").named("Radar sites").clicked() {
-                                        self.site_dialog = Some(Default::default());
-                                        open = false;
-                                    }
-                                    if self.lean_warning_controls(ui) { open = false; }
-                                });
-                                if !national {
-                                    ui.separator();
-                                    if !analysis { self.lean_radar_source_control(ui); }
-                                    self.lean_tilt_controls(ui);
+                        // The Area's last measured height can be shorter than the next page.
+                        ui.set_max_height(height.max(70.0));
+                        ui.spacing_mut().interact_size.y = 44.0;
+                        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+                        let top = ui.cursor().top();
+                        ui.horizontal(|ui| {
+                            if current != ControlsPage::Home {
+                                let (parent, name) = if current == ControlsPage::Settings {
+                                    (ControlsPage::Home, "Back to map controls")
+                                } else {
+                                    (ControlsPage::Settings, "Back to settings")
+                                };
+                                let back = ui.add(egui::Button::new(ph::CARET_LEFT).min_size(egui::vec2(44.0, 44.0))).named(name);
+                                if entering { back.request_focus(); }
+                                if back.clicked() { page = Some(parent); }
+                            }
+                            ui.heading(current.title());
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let close = ui.add(egui::Button::new(ph::X).min_size(egui::vec2(44.0, 44.0))).named("Close controls");
+                                if entering && current == ControlsPage::Home { close.request_focus(); }
+                                if close.clicked() {
+                                    page = None;
+                                    ctx.data_mut(|data| data.insert_temp(focus_id, true));
                                 }
-                                if analysis {
-                                    self.lean_analysis_controls(ui, ctx);
-                                }
-                                ui.separator();
-                                self.lean_playback_settings(ui);
-                                ui.separator();
-                                ui.strong("Display");
-                                self.lean_basemap_control(ui);
-                                self.lean_radar_palette_controls(ui);
-                                ui.add(egui::Slider::new(&mut self.views[self.active].appearance.opacity, 0.0..=1.0)
-                                    .text("Radar opacity"));
-                                ui.checkbox(&mut self.settings.reduce_motion, "Reduce motion");
-                                ui.checkbox(&mut self.settings.mute_alerts, "Mute warning tone");
                             });
+                        });
+                        ui.separator();
+                        let header = ui.cursor().top() - top;
+                        let scroll = egui::ScrollArea::vertical().id_salt(current)
+                            .auto_shrink([false, true]).max_height((height - header).max(25.0));
+                        let scroll = if entering { scroll.vertical_scroll_offset(0.0) } else { scroll };
+                        scroll.show(ui, |ui| self.lean_controls_page(ui, ctx, current, &mut page));
                     });
                 });
             self.mobile_occlusion.push(drawer.response.rect);
-            if ctx.input(|input| input.key_pressed(egui::Key::Escape)) { open = false; }
         }
-        if open != was_open {
-            ctx.data_mut(|data| data.insert_temp(id, open));
+        if page != previous {
+            ctx.data_mut(|data| {
+                if let Some(page) = page {
+                    data.insert_temp(id, page);
+                    data.insert_temp(focus_id, true);
+                } else {
+                    data.remove::<ControlsPage>(id);
+                }
+            });
             ctx.request_repaint();
         }
 
@@ -168,7 +196,7 @@ impl HookEchoApp {
                     if ui.add(button).named("Open weather alerts").clicked() {
                         if self.map_margin_open() { self.close_map_margin(); }
                         else { self.open_station_alerts(); }
-                        ctx.data_mut(|data| data.insert_temp(id, false));
+                        ctx.data_mut(|data| data.remove::<ControlsPage>(id));
                     }
                 });
             });
@@ -206,7 +234,77 @@ impl HookEchoApp {
         self.lean_warning_details(ctx);
     }
 
-    fn lean_outlook_toggle(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, drawer_open: &mut bool) {
+    fn lean_controls_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, current: ControlsPage, page: &mut Option<ControlsPage>) {
+        use egui_phosphor::regular as ph;
+        match current {
+            ControlsPage::Home => {
+                let national = self.lean_national_active();
+                let analysis = self.analyst_open;
+                ui.strong("Radar view");
+                ui.horizontal_wrapped(|ui| {
+                    let local = !analysis && !national;
+                    if ui.add(egui::Button::selectable(local, "Radar")).named_toggle("Local radar", local).clicked() {
+                        self.open_lean_radar(ctx);
+                        *page = None;
+                    }
+                    if ui.add(egui::Button::selectable(national, "National Overview")).named_toggle("National Overview", national).clicked() {
+                        self.open_lean_national(ctx);
+                        *page = None;
+                    }
+                    if ui.add(egui::Button::selectable(analysis, "Analysis")).named_toggle("Analysis mode", analysis).clicked() {
+                        self.open_lean_analysis(ctx);
+                        *page = None;
+                    }
+                });
+                if self.lean_map_actions(ui, national) { *page = None; }
+                if analysis {
+                    ui.separator();
+                    ui.strong("Analysis tools");
+                    self.lean_analysis_controls(ui, ctx);
+                }
+                ui.separator();
+                if lean_controls_link(ui, ControlsPage::Settings, ph::GEAR) {
+                    *page = Some(ControlsPage::Settings);
+                }
+            }
+            ControlsPage::Settings => {
+                for (destination, icon) in [
+                    (ControlsPage::Playback, ph::PLAY),
+                    (ControlsPage::Display, ph::STACK),
+                    (ControlsPage::RadarDetail, ph::BROADCAST),
+                    (ControlsPage::WarningPreferences, ph::BELL),
+                ] {
+                    if lean_controls_link(ui, destination, icon) { *page = Some(destination); }
+                }
+            }
+            ControlsPage::Playback => self.lean_playback_settings(ui),
+            ControlsPage::Display => {
+                self.lean_basemap_control(ui);
+                self.lean_radar_palette_controls(ui);
+                let opacity = ui.add(egui::Slider::new(&mut self.views[self.active].appearance.opacity, 0.0..=1.0)
+                    .text("Radar opacity"));
+                crate::ui::a11y::record_target(&opacity, "Radar opacity");
+                if ui.checkbox(&mut self.settings.reduce_motion, "Reduce motion").changed() {
+                    self.request_settings_save();
+                }
+            }
+            ControlsPage::RadarDetail => {
+                if self.lean_national_active() {
+                    ui.label("National Overview uses the MRMS radar mosaic.");
+                } else {
+                    if !self.analyst_open { self.lean_radar_source_control(ui); }
+                    self.lean_tilt_controls(ui);
+                }
+            }
+            ControlsPage::WarningPreferences => {
+                let mute = ui.checkbox(&mut self.settings.mute_alerts, "Mute warning tone");
+                crate::ui::a11y::record_target(&mute, "Mute warning tone");
+                if mute.changed() { self.request_settings_save(); }
+            }
+        }
+    }
+
+    fn lean_outlook_toggle(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) -> bool {
         let current = self.filters.outlook_day;
         let on = current != 0;
         if ui.add(egui::Button::selectable(on, "SPC").min_size(egui::vec2(44.0, 40.0))).named_toggle("SPC Outlook", on)
@@ -224,17 +322,27 @@ impl HookEchoApp {
         if current != 0 {
             let picker = ui.button(format!("Day {current} {}", egui_phosphor::regular::CARET_DOWN))
                 .named("SPC outlook day").on_hover_text("Choose the SPC outlook day");
-            if picker.clicked() { *drawer_open = false; }
+            let opened = picker.clicked();
             // A wrapped toolbar can have controls directly above the day button.
             let mut anchor = picker.rect;
             anchor.min.y = ui.min_rect().top();
+            let width = (ctx.content_rect().width() - 16.0).clamp(104.0, 184.0);
             let popup = egui::Popup::menu(&picker).anchor(anchor)
-                .align(egui::RectAlign::TOP_END).gap(8.0).width(82.0);
+                .align(egui::RectAlign::TOP_END).gap(8.0).width(width)
+                .frame(lean_surface().inner_margin(egui::Margin::same(10)));
             if let Some(menu) = popup.show(|ui| {
-                ui.spacing_mut().interact_size.y = 40.0;
+                let row_width = width - 20.0;
+                ui.set_width(row_width);
+                ui.spacing_mut().item_spacing.y = 4.0;
+                ui.strong("SPC outlook");
+                ui.add_space(3.0);
                 for day in 1..=3 {
-                    if ui.selectable_label(day == current, format!("Day {day}"))
-                        .named_toggle(&format!("SPC outlook Day {day}"), day == current).clicked() {
+                    let selected = day == current;
+                    let check = if selected { egui_phosphor::regular::CHECK } else { "" };
+                    let row = egui::Button::selectable(selected, format!("Day {day}"))
+                        .right_text(check).corner_radius(6)
+                        .min_size(egui::vec2(row_width, 44.0));
+                    if ui.add(row).named_toggle(&format!("SPC outlook Day {day}"), selected).clicked() {
                         self.apply_palette(PaletteAction::SetOutlookDay(day), ctx);
                         ui.close();
                     }
@@ -242,7 +350,9 @@ impl HookEchoApp {
             }) {
                 self.mobile_occlusion.push(menu.response.rect);
             }
+            return opened;
         }
+        false
     }
 
     fn lean_radar_palette_controls(&mut self, ui: &mut egui::Ui) {
@@ -305,7 +415,7 @@ impl HookEchoApp {
     }
 
     fn lean_playback_settings(&mut self, ui: &mut egui::Ui) {
-        ui.strong("Radar playback");
+        ui.strong("Loop length");
         let old_window = (self.settings.live_loop_minutes, self.settings.live_loop_frames);
         ui.horizontal_wrapped(|ui| {
             for (minutes, label) in [(Some(15), "15 min"), (Some(30), "30 min"), (Some(60), "60 min"), (None, "Frames")] {
@@ -343,13 +453,16 @@ impl HookEchoApp {
 
     pub(super) fn lean_playback_button(&mut self, ui: &mut egui::Ui) {
         let playing = self.views[self.active].timeline.playing;
-        let (icon, label) = if playing {
-            (egui_phosphor::regular::PAUSE, "Pause radar loop")
+        let (icon, label, foreground, fill) = if playing {
+            (egui_phosphor::regular::PLAY, "Pause radar loop",
+                egui::Color32::from_rgb(135, 237, 165), egui::Color32::from_rgb(26, 57, 42))
         } else {
-            (egui_phosphor::regular::PLAY, "Play radar loop")
+            (egui_phosphor::regular::PAUSE, "Play radar loop",
+                egui::Color32::from_rgb(255, 219, 111), egui::Color32::from_rgb(68, 51, 24))
         };
-        if ui.add(egui::Button::new(icon).min_size(egui::vec2(44.0, 40.0)))
-            .named(label).on_hover_text(label).clicked() {
+        let control = egui::Button::new(egui::RichText::new(icon).color(foreground))
+            .fill(fill).min_size(egui::vec2(44.0, 40.0));
+        if ui.add(control).named(label).on_hover_text(label).clicked() {
             self.autoplay_pending = false;
             self.views[self.active].timeline.toggle_play();
         }
@@ -407,6 +520,13 @@ impl HookEchoApp {
         };
         ui.small(status);
     }
+}
+
+fn lean_controls_link(ui: &mut egui::Ui, page: ControlsPage, icon: &str) -> bool {
+    let title = page.title();
+    let button = egui::Button::new((icon, title)).right_text(egui_phosphor::regular::CARET_RIGHT)
+        .min_size(egui::vec2(ui.available_width(), 44.0));
+    ui.add(button).named(title).clicked()
 }
 
 fn lean_surface() -> egui::Frame {

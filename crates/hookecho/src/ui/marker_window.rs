@@ -312,11 +312,7 @@ impl MarkerWindow {
                 });
             });
         });
-        if let Some(i) = make_home {
-            for (j, marker) in settings.markers.iter_mut().enumerate() {
-                marker.home = i == j;
-            }
-        }
+        if let Some(i) = make_home { set_home(&mut settings.markers, i); }
         if let Some(i) = self.removed {
             self.deleted = Some((i, settings.markers.remove(i)));
             self.selected = None;
@@ -350,29 +346,55 @@ fn icon_choices(ui: &mut egui::Ui, selected: &mut String) -> bool {
     changed
 }
 
-fn marker_editor(ui: &mut egui::Ui, marker: &mut Marker, i: usize, icon_tex: &IconTextures, metric: bool, remove: &mut Option<usize>) -> bool {
+pub(crate) fn watch_radius(ui: &mut egui::Ui, label: &str, radius_mi: &mut f64, metric: bool) -> bool {
+    let scale = if metric { crate::geo::KM_PER_MILE } else { 1.0 };
+    let (max, suffix) = if metric { (320.0, " km") } else { (200.0, " mi") };
+    let current = *radius_mi * scale;
+    let mut shown = current;
+    ui.horizontal_wrapped(|ui| {
+        let caption = ui.label(label);
+        let response = ui.add(egui::DragValue::new(&mut shown)
+            .range(0.0..=max).clamp_existing_to_range(false)
+            .speed(1.0).max_decimals(0).suffix(suffix))
+            .labelled_by(caption.id);
+        crate::ui::a11y::record_target(&response, label);
+    });
+    if !shown.is_finite() || shown == current { return false; }
+    let updated = shown.clamp(0.0, max) / scale;
+    let changed = updated != *radius_mi;
+    *radius_mi = updated;
+    changed
+}
+
+pub(crate) fn set_home(markers: &mut [Marker], home: usize) {
+    for (i, marker) in markers.iter_mut().enumerate() {
+        marker.home = i == home;
+    }
+}
+
+pub(crate) fn marker_editor(ui: &mut egui::Ui, marker: &mut Marker, i: usize, icon_tex: &IconTextures, metric: bool, remove: &mut Option<usize>) -> bool {
     let mut make_home = false;
     egui::Frame::new().fill(BG).stroke(Stroke::new(1.0, BORDER))
         .corner_radius(10.0).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new("PLACE DETAILS").monospace().size(10.0).color(MUTED));
-            ui.add(egui::TextEdit::singleline(&mut marker.name).id(egui::Id::new(("marker-manager-name", &marker.id))).desired_width(ui.available_width()));
+            let name_label = ui.label("Place name");
+            let name = ui.add(egui::TextEdit::singleline(&mut marker.name)
+                .id(egui::Id::new(("marker-manager-name", &marker.id))).desired_width(ui.available_width()))
+                .labelled_by(name_label.id);
+            crate::ui::a11y::record_target(&name, "Place name");
             ui.add_space(7.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label("Latitude");
                 ui.add(egui::DragValue::new(&mut marker.lat).range(-90.0..=90.0).speed(0.01).max_decimals(4));
                 ui.label("Longitude");
                 ui.add(egui::DragValue::new(&mut marker.lon).range(-180.0..=180.0).speed(0.01).max_decimals(4));
             });
-            let mut shown = if metric { marker.alert_radius_mi * crate::geo::KM_PER_MILE } else { marker.alert_radius_mi };
-            let (max, suffix) = if metric { (320.0, " km") } else { (200.0, " mi") };
-            ui.horizontal(|ui| {
-                ui.label("Watch radius");
-                if ui.add(egui::DragValue::new(&mut shown).range(0.0..=max).speed(1.0).max_decimals(0).suffix(suffix)).changed() {
-                    marker.alert_radius_mi = if metric { shown / crate::geo::KM_PER_MILE } else { shown };
-                }
-            });
-            if ui.radio(marker.home, "Use as Home for alerts").clicked() {
+            let radius_label = if marker.home { "Home radius" } else { "Watch radius" };
+            watch_radius(ui, radius_label, &mut marker.alert_radius_mi, metric);
+            let home = ui.radio(marker.home, "Set as Home");
+            crate::ui::a11y::record_target(&home, "Set as Home");
+            if home.clicked() {
                 make_home = true;
             }
             #[cfg(target_arch = "wasm32")]
@@ -392,7 +414,7 @@ fn marker_editor(ui: &mut egui::Ui, marker: &mut Marker, i: usize, icon_tex: &Ic
                 crate::dialog::request_open(crate::dialog::ImportKind::MarkerIcon, i.to_string());
             }
             ui.add_space(6.0);
-            if ui.button(format!("{} Remove place", egui_phosphor::regular::TRASH)).clicked() {
+            if ui.button(format!("{} Remove place", egui_phosphor::regular::TRASH)).named("Remove place").clicked() {
                 *remove = Some(i);
             }
         });

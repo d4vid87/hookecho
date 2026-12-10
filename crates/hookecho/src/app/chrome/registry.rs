@@ -1295,7 +1295,7 @@ impl HookEchoApp {
             (
                 MapTool::BoxZoom,
                 "Zoom to area",
-                "Start on the storm, drag outward, then release to zoom. Shortcut: Shift+drag",
+                "Drag from one corner to the opposite corner. Shortcut: Shift+drag",
                 true,
             ),
             (
