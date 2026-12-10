@@ -13,7 +13,7 @@ use crate::app::PaletteEntry;
 use crate::hotkeys::{self, BindableAction, Binding};
 
 /// What's-new comes from the changelog itself: one file to write at release time, not two.
-const CHANGELOG: &str = include_str!("../../../../CHANGELOG.md");
+const CHANGELOG: &str = include_str!(concat!(env!("OUT_DIR"), "/whats-new.md"));
 
 /// Small things people miss, shown one at a time and rotated so a second look is a second tip.
 const TIPS: &[&str] = &[
@@ -212,7 +212,9 @@ mod tests {
 
     #[test]
     fn the_shipped_changelog_has_a_section_to_show() {
-        assert!(whats_new(CHANGELOG).contains('-'), "no release section");
+        let news = whats_new(CHANGELOG);
+        assert!(news.contains('-'), "no release section");
+        assert_eq!(news, whats_new(include_str!("../../../../CHANGELOG.md")));
     }
 
     #[test]

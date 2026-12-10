@@ -26,6 +26,15 @@ fn main() {
     }
     println!("cargo:rerun-if-changed=src");
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=../../CHANGELOG.md");
+    // The Help panel displays only the current release section.
+    let mut notes = include_str!("../../CHANGELOG.md").lines()
+        .skip_while(|line| !line.starts_with("## "));
+    let current_notes = notes.next().into_iter()
+        .chain(notes.take_while(|line| !line.starts_with("## ")))
+        .collect::<Vec<_>>().join("\n");
+    let out_dir = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("Cargo output directory"));
+    std::fs::write(out_dir.join("whats-new.md"), current_notes).expect("write current release notes");
     // oboe (rodio's Android audio backend) compiles C++, but nothing in the dependency graph
     // links the C++ runtime — the Android linker happily defers the unresolved symbols to
     // dlopen, which then aborts app startup on-device (`cannot locate symbol
