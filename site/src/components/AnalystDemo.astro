@@ -14,35 +14,35 @@ const products = [
       <p>Open National Overview for MRMS, then use Analysis to compare four products over the same storm. The archived captures below show the May 2013 Moore event.</p>
     </div>
     <div class="mode-switch" aria-label="Radar demonstration view">
-      <button type="button" data-mode="radar" aria-pressed="true">Recorded tour</button>
-      <button type="button" data-mode="analyst" aria-pressed="false">Four-product Analysis</button>
+      <button type="button" data-mode="radar" aria-pressed="true" disabled>Recorded tour</button>
+      <button type="button" data-mode="analyst" aria-pressed="false" disabled>Four-product Analysis</button>
     </div>
   </div>
 
   <div class="demo-surface">
     <div class="stage stage-single" data-stage="single">
-      <img data-src="/showcase/national-to-local/mrms.png?v=20261204" alt="HookEcho feature walkthrough: MRMS, SPC outlooks, menu, layouts, and four tilts" width="1600" height="1000" loading="lazy" />
-      <video muted loop playsinline preload="none" aria-hidden="true"><source data-src="/showcase/national-to-local/tour.mp4?v=20261204-si" type="video/mp4" /></video>
-      <noscript><style>.stage-single > img { display: none; }</style><img src="/showcase/national-to-local/mrms.png?v=20261204" alt="HookEcho national MRMS radar mosaic" width="1600" height="1000" loading="lazy" /></noscript>
+      <img data-src="/shots/hookecho-national.webp?v=20261209" alt="HookEcho feature walkthrough: national radar, SPC, and current settings" width="1600" height="1000" loading="lazy" />
+      <video muted loop playsinline preload="none" aria-hidden="true"><source data-src="/showcase/national-to-local/tour.mp4?v=20261209" type="video/mp4" /></video>
+      <noscript><style>.stage-single > img { display: none; }</style><img src="/shots/hookecho-national.webp?v=20261209" alt="HookEcho national MRMS radar mosaic" width="1600" height="1000" loading="lazy" /></noscript>
     </div>
     <div class="stage stage-four" data-stage="four" hidden>
-      <img data-src="/shots/hookecho-analysis.webp" alt="HookEcho Analyst showing synchronized reflectivity, velocity, correlation coefficient, and differential reflectivity from the same KTLX scan" width="1440" height="900" loading="lazy" />
-      <video muted loop playsinline preload="none" aria-hidden="true"><source data-src="/showcase/moore-2013-four.mp4?v=full-frame-20261204" type="video/mp4" /></video>
+      <img data-src="/showcase/moore-2013-four.webp?v=20261209" alt="HookEcho Analysis showing synchronized reflectivity, velocity, correlation coefficient, and differential reflectivity from the same KTLX scan" width="1600" height="1000" loading="lazy" />
+      <video muted loop playsinline preload="none" aria-hidden="true"><source data-src="/showcase/moore-2013-four.mp4?v=20261209" type="video/mp4" /></video>
     </div>
     <div class="stage stage-mobile" data-stage="mobile" hidden>
       {products.map((product, index) => <div class="product-frame" data-product-frame={index} hidden={index !== 0}>
-        <img data-src={`/showcase/moore-2013-${product.id}.webp?v=radar-zeta-20261204`} alt={`${product.name} view of the Moore tornado from the KTLX radar`} width="1600" height="1000" loading="lazy" />
-        <video muted loop playsinline preload="none" aria-hidden="true"><source data-src={`/showcase/moore-2013-${product.id}.mp4?v=radar-zeta-20261204`} type="video/mp4" /></video>
+        <img data-src={`/showcase/moore-2013-${product.id}.webp?v=20261209`} alt={`${product.name} view of the Moore tornado from the KTLX radar`} width="1600" height="1000" loading="lazy" />
+        <video muted loop playsinline preload="none" aria-hidden="true"><source data-src={`/showcase/moore-2013-${product.id}.mp4?v=20261209`} type="video/mp4" /></video>
       </div>)}
     </div>
   </div>
 
   <div class="demo-bottom">
     <div class="demo-controls">
-      <button type="button" data-action="play" aria-label="Pause demonstration">Pause</button>
-      <button type="button" data-action="replay">Replay</button>
+      <button type="button" data-action="play" aria-label="Pause demonstration" disabled>Pause</button>
+      <button type="button" data-action="replay" disabled>Replay</button>
     </div>
-    <p class="capture">Videos recorded December 4, 2026 · Updated Analysis still · KTLX archive from May 20, 2013</p>
+    <p class="capture">Current viewer captured December 9, 2026 · KTLX archive from May 20, 2013</p>
   </div>
 
   <div class="product-nav" hidden>
@@ -54,7 +54,7 @@ const products = [
   <div class="desktop-explainer" hidden>
     {products.map((product, index) => <div class:list={["explainer", { "is-velocity": index === 1 }]}><span>{product.name}</span><p>{product.detail}</p></div>)}
   </div>
-  <p class="demo-caution">The recorded tour includes MRMS and SPC from December 4, 2026. The Moore radar replay uses May 20, 2013 data. <a href="https://www.weather.gov/oun/events-20130520">Read the NWS Moore tornado event report</a>.</p>
+  <p class="demo-caution">The national radar and outlook in the demonstration were recorded December 9, 2026. The Moore radar replay uses May 20, 2013 data. <a href="https://www.weather.gov/oun/events-20130520">Read the NWS Moore tornado event report</a>.</p>
   <noscript><p>The still images show the recorded radar view. <a href="/docs/radar-and-analyst/">Read the Analysis guide</a> or <a href="https://app.hookecho.io/">open the app</a>.</p></noscript>
 </div>
 
@@ -146,6 +146,7 @@ const products = [
     reduced.addEventListener("change", () => { if (reduced.matches) stop(); else play(); });
     new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; if (inView) play(); else stop(); }).observe(root);
     render();
+    [...modeButtons, playButton, replayButton].forEach((button) => button.disabled = false);
   }
 </script>
 

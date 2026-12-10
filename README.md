@@ -12,7 +12,9 @@ No account. No ads. No API key. Free and open source.
 
 ![HookEcho radar with warning polygons in the May 20, 2013 Moore replay](site/public/shots/hookecho-radar.webp)
 
-*The current browser interface shown over archived KTLX radar. Open the app for current weather.*
+*The current browser interface shown over archived KTLX radar.*
+
+[Watch a short playback of this archived scan sequence](site/public/showcase/moore-2013-single.mp4)
 
 [Watch the Moore tornado radar replay](https://hookecho.io/watch/moore-2013/) · [Try four radar lessons](https://hookecho.io/storms/#radar-lessons) · [Follow HookEcho updates and RSS](https://hookecho.io/updates/)
 
@@ -22,10 +24,10 @@ For Home Assistant weather displays and automations, [follow StormDesk](https://
 
 ## Start here
 
-1. [Open live radar](https://app.hookecho.io/). Use **Controls → Location** to use your current location, choose Home, or search for a town or ZIP code.
+1. [Open live radar](https://app.hookecho.io/). Use **Controls → Find a location** to use your current position, select a saved place, or search by U.S. street address, town, or ZIP code.
 2. Use **Rain** or **Velocity** to change the radar product. Tap a station marker to switch radars, or open **Controls → Radar sites**.
 3. Tap **Warnings** or select a warning on the map. If a warning covers your location, tap its banner for the local expiration time and the storm motion reported in the bulletin.
-4. Open **Controls → Radar playback** to pick a loop window or frame count and adjust speed and how long the newest scan holds. Choose **Go live** to return from a replay.
+4. Open **Controls → Settings → Playback** to pick a loop window or frame count and adjust speed and how long the newest scan holds. Choose **Go live** to return from a replay.
 
 ## What you can do
 
@@ -33,7 +35,11 @@ For Home Assistant weather displays and automations, [follow StormDesk](https://
 
 The newest scan appears first. The default loop covers the last 15 minutes and starts after the remaining frames load. The status shows the scan time and age. A live scan older than 15 minutes gives way to **Waiting for fresh radar**.
 
-At NEXRAD sites, **Controls → Radar source** lets you choose **Auto**, **Level II** or **Level III**. Auto starts with Level III and switches to Level II when you zoom in and a volume is ready. Choose Level II for additional **Elevation** angles. **Custom locations** saves named places and checks warnings for them.
+At NEXRAD sites, **Controls → Settings → Radar detail** lets you choose **Auto**, **Level II** or **Level III**. Auto starts with Level III and switches to Level II when you zoom in and a volume is ready. Choose Level II for additional **Elevation** angles. Use **Find a location** to save a place and check its warning coverage. On desktop, **Shift** and drag to fit a rectangular area in the map.
+
+Open **Controls → Settings → Display** to change the basemap or choose a rain intensity or velocity palette. Each palette has a **Default** option.
+
+![Display settings with basemap, radar palettes, and opacity](site/public/shots/hookecho-controls-display.webp)
 
 ### National Overview and SPC outlooks
 
@@ -41,13 +47,13 @@ Choose **Controls → National Overview** for the national MRMS radar mosaic wit
 
 ![National Overview with MRMS and surface analysis](site/public/shots/hookecho-national.webp)
 
-Tap **SPC** to show the official convective outlook. Choose **Day 1**, **Day 2**, or **Day 3** next to it. Tap **SPC** again to hide it. Reopening it restores the last day selected in that session.
+Tap **SPC** to show the official convective outlook. Open the day menu next to it and choose **Day 1**, **Day 2**, or **Day 3**. The checkmark shows which day is active. Tap **SPC** again to hide it. Reopening it restores the last day selected in that session.
 
 ![The SPC outlook picker showing Day 1, Day 2, and Day 3](site/public/shots/hookecho-spc-outlook.webp)
 
 ### Four-pane Analysis
 
-Choose **Controls → Analysis** for linked reflectivity, velocity, correlation coefficient, and differential reflectivity. Pan or zoom any pane to move all four together. Play the loop or step through linked scans. Open **Controls** for products, elevation, radar tools, and MRMS estimated hail size and rotation tracks.
+Choose **Controls → Analysis** for linked reflectivity, velocity, correlation coefficient, and differential reflectivity. Pan or zoom any pane to move all four together. Play the loop or step through linked scans. Open **Controls** for products, radar tools, and MRMS estimated hail size and rotation tracks. Elevation is under **Settings → Radar detail**.
 
 ![Four linked radar products shown over the archived Moore storm](site/public/shots/hookecho-analysis.webp)
 
@@ -62,6 +68,7 @@ Choose **Controls → Analysis** for linked reflectivity, velocity, correlation 
 The browser app uses the same radar controls on a phone. Install it from your browser's **Add to Home Screen** or **Install app** option, or download the native Android build.
 
 <img src="site/public/shots/hookecho-mobile.webp" alt="HookEcho radar and controls in a mobile browser" width="285">
+<img src="site/public/shots/hookecho-mobile-location.webp" alt="Find a location in HookEcho on a mobile browser" width="285">
 
 [Phone instructions](https://hookecho.io/docs/on-your-phone/) · [Android build guide](android/README.md)
 
@@ -98,17 +105,18 @@ HookEcho 0.12.0 is the main release. Please [report anything that does not work]
 
 ## Alerts
 
-HookEcho can show whether a warning polygon covers your current location, Home or a saved place. If location access is unavailable, use Home or search for a town or ZIP code. Open the warning for official instructions and local expiration. Native Android also offers opt-in background alerts and a home-screen alert widget. Delivery depends on device and network conditions.
+HookEcho can show whether a warning polygon covers your current location, Home or a saved place. If location access is unavailable, use Home or search for a U.S. street address, town, or ZIP code. Open the warning for official instructions and local expiration. Native Android also offers opt-in background alerts and a home-screen alert widget. Delivery depends on device and network conditions.
 
 ## Privacy
 
 HookEcho has no user accounts, ads, or app tracking. Radar, forecasts, and warnings come from
-public weather services. Your saved places and preferences stay on your device unless you choose
-to connect a syncing or alert service.
+public weather services. Location search sends your query to the U.S. Census Geocoder or
+OpenStreetMap Nominatim. Saved places and preferences stay on your device unless you connect a
+syncing or alert service.
 
 ## Need help?
 
-- If the map chose the wrong area, open **Controls → Location** or choose a different radar site.
+- If the map chose the wrong area, open **Controls → Find a location** or choose a different radar site.
 - If radar looks old, check the scan age in the upper-left status. Choose **Go live** if you are viewing an archive.
 - If an outlook looks empty, check the selected SPC day and any message from SPC. Some days have no outlook polygons.
 - If location access was blocked, search manually or choose Home.

@@ -23,6 +23,9 @@ The viewer uses NEXRAD Level II and Level III for individual radar sites, MRMS f
 **How do I change the SPC outlook day?**
 Tap **SPC** on the bottom toolbar, then tap the day selector beside it. Choose **Day 1**, **Day 2**, or **Day 3**. SPC starts off in National Overview.
 
+**Why is a street address marked approximate?**
+In the radar app, the U.S. Census Geocoder estimates a point along a street segment for a numbered U.S. address. Check the result before using it to judge whether you're inside a warning. Town and ZIP code search in the app uses OpenStreetMap Nominatim. The forecast search on the HookEcho website uses Nominatim separately. Read the [privacy policy](/privacy/) for details.
+
 **How far back does the archive go?**
 June 1991. Any archived storm loads the same way the live one does. Products
 that didn't exist yet — CC and ZDR before the dual-pol upgrade around 2012 —

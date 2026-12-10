@@ -8,7 +8,7 @@ export const PRODUCTS = Object.freeze({
     name: "HookEcho",
     repo: "d4vid87/hookecho",
     landing: "https://hookecho.io",
-    media: "docs/shots/hero.gif",
+    media: "site/public/showcase/moore-2013-single.mp4",
   },
   stormdesk: {
     name: "StormDesk",
@@ -19,19 +19,19 @@ export const PRODUCTS = Object.freeze({
 });
 
 const hookecho = [
-  ["See the rain move", "HookEcho opens the nearest radar already running—no account, ads, or setup screen.", "docs/shots/hero.gif", "ARCHIVE"],
-  ["Warnings belong on the map", "Follow official warnings, lightning, and projected storm tracks without leaving the radar.", "docs/shots/alerts.jpg", "ARCHIVE"],
-  ["Velocity shows the wind", "Storm-relative velocity makes inbound and outbound motion visible beside reflectivity.", "docs/shots/velocity.jpg", "ARCHIVE"],
-  ["Dual-pol when it matters", "Correlation coefficient, differential reflectivity, and derived hail products are one tap away.", "docs/shots/derived.jpg", "ARCHIVE"],
-  ["Every elevation angle", "Compare four radar tilts at once instead of guessing what is happening above the lowest scan.", "docs/shots/alltilts.jpg", "ARCHIVE"],
-  ["Radar plus the environment", "Open forecast soundings and severe-weather parameters beside the storm you are studying.", "docs/shots/forecast.jpg", "ARCHIVE"],
-  ["Replay storms back to 1991", "Open a historic event at the exact scan and product, then step through the radar volume.", "docs/shots/hero.gif", "ARCHIVE"],
-  ["Built for the road", "Offline chase packs keep selected radar and map data available when the connection does not.", "docs/shots/layers.jpg", "ARCHIVE"],
-  ["When will the rain arrive?", "HookEcho estimates rain arrival from the motion already visible in the radar scan.", "docs/shots/stormtable.jpg", "ARCHIVE"],
-  ["Warnings can speak first", "Urgent warning alerts can interrupt lower-priority audio when your eyes are elsewhere.", "docs/shots/alerts.jpg", "ARCHIVE"],
-  ["One national radar view", "MRMS turns the radar network into a seamless national mosaic, still sourced directly from NOAA.", "docs/shots/mrms.jpg", "ARCHIVE"],
-  ["Terminal radar counts too", "HookEcho includes TDWR sites around major airports alongside the WSR-88D network.", "docs/shots/products.jpg", "ARCHIVE"],
-  ["Weather software without surveillance", "The app talks to public weather feeds from your machine and sends us no telemetry.", "docs/shots/reflectivity.jpg", "ARCHIVE"],
+  ["See the rain move", "Play and pause the radar from the bottom of the map. A green triangle shows playback and yellow bars show a pause.", "site/public/showcase/moore-2013-single.mp4", "ARCHIVE"],
+  ["Warnings belong on the map", "Tap an official warning to see the affected area, timing, and available storm motion beside the radar.", "site/public/shots/hookecho-warning.webp", "ARCHIVE"],
+  ["Velocity shows the wind", "Compare velocity toward and away from the radar with reflectivity in four linked panes.", "site/public/shots/hookecho-analysis.webp", "ARCHIVE"],
+  ["Four products in sync", "Compare reflectivity, velocity, correlation coefficient, and differential reflectivity at the same location and scan.", "site/public/shots/hookecho-analysis.webp", "ARCHIVE"],
+  ["Choose a radar elevation", "Open Radar settings to choose Level II and select an available elevation angle.", "site/public/shots/hookecho-radar-controls.webp", "ARCHIVE"],
+  ["See the SPC outlook", "Turn on SPC in the toolbar, then choose the Day 1, Day 2, or Day 3 outlook.", "site/public/shots/hookecho-spc-outlook.webp", "OUTLOOK"],
+  ["Replay historic storms", "Open a historic event at an exact scan and step through the radar, then choose Go live to return.", "site/public/showcase/moore-2013-single.mp4", "ARCHIVE"],
+  ["Radar on a small screen", "The compact toolbar keeps playback, radar products, and outlooks within reach on your phone.", "site/public/shots/hookecho-mobile.webp", "ARCHIVE"],
+  ["Playback at your pace", "Choose how many scans to loop, how fast to play them, and how long to hold the most recent scan.", "site/public/shots/hookecho-controls-playback.webp", "ARCHIVE"],
+  ["Check a warning for your location", "Find a place by name, ZIP code, or U.S. street address and see whether it is inside a warning polygon.", "site/public/shots/hookecho-warning.webp", "ARCHIVE"],
+  ["One national radar view", "National Overview combines NOAA MRMS radar with surface fronts, highs, and lows.", "site/public/shots/hookecho-national.webp", "NATIONAL RADAR"],
+  ["Choose your own radar site", "Tap a radar-site diamond on the map to view the scans from that radar.", "site/public/shots/hookecho-radar.webp", "ARCHIVE"],
+  ["Weather software without surveillance", "The app talks to public weather feeds from your machine and sends us no telemetry.", "site/public/shots/hookecho-radar.webp", "ARCHIVE"],
 ];
 
 const stormdesk = [

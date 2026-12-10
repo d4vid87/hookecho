@@ -11,9 +11,9 @@ Start with a question about one storm. Use **Controls → Analysis** to compare 
 1. In **Radar**, tap a station marker or choose **Controls → Radar sites** to select a radar near the storm.
 2. Select **Controls → Analysis**. Four panes open with **reflectivity**, **velocity**, **correlation coefficient (CC)**, and **differential reflectivity (ZDR)**. Their map positions and playback are linked.
 3. Use play/pause or the previous and next scan buttons to revisit the same feature. Select a pane, then open **Controls → Products** to show a different radar product.
-4. Open **Controls → Elevation** to compare available tilts across the panes. Choose **Controls → Radar** to return to a single map.
+4. Open **Controls → Settings → Radar detail → Elevation** to compare available tilts across the panes. Choose **Controls → Radar** to return to a single map.
 
-![Four linked radar products in the HookEcho Analysis workspace](/shots/hookecho-analysis.webp)
+![Four linked radar products in the HookEcho Analysis workspace](/shots/hookecho-analysis.webp?v=20261209)
 
 *Archived KTLX radar from the May 20, 2013 Moore event.*
 

@@ -64,7 +64,7 @@ export const ROWS = [
   {
     label: "Level 2, every tilt",
     cells: [
-      { v: "yes", t: "All elevations, full resolution" },
+      { v: "yes", t: "Available Level II elevations" },
       { v: "yes", t: "All elevations" },
       { v: "no", t: "Mosaic imagery" },
       { v: "no", t: "Composite only" },
@@ -74,7 +74,7 @@ export const ROWS = [
   {
     label: "Dual-pol products",
     cells: [
-      { v: "yes", t: "ZDR, CC, KDP, ΦDP" },
+      { v: "yes", t: "ZDR, CC, KDP, ΦDP in Analysis" },
       { v: "yes", t: "Full set" },
       { v: "no", t: "" },
       { v: "no", t: "" },
@@ -94,7 +94,7 @@ export const ROWS = [
   {
     label: "National MRMS mosaic",
     cells: [
-      { v: "yes", t: "Full resolution" },
+      { v: "yes", t: "National Overview" },
       { v: "part", t: "Paid tier" },
       { v: "yes", t: "" },
       { v: "yes", t: "Composite" },
@@ -104,7 +104,7 @@ export const ROWS = [
   {
     label: "Lightning",
     cells: [
-      { v: "yes", t: "GOES GLM" },
+      { v: "no", t: "Outside the standard viewer" },
       { v: "part", t: "Paid tier" },
       { v: "part", t: "Paid tier" },
       { v: "yes", t: "" },
@@ -114,7 +114,7 @@ export const ROWS = [
   {
     label: "Forecast models",
     cells: [
-      { v: "part", t: "HRRR, NAM, soundings" },
+      { v: "no", t: "SPC outlooks in the viewer" },
       { v: "no", t: "" },
       { v: "part", t: "Limited" },
       { v: "yes", t: "The best in the field" },
@@ -124,7 +124,7 @@ export const ROWS = [
   {
     label: "Tropical tracks",
     cells: [
-      { v: "yes", t: "NHC cones and advisories" },
+      { v: "no", t: "Outside the standard viewer" },
       { v: "no", t: "" },
       { v: "yes", t: "" },
       { v: "yes", t: "" },
@@ -144,7 +144,7 @@ export const ROWS = [
   {
     label: "Works offline",
     cells: [
-      { v: "yes", t: "Chase packs, prefetched" },
+      { v: "part", t: "Saved data only" },
       { v: "no", t: "" },
       { v: "no", t: "" },
       { v: "no", t: "" },
@@ -164,7 +164,7 @@ export const ROWS = [
   {
     label: "Runs in a browser",
     cells: [
-      { v: "yes", t: "The whole app, no install" },
+      { v: "yes", t: "Live radar and Analysis" },
       { v: "no", t: "" },
       { v: "part", t: "Cut-down web view" },
       { v: "yes", t: "Web first" },

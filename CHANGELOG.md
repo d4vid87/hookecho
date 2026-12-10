@@ -4,6 +4,25 @@ Release notes for the browser, desktop, and Android apps. See the
 [latest downloads](https://github.com/d4vid87/hookecho/releases/latest) or
 [browse the release history](https://hookecho.io/changelog/).
 
+## Map controls and saved places - 2026-12-09
+
+- Organize Controls into Radar view, map actions, and Settings. Playback, Display,
+  Radar detail, and Warning preferences now open separately.
+- Select a basemap from Display. Use the included WxTools rain intensity and
+  velocity palettes or choose Default to restore the original colors.
+- Find a location by U.S. street address, town, or ZIP code. Save, rename, and
+  reopen places from the same panel. Set a Home watch radius and undo an
+  accidental removal while the app is open.
+- Hold Shift and drag to fit the selected rectangle on desktop. Keep all maps
+  synchronized when zooming a linked Analysis view.
+- Keep live warning polygons steady while radar loops. Archived warning polygons
+  follow the displayed scan time.
+- Keep pan and zoom within the North American map region, including Alaska and
+  Hawaii.
+- Show a checkmark beside the selected SPC outlook day. The playback button shows
+  a green triangle while the loop runs and yellow pause bars while paused.
+- Refresh the public guides, screenshots, and replay videos for this layout.
+
 ## Live radar controls and SPC outlooks - 2026-12-09
 
 - Open into live radar with a map-first Controls drawer, visible radar sites,

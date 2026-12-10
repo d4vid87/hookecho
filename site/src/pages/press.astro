@@ -4,15 +4,26 @@ import Base from "../layouts/Base.astro";
 
 // Keep the press screenshots aligned with the rolling app and GitHub gallery.
 const assets = [
-  { href: "/shots/hookecho-radar.webp", label: "Radar", note: "Current lightweight viewer replaying archived KTLX radar from May 20, 2013" },
-  { href: "/shots/hookecho-radar-controls.webp", label: "Controls drawer", note: "Elevation, playback, and saved places during archived KTLX radar replay" },
-  { href: "/shots/hookecho-national.webp", label: "National Overview", note: "MRMS and surface analysis in the current viewer" },
-  { href: "/shots/hookecho-spc-outlook.webp", label: "SPC outlook picker", note: "The Day 1, Day 2, and Day 3 map overlay controls" },
-  { href: "/shots/hookecho-analysis.webp", label: "Analysis", note: "Four linked radar products over the archived Moore storm" },
-  { href: "/shots/hookecho-warning.webp", label: "Warning details", note: "Official warning information beside archived radar" },
-  { href: "/shots/hookecho-mobile.webp", label: "Mobile browser", note: "Current lightweight viewer at a phone viewport" },
+  { href: "/shots/hookecho-radar.webp?v=20261209", label: "Radar", note: "Current lightweight viewer replaying archived KTLX radar from May 20, 2013" },
+  { href: "/shots/hookecho-radar-controls.webp?v=20261209", label: "Controls drawer", note: "Map modes, radar sites, location search, and the Settings entry" },
+  { href: "/shots/hookecho-national.webp?v=20261209", label: "National Overview", note: "MRMS and surface analysis in the current viewer" },
+  { href: "/shots/hookecho-spc-outlook.webp?v=20261209", label: "SPC outlook picker", note: "The Day 1, Day 2, and Day 3 map overlay controls" },
+  { href: "/shots/hookecho-analysis.webp?v=20261209", label: "Analysis", note: "Four linked radar products over the archived Moore storm" },
+  { href: "/shots/hookecho-warning.webp?v=20261209", label: "Warning details", note: "Official warning information beside archived radar" },
+  { href: "/shots/hookecho-controls-settings.webp?v=20261209", label: "Settings menu", note: "Playback, Display, Radar detail, and Warning preferences" },
+  { href: "/shots/hookecho-controls-display.webp?v=20261209", label: "Display settings", note: "Basemap, radar palettes, opacity, and reduced motion" },
+  { href: "/shots/hookecho-controls-playback.webp?v=20261209", label: "Playback settings", note: "Loop length, speed, and hold on the newest scan" },
+  { href: "/shots/hookecho-playback-running.webp?v=20261209", label: "Playback running", note: "Green play icon" },
+  { href: "/shots/hookecho-playback-paused.webp?v=20261209", label: "Playback paused", note: "Yellow pause icon" },
+  { href: "/shots/hookecho-mobile.webp?v=20261209", label: "Mobile browser", note: "Current lightweight viewer at a phone viewport" },
+  { href: "/shots/hookecho-mobile-location.webp?v=20261209", label: "Mobile location search", note: "U.S. address search and saved places in the mobile web viewer" },
+  { href: "/shots/hookecho-home-radius.webp?v=20261209", label: "Home watch radius", note: "An example saved place in Chickasha, Oklahoma" },
+  { href: "/shots/hookecho-home-radius-settings.webp?v=20261209", label: "Edit a saved place", note: "Set Home and choose its watch radius" },
   { href: "https://raw.githubusercontent.com/d4vid87/hookecho/main/assets/brand/hookecho-logo.png", label: "App icon", note: "Current artwork · PNG, 1254×1254" },
-  { href: "/showcase/moore-2013-four.mp4?v=full-frame-20261204", label: "Recorded four-product replay", note: "Moore radar from May 20, 2013, in the December 4, 2026 viewer capture" },
+  { href: "/shots/hookecho-android.webp?v=20261209", label: "Native Android radar", note: "Pixel 7 emulator showing the archived May 20, 2013 Moore storm" },
+  { href: "/showcase/android-current.mp4?v=20261209", label: "Native Android replay", note: "Native app on a Pixel 7 emulator, replaying the KTLX archive" },
+  { href: "/showcase/phone-current.mp4?v=20261209", label: "Mobile browser walkthrough", note: "Current web controls shown on a phone viewport" },
+  { href: "/showcase/moore-2013-four.mp4?v=20261209", label: "Recorded four-product replay", note: "Moore radar from May 20, 2013, in the December 9, 2026 viewer capture" },
 ];
 ---
 

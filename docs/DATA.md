@@ -31,7 +31,7 @@ feature. Upstream Last-Modified is HTTP object metadata, not observation time.
 
 In the local viewer, **Auto** uses the base Level III product first and loads Level II
 when zoomed in. The radar status names the station, scan time, and source of the
-image on screen. **Controls → Radar source** selects Level II or Level III at
+image on screen. **Controls → Settings → Radar detail** selects Level II or Level III at
 live NEXRAD sites. **Elevation** lists supported tilts for the scan and product.
 
 ## Warnings, outlooks and reports
@@ -111,8 +111,12 @@ Selected-point temperature history samples native GFS f00 from the three precedi
 | Caltrans highway cameras | Caltrans, 12 districts | live HLS or periodic stills | seconds to minutes | no |
 | Windy webcams (global) | Windy | ~10 min | minutes | **yes** (free) |
 | Wildfire perimeters and incidents | WFIGS ArcGIS | daily perimeters | ~1 day | no |
-| Geocoding | OpenStreetMap Nominatim | on demand | — | no |
+| Street-address geocoding | U.S. Census Geocoder | on demand | Approximate street-segment coordinates | no |
+| Town, ZIP code, and place geocoding | OpenStreetMap Nominatim | on demand | Place match, subject to provider coverage | no |
 | NOAA Weather Radio audio | third-party relays you supply | live | seconds | no |
+
+Address and place searches send the entered query to the corresponding provider.
+The HookEcho proxy handles these lookups without shared response caching.
 
 ## Things deliberately absent
 

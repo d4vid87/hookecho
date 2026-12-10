@@ -67,7 +67,9 @@ builds and stable version tags; `:sha-<commit>` identifies an exact image.
 
 The default build starts in **Radar** at the latest available scan. Use **Controls**
 to switch to **National Overview** or **Analysis**, manage saved places, choose
-the radar source and elevation, or change playback settings. See the
+the radar source and elevation in **Settings → Radar detail**, or adjust the
+loop under **Settings → Playback**. **Settings → Display** changes the basemap,
+rain intensity and velocity palettes, opacity, and motion preferences. See the
 [interface guide](INTERFACE.md) and [user guide](GUIDE.md) for the default workflow.
 
 On a live NEXRAD station, **Auto** uses Level III first and prepares Level II when
@@ -84,31 +86,16 @@ viewer, including legacy layouts, environment overlays, chase tools, and their
 integrations. The [workbench interface reference](INTERFACE.md#optional-full-workbench)
 describes its menus.
 
-The December 4 gallery records the earlier interface.
-
-- Desktop [Radar](shots/radar-mode.jpg) and [playback](shots/radar-mode.gif)
-- Desktop [Analysis](shots/analyst-mode.jpg) and [linked playback](shots/analyst-mode.gif)
-- Desktop [Station Inspector](shots/station-inspector.jpg), [map overlays](shots/map-overlays.jpg), and [product library](shots/products.jpg)
-- Desktop [animated wind](shots/wind.gif)
-- [Phone browser playback](shots/mobile/hero.gif) and [earlier phone controls](shots/mobile/radar-mode.jpg)
-
 ## Walkthrough
 
-*Storm screenshots are historic events replayed through the app's own archive
-timeline — the same scrubbing you'd do live. Forecast and national layers are
-live data, captured as they came in. The following captures show earlier builds or the optional full workbench.*
+These workflows describe the optional full workbench.
 
 ### Watching a storm
 
 All six Level 2 moments on a GPU polar pipeline, with VCP-aware tilt selection,
 velocity dealiasing, storm-relative velocity, and GRLevelX `.pal` color tables.
-Reflectivity shows you the storm's structure; velocity shows you what it's doing —
-the adjacent inbound and outbound velocities below reveal strong rotation; radar alone does not confirm a tornado on the ground.
-
-| Reflectivity | Raw velocity |
-|---|---|
-| ![A classic supercell with a hook echo](shots/reflectivity.jpg?v=20261204) | ![Raw base velocity showing a rotation couplet in the El Reno storm](shots/velocity.jpg?v=20261204) |
-| <sub>KBMX — Tuscaloosa, AL, 27 Apr 2011</sub> | <sub>KTLX — El Reno, OK, 31 May 2013</sub> |
+Reflectivity shows storm structure. Adjacent strong inbound and outbound velocity
+can reveal rotation. Radar alone cannot confirm a tornado on the ground.
 
 Split the window into four panes and give each one its own product, cameras
 linked — reflectivity, velocity, correlation coefficient and differential
@@ -117,18 +104,8 @@ trick with four tilts instead, so you can see how a storm leans with height.
 Cross-sections slice it vertically in any product — click two points and you get
 the storm in profile, core and overhang and all.
 
-| Four products at once | Derived hail signal |
-|---|---|
-| ![The same storm in reflectivity, velocity, correlation coefficient and differential reflectivity](shots/alltilts.jpg?v=20261204) | ![VIL density derived from an archived storm volume](shots/derived.jpg?v=20261204) |
-| <sub>KTLX — Moore, OK, 20 May 2013</sub> | <sub>KPAH — Mayfield, KY, 11 December 2021</sub> |
-
-Every screenshot in this section is a replay. The timeline reaches back to June
-1991, so any archived storm loads the same way the live one does — a supercell
-from fifteen years ago, or a hurricane coming ashore:
-
-![Hurricane Ian's eyewall coming ashore over southwest Florida](shots/tropical.jpg?v=20261204)
-
-<sub>**KTBW 0.5° reflectivity — Hurricane Ian, 28 September 2022.**</sub>
+The archive reaches back to June 1991 where scans are available. See the [radar
+replay library](https://hookecho.io/storms/) for examples.
 
 And because the archive is there, you can ask how the warnings did. The
 verification lab scores an office's warnings for a day against the storm reports
@@ -136,10 +113,6 @@ that came in — POD, FAR, CSI, lead times, and the individual rows behind them,
 including the reports nobody warned for (the red dots on the map). The
 arbitration is the Iowa Environmental Mesonet's, so the numbers agree with the
 published ones instead of being a private opinion.
-
-![Warning verification for Norman, OK on 20 May 2013](shots/verify.jpg?v=20261204)
-
-<sub>**KTLX — 20 May 2013.** OUN's warnings scored against that day's reports.</sub>
 
 ### Deciding which storm matters
 
@@ -149,35 +122,15 @@ worst-first, with clickable NWS bulletins and parsed storm-motion vectors. Scrub
 into the archive and the panel fills with the warnings that were actually in
 force at that moment.
 
-| Storm attributes | Archived warning reader |
-|---|---|
-| ![The storm attributes table listing tracked cells](shots/stormtable.jpg?v=20261204) | ![Archived Tuscaloosa tornado warning details in the current app](shots/alerts.jpg?v=20261204) |
-| <sub>KDGX · Mississippi · December 4, 2026</sub> | <sub>Archived KBMX tornado warning · April 27, 2011</sub> |
-
-[Selected-cell detail capture](shots/cellconsole.jpg?v=20261204).
-
-![An archived tornado warning over the Moore storm](shots/warning-detail.jpg?v=20261204)
-
-<sub>**Archived tornado warning reader.** KTLX — May 20, 2013. The IEM archive summary identifies the issuing office and historical warning time.</sub>
-
 ### Looking ahead
 
 HRRR future radar rides the timeline's forecast tail, so scrubbing past the
 present keeps going into the model. It is labeled the whole time it is on —
 model output should never be mistaken for something a radar actually saw.
 
-![Current HookEcho layout displaying the HRRR one-hour forecast reflectivity field](shots/hrrr.jpg?v=20261204)
-
-<sub>**HRRR forecast layer.** One-hour forecast recorded on December 4, 2026.</sub>
-
 Any point on the map gives you the plain NWS forecast for that spot, and the WPC
 surface analysis draws the national weather map — fronts with their proper pips,
 highs and lows with pressures.
-
-| Surface analysis | Point forecast |
-|---|---|
-| ![Radar Zeta national view after enabling surface analysis](shots/fronts.jpg?v=20261204) | ![A seven-day forecast for a clicked point](shots/forecast.jpg?v=20261204) |
-| <sub>WPC surface analysis with front lines over the national overview</sub> | <sub>Recorded NWS point forecast with the SPC risk summary</sub> |
 
 Also on the forecast tail: **rotation tracks** (HRRR max updraft-helicity swaths
 — where storms are forecast to rotate, accumulated across the hours you scrub
@@ -189,21 +142,12 @@ Every radar in the country stitched into one mosaic, updated every couple of
 minutes — the view for "what's happening everywhere" rather than "what's
 happening here" — plus rainfall accumulated over the last hour or day.
 
-| National mosaic | 24-hour rainfall |
-|---|---|
-| ![MRMS composite reflectivity across the continental US](shots/mrms.jpg?v=20261204) | ![HookEcho displaying recorded 24-hour precipitation accumulation over Mississippi](shots/qpe.jpg?v=20261204) |
-| <sub>MRMS composite reflectivity on December 4, 2026</sub> | <sub>Recorded 24-hour accumulation · December 4, 2026</sub> |
-
 There is also a **multi-radar mosaic** built the other way round: instead of a
 national 1 km product, every radar covering your view contributes its own base
 reflectivity at full resolution, composited nearest-radar-wins so neighbouring
 sites join without a seam. It shows which radars it used and how old the oldest
 scan in it is, because radars scan on their own schedules and a composite is
 never one instant.
-
-![Base reflectivity from neighboring radars composited across central Mississippi](shots/mosaic.jpg?v=20261204)
-
-<sub>Neighboring radars, one picture — live N0B composite</sub>
 
 Alongside them: individual lightning flashes from the GOES satellite's lightning
 mapper (fading as they age), cloud-to-ground lightning density, rotation tracks
@@ -279,11 +223,6 @@ layer draws its own scale and units.
   Discussion** in-app.
 
 ### Products computed from the volume itself
-
-![VIL density over the Mayfield supercell, computed from an archived 2021 volume](shots/derived.jpg?v=20261204)
-
-<sub>VIL density over the Mayfield, KY supercell — computed here from the 11 Dec
-2021 volume, four years after it was recorded.</sub>
 
 - **VIL, VIL density and echo tops**, integrated here from the stacked tilts
   rather than read from a Level 3 grid — so they work in **any archive replay**,
@@ -437,33 +376,22 @@ larger display.
 
 <img src="../site/public/shots/hookecho-mobile.webp" alt="HookEcho with the Controls drawer in a mobile browser" width="320">
 
-#### Native Android captures
+<a id="native-android-captures"></a>
 
-<img src="shots/android/map.jpg?v=20261204" alt="December 4 native Android build replaying archived Moore radar" width="320">
+#### Native Android
 
-Recorded December 4, 2026 in an Android 15 / API 35 Pixel 7 emulator, using an
-x86_64 debug-signed APK with release-optimized Rust code. These show the actual
-native Radar Focus layout, Station Inspector, and Map Margin over the KTLX archive from May 20, 2013.
-This gallery records the December 4 layout. The [Android guide](../android/README.md) describes the current build and the hardware checks it requires.
+See the [Android build guide](../android/README.md) and the
+[physical-device validation checklist](device-release-checks.md).
 
-[Playback GIF](shots/android/hero.gif?v=20261204) · [Layers](shots/android/layers.jpg?v=20261204-si) · [Alerts](shots/android/alerts.jpg?v=20261204) · [Station Inspector](shots/android/more.jpg?v=20261204-si)
+The native Android build shares the radar data and renderer. Platform integrations include:
 
-The native Android build shares the radar data and renderer and also includes:
-
-- Every tool window — soundings, cross-sections, settings, the site picker — is
-  a full-screen surface, because that is what the compact width class is for.
 - Real `WindowInsets`, including the keyboard, so a focused field rises above it.
 - The real system IME through GameActivity: autocorrect, suggestions, and every
   language the phone has, instead of NativeActivity's raw ASCII key events.
 - Predictive back: back dismisses the innermost surface, and with nothing open
   Android draws its own home-screen preview as you drag.
-- Long-press to inspect, double-tap-drag to zoom, and haptics on the scrubber
-  ticks, the sheet snaps and a new warning.
-- Give it the width of a tablet or a landscape phone and the sheet becomes a
-  docked side rail instead.
-- Native GPS for chase mode, and opt-in background alerting: a foreground
-  service watches your saved locations and notifies you with the app closed,
-  tiered by watch / warning / emergency, tapping through to the storm.
+- Opt-in background alerting uses a foreground service to watch saved places.
+  Tap a notification to open the warning.
 
 ### Without opening the app
 

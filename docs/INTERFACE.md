@@ -8,27 +8,35 @@ The default HookEcho viewer opens in **Radar**. The map fills the window and a s
 | --- | --- |
 | **Radar**, **National Overview**, **Analysis** in Controls | Switch between the local map, national MRMS with surface analysis, and linked four-pane storm analysis. |
 | **Radar sites** | Find a radar. You can also tap an ivory station marker on the map. |
-| **Location** and **Custom locations** | Check warnings for your current location or a named place. |
-| **Radar source** and **Elevation** | Select Auto, Level II, or Level III on live local NEXRAD and choose an available tilt. |
-| **Radar playback** | Change window, frame count, playback speed, and the hold on the newest scan. |
-| **Rain / Velocity**, **Play / Pause**, **MRMS** | Switch to the other local product, control the loop, or toggle the national radar mosaic on the map. |
-| **SPC** and the day menu | Toggle outlooks and choose **Day 1**, **Day 2**, or **Day 3**. |
+| **Find a location** | Check warnings for your current location, search by address, town, or ZIP code, and manage saved places. |
+| **Settings → Radar detail** | Select Auto, Level II, or Level III on live local NEXRAD and choose an available tilt. |
+| **Settings → Playback** | Change window, frame count, playback speed, and the hold on the newest scan. |
+| **Settings → Display** | Change the basemap, rain intensity and velocity palettes, radar opacity, and motion preferences. |
+| **Settings → Warning preferences** | Mute the warning tone. |
+| **Rain / Velocity**, **playback**, **MRMS** | Switch to the other local product, control the loop, or toggle the national radar mosaic on the map. |
+| **SPC** and the day menu | Toggle outlooks and choose **Day 1**, **Day 2**, or **Day 3**. The checkmark identifies the selected day. |
 | **Warnings** | Browse warning details and source bulletins. |
 | **Go live** | Leave archive playback at the current map position. |
+
+The playback control shows a green triangle while scans are looping and yellow pause bars while paused. Select it to change the current state. The back arrow goes up one level in Settings. Press **Escape** to close the drawer.
+
+![Loop length, playback speed, and newest-scan hold settings](../site/public/shots/hookecho-controls-playback.webp)
 
 The selected radar has an ivory diamond and a dark-edged ivory ring. Highway Spine shows major roads with shaped route shields and reveals local streets as you zoom in.
 
 ![SPC day picker with choices for Day 1, Day 2, and Day 3](../site/public/shots/hookecho-spc-outlook.webp)
 
-**Analysis** starts with four linked panes for reflectivity, velocity, correlation coefficient, and differential reflectivity. Pan and zoom stay linked across the panes. Play or step scans with the shared toolbar. Open **Controls** from Analysis for the selected pane's products, elevation, estimated hail size, rotation tracks, and radar tools.
+**Analysis** starts with four linked panes for reflectivity, velocity, correlation coefficient, and differential reflectivity. Pan and zoom stay linked across the panes. Play or step scans with the shared toolbar. Open **Controls** from Analysis for the selected pane's products, estimated hail size, rotation tracks, and radar tools. Elevation is under **Settings → Radar detail**.
 
 ![Four linked panes in Analysis with archived KTLX radar](../site/public/shots/hookecho-analysis.webp)
+
+**Controls → Find a location** brings address search and saved places together. Use **Save** on a result to add it to the list. Tap a saved place to see it on live radar and check its warnings. Use **Edit** to rename it, set it as Home, adjust its watch radius, open its forecast, or remove it. **Undo remove** restores the last removed place while the app is open.
 
 Read the [user guide](GUIDE.md) for warning, playback, and source selection workflows.
 
 ## Optional full workbench
 
-The following controls and screenshots describe the full workbench, available in a build without the default `lightweight-viewer` Cargo feature. See [build options](technical-reference.md#optional-full-workbench). The workbench includes the December 4, 2026 Station Inspector and more layouts and overlays.
+The following controls describe the full workbench, available in a build without the default `lightweight-viewer` Cargo feature. See [build options](technical-reference.md#optional-full-workbench). The workbench includes the December 4, 2026 Station Inspector and more layouts and overlays.
 
 ### Workbench controls
 
@@ -41,8 +49,6 @@ Open the map menu to inspect the selected station. Four choices lead to the cont
 | **Around this station** | Weather alerts, map overlays, custom locations, storm chasers, sensors and chase tools. |
 | **Other views & tools** | Worldwide radar, national overview, analysis, notifications, display and radar settings, and help. |
 
-![Station Inspector’s local tools next to a Map Margin bulletin over the Moore radar archive](shots/station-inspector.jpg?v=20261204-si)
-
 **Ctrl+S** focuses global search. **Space** plays or pauses radar.
 
 Select an alert in Weather Alerts or on the map to read it in Map Margin. The desktop panel sits beside the radar. The phone sheet leaves the map visible above it. Open **Official bulletin** for the source text.
@@ -52,8 +58,6 @@ The Radar Zeta playback bar's **pin** button customizes up to four shortcuts. MR
 An armed map tool has a **Done** button on desktop and phones. Drawing controls include Pen, Eraser, Undo, Redo, Clear and Export; manual storm tracks expose direction, speed, horizon and cone controls in the same compact card. Escape closes the frontmost panel before canceling the tool, and Android Back cancels an armed tool before leaving the app.
 
 Radar appearance offers individual resets for smoothing, precision, range-folded display, blend width, sector fading and the active product's pane palette. Opacity retains its **Reset · 100%** action. These resets leave other settings and other panes alone.
-
-**Custom locations → Your places** shows current matching alerts from the loaded feed, nearby loaded radar age, and a forecast for each saved place. Forecasts load one place at a time while the window is open. **View radar here** opens the nearest radar over that place; **Forecast details** opens the existing detailed forecast. Missing or stale information is labeled explicitly; these cards do not infer an all-clear from an unavailable feed.
 
 **Map → Offline readiness** brings saved map coverage and browser weather replay packs together. Download a small area before disconnecting, then use **Check saved area** to verify its files. A new map download replaces the previous saved area; interrupted replacements stay incomplete. Saved weather is dated replay, not live radar or new warnings. Browser storage can be cleared by the browser. Map downloads are limited to 3,000 tiles, 50 MB and four concurrent requests.
 
@@ -79,8 +83,6 @@ Outline meshes are cached per pane and viewport. New feeds, camera changes, scal
 4. Enable **Maps** or **Time** to link pane positions or timeline selection. Open **Inspector** to view values and actual source times.
 5. Select **Layout → Radar** to restore the previous single-map view. Select **Layout → Analysis** again to resume the analysis arrangement.
 
-![Four-pane Analyst Workstation with the inspector open](shots/analyst-mode.jpg?v=20261204)
-
 The app remembers each mode's site, camera, product, overlays, thresholds (including disabled thresholds), active pane, links, and selected live or archive time for the current session. It does not keep extra inactive renderers or downloads running. Save a workspace in Tools if you need the arrangement after restarting. Ordinary single-pane workspaces open in Radar; multi-pane and explicitly analyst workspaces open in Analyst. Older workspace files remain readable.
 
 Workspaces and recovery retain each pane's storm-relative motion and raw/dealiased velocity choice. **Undo workspace action** also restores the forecast products, outlook filters and time-link settings replaced by an incoming scene link.
@@ -92,7 +94,5 @@ Displayed scan times follow the image actually painted on the map. A requested p
 To send the arrangement to someone else, open **Share** or search for **Share live view** / **Share this exact time**. Both links include every visible pane, its products and layers, and camera/time links. Live opens with current data; exact-time opens paused at the displayed timestamps. The link uses the web app even when copied from desktop. Archives must still be available from their original source. Saved places, credentials, placefiles, custom palettes and user-defined radar products are not included; the Share page explains any unavailable choice.
 
 On a phone, layout choices remain available in the compact controls and sections open in a sheet. The menu header stays fixed while content scrolls, and the pane picker lets you move between analyst panes.
-
-![Archived radar playback with the current compact controls](shots/radar-mode.gif?v=20261204)
 
 For the first scan and playback controls, start with the [user guide](GUIDE.md). The [website guide](https://hookecho.io/docs/radar-and-analyst/) covers the same workflow for browser users.

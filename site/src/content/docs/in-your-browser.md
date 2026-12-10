@@ -10,7 +10,7 @@ It's the fastest way to try it, and it's a perfectly good way to *use* it.
 
 ## What you can do
 
-Choose a live radar site, switch between rain intensity and velocity, and see current warnings. **Controls** brings up source and elevation choices, playback settings, saved places, **National Overview**, and four linked **Analysis** panes. Turn on **SPC** and select **Day 1**, **Day 2**, or **Day 3** to display the current convective outlook.
+Choose a live radar site, switch between rain intensity and velocity, and see current warnings. **Controls** opens **Find a location**, **National Overview**, or four linked **Analysis** panes. Open **Settings** inside Controls for playback, display, source, elevation, and warning preferences. Turn on **SPC** and select **Day 1**, **Day 2**, or **Day 3** to display the current convective outlook.
 
 See [Radar and Analysis modes](/docs/radar-and-analyst/) for the controls shared with the installed viewer.
 

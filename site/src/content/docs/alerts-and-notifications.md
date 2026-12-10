@@ -4,13 +4,13 @@ description: Get told when weather is coming to a place you care about, without 
 order: 5
 ---
 
-Open **Controls → Location** to use your current location or find a town or ZIP code. Use **Controls → Custom locations** to save named places and select **View radar here** for an immediate warning check.
+Open **Controls → Find a location** to use your position or search by U.S. address, town, or ZIP code. Select a result to open its radar, or choose **Save** to name it for later. Select a saved place to see its map and warning coverage. Use **Edit** to set it as Home or adjust the Home watch radius.
 
 ## Finding the warning that affects you
 
 The map shows the selected location and any warning that applies to it. If a tornado warning and a severe thunderstorm warning overlap, **Warning details** opens the tornado warning first and lets you select the other warning below.
 
-A tornado warning that covers the chosen location shows a red banner, briefly pulses the polygon, and can play a short alert tone. A nearby tornado warning can show a quiet banner if its edge is within 25 miles and the reported storm motion is toward the chosen place. **Controls → Display → Mute warning tone** silences the in-app tone.
+A tornado warning that covers the chosen location shows a red banner, briefly pulses the polygon, and can play a short alert tone. A nearby tornado warning can show a quiet banner if its edge is within 25 miles and the reported storm motion is toward the chosen place. **Controls → Settings → Warning preferences → Mute warning tone** silences the in-app tone.
 
 Select a polygon or open **Warnings** to read the affected area, timing, official bulletin, and any storm motion the source reported. A warning panel shows **Storm motion not reported** when the bulletin omits it.
 

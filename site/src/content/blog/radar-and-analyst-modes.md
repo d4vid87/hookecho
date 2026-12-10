@@ -1,22 +1,20 @@
 ---
 title: "Radar first, Analyst when you need it"
-description: "One radar map, four linked Analyst products, and a reliable way back to your original view."
+description: "One radar map, four linked Analysis products, and current Controls, playback, and SPC outlook navigation."
 date: 2026-09-23
-image: /shots/analyst-mode-20261111.webp?v=20261204
+image: /shots/hookecho-analysis.webp?v=20261209
 ---
 
-*Updated December 1, 2026 with the current interface captures.*
+*Updated December 9, 2026 with the current controls and archive captures.*
 
-HookEcho starts with one radar map. The main menu and search open weather layers, point forecasts, storm attributes, sensors, and the product and tool catalog. The playback dock keeps Layout, MRMS, and SPC close to the map.
+HookEcho starts with one live radar map. Use **Rain** or **Velocity**, play and pause, and toggle **MRMS** or **SPC** from the toolbar. **Controls** opens the map modes, radar sites, location search, and **Settings**.
 
-Choose **Layout → Analysis** in the bottom dock to compare four products. **Ctrl+K** opens search, **Escape** dismisses open menus, and the compact controls keep the site and product in reach.
+![Radar replay with the current toolbar](/shots/hookecho-radar.webp?v=20261209)
 
-![Current Radar layout with compact playback controls](/shots/radar-mode-20261111.webp?v=20261204)
+Select **Controls → Analysis** to open four linked panes with reflectivity, velocity, correlation coefficient, and differential reflectivity. Pan or zoom any pane to move all four. Use the scan-step buttons to compare a feature at successive times.
 
-When a storm calls for comparison, choose **Layout → Analysis**. Its toolbar holds the presets, pane count, map and time links, active-pane label and Inspector. The four views in this capture show reflectivity, velocity, correlation coefficient and differential reflectivity. The inspector shows the selected data and its actual time.
+![Four linked Analysis panes in the current viewer](/shots/hookecho-analysis.webp?v=20261209)
 
-![Four-pane Analyst Workstation](/shots/analyst-mode-20261111.webp?v=20261204)
+Choose **Controls → Radar** for a single map, or **Go live** to leave an archive replay. [Follow the current radar guide](/docs/radar-and-analyst/) or [try the live app](https://app.hookecho.io/).
 
-The return trip matters just as much. Choose **Layout → Radar** and the single map you left comes back with its site, position, product, threshold, overlays and selected time. Choose **Layout → Analysis** again and its pane layout resumes. Both arrangements live for the session; save a workspace in Tools to keep one across restarts.
-
-These images are from HookEcho itself, replaying the KTLX archive on May 20, 2013. They are examples of the interface, not current weather. [Try the live app](https://app.hookecho.io/) or [follow the step-by-step guide](/docs/radar-and-analyst/).
+The screenshots replay archived radar from KTLX on May 20, 2013.

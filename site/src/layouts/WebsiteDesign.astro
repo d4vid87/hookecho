@@ -5,7 +5,7 @@ import '../styles/global.css';
 import '../styles/website-designs.css';
 const {design:d,next,production = false,jsonld} = Astro.props;
 const title = production ? 'HookEcho — Live weather radar and warnings' : `${d.name} — HookEcho design study`;
-const description = production ? 'Free, open-source live weather radar with official warnings, NEXRAD Level II and III, national MRMS, SPC Day 1–3 outlooks, and four linked analysis panes.' : d.description;
+const description = production ? 'Free, open-source live weather radar with official warnings, NEXRAD Level II and III, national MRMS, SPC Day 1–3 outlooks, four linked analysis panes, and U.S. address search.' : d.description;
 const analytics = import.meta.env.PUBLIC_CF_ANALYTICS_TOKEN;
 const tokens = `--bg:${d.bg};--bg-deep:${d.bg};--surface-1:${d.panel};--surface-2:color-mix(in srgb,${d.ink} 7%,${d.panel});--text:${d.ink};--text-dim:${d.muted};--accent:${d.accent};--accent-ink:${d.accentInk};--stroke:color-mix(in srgb,${d.ink} 15%,${d.panel});--stroke-strong:color-mix(in srgb,${d.ink} 24%,${d.panel});color-scheme:${d.theme}`;
 ---
@@ -20,8 +20,8 @@ const tokens = `--bg:${d.bg};--bg-deep:${d.bg};--surface-1:${d.panel};--surface-
 {production && <>
 <link rel="canonical" href="https://hookecho.io/"/>
 <link rel="alternate" type="application/rss+xml" title="HookEcho" href="/rss.xml"/>
-<meta property="og:type" content="website"/><meta property="og:title" content={title}/><meta property="og:description" content={description}/><meta property="og:url" content="https://hookecho.io/"/><meta property="og:image" content="https://hookecho.io/shots/hookecho-radar.webp"/>
-<meta name="twitter:card" content="summary_large_image"/><meta name="twitter:title" content={title}/><meta name="twitter:description" content={description}/><meta name="twitter:image" content="https://hookecho.io/shots/hookecho-radar.webp"/>
+<meta property="og:type" content="website"/><meta property="og:title" content={title}/><meta property="og:description" content={description}/><meta property="og:url" content="https://hookecho.io/"/><meta property="og:image" content="https://hookecho.io/shots/hookecho-radar.webp?v=20261209"/>
+<meta name="twitter:card" content="summary_large_image"/><meta name="twitter:title" content={title}/><meta name="twitter:description" content={description}/><meta name="twitter:image" content="https://hookecho.io/shots/hookecho-radar.webp?v=20261209"/>
 {jsonld && <script type="application/ld+json" set:html={JSON.stringify(jsonld)}/>}
 {analytics && <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({token:analytics})}/>}
 </>}

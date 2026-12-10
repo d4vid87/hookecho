@@ -19,14 +19,23 @@ creation.
   device's real texture cap.
 - **Default viewer:** Radar, National Overview, and linked four-pane Analysis use
   the same map controls as the browser and desktop. Use the bottom **Controls**
-  drawer for locations, NEXRAD source and elevation, and loop settings. Toggle
+  drawer for **Find a location** and **Settings**. Radar source and elevation are
+  under **Radar detail**. Loop settings are under **Playback**. Toggle
   **SPC** and choose **Day 1**, **Day 2**, or **Day 3** beside it.
 - **Optional workbench:** the alternate build retains the phone-specific layout and
   Compose shelf. See [workbench build options](../docs/technical-reference.md#optional-full-workbench).
 
+## Native viewer preview
+
+<img src="../docs/shots/android/map.jpg" alt="Native Android radar showing the Moore archive" width="250">
+<img src="../docs/shots/android/more.jpg" alt="Controls drawer in the native Android app" width="250">
+
+These captures show the May 20, 2013 KTLX archive in the current app on a Pixel 7
+emulator. [Watch the native replay](../site/public/showcase/android-current.mp4).
+
 ## Build locally
 
-[See the native Android gallery](../docs/technical-reference.md#native-android-captures) for historical APK captures of the radar, layer controls, and alerts.
+The [device release checks](../docs/device-release-checks.md) cover the current native interface and alert integrations.
 
 Prerequisites:
 
@@ -91,9 +100,9 @@ a Gradle `preBuild` hook deletes anything in that directory that is not `libhook
 
 ## First run
 
-The app opens in live Radar. Choose **Controls → Location** to use the phone's
-location, choose Home, or enter a town or ZIP code. Manage named places under
-**Custom locations**. Use **Warnings** to read the affected area, timing, and
+The app opens in live Radar. Choose **Controls → Find a location** to use the phone's
+location, choose a saved place, or enter a U.S. street address, town, or ZIP code.
+Use **Save** or **Save place** to keep a location and **Edit** to manage it. Use **Warnings** to read the affected area, timing, and
 official bulletin. See the [user guide](../docs/GUIDE.md) for map and playback controls.
 
 Background alerting is opt-in from Settings. When it is on, a foreground service polls

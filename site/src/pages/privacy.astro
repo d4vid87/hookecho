@@ -51,6 +51,14 @@ import Base from "../layouts/Base.astro";
         notification permission may leave the record until one of those conditions applies.
       </p>
 
+      <h2>Location searches in the radar app</h2>
+      <p>
+        In the radar viewer, HookEcho sends numbered U.S. street addresses to the U.S. Census
+        Geocoder and city, ZIP, and other place searches to OpenStreetMap Nominatim. The app's
+        lookup routes avoid shared caching. Census estimates coordinates along the street segment, so address matches are labeled approximate. Named places are
+        stored on your device unless you opt into notification delivery for a saved place.
+      </p>
+
       <h2>This website</h2>
       <p>These services may receive requests when you use the website:</p>
       <ul>
@@ -66,8 +74,7 @@ import Base from "../layouts/Base.astro";
           <strong>radar.weather.gov</strong> serves the NWS radar stills and loops used as fallbacks.
         </li>
         <li>
-          <strong>raw.githubusercontent.com</strong> — the screenshots, served from our repository
-          on feature and comparison pages at a fixed tag so later changes cannot replace them.
+          <strong>raw.githubusercontent.com</strong> serves the public GitHub release or replay metadata and some assets linked from this site.
         </li>
         <li>
           <strong>api.github.com</strong> — release information and the live roadmap. Public,
@@ -86,7 +93,7 @@ import Base from "../layouts/Base.astro";
         </li>
       </ul>
       <p>
-        When you submit an address, city or ZIP code, our location service forwards your search to
+        When you submit an address, city or ZIP code in the forecast search on hookecho.io, the website forwards your search to
         OpenStreetMap’s Nominatim geocoder. Search responses can be cached for an hour. Selecting a
         matching radar station code skips the geocoder. If you allow <strong>Locate me</strong>,
         the site rounds your coordinates to two decimal places and uses that point to request an

@@ -4,7 +4,7 @@
 #   ./scripts/shots/shoot.sh archive     # the historic-event set — reproducible any day
 #   ./scripts/shots/shoot.sh live        # needs real weather; run ./shoot.sh scout first
 #   ./scripts/shots/shoot.sh scout       # which radar has storms right now?
-#   ./scripts/shots/shoot.sh check       # README <-> docs/shots cross-reference + size budget
+#   ./scripts/shots/shoot.sh check       # current gallery links and capture settings
 #   ./scripts/shots/shoot.sh android     # the phone set, on a device over adb
 #   ./scripts/shots/shoot.sh android-still   # …without re-shooting its loop
 #   ./scripts/shots/shoot.sh hero        # the animated hero loop
@@ -656,18 +656,15 @@ scout() {
 
 check() {
   local fail=0
-  # Every referenced file exists, and every file is referenced — an orphan shot is a shot nobody
-  # noticed going stale.
+  local pages=("$REPO/README.md" "$REPO/docs/INTERFACE.md" "$REPO/docs/technical-reference.md")
+  # Old captures are retained for reproducibility. The public guides use the shared website media.
+  if grep -nE '(^|[("[:space:]])(docs/)?shots/[^[:space:]")]+\.(jpg|gif)' "${pages[@]}"; then
+    echo "Use current site/public media in the product guides."
+    fail=1
+  fi
   while read -r f; do
-    [ -f "$REPO/docs/$f" ] || { echo "MISSING: $f (referenced by documentation)"; fail=1; }
-    # The phone set lives a directory down and was outside this cross-reference until it was
-    # scripted — which is how it went a whole release cycle showing chrome that no longer existed.
-  done < <(grep -ho 'shots/\(mobile/\)\?[a-z0-9]*\.\(jpg\|gif\)' "$REPO/README.md" "$REPO/docs/technical-reference.md" | sort -u)
-  for f in "$OUT"/*.jpg "$OUT"/*.gif "$OUT"/mobile/*.jpg "$OUT"/mobile/*.gif; do
-    [ -e "$f" ] || continue
-    grep -qF "$(basename "$f")" "$REPO/README.md" "$REPO/docs/technical-reference.md" \
-      || { echo "ORPHAN: $(basename "$f") is not in the README or technical reference"; fail=1; }
-  done
+    [ -s "$REPO/$f" ] || { echo "MISSING: $f (referenced by documentation)"; fail=1; }
+  done < <(grep -hoE 'site/public/(shots|showcase)/[a-zA-Z0-9/_-]+\.(jpg|webp|png|gif|mp4|webm)' "${pages[@]}" | sort -u)
   for f in "$OUT"/*.jpg; do
     [ -e "$f" ] || continue
     kb=$(( $(stat -c%s "$f") / 1024 ))

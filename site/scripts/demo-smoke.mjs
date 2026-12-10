@@ -40,7 +40,9 @@ try {
   for (const [label, poster] of [
     ["Radar controls", "hookecho-radar-controls.webp"], ["Warnings", "hookecho-warning.webp"],
     ["MRMS national radar", "hookecho-national.webp"], ["Storm Prediction Center", "hookecho-spc-outlook.webp"],
-    ["Linked Analysis", "hookecho-analysis.webp"], ["Saved places", "hookecho-mobile.webp"],
+    ["Linked Analysis", "hookecho-analysis.webp"], ["Find a location", "hookecho-mobile-location.webp"],
+    ["Display settings", "hookecho-controls-display.webp"],
+    ["Radar playback", "hookecho-controls-playback.webp"],
   ]) {
     const choice = desktop.locator("[data-feature-showcase]").getByRole("button", { name: new RegExp(label) });
     await choice.click();
@@ -48,9 +50,12 @@ try {
     assert.ok((await desktop.locator('[data-feature-image]').getAttribute("src")).includes(poster));
     await desktop.locator('[data-feature-image]').evaluate(image => image.decode());
   }
-  const phone = desktop.locator('.phone-capture img');
+  const phone = desktop.locator('.guided-media.phone');
   await phone.scrollIntoViewIfNeeded();
-  await phone.evaluate(image => image.decode());
+  await phone.locator('.guided-frame img').evaluate(image => image.decode());
+  await desktop.waitForFunction(() => document.querySelector('.phone .guided-frame video')?.currentTime > 0);
+  await phone.locator('[data-action="toggle"]').click();
+  assert.ok(await phone.locator('.guided-frame video').evaluate(video => video.paused));
   assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
   await desktop.close();
 

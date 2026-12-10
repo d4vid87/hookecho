@@ -1,23 +1,14 @@
 node_modules/
 dist/
 .astro/
-# Copied source screenshots stay ignored; optimized site-only assets are committed here.
+# Commit current screenshot assets. Ignore generated legacy captures.
 public/shots/*
-!public/shots/radar-mode-20261111.webp
-!public/shots/analyst-mode-20261111.webp
-!public/shots/reflectivity-640.webp
-!public/shots/reflectivity-1280.webp
 !public/shots/stormdesk-wide-800.webp
 !public/shots/stormdesk-wide-1600.webp
 !public/shots/stormdesk-dashboard-800.webp
 !public/shots/stormdesk-dashboard-1200.webp
 !public/shots/stormdesk-social.jpg
 !public/shots/stormdesk-hero.gif
-!public/shots/hookecho-poster.webp
-!public/shots/map-margin.webp
-!public/shots/station-inspector.webp
-!public/shots/radar-mode-20260923.webp
-!public/shots/analyst-mode-20260923.webp
 !public/shots/hookecho-android.gif
 !public/shots/hookecho-android.webp
 !public/shots/stormdesk-android.gif
@@ -29,3 +20,11 @@ public/shots/*
 !public/shots/hookecho-national.webp
 !public/shots/hookecho-spc-outlook.webp
 !public/shots/hookecho-warning.webp
+!public/shots/hookecho-controls-display.webp
+!public/shots/hookecho-controls-playback.webp
+!public/shots/hookecho-playback-running.webp
+!public/shots/hookecho-playback-paused.webp
+!public/shots/hookecho-mobile-location.webp
+!public/shots/hookecho-controls-settings.webp
+!public/shots/hookecho-home-radius.webp
+!public/shots/hookecho-home-radius-settings.webp

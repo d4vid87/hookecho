@@ -2,7 +2,7 @@
 title: "Hello, HookEcho"
 description: "A free, open-source weather radar app that talks straight to the public NOAA feeds — why it exists, and who it's for."
 date: 2026-08-26
-image: /shots/reflectivity.jpg?v=20261204
+image: /shots/hookecho-radar.webp?v=20261209
 ---
 
 Every radar app on your phone is somebody's business model. The data underneath
@@ -13,8 +13,7 @@ a look at where you've been.
 
 HookEcho is what happens when you cut all of that out. It's a radar viewer that
 talks to the NOAA and National Weather Service feeds directly, from your own
-machine. No account. No subscription. No telemetry. It's MIT-licensed, and the
-source is all there.
+machine. No account. No subscription. No telemetry. The source is available under GPL 3.0.
 
 ## Weather radar for everyone
 
@@ -31,14 +30,7 @@ setup: one question, and it answers that one itself if you let it use your
 location. If all you want is to know whether the rain is going to reach you
 before you get home, you are already done.
 
-Go looking, and underneath is the full thing: Level 2 volumes at every tilt,
-velocity with dealiasing and storm-relative motion, the dual-pol products,
-cross-sections, a 3D volume you can orbit, the national MRMS mosaic, HRRR and
-NAM model fields, Skew-T soundings with the severe composite parameters, warning
-verification scored against the storm reports that actually came in, and an
-archive that reaches back to **June 1991**.
-
-Same app. Same map. You just have to want it.
+Open **Controls → Analysis** for four linked panes, Level II elevations, dual-polarization products, and additional storm tools. **National Overview** shows the MRMS mosaic and current warnings. **SPC** adds a Day 1–3 outlook, and past scans are available from the NOAA archive back to June 1991.
 
 ## What it runs on
 
@@ -48,13 +40,7 @@ WebAssembly on live data with nothing to install. Try it at
 
 ## Where the data comes from
 
-NEXRAD Level 2 and Level 3 from the radar network. MRMS for the national mosaic
-and the gridded products. HRRR, NAM and RAP for the model layers. The NWS for
-warnings, forecasts and storm reports. The University of Wyoming's archive for
-the real balloon soundings.
-
-All public, all free, all fetched by your machine rather than by a server in the
-middle that gets to see what you're looking at.
+NEXRAD Level II and III supply local radar. MRMS supplies the national mosaic and gridded products. The NWS provides warnings and SPC supplies convective outlooks. The app renders the radar on your device. Its browser build uses a weather proxy where upstream requests require it.
 
 ## Start here
 

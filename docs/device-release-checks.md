@@ -26,12 +26,16 @@ Then check these flows on the phone:
 
 - Open radar, pan/zoom, play through the full loop, and switch stations while
   offline. The previous scan must keep its original station label until replaced.
-- Open and close the Controls drawer. Verify radar sites, Custom locations,
-  elevation, radar source, and playback settings remain usable.
+- Open and close the Controls drawer. Verify radar sites, Find a location,
+  elevation, radar source, and playback settings remain usable. Save a place,
+  set it as Home, and check that Back returns from its editor to location search.
 - Switch among Radar, National Overview, and four-pane Analysis. Pan, zoom, play,
   and step linked scans. Check that station changes reach all four panes.
-- Turn on SPC and choose Day 1, Day 2, and Day 3 on a narrow screen. Toggle it off
-  and back on to verify the last selected day returns.
+- Turn on SPC and choose Day 1, Day 2, and Day 3 on a narrow screen. Verify the checkmark follows the selected day. Toggle SPC
+  off and back on to verify the last selected day returns.
+- Check that the playback button shows a green triangle while playing and amber
+  pause bars while paused. Choose a different basemap and palette under **Settings
+  → Display**, then reset the palette to **Default** and verify the legend.
 - Open a dated replay and use Go live to return to the current scan.
 - Change the system language to German and tap a warning notification and widget.
   The destination must be the saved point; restore the original language afterward.

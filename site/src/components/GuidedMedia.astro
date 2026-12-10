@@ -15,24 +15,24 @@ const { src, poster, alt, cues, eager = false, phone = false } = Astro.props;
   <div class="guided-frame">
     <img src={poster} alt={alt} loading={eager ? "eager" : "lazy"} decoding="async" />
     <video muted loop playsinline preload="none" aria-hidden="true">
-      <source data-src={`${src}.webm?v=20261204`} type="video/webm" />
-      <source data-src={`${src}.mp4?v=20261204`} type="video/mp4" />
+      <source data-src={`${src}.webm?v=20261209`} type="video/webm" />
+      <source data-src={`${src}.mp4?v=20261209`} type="video/mp4" />
     </video>
-    <p class="guided-callout" aria-hidden="true">{cues[0]?.text}</p>
+    <p class="guided-callout" hidden={!cues.length} aria-hidden="true">{cues[0]?.text}</p>
   </div>
   <div class="guided-controls">
     <button type="button" data-action="toggle">Pause</button>
     <button type="button" data-action="replay">Replay</button>
     <button type="button" data-action="enlarge">Enlarge</button>
   </div>
-  <ol class="guided-steps" aria-label="What this demonstration shows">
+  <ol class="guided-steps" hidden={!cues.length} aria-label="What this demonstration shows">
     {cues.map((cue, index) => <li data-cue={index}>{cue.text}</li>)}
   </ol>
   <dialog aria-label="Enlarged weather demonstration">
     <button type="button" class="dialog-close" data-action="close">Close</button>
     <video muted loop playsinline controls poster={poster} aria-label={alt}>
-      <source data-src={`${src}.webm?v=20261204`} type="video/webm" />
-      <source data-src={`${src}.mp4?v=20261204`} type="video/mp4" />
+      <source data-src={`${src}.webm?v=20261209`} type="video/webm" />
+      <source data-src={`${src}.mp4?v=20261209`} type="video/mp4" />
     </video>
   </dialog>
 </figure>

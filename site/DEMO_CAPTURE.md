@@ -1,23 +1,22 @@
-# HookEcho media capture · December 4, 2026
+# HookEcho media capture · December 9, 2026
 
-The Station Inspector images use the December 4 release candidate and the May 20, 2013 KTLX archive. The desktop captures show the station navigation and the local tools beside an archived Map Margin bulletin in a 1600 × 1000 viewport. The phone menu was captured separately at 430 × 932 in the browser and in the native Android emulator. The native layers image shows the Weather & map overlays submenu.
+The current UI captures come from the HookEcho lightweight viewer. Archive labels identify the weather date. The capture date identifies the viewer and when the screenshot or recording was made.
 
-The other scenes retain their original capture provenance. The core replay uses source revision `1293f9d4`, the earlier Map Margin and Android release images use `1470839a`, and the December 4 desktop tour combines the Station Inspector capture with the existing MRMS, SPC, layout, four-tilt and radar stills.
+## Web
 
-## Scenes and provenance
+- The desktop Radar, Controls, Display, Playback, warning details and linked Analysis captures use KTLX scans from May 20, 2013. Analysis shows reflectivity, velocity, correlation coefficient and differential reflectivity. The warning is from the Iowa Environmental Mesonet archive.
+- The National Overview and SPC screenshots show live MRMS and operational SPC data available at capture time on December 9, 2026. The outlook picker displays the Day 1–3 choices and the selected day.
+- The Home radius stills use an example saved place at the center of Chickasha, Oklahoma, with a 20-mile radius.
+- The 12 educational case JPGs come from the archive links in the site's education manifest. Each capture was checked for the expected radar station, UTC archive date and displayed product before encoding. They also serve as the rotating replay-card images.
+- The mobile recording used a 390 × 844 CSS viewport with 2× capture sampling and was encoded to 640 × 1386. It shows six archived frames before opening Controls and location search. The location still is a separate mobile-browser capture.
+- The 1600 × 1000 captioned Moore video shows nine KTLX Level II frames between 20:03:56 and 20:38:00 UTC at two frames per second. The four-product recording uses six verified linked scans from the same period. The Velocity clip uses six archive scans from 20:16:43 to 20:38:00 UTC. The CC and ZDR clips are crops from the corresponding linked panes. The 1440 × 900, 12-second tour opens National Overview and SPC on the capture date, walks through the current Controls, Display, and Playback screens, then shows the linked archive loop.
 
-- Radar playback, four-product analysis and four tilts use archived KTLX scans from the May 20, 2013 Moore, Oklahoma event. Historical warning polygons follow the archive time.
-- The scientific gallery includes the Tuscaloosa (April 27, 2011), El Reno (May 31, 2013), Mayfield (December 11, 2021), and Hurricane Ian (September 28, 2022) archives. Each caption identifies its event.
-- The twelve radar lesson cards show the station and UTC date for the archive linked from each lesson.
-- The national view, MRMS, SPC and model captures show conditions or source availability at capture time on December 4, 2026. The regional mosaic and storm attributes show the KDGX radar area in Mississippi.
-- The map-overlay screenshot shows tornado and severe thunderstorm warning outlines over the Moore archive. Map Margin shows an issued and expired tornado warning from the Iowa Environmental Mesonet archive. The Alerts guide draws illustrative boundaries over a separate capture of the same scan with operational alerts hidden.
-- `phone-current` media and `docs/shots/mobile` show the archived Moore storm through the current mobile web interface.
-- `android-current` media, `docs/shots/android`, and the Fastlane phone screenshots show Radar Focus, Station Inspector, and Map Margin in the native app over the same Moore archive. They were recorded in an Android 15 / API 35 Pixel 7 emulator, using debug-signed x86_64 APKs with release-optimized Rust 1.98.0 code. The 1080 × 2400 captures were cropped to the 1080 × 2208 app area and resized to 540 × 1104 for stills and movies, or 420 × 859 for the GIF and poster.
+## Native Android
 
-## Outputs
+The Android press images and replay show the May 20, 2013 KTLX archive in the app installed on an Android 15 / API 35 Pixel 7 emulator. The capture used a debug-signed x86_64 APK from app revision `56ad4faf`. Radar, Display, Warnings, and Controls were captured from the installed app. The Android bars were cropped from the 1080 × 2400 emulator display to preserve the 1080 × 2208 app area. The 540 × 1104 video shows ten consecutive scans from 3:21 to 3:59 p.m. CDT. The press poster uses 420 × 859.
 
-`scripts/shots/capture-web-showcase.cjs` stages the web scenes. `scripts/shots/encode-web-showcase.sh` encodes the website videos, posters, and GitHub GIFs. The GIFs of the single-site radar follow the 8 FPS cadence and hold the newest scan for two seconds. The guided replay uses its original half-second steps to match the captions. Full frames preserve the controls and show the recorded radar scans.
+## Website outputs
 
-The website build copies the shared JPGs and hero GIF from `docs/shots`. Optimized WebP posters, responsive images, mobile movies and showcase assets are refreshed alongside those source images. `encode-mobile-showcase.sh` and `encode-android-showcase.sh` keep the mobile-browser and native Android media separate. Existing media aliases remain available with current images for incoming links. Press links point to the same GitHub gallery used by the README.
+The site serves the optimized `public/shots/hookecho-*.webp` files, the `public/showcase` recordings and posters, and the `public/education` case JPEGs directly. The build no longer copies screenshots from GitHub documentation into the public gallery. The press kit and user guides point to current assets. The original website designs are retained. The 20 design study images and five Directions previews were recaptured with fresh radar examples. The separate StormDesk imagery and project logos remain in their original pages.
 
-All screenshots and animations are recorded examples. The event date identifies the weather in a replay. The capture date identifies when the interface was recorded.
+These stills and videos show how to use the viewer. Open live radar for current conditions.

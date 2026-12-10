@@ -11,6 +11,9 @@
   provides the volume's available elevations. Level III provides fast base scans.
 - National Overview combines MRMS, active tornado and severe thunderstorm warning
   polygons, and surface analysis. Analysis links four products in place and time.
+- Find a location searches U.S. addresses, towns, and ZIP codes and manages saved places.
+- Controls → Settings groups Playback, Display, Radar detail, and Warning preferences.
+  Display includes basemaps, radar palettes, radar opacity, and Reduce motion.
 - The NOAA NEXRAD archive goes back to June 1991.
 
 ## Docs
