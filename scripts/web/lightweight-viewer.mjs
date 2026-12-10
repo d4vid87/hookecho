@@ -109,17 +109,24 @@ try {
           return {status: 200, contentType: 'application/xml', body: '<ListBucketResult/>'};
         },
       });
-      const tap = (x, y) => phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
       const afterPaint = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      const click = async name => {
-        if (phone) {
-          // Read the final target after the anchored sheet measures and moves to fit its contents.
-          await targetPoint(page, name);
-          await new Promise(resolve => setTimeout(resolve, 150));
-        }
-        const {x, y} = await targetPoint(page, name);
-        await tap(x, y);
+      const tap = async (x, y) => {
+        await (phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
         await afterPaint();
+      };
+      const click = async name => {
+        let point = await targetPoint(page, name);
+        // A new dialog page can report its controls before the centered layout settles.
+        await new Promise(resolve => setTimeout(resolve, 150));
+        let stable = 0;
+        for (let sample = 0; sample < 16 && stable < 2; sample++) {
+          await afterPaint();
+          const next = await targetPoint(page, name);
+          stable = Math.hypot(next.x - point.x, next.y - point.y) < 0.5 ? stable + 1 : 0;
+          point = next;
+        }
+        assert.equal(stable, 2, `${name} did not settle before input`);
+        await tap(point.x, point.y);
       };
       const where = async (fn, ...args) => page.waitForFunction(fn, {timeout: 30000}, ...args);
       const drawer = async open => {
@@ -140,10 +147,31 @@ try {
       };
       const mode = async name => {
         await drawer(true);
+        // Keep a fresh trace across mode changes so pane 0 does not use an earlier layout.
+        await page.evaluate(() => { globalThis.__hookechoMapTrace.frames.length = 0; });
         await click(name);
         await where(() => !globalThis.__hookechoUiTargets.controls['Local radar']);
       };
-      const tapMap = async coords => { const {x, y} = await mapPoint(page, coords); await tap(x, y); };
+      const waitForNationalCamera = () => where(() => {
+        const pane = readTestScene()?.workspace.panes[0];
+        const frame = globalThis.__hookechoMapTrace?.frames.findLast(frame => frame[1] === 0);
+        if (pane?.show_radar !== false || !frame) return false;
+        const [, , , zoom, worldX, worldY] = frame;
+        const lon = worldX * 360 - 180;
+        const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * worldY))) * 180 / Math.PI;
+        return Math.abs(pane.zoom - zoom) < 0.001 && Math.abs(pane.lon - lon) < 0.001
+          && Math.abs(pane.lat - lat) < 0.001;
+      });
+      const tapMap = async coords => {
+        if (!phone) {
+          // Let the map pick up hover after the pointer leaves the floating controls.
+          const point = await mapPoint(page, coords);
+          await page.mouse.move(point.x, point.y);
+        }
+        await afterPaint();
+        const {x, y} = await mapPoint(page, coords);
+        await tap(x, y);
+      };
       const selectSite = async (site, panes) => {
         const before = radarRequests.length;
         const requested = page.waitForRequest(request => {
@@ -164,6 +192,7 @@ try {
       await page.goto(url.href, {waitUntil: 'domcontentloaded'});
       await targetPoint(page, 'Open weather alerts');
       await targetPoint(page, 'Show velocity');
+      await targetPoint(page, 'Tornado Warning for your location');
       assert.equal(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Local radar'])), false);
       await click('Open weather alerts');
       await targetPoint(page, 'Close alert panel');
@@ -320,6 +349,7 @@ try {
       });
       console.log('national MRMS has surface analysis and starts with outlooks off');
       // Pick a point inside the synthetic warning, well away from any radar marker.
+      await waitForNationalCamera();
       await tapMap([-92.4, 40.1]);
       await where(() => {
         const view = readTestScene()?.workspace;
@@ -335,11 +365,7 @@ try {
         await selectSite('KTLX', 4);
         console.log('Analysis map marker switches all four linked radars');
         await mode('National Overview');
-        await where(() => {
-          const pane = readTestScene()?.workspace.panes[0];
-          const lastMap = globalThis.__hookechoMapTrace?.frames.findLast(frame => frame[1] === 0);
-          return pane?.show_radar === false && lastMap && Math.abs(lastMap[3] - pane.zoom) < 0.01;
-        });
+        await waitForNationalCamera();
         await selectSite('KFWS', 1);
         console.log('national map marker opens the selected live radar');
       }
