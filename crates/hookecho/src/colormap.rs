@@ -576,7 +576,7 @@ mod tests {
                 let table = builtin_alt(name).unwrap_or_else(|| panic!("{name} must parse"));
                 assert!(table.stops.len() > 1 && table.stops.iter().all(|stop| stop.value.is_finite()));
                 assert!(bake_lut(&table, moment.value_range(), None)[8..]
-                    .chunks_exact(4).any(|color| color[3] > 0), "{name} must color radar values");
+                    .as_chunks::<4>().0.iter().any(|color| color[3] > 0), "{name} must color radar values");
             }
         }
 
