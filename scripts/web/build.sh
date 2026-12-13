@@ -122,6 +122,9 @@ cp "$root/target/piper/web/en_US-amy-medium.onnx.json" "$voice_dir/en_US-amy-med
 chunks="$(find "$voice_dir" -name 'model.part-*' -printf '%f\n' | sort | jq -R . | jq -sc .)"
 jq -n --argjson chunks "$chunks" '{voice:"en_US-amy-medium", chunks:$chunks}' > "$voice_dir/manifest.json"
 
+# Inline the shared appliance check so it runs before any full-viewer preloads.
+# sed's r command silently ignores missing files.
+test -s web/family-hub.js || { echo "build.sh: missing web/family-hub.js" >&2; exit 1; }
 # web/index.html is generated (gitignored); web/index.src.html is the committed source. Generating
 # it rather than sed-ing in place keeps `git status` clean across builds.
 sed \
@@ -134,6 +137,7 @@ sed \
   -e "s#amy-bootstrap\.js#dist/amy-bootstrap-$amy_bootstrap_hash.js#g" \
   -e "s#feed-fetch\.js#dist/feed-fetch-$feed_fetch_hash.js#g" \
   -e "s#web-push\.js#dist/web-push-$web_push_hash.js#g" \
+  -e '/__FAMILY_HUB__/r web/family-hub.js' \
   -e "s#__FONT_URLS__#$font_urls#" \
   web/index.src.html > web/index.html
 
@@ -296,6 +300,7 @@ cp web/lite/app.js "web/dist/lite-app-$lite_app_hash.js"
 # Generated like web/index.html: the committed source keeps plain names, the deployed copy names
 # the hashed glue and the hashed page script.
 sed -e "s#/dist/lite\.js#/dist/lite-$lite_glue_hash.js#g" \
+  -e '/__FAMILY_HUB__/r web/family-hub.js' \
   -e "s#\./app\.js#/dist/lite-app-$lite_app_hash.js#g" \
   web/lite/index.src.html > web/lite/index.html
 

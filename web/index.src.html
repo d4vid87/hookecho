@@ -9,15 +9,27 @@
     <meta name="theme-color" content="#101014" />
     <link rel="icon" href="/icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
-    <!-- The wasm is the critical path and it is megabytes: start it in parallel with the module
-         graph rather than after it. Without these the browser discovers the wasm only once it has
-         parsed and executed the glue, which serializes two large downloads for no reason. -->
-    <link rel="modulepreload" href="./dist/hookecho.js?boot=2" />
-    <link rel="preload" href="./dist/hookecho_bg.wasm" as="fetch" type="application/wasm" crossorigin />
-    <!-- The first two hosts the app talks to once it is up: basemap tiles, and the live radar
-         chunk bucket (the only radar host it reaches cross-origin — volumes go via /proxy). -->
-    <link rel="preconnect" href="https://basemap.nationalmap.gov" crossorigin />
-    <link rel="preconnect" href="https://unidata-nexrad-level2-chunks.s3.amazonaws.com" crossorigin />
+    <!-- Keep the preload scanner from fetching the full engine on a Family Hub.
+         A renderer crash kills the page before its JS error handlers can recover. -->
+    <template id="engine-hints">
+      <link rel="modulepreload" href="./dist/hookecho.js?boot=2" />
+      <link rel="preload" href="./dist/hookecho_bg.wasm" as="fetch" type="application/wasm" crossorigin />
+      <link rel="preconnect" href="https://basemap.nationalmap.gov" crossorigin />
+      <link rel="preconnect" href="https://unidata-nexrad-level2-chunks.s3.amazonaws.com" crossorigin />
+    </template>
+    <script>
+      // __FAMILY_HUB__
+      const familyHub = window.hookechoFamilyHub;
+      const startFull = !familyHub || new URLSearchParams(location.search).get("full") === "1";
+      if (startFull) {
+        document.head.appendChild(document.getElementById("engine-hints").content);
+        keepFamilyHubAwake();
+      } else {
+        // Keep the fragment local. Lite handles live station links and explains
+        // when a shared scene or archive requires the full viewer.
+        location.replace("/lite/" + location.search + location.hash);
+      }
+    </script>
     <style>
       html, body { margin: 0; height: 100%; background: #101014; overflow: hidden; }
       canvas { display: block; width: 100%; height: 100%; }
@@ -93,7 +105,7 @@
       globalThis.__fontUrls = __FONT_URLS__;
     </script>
     <script>
-      globalThis.__geo = fetch("/geo.json").then((r) => r.text()).catch(() => null);
+      if (startFull) globalThis.__geo = fetch("/geo.json").then((r) => r.text()).catch(() => null);
     </script>
     <!-- The app shell offline, and an installable app on Android/desktop Chromium. Registered
          after load so the worker's install never competes with the wasm for bandwidth, and
@@ -105,7 +117,7 @@
         if (e.key === "Escape" && !document.getElementById("place-push").open) e.preventDefault();
         if (e.key === " " && e.target?.id === "hookecho") e.preventDefault();
       }, { capture: true });
-      if ("serviceWorker" in navigator) {
+      if (startFull && "serviceWorker" in navigator) {
         addEventListener("load", () => {
           navigator.serviceWorker.register("/sw.js").catch((e) => console.warn("sw:", e));
         });
@@ -134,151 +146,128 @@
       import "./amy-bootstrap.js";
     </script>
     <script type="module">
-      const boot = document.getElementById("boot");
-      let stage = "loading scripts";
+      // Navigation can be slow. Never start the full engine while waiting for Lite.
+      if (startFull) {
+        const boot = document.getElementById("boot");
+        let stage = "loading scripts";
 
-      try {
-      const { feedFetch } = await import("./feed-fetch.js");
-      globalThis.fetch = feedFetch(globalThis.fetch.bind(globalThis), location.origin);
-      // A previous Pages fallback cached HTML at an immutable JS URL. Use a fresh cache key.
-      const { default: init, start } = await import("./dist/hookecho.js?boot=2");
-      const { makeBridge } = await import("./decode-bridge.js");
-      // Compile the wasm once and share the compiled module with the decode worker. A
-      // `WebAssembly.Module` is structured-cloneable, so the worker gets a second *instance* —
-      // its own heap, its own thread — without a second download or a second compile.
-      //
-      // Radar and GOES decoding can freeze the map thread; the worker also handles vector tiles.
-      // See web/decode-worker.js and crates/wxdata/src/wasm_worker.rs.
-      const glueUrl = new URL("./dist/hookecho.js?boot=2", import.meta.url).href;
-      const wasmUrl = new URL("./dist/hookecho_bg.wasm", import.meta.url).href;
-      const familyHub = /Family Hub/i.test(navigator.userAgent);
-      if (familyHub) {
-        let wakeLock;
-        let requestingWakeLock = false;
-        const keepScreenAwake = async () => {
-          if (document.visibilityState !== "visible" || wakeLock || requestingWakeLock) return;
-          if (!navigator.wakeLock?.request) {
-            console.warn("Family Hub browser does not support screen wake lock");
-            return;
-          }
-          requestingWakeLock = true;
+        try {
+          const { feedFetch } = await import("./feed-fetch.js");
+          globalThis.fetch = feedFetch(globalThis.fetch.bind(globalThis), location.origin);
+          // A previous Pages fallback cached HTML at an immutable JS URL. Use a fresh cache key.
+          const { default: init, start } = await import("./dist/hookecho.js?boot=2");
+          const { makeBridge } = await import("./decode-bridge.js");
+          // Compile the wasm once and share the compiled module with the decode worker. A
+          // `WebAssembly.Module` is structured-cloneable, so the worker gets a second *instance* —
+          // its own heap, its own thread — without a second download or a second compile.
+          //
+          // Radar and GOES decoding can freeze the map thread; the worker also handles vector tiles.
+          // See web/decode-worker.js and crates/wxdata/src/wasm_worker.rs.
+          const glueUrl = new URL("./dist/hookecho.js?boot=2", import.meta.url).href;
+          const wasmUrl = new URL("./dist/hookecho_bg.wasm", import.meta.url).href;
+          stage = "loading radar engine";
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 60000);
+          let module;
           try {
-            const lock = await navigator.wakeLock.request("screen");
-            wakeLock = lock;
-            lock.addEventListener("release", () => {
-              if (wakeLock === lock) wakeLock = null;
-            });
-          } catch (error) {
-            console.warn("Family Hub screen wake lock was denied", error);
+            const response = await fetch(wasmUrl, { signal: controller.signal });
+            if (!response.ok) throw new Error(`Radar engine download: HTTP ${response.status}`);
+            if (WebAssembly.compileStreaming) {
+              try {
+                module = await WebAssembly.compileStreaming(response);
+              } catch (error) {
+                // Some embedded browsers reject streaming compilation even when the wasm is valid.
+                console.warn("Streaming compilation failed; retrying with buffered wasm", error);
+                const retry = await fetch(wasmUrl, { signal: controller.signal });
+                if (!retry.ok) throw new Error(`Radar engine download: HTTP ${retry.status}`);
+                module = await WebAssembly.compile(await retry.arrayBuffer());
+              }
+            } else {
+              module = await WebAssembly.compile(await response.arrayBuffer());
+            }
           } finally {
-            requestingWakeLock = false;
+            clearTimeout(timeout);
           }
-        };
-        document.addEventListener("visibilitychange", keepScreenAwake);
-        void keepScreenAwake();
-      }
-      stage = "loading radar engine";
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 60000);
-      let module;
-      try {
-        const response = await fetch(wasmUrl, { signal: controller.signal });
-        if (!response.ok) throw new Error(`Radar engine download: HTTP ${response.status}`);
-        if (WebAssembly.compileStreaming) {
-          try {
-            module = await WebAssembly.compileStreaming(response);
-          } catch (error) {
-            // Some embedded browsers reject streaming compilation even when the wasm is valid.
-            console.warn("Streaming compilation failed; retrying with buffered wasm", error);
-            const retry = await fetch(wasmUrl, { signal: controller.signal });
-            if (!retry.ok) throw new Error(`Radar engine download: HTTP ${retry.status}`);
-            module = await WebAssembly.compile(await retry.arrayBuffer());
+
+          // Job ids, transfers and worker-death handling all live in decode-bridge.js, which takes
+          // the spawn as a callback so its failure path can be tested without a browser.
+          globalThis.__hookechoCreateExportWorker = () => {
+            const worker = new Worker(new URL("./decode-worker.js?v=radar-fields", import.meta.url), { type: "module" });
+            worker.postMessage({ module, glue: glueUrl });
+            return worker;
+          };
+          const startDecodeWorker = () => {
+            globalThis.__decodeVolume = makeBridge({
+              spawnWorker: () => {
+                const w = new Worker(new URL("./decode-worker.js?v=radar-fields", import.meta.url), { type: "module" });
+                w.postMessage({ module, glue: glueUrl });
+                return w;
+              },
+            });
+          };
+          // The worker creates a second wasm heap. Let the Family Hub finish GPU setup first; the
+          // first decode can use the existing inline fallback without losing radar functionality.
+          if (!familyHub) startDecodeWorker();
+
+          // A dead map is indistinguishable from a slow one on a blank canvas, and the two ways it
+          // dies after a good start are a lost GPU context (driver reset, tab starved of VRAM, laptop
+          // waking) and a Rust panic unwinding out of the animation frame. Both leave the last frame
+          // painted forever otherwise. Say so, in the same box the loader used.
+          const dead = (msg) => {
+            const el = boot.isConnected ? boot : document.body.appendChild(boot);
+            el.textContent = msg;
+            const retry = document.createElement("button");
+            retry.textContent = "Reload HookEcho";
+            retry.onclick = () => location.reload();
+            el.appendChild(retry);
+          };
+          // A GPU loss or wasm panic leaves the last frame painted but inert. Retry once, then
+          // offer a manual reload instead of entering a loop if the same failure persists.
+          const recover = (message) => {
+            // Throttle in the URL, not sessionStorage — WebKit blocks storage in third-party
+            // iframes, and a throttle that fails open is a reload loop. One reload per navigation.
+            const url = new URL(location.href);
+            if (url.searchParams.has("relaunched")) {
+              dead(message);
+              return;
+            }
+            url.searchParams.append("relaunched", "1");
+            location.href = url.href;
+          };
+          addEventListener("hookecho-device-lost", () => recover("Graphics device lost — reload HookEcho."));
+          document.getElementById("hookecho").addEventListener("webglcontextlost", (e) => {
+            e.preventDefault();
+            recover("Graphics context lost — reload the page.");
+          });
+          addEventListener("error", (e) => {
+            if (String(e.message || "").includes("unreachable")) recover("HookEcho stopped: " + e.message);
+          });
+
+          // The module is already compiled above — hand it over rather than fetching the wasm twice.
+          stage = "initializing radar engine";
+          await init({ module_or_path: module });
+          stage = "starting graphics";
+          await start("hookecho");
+          if (familyHub) startDecodeWorker();
+          boot.remove();
+          // A recovery reload leaves ?relaunched in the URL, which is our one retry spent. 60s of
+          // healthy running earns it back.
+          if (new URL(location.href).searchParams.has("relaunched")) {
+            setTimeout(() => {
+              const u = new URL(location.href);
+              u.searchParams.delete("relaunched");
+              history.replaceState(null, "", u);
+            }, 60000);
           }
-        } else {
-          module = await WebAssembly.compile(await response.arrayBuffer());
+        } catch (e) {
+          const reason = String(e?.message || e).split("\n")[0].slice(0, 180);
+          boot.textContent = `HookEcho couldn't start (${stage}). ${reason}`;
+          const retry = document.createElement("button");
+          retry.textContent = "Retry";
+          retry.onclick = () => location.reload();
+          boot.appendChild(retry);
+          console.error(e);
         }
-      } finally {
-        clearTimeout(timeout);
-      }
-
-      // Job ids, transfers and worker-death handling all live in decode-bridge.js, which takes
-      // the spawn as a callback so its failure path can be tested without a browser.
-      globalThis.__hookechoCreateExportWorker = () => {
-        const worker = new Worker(new URL("./decode-worker.js?v=radar-fields", import.meta.url), { type: "module" });
-        worker.postMessage({ module, glue: glueUrl });
-        return worker;
-      };
-      const startDecodeWorker = () => {
-        globalThis.__decodeVolume = makeBridge({
-          spawnWorker: () => {
-            const w = new Worker(new URL("./decode-worker.js?v=radar-fields", import.meta.url), { type: "module" });
-            w.postMessage({ module, glue: glueUrl });
-            return w;
-          },
-        });
-      };
-      // The worker creates a second wasm heap. Let the Family Hub finish GPU setup first; the
-      // first decode can use the existing inline fallback without losing radar functionality.
-      if (!familyHub) startDecodeWorker();
-
-      // A dead map is indistinguishable from a slow one on a blank canvas, and the two ways it
-      // dies after a good start are a lost GPU context (driver reset, tab starved of VRAM, laptop
-      // waking) and a Rust panic unwinding out of the animation frame. Both leave the last frame
-      // painted forever otherwise. Say so, in the same box the loader used.
-      const dead = (msg) => {
-        const el = boot.isConnected ? boot : document.body.appendChild(boot);
-        el.textContent = msg;
-        const retry = document.createElement("button");
-        retry.textContent = "Reload HookEcho";
-        retry.onclick = () => location.reload();
-        el.appendChild(retry);
-      };
-      // A GPU loss or wasm panic leaves the last frame painted but inert. Retry once, then
-      // offer a manual reload instead of entering a loop if the same failure persists.
-      const recover = (message) => {
-        // Throttle in the URL, not sessionStorage — WebKit blocks storage in third-party
-        // iframes, and a throttle that fails open is a reload loop. One reload per navigation.
-        const url = new URL(location.href);
-        if (url.searchParams.has("relaunched")) {
-          dead(message);
-          return;
-        }
-        url.searchParams.append("relaunched", "1");
-        location.href = url.href;
-      };
-      addEventListener("hookecho-device-lost", () => recover("Graphics device lost — reload HookEcho."));
-      document.getElementById("hookecho").addEventListener("webglcontextlost", (e) => {
-        e.preventDefault();
-        recover("Graphics context lost — reload the page.");
-      });
-      addEventListener("error", (e) => {
-        if (String(e.message || "").includes("unreachable")) recover("HookEcho stopped: " + e.message);
-      });
-
-        // The module is already compiled above — hand it over rather than fetching the wasm twice.
-        stage = "initializing radar engine";
-        await init({ module_or_path: module });
-        stage = "starting graphics";
-        await start("hookecho");
-        if (familyHub) startDecodeWorker();
-        boot.remove();
-        // A recovery reload leaves ?relaunched in the URL, which is our one retry spent. 60s of
-        // healthy running earns it back.
-        if (new URL(location.href).searchParams.has("relaunched")) {
-          setTimeout(() => {
-            const u = new URL(location.href);
-            u.searchParams.delete("relaunched");
-            history.replaceState(null, "", u);
-          }, 60000);
-        }
-      } catch (e) {
-        const reason = String(e?.message || e).split("\n")[0].slice(0, 180);
-        boot.textContent = `HookEcho couldn't start (${stage}). ${reason}`;
-        const retry = document.createElement("button");
-        retry.textContent = "Retry";
-        retry.onclick = () => location.reload();
-        boot.appendChild(retry);
-        console.error(e);
       }
     </script>
   </body>

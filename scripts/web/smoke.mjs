@@ -9,6 +9,7 @@
 // ponytail: no test framework, no screenshot diffing — this answers one question, "does it
 // boot", and the golden-image test already covers what the pipeline draws.
 import puppeteer from "puppeteer";
+import { checkFamilyHub } from "./family-hub.mjs";
 
 const args = process.argv.slice(2);
 // Only meaningful against a deployed origin, where `/proxy/` is real and volumes actually arrive.
@@ -36,7 +37,7 @@ const browser = await puppeteer.launch({
   ],
 });
 const page = await browser.newPage();
-if (familyHub) {
+async function emulateFamilyHub(page) {
   await page.setUserAgent("Mozilla/5.0 (Linux; Tizen; SAMSUNG Family Hub 11) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/1.0 Chrome/130.0.6723.116 Mobile Safari/537.36");
   await page.evaluateOnNewDocument(() => {
     globalThis.__testWakeRequests = 0;
@@ -57,6 +58,22 @@ if (familyHub) {
   page.on("request", (request) => {
     if (request.url().includes("/voice/amy-medium")) errors.push("Family Hub fetched the voice model during radar startup");
   });
+}
+const target = new URL(url);
+if (familyHub) {
+  const lite = await browser.newPage();
+  lite.on("pageerror", e => errors.push(`Family Hub Lite: ${e.message}`));
+  try {
+    await emulateFamilyHub(lite);
+    await checkFamilyHub(lite, url);
+  } catch (e) {
+    errors.push(`Family Hub Lite: ${e.message}`);
+  } finally {
+    await lite.close();
+  }
+  // Keep the existing full WebGL2 and wake-lock checks on the explicit opt-in.
+  await emulateFamilyHub(page);
+  target.searchParams.set("full", "1");
 }
 if (webgl) {
   // Exercise the fallback used by browsers without WebGPU, including uniform alignment rules.
@@ -109,7 +126,7 @@ try {
   // `domcontentloaded`, not `load`: the boot script is a module with top-level await, so `load`
   // does not fire until the app has already started — waiting for it would fold the entire boot
   // into `goto` and leave the budget below measuring nothing.
-  await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  await page.goto(target.href, { waitUntil: "domcontentloaded", timeout: 60_000 });
   // index.html removes #boot only once init() and start() have both resolved; if start throws it
   // rewrites the overlay instead, so this waits for the one unambiguous success signal.
   await page.waitForFunction(() => !document.getElementById("boot"), { timeout: 90_000 });

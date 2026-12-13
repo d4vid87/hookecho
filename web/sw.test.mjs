@@ -251,3 +251,16 @@ test('push notification clicks use the official bulletin query, with offline nav
   assert.deepEqual(windows, ['https://app.test/?bulletin=urn%3Aoid%3A1.2']);
   assert.equal(w.intercepts('https://app.test/?bulletin=urn%3Aoid%3A1.2'), true);
 });
+
+test('updating an existing Family Hub worker does not re-download the full viewer', async () => {
+  for (const [ua, expected] of [
+    ['Tizen 6.0; SAMSUNG Family Hub 9.0', []],
+    ['Android; SamsungBrowser/26.0', ['/', '/dist/hookecho-12345678.js?boot=2']],
+  ]) {
+    const downloads = [];
+    const w = worker(async path => { downloads.push(path); return page(); });
+    w.context.self.navigator = { userAgent: ua };
+    await w.install();
+    assert.deepEqual(downloads, expected);
+  }
+});

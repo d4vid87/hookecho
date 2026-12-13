@@ -17,13 +17,16 @@ const ALERTS =
   "/proxy/api.weather.gov/alerts/active?status=actual&event=" +
   encodeURIComponent("Tornado Warning,Severe Thunderstorm Warning,Flash Flood Warning");
 const WARN_MS = 90000;
-const FRAMES = 6; // scans in the loop, ~15 minutes of weather
+// Lite caches a full RGBA raster per scan, plus two canvases and the projection tables.
+const familyHub = globalThis.hookechoFamilyHub;
+const FRAMES = familyHub ? 3 : 6;
 const FRAME_MS = 125;
 const DWELL_MS = 2000; // total time on the newest scan before wrapping
 const REFRESH_MS = 120000;
 // The CPU paints every pixel of every frame, so the canvas is capped well below a modern desktop
 // window. Full screen makes the map bigger up to this, then stops growing.
 const MAX_CANVAS = 1400;
+const HUB_PIXELS = 1024 * 1024;
 // Zoom range: 5 is most of the country, 12 is a few neighbourhoods. The radar itself runs out at
 // about 300 km, so anything wider than 6 is mostly basemap.
 const MIN_ZOOM = 5;
@@ -35,7 +38,7 @@ const params = new URLSearchParams(location.search);
 // Hero mode: the site embeds this page as the backdrop of its landing hero, so the chrome goes
 // away and the page stops touching the parent's history. The radar itself is unchanged — it is
 // the real, current scan, which is the whole point of using it as artwork.
-const hero = params.get("hero") === "1";
+const hero = params.get("hero") === "1" || (familyHub && params.has("embed"));
 
 const state = {
   site: null, // { id, city, state, lat, lon }
@@ -70,8 +73,16 @@ const latToY = (lat, z) => {
 // --- Chrome -----------------------------------------------------------------------------------
 
 function canvasSize() {
-  const w = Math.min(el("map").clientWidth, MAX_CANVAS);
-  const h = Math.min(el("map").clientHeight, MAX_CANVAS);
+  const { clientWidth: width, clientHeight: height } = el("map");
+  if (familyHub) {
+    // Scale the entire view together so tiles, radar and warnings stay registered
+    // on a portrait screen without rasterizing a full-resolution frame per scan.
+    const scale = Math.max(1, width / MAX_CANVAS, height / MAX_CANVAS, Math.sqrt(width * height / HUB_PIXELS));
+    el("view").style.transform = `scale(${scale})`;
+    return [Math.max(1, Math.floor(width / scale)), Math.max(1, Math.floor(height / scale))];
+  }
+  const w = Math.min(width, MAX_CANVAS);
+  const h = Math.min(height, MAX_CANVAS);
   // ponytail: devicePixelRatio is ignored. The whole point of this page is the machine that
   // struggles; a retina-resolution CPU raster is four times the work for a nicer-looking loop.
   return [Math.max(w, 1), Math.max(h, 1)];
@@ -193,6 +204,7 @@ function setZoom(z) {
 function permalink() {
   if (hero) return; // an iframe rewriting its own URL is noise nobody can see
   const u = new URL(location.href);
+  if (familyHub) u.hash = ""; // station, zoom and product now live in the permalink
   u.searchParams.set("site", state.site.id);
   u.searchParams.set("prod", state.product);
   u.searchParams.set("zoom", String(state.zoom));
@@ -470,6 +482,35 @@ const haversine = (a, b) => {
   return 12742 * Math.asin(Math.sqrt(s));
 };
 
+// HookEcho's homepage and station pages link to /#goto=SITE,lon,lat,zoom[,product].
+// Keep coordinates in the fragment and never silently substitute live scans for an archive.
+function readFamilyHubLink(sites) {
+  if (params.has("bulletin") || params.has("obs-output")) return false;
+  if (!location.hash) return true;
+  const target = new URLSearchParams(location.hash.slice(1)).get("goto");
+  if (!target) return false;
+  const fields = target.split(",").map(value => value.trim());
+  const site = fields[0].toUpperCase();
+  if (!sites.some(s => s.id === site)) return false;
+  if (fields.length !== 1 && fields.length !== 4 &&
+      !(fields.length === 5 && /^(REF|VEL)$/i.test(fields[4]))) return false;
+  params.set("site", site);
+  state.zoom = clampZoom(Number(fields[3]) || 8);
+  state.product = fields[4]?.toUpperCase() === "VEL" ? "vel" : "ref";
+  return true;
+}
+
+function showViewerChoice() {
+  const full = new URL("/", location.origin);
+  full.search = location.search;
+  full.searchParams.set("full", "1");
+  full.hash = location.hash;
+  el("open-full").href = full.href;
+  el("viewer-choice").hidden = false;
+  el("bar").hidden = true;
+  el("map").hidden = true;
+}
+
 async function pickSite(sites) {
   const wanted = (params.get("site") || "").toUpperCase();
   const named = sites.find((s) => s.id === wanted);
@@ -505,6 +546,10 @@ function fillPicker(sites) {
 
 async function main() {
   const sites = await fetch("./sites.json").then((r) => r.json());
+  if (familyHub && !readFamilyHubLink(sites)) {
+    showViewerChoice();
+    return;
+  }
   allSites = sites;
   fillPicker(sites);
 
@@ -524,6 +569,12 @@ async function main() {
   for (const p of ["ref", "vel"]) el(p).setAttribute("aria-pressed", String(state.product === p));
   applyView();
   permalink();
+  // Expanding the homepage iframe can resize it even while the first scans load.
+  addEventListener("resize", () => {
+    applyView();
+    if (ctx) viewer.render(ctx, state.frame);
+    drawWarnings();
+  });
   await Promise.all([loadLoop(), loadWarnings()]);
 
   if (hero) {
@@ -578,11 +629,6 @@ async function main() {
     schedulePlayback();
     el("play").textContent = state.playing ? "Pause" : "Play";
     el("play").setAttribute("aria-pressed", String(state.playing));
-  });
-  addEventListener("resize", () => {
-    applyView();
-    if (ctx) viewer.render(ctx, state.frame);
-    drawWarnings();
   });
 
   heroRefreshers();

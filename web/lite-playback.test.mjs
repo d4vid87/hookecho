@@ -132,3 +132,16 @@ test("Lite paints at the scan cadence, holds the newest scan, and retains decode
   assert.equal(drawn.at(-1), 9, "the new source opens on its newest scan");
   assert.match(label.textContent, /2\/2$/);
 });
+
+test("a fridge downloads only the three newest scans and ordinary Lite keeps its six", async () => {
+  const keys = Array.from({ length: 8 }, (_, n) => "FWS_N0B_2026_12_04_10_00_0" + n);
+  for (const fridge of [true, false]) {
+    const context = vm.createContext({
+      URLSearchParams, location: { search: "" }, hookechoFamilyHub: fridge,
+      fetch: async () => ({ ok: true, text: async () => keys.map(k => `<Key>${k}</Key>`).join("") }),
+    });
+    vm.runInContext(appWithoutBoot, context);
+    const listed = await vm.runInContext('state.site = { id: "KFWS" }; listKeys()', context);
+    assert.deepEqual([...listed], keys.slice(fridge ? -3 : -6));
+  }
+});

@@ -72,9 +72,15 @@ Then check these flows on the phone:
 
 On the actual refrigerator browser, record the full model and browser version:
 
-- Open `app.hookecho.io`, load the saved radar, and run playback for 30 minutes.
-- Pan and zoom, switch stations, and test Radar, National Overview, four-pane Analysis, and the SPC day picker.
-- Interrupt and restore Wi-Fi; verify recovery and honest scan-age/station labels.
+- With the previous viewer installed, visit `app.hookecho.io` and confirm it opens
+  `/lite/`. Repeat in a fresh tab and check the embedded radar on `hookecho.io`.
+  Confirm no full radar WASM or decode worker downloads during the update.
+- Run the three-scan loop for 30 minutes. Switch stations, zoom, change between
+  reflectivity and velocity, then reload and confirm the selected station.
+- Check that an archive link offers a choice before loading the full app.
+  On devices that support it, test the full viewer separately at `/?full=1`,
+  including National Overview, four-pane Analysis and the SPC day picker.
+- Interrupt and restore Wi-Fi. Verify recovery and check station and scan times.
 - Leave the app visible past the appliance's normal sleep interval. Verify the
   screen remains awake where the browser/appliance permits it. Record any device
   setting needed; a mocked wake-lock API is not evidence that the appliance stays on.

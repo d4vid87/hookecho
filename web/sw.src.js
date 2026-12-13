@@ -147,6 +147,9 @@ self.addEventListener("install", (e) => {
   // The new worker takes over on the next navigation, not this one — the running page is already
   // wired to the glue it booted with, and swapping the wasm underneath it would break it.
   e.waitUntil((async () => {
+    // A previously installed worker can update during a Lite navigation, even
+    // though Lite never registers one. Avoid caching the full engine on fridges.
+    if (/\bFamily[ _-]*Hub\b/i.test(self.navigator?.userAgent)) return;
     const cache = await caches.open(CACHE);
     try {
       await cache.addAll(SHELL);

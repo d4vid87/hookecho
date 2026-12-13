@@ -17,6 +17,17 @@ order: 8
 For an old event, not every radar, product or time is available. CC and ZDR are
 not present in volumes recorded before that radar's dual-polarization upgrade.
 
+## Samsung Family Hub shows “Renderer process has crashed”
+
+Close the crashed tab and open [HookEcho Lite](https://app.hookecho.io/lite/)
+in a fresh tab. Bookmark the page after choosing your radar station.
+
+Browsers that identify themselves as Family Hub open Lite automatically.
+The loop uses up to three scans and needs an internet connection. You can
+switch stations, zoom, and choose reflectivity or velocity. For archived scans
+and advanced views, open the link on a phone or computer. The
+[full viewer](https://app.hookecho.io/?full=1) may crash on the fridge.
+
 ## The browser app is blank or slow
 
 Reload the page and try a current browser. To reduce radar work, use local **Radar** and a shorter window or fewer frames under **Controls → Settings → Playback**. If the viewer still cannot run on your device, try [HookEcho Lite](https://app.hookecho.io/lite/).

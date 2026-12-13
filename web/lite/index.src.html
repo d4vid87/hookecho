@@ -13,6 +13,9 @@
     <link rel="preconnect" href="https://unidata-nexrad-level3.s3.amazonaws.com" crossorigin />
     <style>
       :root { color-scheme: dark; }
+      [hidden] { display: none !important; }
+      #viewer-choice { margin: 20vh auto; padding: 24px; max-width: 30em; font-size: 18px; }
+      #viewer-choice a { display: block; padding: 12px 0; }
       html, body { margin: 0; height: 100%; background: #101014; color: #e6e6ee;
         font: 14px system-ui, sans-serif; }
       /* The canvases are capped below the window on a big screen (a CPU raster of a 4K canvas is
@@ -55,6 +58,12 @@
     </style>
   </head>
   <body>
+    <main id="viewer-choice" hidden>
+      <h1>HookEcho Lite</h1>
+      <p>This link needs the full viewer, which may crash on this fridge.</p>
+      <a href="/lite/">View live radar in Lite</a>
+      <a id="open-full">Try this link in the full viewer</a>
+    </main>
     <div id="bar">
       <select id="site" aria-label="Radar site"></select>
       <button id="ref" type="button" aria-pressed="true">Reflectivity</button>
@@ -89,6 +98,8 @@
     <!-- The wasm glue is content-hashed by scripts/web/build.sh, which rewrites this line when it
          generates index.html from this file. app.js imports whatever it names. -->
     <script>
+      // __FAMILY_HUB__
+      if (!new URLSearchParams(location.search).has("embed")) keepFamilyHubAwake();
       globalThis.__liteGlue = "/dist/lite.js";
     </script>
     <script type="module" src="./app.js"></script>
