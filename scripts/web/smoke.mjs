@@ -9,7 +9,7 @@
 // ponytail: no test framework, no screenshot diffing — this answers one question, "does it
 // boot", and the golden-image test already covers what the pipeline draws.
 import puppeteer from "puppeteer";
-import { checkExplicitLite, checkEmbeddedRadar, checkFamilyHubZoom } from "./family-hub.mjs";
+import { checkExplicitLite, checkEmbeddedRadar, checkFamilyHubZoom, checkRF27Bookmark } from "./family-hub.mjs";
 
 const args = process.argv.slice(2);
 // Only meaningful against a deployed origin, where `/proxy/` is real and volumes actually arrive.
@@ -67,6 +67,7 @@ if (familyHub) {
     await emulateFamilyHub(host);
     await checkExplicitLite(host, url);
     await checkEmbeddedRadar(host, url);
+    await checkRF27Bookmark(host, url);
   } catch (e) {
     errors.push(`Family Hub: ${e.message}`);
   } finally {

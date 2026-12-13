@@ -2,6 +2,58 @@
 // embedded radar URLs must start the full WebGL viewer (see smoke.mjs).
 import assert from "node:assert/strict";
 import { fixtureRadar } from "./fixtures/radar.mjs";
+import { installUiTargets, targetPoint } from "./fixtures/ui.mjs";
+
+// All browser measurements agree on the panel height even with navigation
+// covering its lower edge. The dedicated bookmark also works with a generic UA.
+export async function checkRF27Bookmark(page, base) {
+  await page.setUserAgent("Mozilla/5.0 (Linux; Android) SamsungBrowser/19.0 Chrome/108.0 Mobile");
+  await page.setViewport({ width: 720, height: 1280, hasTouch: true });
+  await installUiTargets(page);
+  const radar = new URL("/?hub=rf27#goto=KFWS,-97.3031,32.5731,8", base);
+  await page.goto(radar.href, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => !document.getElementById("boot") &&
+    document.getElementById("hookecho")?.height > 0, { timeout: 60000 });
+  assert(await page.evaluate(() => {
+    const canvas = document.getElementById("hookecho");
+    return window.hookechoFamilyHub && document.documentElement.dataset.screenWake === "held"
+      && canvas.width === 720 && canvas.height >= 1000 && canvas.height <= 1060;
+  }), "RF27 must leave space for the appliance browser bars");
+  // The analyst build has a different toolbar. Check the actual button on
+  // the public radar viewer, where the reported clipping occurred.
+  if (await page.evaluate(() => !!__hookechoUiTargets.controls["Map controls"])) {
+    const { x, y } = await targetPoint(page, "Map controls");
+    assert(y < 1060, "Controls must be above the browser bar");
+    await page.touchscreen.tap(x, y);
+    await targetPoint(page, "Local radar");
+  }
+  console.log("RF27 full viewer fits above the browser bars");
+}
+
+// Browser bars on the older fridge can shrink the visible page without changing
+// the layout viewport. Both the display and eframe's input surface must resize.
+async function checkVisibleHeight(page) {
+  const original = page.viewport();
+  await page.setViewport({ ...original, width: 720, height: 1280 });
+  const fits = height => page.waitForFunction(expected => {
+    const canvas = document.getElementById("hookecho");
+    return canvas.getBoundingClientRect().height === expected && canvas.height === expected;
+  }, { timeout: 10000 }, height);
+  await fits(1280);
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, "height", { configurable: true, value: 1090 });
+    visualViewport.dispatchEvent(new Event("resize"));
+  });
+  await fits(1090);
+  await page.evaluate(() => {
+    delete visualViewport.height;
+    window.dispatchEvent(new Event("pageshow"));
+  });
+  await fits(1280);
+  await page.setViewport(original);
+  await fits(original.height);
+  console.log("Family Hub canvas follows the visible height and recovers after resume");
+}
 
 // Exercise the portrait map even on the static CI server where feeds are offline.
 export async function checkFamilyHubZoom(page) {
@@ -43,6 +95,7 @@ export async function checkFamilyHubZoom(page) {
   } finally {
     await session.detach();
   }
+  await checkVisibleHeight(page);
 }
 
 export async function checkExplicitLite(page, base) {

@@ -23,6 +23,11 @@ Open [full radar for Family Hub](https://app.hookecho.io/?hub=1) in the
 fridge browser and bookmark it. This link also works if the browser does
 not identify itself as a Family Hub. Close old radar tabs first.
 
+If the browser covers the bottom toolbar on a **Samsung RF27CG5900SR**,
+bookmark [full radar for the RF27](https://app.hookecho.io/?hub=rf27).
+This keeps **Controls**, **Velocity**, and **Map & colors** above the
+browser buttons even if the fridge reports the full screen height.
+
 The full viewer uses WebGL 2, keeps up to four live scans in memory, and
 limits rendering to 30 frames per second on Family Hub. The playback
 window may shrink for large scans. Your saved playback settings stay intact.

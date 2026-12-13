@@ -60,6 +60,12 @@ test("only the top-level fridge or explicit hub bookmark owns the screen lock", 
   assert.equal(screen({ua}).attempts(), 0);
   assert.equal(screen({ua: "Tizen SmartTV"}).attempts(), 0);
   assert.equal(screen({ua, search: "?hub=1"}).attempts(), 1);
+  const older = screen({ua, search: "?hub=rf27"});
+  assert.equal(older.attempts(), 1);
+  assert.equal(older.window.hookechoRF27, true);
+  assert.equal(screen({ua: "SAMSUNG RF27CG5900SR"}).window.hookechoRF27, true);
+  assert.equal(screen({ua: "RF90F29EECRAA"}).window.hookechoRF27, false);
+  assert.equal(screen({ua, search: "?hub=1"}).window.hookechoRF27, false);
 });
 
 test("visible lock loss recovers unattended and suspend/resume never stacks locks", async () => {

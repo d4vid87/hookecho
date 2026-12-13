@@ -26,7 +26,12 @@
     </script>
     <style>
       html, body { margin: 0; height: 100%; background: #101014; overflow: hidden; }
-      canvas { display: block; width: 100%; height: 100%; }
+      #hookecho {
+        display: block; width: 100%; height: 100%;
+        height: min(100%, 100dvh);
+        max-height: var(--visible-height, 100%);
+        max-height: calc(var(--visible-height, 100%) - env(safe-area-inset-bottom, 0px));
+      }
       #boot {
         position: absolute; inset: 0; display: grid; place-content: center;
         color: #8a8a95; font: 14px system-ui, sans-serif; text-align: center;
@@ -64,6 +69,41 @@
   </head>
   <body>
     <canvas id="hookecho"></canvas>
+    <script>
+      // eframe anchors the toolbar to the canvas bottom. Resize the CSS box so
+      // the WebGL backing store and touch coordinates follow the same viewport.
+      (function fitRadar() {
+        const canvas = document.getElementById("hookecho");
+        const viewport = window.visualViewport;
+        let scheduled = false;
+        function fit() {
+          scheduled = false;
+          let height = window.innerHeight;
+          if (viewport && viewport.height > 0 && Math.abs((viewport.scale || 1) - 1) < 0.01) {
+            height = Math.min(height, viewport.height);
+          }
+          // Allow for RF27 firmware that counts both browser bars in every height
+          // reading. The usable portrait area is roughly 1.5 times the width.
+          // Keep the full display in installed apps, fullscreen and embedded maps.
+          if (window.hookechoRF27 && window.top === window && !document.fullscreenElement
+              && matchMedia("(display-mode: browser) and (orientation: portrait)").matches) {
+            height = Math.min(height, window.innerWidth * 1.45);
+          }
+          if (height > 0) canvas.style.setProperty("--visible-height", Math.floor(height) + "px");
+        }
+        function scheduleFit() {
+          if (scheduled) return;
+          scheduled = true;
+          requestAnimationFrame(fit);
+        }
+        fit();
+        viewport?.addEventListener("resize", scheduleFit);
+        window.addEventListener("resize", scheduleFit);
+        window.addEventListener("pageshow", scheduleFit);
+        document.addEventListener("fullscreenchange", scheduleFit);
+        document.addEventListener("visibilitychange", scheduleFit);
+      })();
+    </script>
     <div id="boot">Loading HookEcho…</div>
     <div id="install-prompt" role="region" aria-label="Install HookEcho">
       <button id="install" type="button">Install HookEcho</button>

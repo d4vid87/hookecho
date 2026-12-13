@@ -1,7 +1,9 @@
 // Shared by the main site and both viewers. Tizen and SamsungBrowser alone also
 // match TVs and phones. A bookmark can opt in on firmware with a generic UA.
-window.hookechoFamilyHub = /\bFamily[ _-]*Hub\b|\bRF(?:27CG5900SR|90F29EECR)(?:AA)?\b/i.test(navigator.userAgent)
-  || new URLSearchParams(location.search).get("hub") === "1";
+const hubProfile = new URLSearchParams(location.search).get("hub");
+window.hookechoRF27 = hubProfile === "rf27" || /\bRF27CG5900SR(?:AA)?\b/i.test(navigator.userAgent);
+window.hookechoFamilyHub = window.hookechoRF27 || hubProfile === "1"
+  || /\bFamily[ _-]*Hub\b|\bRF90F29EECR(?:AA)?\b/i.test(navigator.userAgent);
 
 (function keepFamilyHubAwake() {
   // The visible top-level page owns the lock, including when it hosts the radar iframe.
