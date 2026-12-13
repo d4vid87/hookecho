@@ -17430,7 +17430,10 @@ impl HookEchoApp {
             | self.pane_vtiles[idx].set_details(map_details)
             | self.pane_vtiles[idx].set_theme(self.settings.theme)
             | self.pane_vtiles[idx].set_simplified(
-                self.settings.map_quality == crate::settings::MapQuality::Performance
+                // Keep one mesh style on Family Hub so adaptive quality changes during a
+                // pinch don't invalidate the tile cache and queue another round of meshing.
+                crate::family_hub()
+                || self.settings.map_quality == crate::settings::MapQuality::Performance
                 || (self.settings.map_quality == crate::settings::MapQuality::Auto && self.adaptive.reduced));
         let is_raster = pane_style.is_raster();
         let map_input = ui.input(|i| i.pointer.interact_pos())
@@ -18250,7 +18253,7 @@ impl HookEchoApp {
         // is a few inches across. +1 is 4×, still sharper than the panel resolves.
         // A metered link drops to +0: the deeper level is a sharpness nicety, and it costs four
         // tile downloads for every one.
-        let bias_cap = if crate::platform::is_metered() {
+        let bias_cap = if crate::family_hub() || crate::platform::is_metered() {
             0.0
         } else {
             1.0
@@ -28299,7 +28302,8 @@ impl eframe::App for HookEchoApp {
             // Ask for `@2x` tiles where the provider serves them: same tile count, twice the
             // pixels, labels drawn for the density instead of magnified. Off on a metered link —
             // a double-resolution tile is roughly double the bytes.
-            clear_tiles |= self.tiles.set_retina(ctx.pixels_per_point() > 1.0 && !crate::platform::is_metered());
+            clear_tiles |= self.tiles.set_retina(ctx.pixels_per_point() > 1.0
+                && !crate::family_hub() && !crate::platform::is_metered());
             if self.settings.link_satellite_times {
                 let leader = &mut self.views[self.active.min(n - 1)];
                 if leader.basemap.timed() { leader.satellite.bind_source(leader.basemap.slug()); }

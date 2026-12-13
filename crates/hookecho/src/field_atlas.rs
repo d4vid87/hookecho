@@ -248,6 +248,20 @@ fn simplify_contour(points: Vec<Pos2>, tolerance: f32) -> Vec<Pos2> {
     result
 }
 
+// An entire island or clipped run can fit inside one stroke. In particular, the
+// normal closed-ring simplifier preserves *every* source point if fewer than three
+// corners survive. At continental scale thousands of those outlines can become
+// hundreds of thousands of vertices for the same few screen pixels.
+fn compact_alert_mark(points: &[Pos2], stroke: Stroke) -> Option<Shape> {
+    let bounds = Rect::from_points(points);
+    let side = stroke.width.clamp(1.0, 2.0);
+    if bounds.width().max(bounds.height()) > side {
+        return None;
+    }
+    Some(Shape::rect_filled(Rect::from_center_size(bounds.center(), egui::Vec2::splat(side)),
+        0.0, stroke.color))
+}
+
 /// Join only contiguous clipped edges. Passing separate paths to egui keeps gaps open at
 /// the viewport, the globe horizon, and removed county seams.
 fn contour_paths(
@@ -258,12 +272,24 @@ fn contour_paths(
     tolerance: f32,
     mut accents: Option<WarningAccents<'_>>,
 ) {
+    // Retain the original paths, picks and warning accents. Only simplify the
+    // painted overview on Family Hub, never the local storm-scale view.
+    let overview = crate::family_hub() && tolerance > 0.0;
     let mut finish = |points: &mut Vec<Pos2>| {
         if points.len() < 2 { return; }
+        if overview && accents.is_none() {
+            if let Some(mark) = compact_alert_mark(points, stroke) {
+                shapes.push(mark);
+                points.clear();
+                return;
+            }
+        }
         // The last edge already returns to the first vertex. Egui's open stroker bevels
         // sharp turns; its closed stroker can extend an acute miter far outside the polygon.
         let path = simplify_contour(std::mem::take(points), tolerance);
-        if let Some(halo) = halo { halo.fade(&path, stroke, shapes); }
+        if !overview {
+            if let Some(halo) = halo { halo.fade(&path, stroke, shapes); }
+        }
         if let Some(casing) = casing { shapes.push(Shape::line(path.clone(), casing)); }
         if let Some(accents) = &mut accents {
             accents.pulse.push(Shape::line(path.clone(), accents.glow));
@@ -898,6 +924,9 @@ impl Cache {
             selected_warning: selected_warning.map(|(id, issued)| (id.to_owned(), issued)),
         };
         if self.panes.get(&pane).is_none_or(|p| p.key != key) {
+            // No frame reuses this screen-space mesh once the camera moves. Drop it
+            // before allocating its replacement on a memory-constrained display.
+            if crate::family_hub() { self.panes.remove(&pane); }
             let built = self.build(ui.ctx(), key);
             self.panes.insert(pane, built);
         }
@@ -1043,6 +1072,22 @@ mod tests {
         draw(&mut cache, 2, cam, 0);
         assert_eq!(cache.panes.len(), 1, "old pane generation evicted");
         assert!(!std::sync::Arc::ptr_eq(&mesh, &cache.panes[&0].mesh));
+    }
+
+    #[test]
+    fn family_hub_tiny_contours_keep_their_location_and_color_at_constant_cost() {
+        let stroke = Stroke::new(3.0, Color32::RED);
+        let mut ring: Vec<_> = (0..1000).map(|i| {
+            let a = i as f32 * std::f32::consts::TAU / 1000.0;
+            egui::pos2(30.0 + a.cos() * 0.4, 12.0 + a.sin() * 0.4)
+        }).collect();
+        ring.push(ring[0]);
+        let Some(Shape::Rect(mark)) = compact_alert_mark(&ring, stroke) else { panic!("missing mark") };
+        assert_eq!(mark.fill, stroke.color);
+        assert_eq!(mark.rect.center(), egui::pos2(30.0, 12.0));
+        assert!(mark.rect.contains_rect(Rect::from_points(&ring)));
+        ring[10].x += 3.0;
+        assert!(compact_alert_mark(&ring, stroke).is_none());
     }
 
     #[test]

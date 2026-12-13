@@ -9,7 +9,7 @@
 // ponytail: no test framework, no screenshot diffing — this answers one question, "does it
 // boot", and the golden-image test already covers what the pipeline draws.
 import puppeteer from "puppeteer";
-import { checkExplicitLite, checkEmbeddedRadar } from "./family-hub.mjs";
+import { checkExplicitLite, checkEmbeddedRadar, checkFamilyHubZoom } from "./family-hub.mjs";
 
 const args = process.argv.slice(2);
 // Only meaningful against a deployed origin, where `/proxy/` is real and volumes actually arrive.
@@ -75,6 +75,9 @@ if (familyHub) {
   // A fridge must get the full engine on the normal public URL, with no opt-in.
   await emulateFamilyHub(page);
   await page.setViewport({ width: 1080, height: 1840, hasTouch: true });
+  // A station link starts both viewer builds on the map, past the first-run dialog.
+  target.hash ||= "goto=KTLX,-97.2778,35.3331,9";
+  await page.evaluateOnNewDocument(() => { globalThis.__hookechoMapTraceEnabled = true; });
 }
 if (webgl) {
   // Exercise the fallback used by browsers without WebGPU, including uniform alignment rules.
@@ -161,6 +164,7 @@ try {
     const resumed = await page.evaluate(() => globalThis.__testWakeRequests);
     if (resumed !== 3) errors.push(`Family Hub wake lock requests after resume: ${resumed}`);
     console.log("Family Hub opened full WebGL radar and recovered the screen lock");
+    await checkFamilyHubZoom(page);
   }
 
   if (expectLoop) {

@@ -10,7 +10,7 @@ order: 2
 
 The bottom toolbar shows icons above the labels for **Play** or **Pause**, **Rain**, **Velocity**, **MRMS**, and **SPC**. Tap **Places** to search or manage saved locations. **Controls → Settings** groups **Playback**, **Display**, and **Warning preferences**.
 
-**Source** and **Tilt** share one button just to the right of **Controls**. On live NEXRAD radar, choose **Auto**, **Level II**, or **Level III** under **Source**. Auto starts with Level III and switches to Level II as you zoom in and the volume becomes available. The map status shows the source of the displayed scan.
+**Source** and **Tilt** share one button just to the right of **Controls**. On live NEXRAD radar, choose **Auto**, **Level II**, or **Level III** under **Source**. Auto starts with Level III and switches to Level II as you zoom in and the volume becomes available. On Samsung Family Hub, Auto stays on Level III to limit memory use. You can still select Level II manually. The map status shows the source of the displayed scan.
 
 Under **Tilt**, tap an available elevation in the grid. Choose Level II for higher elevations or Level III to stay on base reflectivity and velocity. Archived radar uses recorded Level II scans.
 

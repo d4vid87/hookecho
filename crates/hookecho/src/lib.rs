@@ -330,6 +330,11 @@ fn family_hub() -> bool {
     })
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn family_hub() -> bool {
+    false
+}
+
 /// Web entry point, called from `web/index.html` with the id of a `<canvas>`.
 ///
 /// Same `HookEchoApp` as every other platform — eframe's `WebRunner` takes the identical creation

@@ -4,6 +4,12 @@ use super::lean_chrome::detail;
 
 const LEVEL2_DETAIL_ZOOM: f64 = 8.5;
 
+// A pending full-volume decode can outlive a pinch back to the regional view.
+// On Family Hub only load Level II when selected explicitly.
+fn auto_detail_zoom(zoom: f64, family_hub: bool) -> bool {
+    !family_hub && zoom >= LEVEL2_DETAIL_ZOOM
+}
+
 impl RadarDataLevel {
     fn live_base_product(self, moment: Moment, detail_zoom: bool, detailed_volume: bool) -> Option<Moment> {
         match self {
@@ -88,6 +94,7 @@ impl HookEchoApp {
             status.push_str(displayed.label());
         }
         detail::hint(ui, match level {
+            RadarDataLevel::Auto if crate::family_hub() => "Auto uses Level III on Family Hub. Select Level II for full scans.",
             RadarDataLevel::Auto => "Starts with Level III and loads Level II as you zoom in.",
             RadarDataLevel::LevelII => "Full scans with multiple elevations.",
             RadarDataLevel::LevelIII => "Quick updates at the lowest elevation.",
@@ -124,7 +131,7 @@ impl HookEchoApp {
             && pane.site.as_deref().is_some_and(wxdata::sites::is_nexrad)
             && matches!(pane.moment, Moment::Reflectivity | Moment::Velocity);
         let level = self.settings.radar_data_level;
-        let detail_zoom = pane.camera.zoom >= LEVEL2_DETAIL_ZOOM;
+        let detail_zoom = auto_detail_zoom(pane.camera.zoom, crate::family_hub());
         let detail = eligible && level == RadarDataLevel::Auto && detail_zoom;
         let detailed_volume = !site_changed && pane.preview_base_product.is_none() && pane.retained_station.is_none()
             && pane.volume.as_ref().is_some_and(|volume| !wxdata::level3::is_base_frame(&volume.name));
@@ -334,6 +341,19 @@ mod tests {
         assert!(view.timeline.frames_key.is_some());
         assert!(!view.timeline.following);
         assert!(!view.timeline.playing);
+    }
+
+    #[test]
+    fn family_hub_keeps_auto_stable_across_pinches_and_allows_explicit_full_scans() {
+        for zoom in [8.0, 9.5, 4.0, 10.0] {
+            let detail = auto_detail_zoom(zoom, true);
+            assert!(!detail);
+            assert_eq!(auto_detail_zoom(zoom, false), zoom >= LEVEL2_DETAIL_ZOOM);
+            for moment in [Moment::Reflectivity, Moment::Velocity] {
+                assert_eq!(RadarDataLevel::Auto.live_base_product(moment, detail, true), Some(moment));
+                assert_eq!(RadarDataLevel::LevelII.live_base_product(moment, detail, true), None);
+            }
+        }
     }
 
     #[test]

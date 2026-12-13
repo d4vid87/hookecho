@@ -2550,6 +2550,11 @@ fn vector_draw_instances(visible: &[VisibleTile], resident: impl Iterator<Item =
 
 /// Select resident geometry independently of the world copies in which it is drawn.
 pub(crate) fn vector_draw_tiles(visible: &[TileId], resident: impl Iterator<Item = TileId>) -> Vec<TileId> {
+    select_vector_tiles(visible, resident, crate::family_hub())
+}
+
+pub(crate) fn select_vector_tiles(visible: &[TileId], resident: impl Iterator<Item = TileId>,
+    family_hub: bool) -> Vec<TileId> {
     if visible.is_empty() {
         return Vec::new();
     }
@@ -2563,15 +2568,19 @@ pub(crate) fn vector_draw_tiles(visible: &[TileId], resident: impl Iterator<Item
         }
         // Select the nearest ancestor and cached descendants in the same pass.
         let mut parent: Option<TileId> = None;
+        let start = fallback.len();
         for &(rz, rx, ry) in &resident {
             if rz < z && (x >> (z - rz), y >> (z - rz)) == (rx, ry)
                 && parent.is_none_or(|p| rz > p.0) {
                 parent = Some((rz, rx, ry));
-            } else if rz > z && (rx >> (rz - z), ry >> (rz - z)) == (x, y) {
+            } else if rz > z && (!family_hub || rz - z == 1)
+                && (rx >> (rz - z), ry >> (rz - z)) == (x, y) {
                 fallback.push((rz, rx, ry));
             }
         }
         if let Some(parent) = parent {
+            // On a Family Hub a single backdrop replaces the entire stack of finer meshes.
+            if family_hub { fallback.truncate(start); }
             fallback.push(parent);
         }
     }
@@ -2663,6 +2672,20 @@ mod vector_fallback_tests {
         assert_eq!(vector_draw_tiles(&[child, sibling], [parent, child].into_iter()), vec![parent, child]);
         assert_eq!(vector_draw_tiles(&[child], [parent, child].into_iter()), vec![child]);
         assert!(vector_draw_tiles(&[child], [far].into_iter()).is_empty());
+    }
+
+    #[test]
+    fn family_hub_uses_one_parent_or_only_immediate_children_during_zoom_out() {
+        let target = (5, 6, 10);
+        let parent = (4, 3, 5);
+        let child = (6, 12, 20);
+        let deep = (7, 24, 40);
+        let select = |tiles: &[super::TileId]| super::select_vector_tiles(&[target], tiles.iter().copied(), true);
+        assert_eq!(select(&[deep, child, parent, (3, 1, 2)]), [parent]);
+        assert_eq!(select(&[parent, child, deep]), [parent]);
+        assert_eq!(select(&[deep, child]), [child]);
+        assert!(select(&[deep]).is_empty());
+        assert_eq!(select(&[deep, parent, target]), [target]);
     }
 
     #[test]

@@ -3,6 +3,48 @@
 import assert from "node:assert/strict";
 import { fixtureRadar } from "./fixtures/radar.mjs";
 
+// Exercise the portrait map even on the static CI server where feeds are offline.
+export async function checkFamilyHubZoom(page) {
+  const { width, height } = page.viewport();
+  // Start both fingers away from the analyst sidebars and the viewer's top/bottom bars.
+  const fingers = spread => [-1, 1].map((side, id) => ({
+    x: width / 2, y: height / 2 + side * spread, id: id + 1,
+  }));
+  await page.waitForFunction(() => globalThis.__hookechoMapTrace?.frames.length);
+  const session = await page.target().createCDPSession();
+  const touch = async (type, touchPoints) => {
+    await session.send("Input.dispatchTouchEvent", { type, touchPoints });
+    // A browser paint can precede the WASM map consuming an input event on SwiftShader.
+    const count = await page.evaluate(() => __hookechoMapTrace.frames.length);
+    await page.waitForFunction(n => __hookechoMapTrace.frames.length > n, { timeout: 15000 }, count);
+  };
+  const pinch = async (start, spreads) => {
+    await touch("touchStart", fingers(start).slice(0, 1));
+    await touch("touchStart", fingers(start));
+    for (const spread of spreads) await touch("touchMove", fingers(spread));
+    await touch("touchEnd", []);
+  };
+  try {
+    await session.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+    const zoom = () => page.evaluate(() => __hookechoMapTrace.frames.at(-1)[3]);
+    const initial = await zoom();
+    await pinch(260, [205, 150, 100, 55]);
+    await pinch(260, [190, 120, 75, 35]);
+    const wide = await zoom();
+    assert(wide < initial - 3, `Family Hub pinches did not widen the map: ${initial} → ${wide}`);
+    // A separate gesture must still move the camera once the wide view is displayed.
+    await pinch(55, [90, 130, 180]);
+    assert(await zoom() > wide + 0.2, "Family Hub map stopped responding after zoom-out");
+    assert(await page.evaluate(() => {
+      const gl = document.getElementById("hookecho").getContext("webgl2");
+      return gl && !gl.isContextLost() && !new URL(location.href).searchParams.has("relaunched");
+    }), "Family Hub lost its renderer during zoom-out");
+    console.log(`Family Hub map zoomed out from ${initial} to ${wide} and back in`);
+  } finally {
+    await session.detach();
+  }
+}
+
 export async function checkExplicitLite(page, base) {
   const requests = [];
   page.on("request", request => requests.push(new URL(request.url()).pathname));

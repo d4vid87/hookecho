@@ -75,6 +75,10 @@ Then check these flows on the phone:
 - Open the root app URL, a station link and the live radar embedded in
   `hookecho.io`. Confirm all open the full WebGL 2 viewer. Expand the embed
   and check the map still accepts touch input. Test `/?hub=1` on a generic UA.
+- With live warnings and advisories visible, pinch from a local station to the
+  widest view and back several times. Include a densely outlined coastline.
+  Check alert colors, open an alert, switch to velocity and check the wake
+  lock again. Auto should stay on Level III. Confirm manual Level II works.
 - Leave live radar running for 30 minutes. Check up to four live frames,
   station changes, velocity, an archive link, National Overview, four-pane
   Analysis and the SPC day picker. Interrupt and restore Wi-Fi.

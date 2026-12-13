@@ -28,6 +28,9 @@ const MAX_VECTOR_Z: u8 = 14;
 /// How many tessellated vector tiles to keep on the GPU. Vertex buffers are a few hundred KB
 /// each, so a phone gets a smaller resting set than a desktop.
 const VECTOR_TILE_CACHE: usize = if cfg!(target_os = "android") { 96 } else { 256 };
+const HUB_TILE_CACHE: usize = 48;
+const HUB_VISIBLE_TILES: usize = 24;
+const HUB_INFLIGHT: usize = 2;
 const USER_AGENT: &str = "Mozilla/5.0 (compatible; hookecho/0.0; +github.com/d4vid87/hookecho)";
 
 // Fill layers in painter's-algorithm order (drawn after the background quad, before strokes).
@@ -1089,6 +1092,7 @@ struct PreloadCandidates {
 
 /// Async vector-tile manager for the GUI (mirrors [`crate::tiles::TileManager`]).
 pub struct VectorTileManager {
+    family_hub: bool,
     last_request_zoom: Option<f64>,
     detail_level: std::cell::Cell<crate::tiles::DetailLevel>,
     spawner: crate::rt::Spawner,
@@ -1097,7 +1101,7 @@ pub struct VectorTileManager {
     rx: Receiver<(u64, Result<FetchedVector, TileId>)>,
     deferred_ready: Option<(u64, Result<FetchedVector, TileId>)>,
     render_generation: u64,
-    /// Fetches out. Bounded by `MAX_INFLIGHT`, and given back on every path including a timeout.
+    /// On Family Hub this counts finished meshes in the receive queue as well as active fetches.
     inflight: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     /// Tiles whose fetch failed, and when. Retried after [`RETRY_AFTER`].
     failed: HashMap<TileId, wxdata::clock::Instant>,
@@ -1139,11 +1143,13 @@ impl VectorTileManager {
                 .build()
                 .expect("build reqwest client");
         let cache_root = crate::paths::cache_dir().map(|d| d.join("vector"));
+        let family_hub = crate::family_hub();
         // The vector cache grew forever; the raster one has been swept at startup all along.
         if let Some(root) = cache_root.clone() {
             crate::tiles::sweep_later(root, "vector tile cache", crate::tiles::tile_cache_bytes());
         }
         Self {
+            family_hub,
             spawner,
             client,
             tx,
@@ -1152,7 +1158,7 @@ impl VectorTileManager {
             requested: HashSet::new(),
             inflight: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             failed: HashMap::new(),
-            uploaded: LruCache::new(NonZeroUsize::new(VECTOR_TILE_CACHE).unwrap()),
+            uploaded: LruCache::new(NonZeroUsize::new(if family_hub { HUB_TILE_CACHE } else { VECTOR_TILE_CACHE }).unwrap()),
             vevicted: Vec::new(),
             labels: HashMap::new(),
             render_generation: 0,
@@ -1249,9 +1255,24 @@ impl VectorTileManager {
 
     pub fn visible(&self, cam: &Camera, viewport_px: (f32, f32)) -> Vec<VisibleTile> {
         let mut detail = self.detail_level.get();
-        let cover = detail.cover(cam, viewport_px, MAX_VECTOR_Z, 0.0);
+        let bias = if self.family_hub { -1.0 } else { 0.0 };
+        let mut cover = detail.cover(cam, viewport_px, MAX_VECTOR_Z, bias);
         self.detail_level.set(detail);
+        // Coarsen the complete view instead of clipping the edges. At z2 there are only
+        // sixteen distinct meshes, even when a wide view spans multiple world copies.
+        while self.family_hub && cover.len() > HUB_VISIBLE_TILES && cover[0].id.0 > 2 {
+            cover = tile_cover(cam, viewport_px, cover[0].id.0 - 1, bias);
+        }
         cover
+    }
+
+    fn slots_full(&self) -> bool {
+        let active = self.inflight.load(std::sync::atomic::Ordering::Relaxed);
+        if self.family_hub {
+            active + usize::from(self.deferred_ready.is_some()) >= HUB_INFLIGHT
+        } else {
+            active >= MAX_INFLIGHT
+        }
     }
 
     fn distance_sq(tile: &VisibleTile, cam: &Camera) -> f64 {
@@ -1279,13 +1300,13 @@ impl VectorTileManager {
         let previous_zoom = self.last_request_zoom.replace(cam.zoom);
         let zooming = moving && previous_zoom.is_some_and(|last| (cam.zoom - last).abs() > 1e-5);
         self.ensure_template();
-        if self.template.is_none() || self.inflight.load(std::sync::atomic::Ordering::Relaxed) >= MAX_INFLIGHT {
+        if self.template.is_none() || self.slots_full() {
             return full;
         }
         let mut missing: Vec<_> = full.iter().copied()
             .filter(|tile| !self.uploaded.contains(&tile.id)).collect();
         if missing.is_empty() {
-            if !moving && self.speculative.is_none() && full.first().is_some_and(|tile| tile.id.0 < MAX_VECTOR_Z) {
+            if !self.family_hub && !moving && self.speculative.is_none() && full.first().is_some_and(|tile| tile.id.0 < MAX_VECTOR_Z) {
                 self.preload_next(cam, viewport);
             }
         } else {
@@ -1309,7 +1330,7 @@ impl VectorTileManager {
                     .filter(|tile| tile_overlaps_view(tile.id, &uncovered)).collect();
                 self.request_missing(&backdrop);
             }
-            if self.inflight.load(std::sync::atomic::Ordering::Relaxed) < MAX_INFLIGHT {
+            if !self.slots_full() {
                 self.request_missing(&Self::centered(missing, cam));
             }
             // Keep one central tile refining as the user zooms; uncovered areas take the available slots first.
@@ -1389,8 +1410,9 @@ impl VectorTileManager {
         let theme = self.theme;
         let simplified = self.simplified;
         let details = self.details;
+        let family_hub = self.family_hub;
         for v in visible {
-            if self.inflight.load(std::sync::atomic::Ordering::Relaxed) >= MAX_INFLIGHT { break; }
+            if self.slots_full() { break; }
             if !self.can_request(v.id) { continue; }
             self.requested.insert(v.id);
             let (z, x, y) = v.id;
@@ -1433,7 +1455,7 @@ impl VectorTileManager {
                 ).await.ok().and_then(Result::ok).ok_or(id);
                 log::debug!("basemap tile {id:?}: fetch and processing {:.1} ms", started.elapsed().as_secs_f64() * 1000.0);
                 let _ = tx.send((generation, result));
-                inflight.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+                if !family_hub { inflight.fetch_sub(1, std::sync::atomic::Ordering::Relaxed); }
                 if let Some(ctx) = ctx { ctx.request_repaint(); }
             });
         }
@@ -1485,12 +1507,24 @@ impl VectorTileManager {
     /// A pane stopped using vector tiles. Keep resident tiles for a later switch back, but
     /// discard queued tessellations without uploading them or blocking a future request.
     pub fn discard_pending(&mut self) {
-        while let Some((generation, result)) = self.deferred_ready.take().or_else(|| self.rx.try_recv().ok()) {
+        while let Some((generation, result)) = self.next_result() {
             if generation != self.render_generation { continue; }
             let id = match result { Ok(tile) => tile.id, Err(id) => id };
             self.requested.remove(&id);
             if self.speculative == Some(id) { self.speculative = None; }
         }
+    }
+
+    fn next_result(&mut self) -> Option<(u64, Result<FetchedVector, TileId>)> {
+        self.deferred_ready.take().or_else(|| {
+            let result = self.rx.try_recv().ok()?;
+            // Release the slot here even for failed or stale jobs. A deferred upload is
+            // counted separately in slots_full until it is consumed or discarded.
+            if self.family_hub {
+                self.inflight.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            Some(result)
+        })
     }
 
     /// Drain finished tessellations into upload-ready tiles (each returned once).
@@ -1513,8 +1547,8 @@ impl VectorTileManager {
         // render frame. Leave the remainder queued and explicitly schedule the next frame.
         let mut examined = 0;
         while !budget.exhausted() && examined < 32 {
+            let Some((generation, f)) = self.next_result() else { break };
             examined += 1;
-            let Some((generation, f)) = self.deferred_ready.take().or_else(|| self.rx.try_recv().ok()) else { break };
             let completed_id = match &f { Ok(tile) => tile.id, Err(id) => *id };
             if generation != self.render_generation {
                 continue;
@@ -1534,7 +1568,10 @@ impl VectorTileManager {
             if self.uploaded.peek(&f.id) == Some(&generation) {
                 continue; // already resident at this generation
             }
-            if !visible.is_empty() && !speculative && !tile_overlaps_view(f.id, visible) {
+            // Already resident children can fill gaps, but a zoom-out must not upload
+            // newly finished detail that is finer than the requested view.
+            if !visible.is_empty() && !speculative && ((self.family_hub && f.id.0 > visible[0].id.0)
+                || !tile_overlaps_view(f.id, visible)) {
                 self.requested.remove(&f.id);
                 wxdata::stats::bump(wxdata::stats::Counter::VectorTileOffscreenSkips);
                 continue;
@@ -1567,7 +1604,9 @@ impl VectorTileManager {
             });
             wxdata::stats::bump(wxdata::stats::Counter::VectorTileUploads);
         }
-        if budget.exhausted() || self.deferred_ready.is_some() || examined == 32 {
+        // The request pass runs before this drain. Refill Hub slots even if all results were stale.
+        if budget.exhausted() || self.deferred_ready.is_some() || examined == 32
+            || (self.family_hub && examined > 0) {
             if let Some(ctx) = &self.ctx {
                 ctx.request_repaint();
             }
@@ -1583,12 +1622,14 @@ impl VectorTileManager {
     /// Keep this frame's tiles at the front of the LRU so a wide view can't evict what it draws.
     pub fn touch_visible(&mut self, visible: &[VisibleTile]) {
         self.protected.update(visible.iter().map(|tile| tile.id),
-            self.protected_gen != Some(self.label_gen), || crate::render::vector_draw_tiles(
+            self.protected_gen != Some(self.label_gen), || crate::render::select_vector_tiles(
                 &visible.iter().map(|tile| tile.id).collect::<Vec<_>>(),
-                self.uploaded.iter().map(|(id, _)| *id)));
+                self.uploaded.iter().map(|(id, _)| *id), self.family_hub));
         self.protected_gen = Some(self.label_gen);
         // Zoom-out can draw several cached children for every visible tile.
-        let want = VECTOR_TILE_CACHE.max(visible.len().max(self.protected.selected().len()) + 8);
+        let want = if self.family_hub { HUB_TILE_CACHE } else {
+            VECTOR_TILE_CACHE.max(visible.len().max(self.protected.selected().len()) + 8)
+        };
         for id in self.protected.selected() {
             self.uploaded.promote(id);
         }
@@ -1633,7 +1674,7 @@ impl VectorTileManager {
             }
             // The GPU retains cached geography while a new detail level loads. Use the same
             // fallback for names/shields; looking up only exact ids blanked every label at once.
-            let sources = crate::render::vector_draw_tiles(&[id], self.labels.keys().copied());
+            let sources = crate::render::select_vector_tiles(&[id], self.labels.keys().copied(), self.family_hub);
             for source in &sources {
                 if let Some(tile_labels) = self.labels.get(source) {
                     labels.extend(tile_labels.iter().filter(|l| {
@@ -1765,6 +1806,7 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         let (template_tx, template_rx) = std::sync::mpsc::channel();
         VectorTileManager {
+            family_hub: false,
             spawner: crate::rt::Spawner::new(tokio::runtime::Handle::current()),
             client: reqwest::Client::new(),
             tx,
@@ -2227,6 +2269,56 @@ mod tests {
         assert!(!manager.requested.contains(&covered));
         assert!(manager.requested.contains(&backdrop[1].id));
         assert!(manager.requested.len() <= MAX_INFLIGHT);
+    }
+
+    #[tokio::test]
+    async fn family_hub_bounds_cover_and_cache_without_clipping_world_copies_or_preloading() {
+        let mut m = test_manager();
+        m.family_hub = true;
+        m.template = Some("https://example.invalid/{z}/{x}/{y}".into());
+        let mut cam = Camera::at_lonlat(179.0, 5.0, 9.0);
+        assert_eq!(m.visible(&cam, (800.0, 600.0))[0].id.0, 8);
+        let viewport = (4096.0, 2160.0);
+        for (zoom, globe) in [(9.0, false), (2.0, false), (4.0, true)] {
+            cam.zoom = zoom;
+            cam.set_globe(globe);
+            let full = m.visible(&cam, viewport);
+            assert!(!full.is_empty());
+            assert!(full.iter().map(|t| t.id).collect::<HashSet<_>>().len() <= HUB_VISIBLE_TILES);
+            assert_eq!(full, tile_cover(&cam, viewport, full[0].id.0, 0.0));
+            if !globe { assert!(full.iter().any(|tile| tile.world_copy() != 0)); }
+            m.touch_visible(&full);
+            assert_eq!(m.uploaded.cap().get(), HUB_TILE_CACHE);
+            for tile in full { m.uploaded.put(tile.id, 0); }
+            m.request_view(&cam, viewport, false, crate::settings::MapQuality::Full);
+            assert!(m.requested.is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn family_hub_pending_slots_include_deferred_work_and_drop_stale_zoom_detail() {
+        let mut m = test_manager();
+        m.family_hub = true;
+        let visible = [VisibleTile { id: (6, 12, 20), world_min: [0.0; 2], world_max: [1.0; 2] }];
+        for id in [visible[0].id, (8, 48, 80)] {
+            m.requested.insert(id);
+            m.inflight.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            m.tx.send((0, Ok(FetchedVector {
+                id, vertices: Vec::new(), indices: vec![0],
+                foreground_vertices: Vec::new(), foreground_indices: Vec::new(), labels: Vec::new(),
+            }))).unwrap();
+        }
+        assert!(m.slots_full());
+        let mut budget = crate::map_work::UploadBudget::frame(true);
+        assert!(budget.take(2 << 20));
+        assert!(m.drain_ready_for_view(&mut budget, &visible).is_empty());
+        assert!(m.deferred_ready.is_some() && m.slots_full());
+        let ready = m.drain_ready_for_view(&mut crate::map_work::UploadBudget::frame(false), &visible);
+        assert_eq!(ready.len(), 1);
+        assert_eq!(ready[0].id, visible[0].id);
+        assert!(!m.slots_full());
+        assert!(!m.requested.contains(&(8, 48, 80)));
+        assert!(!m.labels.contains_key(&(8, 48, 80)));
     }
 
     #[tokio::test]

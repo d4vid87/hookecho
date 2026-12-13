@@ -27,6 +27,12 @@ The full viewer uses WebGL 2, keeps up to four live scans in memory, and
 limits rendering to 30 frames per second on Family Hub. The playback
 window may shrink for large scans. Your saved playback settings stay intact.
 
+When you zoom out, the map draws fewer street details and simplifies tiny
+alert outlines. Tap an alert to read it or zoom in for a closer look.
+On live NEXRAD radar, **Auto** stays on Level III so zooming won't start a
+large scan download. For additional elevations, tap **Source** and **Tilt**
+next to **Controls** and select **Level II**.
+
 Leave the radar tab visible. HookEcho requests a screen wake lock and
 tries again if the browser releases it. If the browser declines, tap the
 radar to retry. Under the fridge’s **Settings → Display**, choose the
