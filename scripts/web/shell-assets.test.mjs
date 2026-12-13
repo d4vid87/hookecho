@@ -14,6 +14,14 @@ const glue = `import { offlineRead } from './snippets/hookecho/inline0-1234abcd.
 import * as import1 from "./snippets/hookecho/inline1-abcd5678.js"
 import { other } from './snippets/hookecho/inline0-1234abcd.js';`;
 
+test('the CDN cannot turn a static engine preload into an unconditional Link header', async () => {
+  const source = await readFile(new URL('../../web/index.src.html', import.meta.url), 'utf8');
+  // Cloudflare extracts link tags even inside inert templates, before device detection.
+  for (const [tag] of source.matchAll(/<link\b[^>]*>/gi)) {
+    if (/\brel=["']?(?:module)?preload\b/i.test(tag)) assert.doesNotMatch(tag, /dist\/hookecho[_\-.]/i);
+  }
+});
+
 test('the shell includes actual module imports, helper versions, and fonts exactly once', async () => {
   const assets = await shellAssets(html, async () => glue);
   for (const asset of ['/dist/snippets/hookecho/inline0-1234abcd.js', '/dist/snippets/hookecho/inline1-abcd5678.js',

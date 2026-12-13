@@ -9,20 +9,22 @@
     <meta name="theme-color" content="#101014" />
     <link rel="icon" href="/icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
-    <!-- Keep the preload scanner from fetching the full engine on a Family Hub.
-         A renderer crash kills the page before its JS error handlers can recover. -->
-    <template id="engine-hints">
-      <link rel="modulepreload" href="./dist/hookecho.js?boot=2" />
-      <link rel="preload" href="./dist/hookecho_bg.wasm" as="fetch" type="application/wasm" crossorigin />
-      <link rel="preconnect" href="https://basemap.nationalmap.gov" crossorigin />
-      <link rel="preconnect" href="https://unidata-nexrad-level2-chunks.s3.amazonaws.com" crossorigin />
-    </template>
     <script>
       // __FAMILY_HUB__
       const familyHub = window.hookechoFamilyHub;
       const startFull = !familyHub || new URLSearchParams(location.search).get("full") === "1";
       if (startFull) {
-        document.head.appendChild(document.getElementById("engine-hints").content);
+        // Cloudflare can promote link tags inside a template to HTTP Link headers.
+        // Only create the hints once we know this device will use the full engine.
+        const hint = (rel, href, options = {}) => {
+          const link = document.createElement("link");
+          Object.assign(link, { rel, href }, options);
+          document.head.appendChild(link);
+        };
+        hint("modulepreload", "./dist/hookecho.js?boot=2");
+        hint("preload", "./dist/hookecho_bg.wasm", { as: "fetch", type: "application/wasm", crossOrigin: "anonymous" });
+        hint("preconnect", "https://basemap.nationalmap.gov", { crossOrigin: "anonymous" });
+        hint("preconnect", "https://unidata-nexrad-level2-chunks.s3.amazonaws.com", { crossOrigin: "anonymous" });
         keepFamilyHubAwake();
       } else {
         // Keep the fragment local. Lite handles live station links and explains
