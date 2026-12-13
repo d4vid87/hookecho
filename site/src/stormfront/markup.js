@@ -13,7 +13,7 @@ export const brand = `<a class="brand" href="#top">${mark}HookEcho</a>`
 
 export const github = 'https://github.com/d4vid87/hookecho'
 
-export const stormLaunch = `<a href="https://app.hookecho.io/" class="btn radar-launch" data-do="live" aria-controls="radar">
+export const stormLaunch = `<a href="https://app.hookecho.io/" class="btn radar-launch">
   <span class="launch-scope" aria-hidden="true">
     <svg viewBox="0 0 48 48" fill="none">
       <g stroke="#60fada" stroke-width="1">

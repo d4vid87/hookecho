@@ -95,15 +95,12 @@ function updateRadar() {
   document.querySelector('.radar-launch').href = radarUrl(place)
 }
 
-function switchRadar(next, moveToRadar, focusControl) {
-  if (live !== next) {
-    live = next
-    zoom = 1
-    updateRadar()
-    if (focusControl)
-      radar.querySelector(`.mode [data-do="${next ? 'live' : 'replay'}"]`)?.focus({ preventScroll: true })
-  }
-  if (moveToRadar) jump(radar)
+function switchRadar(next) {
+  if (live === next) return
+  live = next
+  zoom = 1
+  updateRadar()
+  radar.querySelector(`.mode [data-do="${next ? 'live' : 'replay'}"]`)?.focus({ preventScroll: true })
 }
 
 function expandRadar() {
@@ -393,8 +390,8 @@ function layers(trigger) {
 }
 
 const actions = {
-  live: (button) => switchRadar(true, !radar.contains(button), radar.contains(button)),
-  replay: () => switchRadar(false, false, true),
+  live: () => switchRadar(true),
+  replay: () => switchRadar(false),
   expand: expandRadar,
   search: searchPlaces,
   nearby: locate,
