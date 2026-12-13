@@ -84,6 +84,41 @@ pub struct RadialArray {
     pub radials: Vec<Radial>,
 }
 
+/// Snap both edges to the same half-degree grid. Adjacent beams then share
+/// a boundary even when their measured widths vary across a sweep.
+pub fn azimuth_rows(start_deg: f32, width_deg: f32) -> impl Iterator<Item = usize> {
+    const ROWS: usize = 720;
+    let start = start_deg.rem_euclid(360.0) * 2.0;
+    let first = start.round() as usize;
+    // Round before wrapping so a beam crossing north keeps its full span.
+    let end = (start + width_deg * 2.0).round() as usize;
+    let count = if start.is_finite() && width_deg > 0.0 && width_deg <= 360.0 {
+        end.saturating_sub(first).clamp(1, ROWS)
+    } else {
+        0
+    };
+    (0..count).map(move |offset| (first + offset) % ROWS)
+}
+
+impl RadialArray {
+    /// Beams with their display widths. Full sweeps can end one encoded
+    /// tenth of a degree short of (or beyond) their first edge. Reconcile
+    /// only that rounding error at the seam. Keep partial sweeps untouched.
+    pub fn display_radials(&self) -> impl Iterator<Item = (&Radial, f32)> {
+        let rays = &self.radials;
+        rays.iter().enumerate().map(move |(i, ray)| {
+            let mut width = ray.delta_deg;
+            if i + 1 == rays.len() && matches!(rays.len(), 360 | 720) && width > 0.0 {
+                let span = (rays[0].start_deg - ray.start_deg).rem_euclid(360.0);
+                if (span - width).abs() <= 0.1001 {
+                    width = span;
+                }
+            }
+            (ray, width)
+        })
+    }
+}
+
 /// A decoded Level 3 product.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]

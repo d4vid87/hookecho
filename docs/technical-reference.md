@@ -65,11 +65,12 @@ builds and stable version tags; `:sha-<commit>` identifies an exact image.
 
 ## The interface
 
-The default build starts in **Radar** at the latest available scan. Use **Controls**
-to switch to **National Overview** or **Analysis**, manage saved places, choose
-the radar source and elevation in **Settings → Radar detail**, or adjust the
-loop under **Settings → Playback**. **Settings → Display** changes the basemap,
-rain intensity and velocity palettes, opacity, and motion preferences. See the
+The default build starts in **Radar** at the latest available scan. Tap **Places**
+on the bottom toolbar to manage saved locations. The **Source** and **Tilt** button
+opens the radar source options and elevation grid. Open **Controls** to switch to
+**National Overview** or **Analysis**, or adjust the loop under **Settings → Playback**. **Map & colors** changes the basemap, selected station marker,
+and rain and velocity palettes. **Settings → Display** adjusts radar edges, opacity
+and motion preferences. See the
 [interface guide](INTERFACE.md) and [user guide](GUIDE.md) for the default workflow.
 
 On a live NEXRAD station, **Auto** uses Level III first and prepares Level II when
@@ -159,9 +160,12 @@ layer draws its own scale and units.
 
 ### Warnings and alerting
 
-- Each warning's `eventMotionDescription` is parsed into a storm-motion vector —
-  warned-storm dot, projected 15/30/45/60-minute path, and ETA readouts to your
-  saved locations.
+- The lightweight viewer uses the latest live tornado or severe thunderstorm
+  warning’s `eventMotionDescription`. Time marks project the reported motion in
+  15-minute increments for up to 45 minutes by default. An earlier warning
+  expiration caps both the line and saved-place estimates. Missing, future,
+  stationary or more than 15-minute-old reports produce no track. The workbench
+  retains its separate 15/30/45/60-minute warning path.
 - **Home marker with a watch radius**: mark one saved location as home and set
   how close a warning has to come (20 miles by default) — you're alerted when
   the polygon's *edge* reaches that ring, not only when it swallows your house.

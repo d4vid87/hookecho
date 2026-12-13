@@ -1187,6 +1187,10 @@ impl MapView {
         let frame = self.painted_frame_details()?;
         let site = frame["site"].as_str()?;
         if !wxdata::sites::is_nexrad(site) { return None; }
+        // A streamed Level II scan has a chunk key, not a site-prefixed archive object.
+        if frame["chunk_key"].is_string() || frame["stream_active"].as_bool() == Some(true) {
+            return Some(RadarDataLevel::LevelII);
+        }
         let name = frame["object"].as_str()?;
         Some(if wxdata::level3::is_base_frame(name) { RadarDataLevel::LevelIII } else { RadarDataLevel::LevelII })
     }
@@ -2107,6 +2111,23 @@ mod tests {
             view.acknowledge_presentation(token);
             assert_eq!(view.painted_nexrad_level(), Some(expected));
         }
+        view.show_radar = false;
+        assert_eq!(view.painted_nexrad_level(), None, "a hidden sweep cannot label an MRMS map");
+    }
+
+    #[test]
+    fn radar_level_requires_a_known_nexrad_source() {
+        for (site, name) in [
+            ("TOKC", "TOKC20260801_172713_TDWR"),
+            ("KTLX", "imported-file.bin"),
+        ] {
+            let mut view = MapView::new(Some(site.into()), Camera::at_lonlat(-97.0, 35.0, 8.0));
+            view.show_volume(scan_at(&[0.5]), name.into(), Utc::now());
+            view.stage_presentation(1);
+            view.acknowledge_presentation(1);
+            assert!(view.presented_time().is_some());
+            assert_eq!(view.painted_nexrad_level(), None);
+        }
     }
 
     #[test]
@@ -2135,6 +2156,9 @@ mod tests {
         view.stage_presentation(703);
         assert!(wxdata::stats::radar_events().iter().any(|event| event.stage == "upload_requested"
             && event.details["token"] == 703 && event.object == "KTLX/999/20261118-120000-003-I"));
+        view.acknowledge_presentation(703);
+        assert!(view.painted_frame_details().unwrap()["object"].is_null());
+        assert_eq!(view.painted_nexrad_level(), Some(crate::settings::RadarDataLevel::LevelII));
     }
 
     #[test]

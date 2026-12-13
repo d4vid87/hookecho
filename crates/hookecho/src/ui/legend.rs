@@ -223,27 +223,56 @@ pub fn draw_horizontal(
         (Some(a), Some(b)) if b.value > a.value => (a.value, b.value),
         _ => moment.value_range(),
     };
-    let bar = Rect::from_min_size(rect.min, Vec2::new(rect.width(), 14.0));
+    let strip = Rect::from_min_size(rect.min, Vec2::new(rect.width(), 19.0));
+    painter.rect_filled(strip, 0.0, Color32::from_rgb(16, 23, 30));
+    let font = FontId::proportional(12.0);
+    let caption = format!("{} {disp_label}", moment.short_name());
+    let units = painter.text(strip.left_center() + egui::vec2(6.0, 0.0), Align2::LEFT_CENTER,
+        caption.trim_end(), font.clone(), Color32::WHITE);
+    let mut bar = strip;
+    bar.set_left(units.right() + 6.0);
+    if bar.width() <= 0.0 { return; }
+
+    // A single mesh avoids antialiased seams between subpixel swatches on small panes.
+    let mut mesh = Mesh::default();
+    mesh.reserve_vertices(256 * 4);
+    mesh.reserve_triangles(256 * 2);
     for i in 0..256 {
-        let value = lo + (hi-lo) * i as f32 / 255.0;
-        let mut rgba = table.sample(value).unwrap_or([0,0,0,0]);
-        if bounds.0.is_some_and(|v| value < v) || bounds.1.is_some_and(|v| value > v) { rgba[3] = 50; }
+        let value = lo + (hi - lo) * i as f32 / 255.0;
+        let mut rgba = table.sample(value).unwrap_or([0, 0, 0, 0]);
+        if bounds.0.is_some_and(|v| value < v) || bounds.1.is_some_and(|v| value > v) {
+            rgba[3] = 50;
+        }
         let left = bar.left() + bar.width() * i as f32 / 256.0;
-        let right = bar.left() + bar.width() * (i+1) as f32 / 256.0;
-        painter.rect_filled(Rect::from_min_max(egui::pos2(left,bar.top()),egui::pos2(right,bar.bottom())),0.0,Color32::from_rgba_unmultiplied(rgba[0],rgba[1],rgba[2],rgba[3]));
+        let right = bar.left() + bar.width() * (i + 1) as f32 / 256.0;
+        let swatch = Rect::from_min_max(egui::pos2(left, bar.top()), egui::pos2(right, bar.bottom()));
+        mesh.add_colored_rect(swatch, Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]));
     }
-    let decimals = if (hi-lo)*disp_factor < 10.0 {2} else {0};
-    let ticks = (bar.width()/90.0).clamp(2.0,12.0) as usize;
-    for i in 0..=ticks {
-        let value = lo+(hi-lo)*i as f32/ticks as f32;
-        let x=bar.left()+bar.width()*i as f32/ticks as f32;
-        let align=if i==0 {Align2::LEFT_TOP} else if i==ticks {Align2::RIGHT_TOP} else {Align2::CENTER_TOP};
-        let text=format!("{:.*}",decimals,value*disp_factor);
-        let pos=egui::pos2(x,bar.top());
-        painter.text(pos+Vec2::splat(1.0),align,&text,FontId::proportional(10.0),Color32::BLACK);
-        painter.text(pos,align,text,FontId::proportional(10.0),Color32::WHITE);
+    painter.add(Shape::mesh(mesh));
+
+    // Use round steps in the user's units, anchored at zero so inbound/outbound velocities
+    // meet at the correct label even when the palette has asymmetric limits.
+    let (min, max) = (lo * disp_factor, hi * disp_factor);
+    let span = max - min;
+    if !span.is_finite() || span <= 0.0 || bar.width() < 44.0 { return; }
+    let goal = span / (bar.width() / 60.0).clamp(2.0, 16.0);
+    let magnitude = 10.0_f32.powf(goal.log10().floor());
+    let step = [1.0, 2.0, 5.0, 10.0].into_iter().map(|n| n * magnitude)
+        .find(|&step| step >= goal).unwrap_or(span);
+    let decimals = if step < 0.1 { 2 } else if step < 1.0 { 1 } else { 0 };
+    let first = (min / step).ceil();
+    for i in 0..=16 {
+        let value = (first + i as f32) * step;
+        if value > max { break; }
+        let x = bar.left() + (value - min) / span * bar.width();
+        let label = painter.layout_no_wrap(format!("{value:.decimals$}"), font.clone(), Color32::WHITE);
+        let margin = 3.0 + label.size().x / 2.0;
+        if bar.width() < margin * 2.0 { continue; }
+        let center = x.clamp(bar.left() + margin, bar.right() - margin);
+        let text = Rect::from_center_size(egui::pos2(center, bar.center().y), label.size());
+        painter.rect_filled(text.expand2(egui::vec2(3.0, 0.0)), 3.0, Color32::from_black_alpha(175));
+        painter.galley(text.min, label, Color32::WHITE);
     }
-    painter.text(egui::pos2(rect.right()-5.0,bar.bottom()+2.0),Align2::RIGHT_TOP,format!("{} {disp_label}",moment.short_name()),FontId::proportional(10.0),Color32::WHITE);
 }
 
 /// Paint a gridded field layer's scale under the moment legend (or at the top-left when the radar

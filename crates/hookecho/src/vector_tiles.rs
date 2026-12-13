@@ -95,11 +95,14 @@ pub struct PlaceLabel {
     pub min_zoom: f32,
 }
 
+fn through_interstate(name: &str) -> bool {
+    name.trim_end_matches(|c: char| c.is_ascii_alphabetic()).parse::<u16>().is_ok_and(|n| n < 100)
+}
+
 impl PlaceLabel {
     pub fn visible_at(&self, zoom: f64) -> bool {
         zoom >= self.min_zoom as f64 && (zoom >= 8.0 || self.shield != RoadShield::Interstate
-            || self.name.trim_end_matches(|c: char| c.is_ascii_alphabetic())
-                .parse::<u16>().is_ok_and(|n| n < 100))
+            || through_interstate(&self.name))
     }
 
     pub fn visible_stable(&self, zoom: f64, returning: bool) -> bool {
@@ -360,7 +363,9 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
 
     // Fills.
     for (layer, key) in FILL_LAYERS {
-        if simplified && *layer != "water" { continue; }
+        if (simplified && *layer != "water") || basemap_style::skip_fill_layer(palette, layer) {
+            continue;
+        }
         let Some(i) = names.iter().position(|nm| nm == layer) else {
             continue;
         };
@@ -433,10 +438,21 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
         }
     }
 
+    // At national scale the highway network obscures state borders and echoes.
+    // Omit geometry and route shields together, including on cached parent tiles.
+    use basemap_style::Palette;
+    let first_roads = match palette {
+        Palette::Obsidian => 8.0,
+        Palette::Tidal | Palette::Nocturne => 7.0,
+        _ if palette.radar_roads() => 6.0,
+        _ => 0.0,
+    };
+    let draw_roads = details.show_city_roads && tess_zoom >= first_roads;
     // Both road passes share decoded geometry and properties.
     let mut stroke_features = Vec::new();
     let mut stroke_layer = None;
     for (layer, key, pass) in STROKE_LAYERS {
+        if *layer == "transportation" && !draw_roads { continue; }
         let Some(i) = names.iter().position(|nm| nm == layer) else {
             continue;
         };
@@ -457,8 +473,12 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
             }
             if *layer == "transportation" {
                 let min_zoom = match (palette, cls.as_str()) {
-                    (basemap_style::Palette::HighwaySpine, "tertiary") => 11.0,
-                    (basemap_style::Palette::HighwaySpine, "secondary") => 9.0,
+                    (Palette::Obsidian, "primary") => 10.0,
+                    (Palette::Obsidian, "secondary" | "tertiary") => 12.0,
+                    (Palette::Nocturne | Palette::Tidal, "primary") => 9.0,
+                    (Palette::Nocturne | Palette::Tidal, "secondary") => 10.0,
+                    (p, "tertiary") if p.radar_roads() => 11.0,
+                    (p, "secondary") if p.radar_roads() => 9.0,
                     (_, "service" | "track") => 14.0,
                     (_, "path" | "footway" | "cycleway" | "pedestrian") => 15.0,
                     (_, "minor" | "street") => 12.0,
@@ -522,10 +542,17 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
                             if *layer == "transportation" { 1.0 } else { 0.0 }])
                 }),
             );
-            // Highway Spine reserves the foreground for major routes until street scale.
-            if *layer == "transportation" && (palette != basemap_style::Palette::HighwaySpine
-                || tess_zoom >= 12.0 || matches!(cls.as_str(), "motorway" | "trunk"))
-            {
+            // At regional scale the maps differ in which landmarks stay over the radar.
+            let over_radar = match (*layer, palette) {
+                ("boundary", Palette::Obsidian) => true,
+                ("transportation", Palette::Obsidian) => tess_zoom >= 12.0
+                    || obsidian_highway(&cls, &f.properties),
+                ("transportation", Palette::Tidal | Palette::Nocturne) => tess_zoom >= 12.0,
+                ("transportation", Palette::Copper) if cls == "primary" => true,
+                ("transportation", p) => !p.radar_roads() || tess_zoom >= 12.0 || matches!(cls.as_str(), "motorway" | "trunk"),
+                _ => false,
+            };
+            if over_radar {
                 append(&mut foreground_verts, &mut foreground_indices, buf);
             } else {
                 append(&mut verts, &mut indices, buf);
@@ -538,7 +565,7 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
     append(&mut foreground_verts, &mut foreground_indices, buildings);
 
     let labels = if details.show_city_roads {
-        extract_labels(&reader, &names, n, txf, tyf, simplified)
+        extract_labels(&reader, &names, n, txf, tyf, simplified, draw_roads.then_some(palette))
     } else { Vec::new() };
     Ok((verts, indices, foreground_verts, foreground_indices, labels))
 }
@@ -551,6 +578,7 @@ fn extract_labels(
     txf: f64,
     tyf: f64,
     simplified: bool,
+    road_style: Option<basemap_style::Palette>,
 ) -> Vec<PlaceLabel> {
     let mut out = Vec::new();
     if let Some(i) = names.iter().position(|nm| nm == "place") {
@@ -598,7 +626,9 @@ fn extract_labels(
             }
         }
     }
-    out.extend(extract_road_labels(reader, names, n, txf, tyf));
+    if let Some(palette) = road_style {
+        out.extend(extract_road_labels(reader, names, n, txf, tyf, palette));
+    }
     if !simplified {
         out.extend(extract_airport_labels(reader, names, n, txf, tyf));
         out.extend(extract_pois(reader, names, n, txf, tyf));
@@ -659,6 +689,15 @@ fn place_visibility(cls: &str) -> Option<(bool, f32)> {
         "suburb" | "neighbourhood" => Some((false, 11.5)),
         _ => None,
     }
+}
+
+// Both transportation layers carry the network, but only transportation_name
+// has the route number. Keep ramps and state routes behind the radar.
+fn obsidian_highway(class: &str, props: &Option<HashMap<String, Value>>) -> bool {
+    matches!(class, "motorway" | "trunk")
+        && matches!(props.as_ref().and_then(|p| p.get("network")),
+            Some(Value::String(network)) if matches!(network.as_str(), "us-interstate" | "us-highway"))
+        && number_prop(props, "ramp") != Some(1.0)
 }
 
 fn road_label(
@@ -742,6 +781,7 @@ fn extract_road_labels(
     n: f64,
     txf: f64,
     tyf: f64,
+    palette: basemap_style::Palette,
 ) -> Vec<PlaceLabel> {
     let Some(i) = names.iter().position(|nm| nm == "transportation_name") else {
         return Vec::new();
@@ -761,14 +801,26 @@ fn extract_road_labels(
                 en
             }
         };
-        let Some((name, min_zoom, rank, shield)) = road_label(
-            &prop(&f.properties, "class"),
+        let class = prop(&f.properties, "class");
+        let Some((name, mut min_zoom, mut rank, shield)) = road_label(
+            &class,
             &prop(&f.properties, "network"),
             name,
             prop(&f.properties, "ref"),
         ) else {
             continue;
         };
+        if palette == basemap_style::Palette::Obsidian && shield != RoadShield::None {
+            if obsidian_highway(&class, &f.properties) {
+                // Through routes (including I-35E/W) get first choice over beltways.
+                if shield == RoadShield::Interstate && through_interstate(&name) {
+                    rank = 90;
+                }
+            } else {
+                // A cached child tile can appear before the matching zoom level.
+                min_zoom = min_zoom.max(10.0);
+            }
+        }
         for (px, py) in road_anchors(&f.geometry, shield != RoadShield::None) {
             let p = tw(px, py, n, txf, tyf, extent);
             out.push(PlaceLabel {
@@ -1748,6 +1800,10 @@ mod tests {
 
     // Small synthetic MVT, independent of network fixtures and tile providers.
     fn detail_fixture() -> Vec<u8> {
+        map_fixture(&[])
+    }
+
+    fn map_fixture(routes: &[(&str, &str, &str)]) -> Vec<u8> {
         fn varint(mut value: u64) -> Vec<u8> {
             let mut out = Vec::new();
             while value >= 128 { out.push((value as u8) | 128); value >>= 7; }
@@ -1774,8 +1830,29 @@ mod tests {
             out.extend(scalar(5, 4096)); out.extend(scalar(15, 2));
             bytes(3, &out)
         }
+        if !routes.is_empty() {
+            let mut tile = Vec::new();
+            for name in ["transportation", "transportation_name"] {
+                let mut out = bytes(1, name.as_bytes());
+                for key in ["class", "network", "ref"] { out.extend(bytes(3, key.as_bytes())); }
+                for (i, &(class, network, number)) in routes.iter().enumerate() {
+                    let k = (3 * i) as u8;
+                    let mut feature = bytes(2, &[0, k, 1, k + 1, 2, k + 2]);
+                    feature.extend(scalar(3, 2));
+                    feature.extend(bytes(4, &[9, 20, 10 + 10 * i as u8, 10, 80, 0]));
+                    out.extend(bytes(2, &feature));
+                    for value in [class, network, number] {
+                        out.extend(bytes(4, &bytes(1, value.as_bytes())));
+                    }
+                }
+                out.extend(scalar(5, 4096)); out.extend(scalar(15, 2));
+                tile.extend(bytes(3, &out));
+            }
+            return tile;
+        }
         let mut out = layer("boundary", "admin_level", &["4", "6"]);
         out.extend(layer("transportation", "class", &["motorway", "secondary"]));
+        out.extend(layer("transportation_name", "ref", &["35"]));
         out
     }
 
@@ -1803,16 +1880,72 @@ mod tests {
     }
 
     #[test]
-    fn highway_spine_reveals_secondary_roads_as_the_map_zooms() {
+    fn highway_spine_reveals_roads_and_shields_together_as_the_map_zooms() {
         let bytes = detail_fixture();
         let p = basemap_style::Palette::HighwaySpine;
         let secondary = color(basemap_style::stroke(p, "transportation", "secondary").unwrap().0);
         let motorway = color(basemap_style::stroke(p, "transportation", "motorway").unwrap().0);
-        for (zoom, below, above) in [(8, false, false), (10, true, false), (13, false, true)] {
-            let (base, _, foreground, _, _) = build_tile(&bytes, (zoom, 65, 95), p, f64::from(zoom)).unwrap();
+        let state = color(basemap_style::stroke(p, "boundary", "4").unwrap().0);
+        for (zoom, below, above) in [(5, false, false), (6, false, false), (10, true, false), (13, false, true)] {
+            let (base, _, foreground, _, labels) = build_tile(&bytes, (zoom, 8, 12), p, f64::from(zoom)).unwrap();
+            assert!(base.iter().any(|v| v.color == state));
             assert_eq!(base.iter().any(|v| v.color == secondary), below);
             assert_eq!(foreground.iter().any(|v| v.color == secondary), above);
-            assert!(foreground.iter().any(|v| v.color == motorway));
+            assert_eq!(foreground.iter().any(|v| v.color == motorway), zoom >= 6);
+            assert_eq!(labels.iter().any(|label| label.name == "35"), zoom >= 6);
+        }
+        let other = build_tile(&bytes, (5, 8, 12), basemap_style::Palette::Dark, 5.0).unwrap();
+        assert!(!other.2.is_empty() && !other.4.is_empty());
+    }
+
+    #[test]
+    fn obsidian_keeps_major_routes_visible_at_dfw_scale() {
+        let p = basemap_style::Palette::Obsidian;
+        let bytes = map_fixture(&[
+            ("motorway", "us-interstate", "35E"),
+            ("motorway", "us-interstate", "635"),
+            ("trunk", "us-highway", "75"),
+            ("motorway", "us-state", "114"),
+            ("primary", "us-highway", "77"),
+        ]);
+        let paint = |z| build_tile(&bytes, (z, 59, 103), p, f64::from(z)).unwrap();
+        let national = paint(7);
+        assert!(national.2.is_empty() && national.4.is_empty());
+        let road = color(basemap_style::stroke(p, "transportation", "motorway").unwrap().0);
+        // At camera z8.675 the visible tile is z9, with z8 as a possible cached parent.
+        for z in [8, 9] {
+            let (base, _, front, _, labels) = paint(z);
+            assert!(front.iter().any(|v| v.color == road));
+            assert!(base.iter().any(|v| v.color == road), "state route remains under radar");
+            let label = |name: &str| labels.iter().find(|label| label.name == name).unwrap();
+            assert!(label("35E").rank < label("635").rank);
+            assert!(label("635").priority() < label("75").priority());
+            for name in ["35E", "635", "75"] { assert!(label(name).visible_stable(8.675, false)); }
+            for name in ["114", "77"] { assert!(!label(name).visible_stable(8.675, true)); }
+        }
+        let close = paint(12);
+        assert!(close.4.iter().all(|label| label.visible_stable(12.0, false)));
+        assert!(!close.0.iter().any(|v| v.color == road));
+    }
+
+    #[test]
+    fn radar_maps_preserve_landmarks_at_each_zoom_and_across_workers() {
+        use basemap_style::Palette::*;
+        let bytes = detail_fixture();
+        for p in [Obsidian, Nocturne, Copper, Tidal, Frost] {
+            let national = build_tile(&bytes, (5, 8, 12), p, 5.0).unwrap();
+            assert!(national.4.is_empty(), "{p:?} should hide national route labels");
+            let road = color(basemap_style::stroke(p, "transportation", "motorway").unwrap().0);
+            let county = color(basemap_style::stroke(p, "boundary", "6").unwrap().0);
+            let payload = postcard::to_allocvec(&(&bytes, (10u8, 8u32, 12u32), p, 10.0f64,
+                crate::settings::Theme::Dark, false, basemap_style::MapDetailStyle::default())).unwrap();
+            let regional: FetchedVector = postcard::from_bytes(&build_worker_tile(&payload).unwrap()).unwrap();
+            let in_front = |c| regional.foreground_vertices.iter().any(|v| v.color == c);
+            assert_eq!(in_front(county), p == Obsidian, "{p:?}");
+            assert_eq!(in_front(road), matches!(p, Copper | Frost), "{p:?}");
+            assert_ne!(in_front(road), regional.vertices.iter().any(|v| v.color == road), "{p:?}");
+            let close = build_tile(&bytes, (13, 8, 12), p, 13.0).unwrap();
+            assert!(close.2.iter().any(|v| v.color == road), "{p:?} should restore streets");
         }
     }
 

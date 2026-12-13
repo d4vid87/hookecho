@@ -29,8 +29,9 @@ impl AnimationSource {
 }
 
 pub(crate) const DEFAULT_PLAYBACK_HOLD_MS: u32 = 2_000;
-
-pub(crate) const DEFAULT_PLAYBACK_FPS: f32 = 8.0;
+pub(crate) const DEFAULT_LIVE_LOOP_FRAMES: usize = 6;
+pub(crate) const DEFAULT_RADAR_FPS: f32 = 10.0;
+const DEFAULT_PLAYBACK_FPS: f32 = 8.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -44,7 +45,7 @@ pub struct SourceAnimationSpeeds {
 impl Default for SourceAnimationSpeeds {
     fn default() -> Self {
         Self {
-            radar: DEFAULT_PLAYBACK_FPS,
+            radar: DEFAULT_RADAR_FPS,
             mrms: DEFAULT_PLAYBACK_FPS,
             satellite: DEFAULT_PLAYBACK_FPS,
             forecasts: DEFAULT_PLAYBACK_FPS,
@@ -131,7 +132,7 @@ impl Default for PriorityRules {
     fn default() -> Self {
         Self { minimum: 0, radii_mi: [25.0, 75.0, 100.0, 150.0], track_age_min: 30,
             track_age_default_version: 1,
-            track_error_nm: 5.0, track_horizon_min: 30, track_min_dbz: 50.0,
+            track_error_nm: 5.0, track_horizon_min: 45, track_min_dbz: 50.0,
             track_initial_point: true, track_line: true, track_cone: false,
             track_time_points: true, track_speed_unit: 0 }
     }
@@ -263,13 +264,6 @@ fn default_volume() -> f32 {
     0.2
 }
 
-pub(crate) fn default_live_loop_frames() -> usize {
-    14
-}
-fn default_live_loop_minutes() -> Option<u16> {
-    cfg!(feature = "lightweight-viewer").then_some(15)
-}
-
 fn default_web_radar_memory_mib() -> usize {
     384
 }
@@ -279,12 +273,10 @@ fn default_web_radar_memory_mib() -> usize {
 fn browser_radar_memory_defaults_and_roundtrips() {
     let legacy = Settings::from_json_lossy("{}");
     assert_eq!(legacy.web_radar_memory_mib, 384);
-    assert_eq!(legacy.live_loop_frames, 14);
-    let saved = Settings { web_radar_memory_mib: 768, live_loop_frames: 21, ..Default::default() };
+    let saved = Settings { web_radar_memory_mib: 768, live_loop_frames: 21, live_loop_minutes: Some(30), ..Default::default() };
     let loaded = Settings::from_json_lossy(&serde_json::to_string(&saved).unwrap());
     assert_eq!(loaded.web_radar_memory_mib, 768);
-    assert_eq!(loaded.live_loop_frames, 21);
-    assert_eq!(legacy.live_loop_minutes, default_live_loop_minutes());
+    assert_eq!((loaded.live_loop_minutes, loaded.live_loop_frames), (Some(30), 21));
     let by_count = Settings { live_loop_minutes: None, ..saved };
     let loaded = Settings::from_json_lossy(&serde_json::to_string(&by_count).unwrap());
     assert_eq!((loaded.live_loop_minutes, loaded.live_loop_frames), (None, 21));
@@ -305,6 +297,28 @@ pub(crate) fn default_compact_shortcuts() -> Vec<String> {
     vec![crate::render::FieldLayer::Mrms.stable_id().into(), "outlooks".into()]
 }
 
+#[derive(Debug, Default, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SiteMarker {
+    #[default]
+    Sweep,
+    Beacon,
+    Focus,
+    Diamond,
+}
+
+/// Shared across saved places. Changing the artwork never edits alert distances.
+#[derive(Debug, Default, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PlaceStyle {
+    Classic,
+    Halo,
+    Pin,
+    #[default]
+    Tile,
+    Minimal,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -321,6 +335,11 @@ pub struct Settings {
     /// Show TDWR station markers. Does not disable the selected station or its radar feed.
     #[serde(default = "default_true")]
     pub show_tdwr_sites: bool,
+    /// Appearance of the selected station in the lightweight viewer.
+    pub site_marker: SiteMarker,
+    pub place_style: PlaceStyle,
+    /// Time marks on live severe warnings. Zero hides the projection.
+    pub warning_track_minutes: u16,
     #[serde(default)]
     pub map_details: crate::basemap_style::MapDetailSettings,
     /// Pause radar playback while the map is being dragged or zoomed.
@@ -714,10 +733,8 @@ pub struct Settings {
     #[serde(default = "default_volume")]
     pub alert_volume: f32,
     /// Number of newest volumes the live loop cycles over when playing.
-    #[serde(default = "default_live_loop_frames")]
     pub live_loop_frames: usize,
     /// If selected, measure the live window in weather minutes before applying the frame budget.
-    #[serde(default = "default_live_loop_minutes")]
     pub live_loop_minutes: Option<u16>,
     /// Browser encoded radar payload budget; runtime clamps imported values to 192–768 MiB.
     #[serde(default = "default_web_radar_memory_mib")]
@@ -887,6 +904,13 @@ impl Default for DetectorTuning {
 }
 
 impl Settings {
+    pub(crate) fn warning_horizon(&self) -> u16 {
+        match self.warning_track_minutes {
+            value @ (0 | 15 | 30 | 45) => value,
+            _ => 45,
+        }
+    }
+
     /// Marker visibility only; site discovery, selection and radar fetching keep their full catalog.
     pub(crate) fn radar_site_marker_visible(&self, network: wxdata::sites::Network) -> bool {
         self.show_tdwr_sites || network != wxdata::sites::Network::Tdwr
@@ -1507,6 +1531,9 @@ impl Default for Settings {
             theme: Theme::Dark,
             radar_workspace: true,
             show_tdwr_sites: true,
+            site_marker: SiteMarker::default(),
+            place_style: PlaceStyle::default(),
+            warning_track_minutes: 45,
             map_details: crate::basemap_style::MapDetailSettings::default(),
             pause_while_panning: false,
             source_animation_speeds: SourceAnimationSpeeds::default(),
@@ -1617,8 +1644,8 @@ impl Default for Settings {
             lightning_sound: AlertSound::default(),
             emergency_sound: default_emergency_sound(),
             alert_volume: default_volume(),
-            live_loop_frames: default_live_loop_frames(),
-            live_loop_minutes: default_live_loop_minutes(),
+            live_loop_frames: DEFAULT_LIVE_LOOP_FRAMES,
+            live_loop_minutes: None,
             web_radar_memory_mib: default_web_radar_memory_mib(),
             basemap: String::new(),
             overlays_on: None,
@@ -2136,6 +2163,37 @@ pub(crate) fn replace_file(from: &std::path::Path, to: &std::path::Path) -> std:
 #[cfg(test)]
 mod tests {
     #[test]
+    fn places_default_to_tile_and_preserve_explicit_styles() {
+        use super::{PlaceStyle, Settings};
+        assert_eq!(Settings::default().place_style, PlaceStyle::Tile);
+        let mut settings = Settings::from_json_lossy(
+            r#"{"markers":[{"name":"Home","home":true,"lat":35.0,"lon":-97.0,"alert_radius_mi":8.0}]}"#,
+        );
+        assert_eq!(settings.place_style, PlaceStyle::Tile);
+        for style in [PlaceStyle::Halo, PlaceStyle::Pin, PlaceStyle::Tile, PlaceStyle::Minimal, PlaceStyle::Classic] {
+            settings.place_style = style;
+            let saved = Settings::from_json_lossy(&serde_json::to_string(&settings).unwrap());
+            assert_eq!(saved.place_style, style);
+            assert_eq!(saved.markers, settings.markers);
+        }
+    }
+
+    #[test]
+    fn sweep_and_45_minute_time_marks_preserve_explicit_choices() {
+        use super::{Settings, SiteMarker};
+        for settings in [Settings::default(), Settings::from_json_lossy("{}")] {
+            assert_eq!(settings.site_marker, SiteMarker::Sweep);
+            assert_eq!(settings.warning_horizon(), 45);
+            assert_eq!(settings.priority_rules.track_horizon_min, 45);
+        }
+        let saved = Settings::from_json_lossy(r#"{"site_marker":"beacon","warning_track_minutes":0,"priority_rules":{"track_horizon_min":30}}"#);
+        assert_eq!(saved.site_marker, SiteMarker::Beacon);
+        assert_eq!(saved.warning_horizon(), 0);
+        assert_eq!(saved.priority_rules.track_horizon_min, 30);
+        assert_eq!(Settings::from_json_lossy(r#"{"warning_track_minutes":500}"#).warning_horizon(), 45);
+    }
+
+    #[test]
     fn playback_continues_during_map_input_by_default_and_preserves_saved_choice() {
         assert!(!super::Settings::default().pause_while_panning);
         let absent: super::Settings = serde_json::from_str("{}").unwrap();
@@ -2482,6 +2540,9 @@ mod tests {
             theme: Theme::Synthwave,
             radar_workspace: true,
             show_tdwr_sites: true,
+            site_marker: SiteMarker::Focus,
+            place_style: PlaceStyle::Classic,
+            warning_track_minutes: 15,
             map_details: crate::basemap_style::MapDetailSettings::default(),
             pause_while_panning: false,
             source_animation_speeds: SourceAnimationSpeeds::default(),
@@ -3021,10 +3082,29 @@ mod source_animation_tests {
         assert_eq!(restored, speeds);
     }
     #[test]
-    fn missing_source_speeds_default_to_reference_rate_and_saved_choices_survive() {
+    fn fresh_and_partial_settings_default_to_six_radar_frames_at_ten_fps() {
         use AnimationSource as S;
-        let fresh = Settings::from_json_lossy("{}").source_animation_speeds;
-        assert!(S::ALL.into_iter().all(|source| fresh.get(source) == 8.0));
+        for settings in [Settings::default(), Settings::from_json_lossy("{}"),
+            Settings::from_json_lossy(r#"{"source_animation_speeds":{"satellite":7}}"#)] {
+            assert_eq!((settings.live_loop_minutes, settings.live_loop_frames), (None, 6));
+            assert_eq!(settings.source_animation_speeds.get(S::Radar), 10.0);
+            assert_eq!(settings.playback_end_hold(), std::time::Duration::from_secs(2));
+        }
+        for source in [S::Mrms, S::Satellite, S::Forecasts] {
+            assert_eq!(SourceAnimationSpeeds::default().get(source), 8.0);
+        }
+    }
+    #[test]
+    fn saved_radar_preferences_survive_the_new_defaults() {
+        let saved = Settings::from_json_lossy(r#"{"live_loop_minutes":15,"live_loop_frames":14,
+            "source_animation_speeds":{"radar":8},"playback_hold_ms":0}"#);
+        assert_eq!((saved.live_loop_minutes, saved.live_loop_frames), (Some(15), 14));
+        assert_eq!(saved.source_animation_speeds.get(AnimationSource::Radar), 8.0);
+        assert!(saved.playback_end_hold().is_zero());
+    }
+    #[test]
+    fn saved_source_speeds_survive_partial_settings() {
+        use AnimationSource as S;
         let legacy = Settings::from_json_lossy(r#"{"source_animation_speeds":{"radar":1,"satellite":7}}"#).source_animation_speeds;
         assert_eq!(legacy.get(S::Radar), 1.0);
         assert_eq!(legacy.get(S::Mrms), 8.0);

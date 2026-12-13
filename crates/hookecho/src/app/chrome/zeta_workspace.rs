@@ -608,7 +608,7 @@ impl HookEchoApp {
                     .set(previous, self.views[self.active].timeline.speed);
             }
             if self.views[self.active].basemap.ndfd_layer().is_some() || self.worldwide_view() {
-                self.set_basemap(crate::tiles::BasemapStyle::Dark);
+                self.set_basemap(crate::tiles::BasemapStyle::default());
             }
             let changes = source_field_changes(&self.views[self.active].fields_on, source);
             for field in changes {

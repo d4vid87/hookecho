@@ -1,6 +1,6 @@
 use super::*;
 use crate::settings::RadarDataLevel;
-use crate::ui::a11y::Named as _;
+use super::lean_chrome::detail;
 
 const LEVEL2_DETAIL_ZOOM: f64 = 8.5;
 
@@ -14,30 +14,63 @@ impl RadarDataLevel {
     }
 }
 
+fn resize_lean_loop(view: &mut MapView, minutes: Option<u16>, count: usize, limit: usize) {
+    let timeline = &mut view.timeline;
+    if !timeline.following || timeline.replay.is_some() || timeline.quick_loop_active() { return; }
+    let window = timeline.requested_window(minutes, count).clamp(1, limit);
+    timeline.resize_live_window(window);
+    if !view.site.as_deref().is_some_and(wxdata::sites::is_nexrad) { return; }
+
+    // A pending Auto upgrade was prepared for the old window.
+    view.level2_candidates.clear();
+    view.level2_upgrade = None;
+    let listed = &timeline.frames[..timeline.live_start_frames().end];
+    if listed.len() >= limit { return; }
+    let covered = match minutes {
+        None => listed.len() >= window,
+        Some(minutes) => listed.first().and_then(Identifier::date_time)
+            .zip(listed.last().and_then(Identifier::date_time))
+            .is_some_and(|(first, last)| last - first >= chrono::Duration::minutes(i64::from(minutes))),
+    };
+    if covered { return; }
+    if view.preview_base_product.is_some() {
+        view.last_poll = None;
+    } else {
+        // Auto promotes only its prepared Level II tail. Reuse the normal day listing
+        // to extend it without discarding the current scans or moving to a different day.
+        timeline.frames_key = None;
+    }
+}
+
 impl HookEchoApp {
+    pub(in crate::app) fn lean_loop_window_changed(&mut self) {
+        for idx in 0..self.views.len() {
+            let limit = self.live_loop_limit(idx);
+            resize_lean_loop(&mut self.views[idx], self.settings.live_loop_minutes, self.settings.live_loop_frames, limit);
+        }
+    }
+
     pub(super) fn lean_radar_source_control(&mut self, ui: &mut egui::Ui) {
-        ui.strong("Radar source");
+        detail::heading(ui, egui_phosphor::regular::BROADCAST, "Radar source");
         let pane = &self.views[self.active];
         if !pane.site.as_deref().is_some_and(wxdata::sites::is_nexrad) {
-            ui.small("Level selection is available at NEXRAD sites.");
+            detail::hint(ui, "Source selection is available at NEXRAD sites.");
             return;
         }
         if !pane.timeline.following {
-            ui.small("Archive uses recorded Level II scans. Go live to choose a source.");
+            detail::hint(ui, "Archive uses recorded Level II scans. Go live to choose a source.");
             return;
         }
         let previous = self.settings.radar_data_level;
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal(|ui| {
+            let width = (ui.available_width() - 2.0 * ui.spacing().item_spacing.x) / 3.0;
             for (level, name) in [
                 (RadarDataLevel::Auto, "Automatic radar source"),
                 (RadarDataLevel::LevelII, "Use Level II radar"),
                 (RadarDataLevel::LevelIII, "Use Level III radar"),
             ] {
-                let selected = self.settings.radar_data_level == level;
-                let choice = ui.selectable_value(&mut self.settings.radar_data_level, level, level.label())
-                    .named_toggle(name, selected);
-                if level == RadarDataLevel::Auto {
-                    choice.on_hover_text("Start with Level III. Load Level II when you zoom in.");
+                if detail::option(ui, width, previous == level, name, level.label()) {
+                    self.settings.radar_data_level = level;
                 }
             }
         });
@@ -54,7 +87,12 @@ impl HookEchoApp {
             status.push_str("Showing ");
             status.push_str(displayed.label());
         }
-        if !status.is_empty() { ui.small(status); }
+        detail::hint(ui, match level {
+            RadarDataLevel::Auto => "Starts with Level III and loads Level II as you zoom in.",
+            RadarDataLevel::LevelII => "Full scans with multiple elevations.",
+            RadarDataLevel::LevelIII => "Quick updates at the lowest elevation.",
+        });
+        if !status.is_empty() { detail::status(ui, &status); }
         if previous != level {
             self.settings_checked = None;
             self.request_settings_save();
@@ -235,6 +273,68 @@ impl HookEchoApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn live_view() -> MapView {
+        let mut view = MapView::new(Some("KTLX".into()), Camera::at_lonlat(-97.3, 35.3, 9.0));
+        let frames = ["120000", "120500", "121000", "121500"].map(|time|
+            Identifier::new(format!("KTLX20261001_{time}_V06")));
+        let date = frames[0].date_time().unwrap().date_naive();
+        view.timeline.date = date;
+        view.timeline.live_window = frames.len();
+        view.timeline.set_frames(frames.into(), ("KTLX".into(), date));
+        view.last_poll = Some(Instant::now());
+        view
+    }
+
+    #[test]
+    fn extending_a_promoted_level2_loop_relists_only_if_the_tail_is_short() {
+        let mut view = live_view();
+        resize_lean_loop(&mut view, Some(15), 14, 20);
+        assert!(view.timeline.frames_key.is_some());
+        resize_lean_loop(&mut view, None, 14, 4);
+        assert!(view.timeline.frames_key.is_some(), "device limit already met");
+        resize_lean_loop(&mut view, None, 14, 20);
+        assert!(view.timeline.frames_key.is_none());
+        assert_eq!(view.timeline.frames.len(), 4);
+        assert_eq!(view.timeline.live_window, 14);
+        assert!(view.last_poll.is_some());
+        assert!(!view.timeline.playing);
+
+        let mut view = live_view();
+        resize_lean_loop(&mut view, Some(30), 14, 20);
+        assert!(view.timeline.frames_key.is_none(), "minute windows need older scans too");
+    }
+
+    #[test]
+    fn expanding_a_preview_repolls_only_live_level3_and_discards_the_old_upgrade() {
+        let mut view = live_view();
+        view.preview_base_product = Some(Moment::Reflectivity);
+        resize_lean_loop(&mut view, None, 2, 20);
+        assert!(view.last_poll.is_some());
+        view.level2_candidates = view.timeline.frames.clone();
+        resize_lean_loop(&mut view, None, 8, 20);
+        assert!(view.last_poll.is_none());
+        assert!(view.level2_candidates.is_empty());
+        assert!(view.timeline.frames_key.is_some());
+    }
+
+    #[test]
+    fn resizing_a_live_loop_rebounds_playback_without_repinning_an_archive() {
+        let mut view = live_view();
+        view.timeline.playing = true;
+        view.timeline.playhead = 0;
+        view.timeline.sync_live_lap();
+        resize_lean_loop(&mut view, None, 2, 20);
+        assert_eq!(view.timeline.loop_bounds(), Some((2, 3)));
+        assert_eq!(view.timeline.playhead, 2);
+        assert!(view.timeline.playing);
+        view.timeline.step(-1);
+        resize_lean_loop(&mut view, None, 8, 20);
+        assert_eq!(view.timeline.playhead, 1);
+        assert!(view.timeline.frames_key.is_some());
+        assert!(!view.timeline.following);
+        assert!(!view.timeline.playing);
+    }
 
     #[test]
     fn live_data_level_respects_manual_selection_and_auto_upgrade_readiness() {

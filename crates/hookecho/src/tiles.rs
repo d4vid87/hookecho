@@ -157,8 +157,6 @@ pub enum BasemapStyle {
     EsriStreets,
     EsriTopo,
     UsgsTopo,
-    /// USGS aerial imagery with the topographic map drawn over it.
-    UsgsImageryTopo,
     OsmHot,
     CyclOsm,
     /// Vector basemap, OSM Liberty look.
@@ -193,8 +191,14 @@ pub enum BasemapStyle {
     /// KMA observed hybrid reflectivity, when enabled by the server administrator.
     KoreaRadar,
     /// Road hierarchy and muted reference detail for radar.
-    #[default]
     HighwaySpine,
+    /// Charcoal ground with county lines and major highway shields.
+    #[default]
+    Obsidian,
+    Nocturne,
+    Copper,
+    Tidal,
+    Frost,
 }
 
 impl BasemapStyle {
@@ -203,7 +207,7 @@ impl BasemapStyle {
     }
 
     /// Cycle order for the `z` hotkey; provider styles trail the built-ins.
-    pub const ALL: [BasemapStyle; 83] = [
+    pub const ALL: [BasemapStyle; 87] = [
         BasemapStyle::Dark,
         BasemapStyle::Light,
         BasemapStyle::Satellite,
@@ -217,7 +221,6 @@ impl BasemapStyle {
         BasemapStyle::EsriStreets,
         BasemapStyle::EsriTopo,
         BasemapStyle::UsgsTopo,
-        BasemapStyle::UsgsImageryTopo,
         BasemapStyle::OsmHot,
         BasemapStyle::CyclOsm,
         BasemapStyle::VectorLiberty,
@@ -288,6 +291,11 @@ impl BasemapStyle {
         BasemapStyle::TaiwanRadar,
         BasemapStyle::KoreaRadar,
         BasemapStyle::HighwaySpine,
+        BasemapStyle::Obsidian,
+        BasemapStyle::Nocturne,
+        BasemapStyle::Copper,
+        BasemapStyle::Tidal,
+        BasemapStyle::Frost,
     ];
 
     /// The handful worth a one-tap chip on a phone: two vector styles, three ways of seeing the
@@ -296,9 +304,9 @@ impl BasemapStyle {
     pub const COMMON: [BasemapStyle; 9] = [
         // The shipped default leads: a phone's quick chips are the only basemap UI most people
         // will use, and a default they cannot get back to from there is not much of a default.
-        BasemapStyle::HighwaySpine,
+        BasemapStyle::Obsidian,
         BasemapStyle::Dark,
-        BasemapStyle::UsgsImageryTopo,
+        BasemapStyle::UsgsTopo,
         BasemapStyle::Light,
         BasemapStyle::EsriImagery,
         BasemapStyle::OsmStandard,
@@ -312,7 +320,6 @@ impl BasemapStyle {
     pub fn short_label(self) -> &'static str {
         match self {
             BasemapStyle::Satellite => "USGS",
-            BasemapStyle::UsgsImageryTopo => "Imagery Topo",
             BasemapStyle::EsriImagery => "Satellite",
             BasemapStyle::HybridSatellite => "Hybrid",
             BasemapStyle::EsriDarkGray => "Dark Gray",
@@ -332,6 +339,11 @@ impl BasemapStyle {
         match self {
             BasemapStyle::Dark => "Dark Streets",
             BasemapStyle::HighwaySpine => "Highway Spine",
+            BasemapStyle::Obsidian => "Obsidian",
+            BasemapStyle::Nocturne => "Nocturne",
+            BasemapStyle::Copper => "Copper",
+            BasemapStyle::Tidal => "Tidal",
+            BasemapStyle::Frost => "Frost",
             BasemapStyle::Light => "Light",
             BasemapStyle::Satellite => "USGS Imagery",
             BasemapStyle::None => "None",
@@ -392,7 +404,6 @@ impl BasemapStyle {
             BasemapStyle::EsriStreets => "Esri Streets",
             BasemapStyle::EsriTopo => "Esri Topographic",
             BasemapStyle::UsgsTopo => "USGS Topo",
-            BasemapStyle::UsgsImageryTopo => "USGS Imagery Topo",
             BasemapStyle::OsmHot => "OSM Humanitarian",
             BasemapStyle::CyclOsm => "CyclOSM",
             BasemapStyle::VectorLiberty => "Liberty",
@@ -421,6 +432,11 @@ impl BasemapStyle {
         match self {
             BasemapStyle::Dark => "dark",
             BasemapStyle::HighwaySpine => "highway-spine",
+            BasemapStyle::Obsidian => "obsidian",
+            BasemapStyle::Nocturne => "nocturne",
+            BasemapStyle::Copper => "copper",
+            BasemapStyle::Tidal => "tidal",
+            BasemapStyle::Frost => "frost",
             BasemapStyle::Light => "light",
             BasemapStyle::Satellite => "satellite",
             BasemapStyle::None => "none",
@@ -481,7 +497,6 @@ impl BasemapStyle {
             BasemapStyle::EsriStreets => "esri-streets",
             BasemapStyle::EsriTopo => "esri-topo",
             BasemapStyle::UsgsTopo => "usgs-topo",
-            BasemapStyle::UsgsImageryTopo => "usgs-imagery-topo",
             BasemapStyle::OsmHot => "osm-hot",
             BasemapStyle::CyclOsm => "cyclosm",
             BasemapStyle::VectorLiberty => "liberty",
@@ -507,10 +522,14 @@ impl BasemapStyle {
 
     /// Resolve a `--basemap` slug (unknown -> None).
     pub fn from_slug(s: &str) -> BasemapStyle {
-        Self::ALL
-            .into_iter()
-            .find(|st| st.slug() == s)
-            .unwrap_or(BasemapStyle::None)
+        Self::lookup(s).unwrap_or(BasemapStyle::None)
+    }
+
+    /// Scene validation must distinguish an unknown map from a deliberate blank map.
+    pub(crate) fn lookup(s: &str) -> Option<Self> {
+        // USGS retired Imagery Topo. Keep old saved views and shared links usable.
+        if s == "usgs-imagery-topo" { return Some(Self::UsgsTopo); }
+        Self::ALL.into_iter().find(|st| st.slug() == s)
     }
 
     /// Which provider key this style requires.
@@ -540,9 +559,7 @@ impl BasemapStyle {
             Provider::Mapbox => "© Mapbox © OpenStreetMap",
             Provider::MapTiler => "© MapTiler © OpenStreetMap",
             Provider::Builtin => match self {
-                BasemapStyle::Satellite
-                | BasemapStyle::UsgsTopo
-                | BasemapStyle::UsgsImageryTopo => "USGS The National Map",
+                BasemapStyle::Satellite | BasemapStyle::UsgsTopo => "USGS The National Map",
                 BasemapStyle::OsmStandard | BasemapStyle::OsmHot | BasemapStyle::CyclOsm => {
                     "© OpenStreetMap contributors"
                 }
@@ -732,6 +749,11 @@ impl BasemapStyle {
                 | BasemapStyle::BlankWhite
                 | BasemapStyle::BlueMap
                 | BasemapStyle::HighwaySpine
+                | BasemapStyle::Obsidian
+                | BasemapStyle::Nocturne
+                | BasemapStyle::Copper
+                | BasemapStyle::Tidal
+                | BasemapStyle::Frost
                 | BasemapStyle::Auto
                 | BasemapStyle::VectorLiberty
                 | BasemapStyle::VectorBright
@@ -768,7 +790,7 @@ impl BasemapStyle {
         }
         match self {
             // USGS ArcGIS services (imagery and topo alike) stop at 16.
-            BasemapStyle::Satellite | BasemapStyle::UsgsTopo | BasemapStyle::UsgsImageryTopo => 16,
+            BasemapStyle::Satellite | BasemapStyle::UsgsTopo => 16,
             BasemapStyle::OpenTopoMap => 17,
             // Measured over Dallas: the Canvas and NatGeo services hand back a fixed 2521-byte
             // placeholder from 17 up, and the ocean base does the same from 11.
@@ -793,7 +815,7 @@ impl BasemapStyle {
     }
 
     pub(crate) fn offline_raster_max_zoom(self) -> Option<u8> {
-        matches!(self, Self::Satellite | Self::UsgsTopo | Self::UsgsImageryTopo)
+        matches!(self, Self::Satellite | Self::UsgsTopo)
             .then(|| self.max_raster_z())
     }
 
@@ -870,8 +892,14 @@ impl BasemapStyle {
             | BasemapStyle::VectorBright
             | BasemapStyle::VectorPositron
             | BasemapStyle::VectorMidnight
-            | BasemapStyle::Presentation => Category::Vector,
-            BasemapStyle::BlueMap | BasemapStyle::HighwaySpine => Category::Vector,
+            | BasemapStyle::Presentation
+            | BasemapStyle::BlueMap
+            | BasemapStyle::HighwaySpine
+            | BasemapStyle::Obsidian
+            | BasemapStyle::Nocturne
+            | BasemapStyle::Copper
+            | BasemapStyle::Tidal
+            | BasemapStyle::Frost => Category::Vector,
             BasemapStyle::Satellite
             | BasemapStyle::EsriImagery
             | BasemapStyle::HybridSatellite
@@ -880,7 +908,6 @@ impl BasemapStyle {
             | BasemapStyle::MapTilerSatellite => Category::Satellite,
             BasemapStyle::OpenTopoMap
             | BasemapStyle::UsgsTopo
-            | BasemapStyle::UsgsImageryTopo
             | BasemapStyle::EsriTopo
             | BasemapStyle::MapboxOutdoors
             | BasemapStyle::MapTilerOutdoor
@@ -923,6 +950,11 @@ impl BasemapStyle {
             BasemapStyle::Presentation => Some(crate::basemap_style::Palette::Presentation),
             BasemapStyle::BlueMap => Some(crate::basemap_style::Palette::Blue),
             BasemapStyle::HighwaySpine => Some(crate::basemap_style::Palette::HighwaySpine),
+            BasemapStyle::Obsidian => Some(crate::basemap_style::Palette::Obsidian),
+            BasemapStyle::Nocturne => Some(crate::basemap_style::Palette::Nocturne),
+            BasemapStyle::Copper => Some(crate::basemap_style::Palette::Copper),
+            BasemapStyle::Tidal => Some(crate::basemap_style::Palette::Tidal),
+            BasemapStyle::Frost => Some(crate::basemap_style::Palette::Frost),
             BasemapStyle::HybridSatellite => Some(crate::basemap_style::Palette::HybridOverlay),
             _ if self.worldwide_radar() => Some(crate::basemap_style::Palette::Dark),
             _ if self.ndfd_layer().is_some() => Some(crate::basemap_style::Palette::HybridOverlay),
@@ -931,9 +963,11 @@ impl BasemapStyle {
     }
 
     /// Stable small id for this style, used to key the GPU/fetch caches so panes showing
-    /// different basemaps don't overwrite each other's tiles. Index into [`Self::ALL`].
+    /// different basemaps don't overwrite each other's tiles.
     pub fn key(self) -> u8 {
-        Self::ALL.iter().position(|s| *s == self).unwrap_or(0) as u8
+        // Reserve key 13 for the retired Imagery Topo layer. Later keys must stay stable.
+        let index = Self::ALL.iter().position(|s| *s == self).unwrap_or(0) as u8;
+        index + u8::from(index >= 13)
     }
 
     /// Per-style cache subdir so sources don't collide on disk. Keys never appear here.
@@ -1002,9 +1036,6 @@ impl BasemapStyle {
                 )),
                 BasemapStyle::UsgsTopo => Some(format!(
                     "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}"
-                )),
-                BasemapStyle::UsgsImageryTopo => Some(format!(
-                    "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryTopo/MapServer/tile/{z}/{y}/{x}"
                 )),
                 BasemapStyle::EsriImagery => Some(format!(
                     "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
@@ -3264,15 +3295,15 @@ mod tests {
     #[test]
     fn the_default_basemap_ships_usable() {
         let d = BasemapStyle::default();
-        assert_eq!(d, BasemapStyle::HighwaySpine);
-        assert_eq!(d.slug(), "highway-spine");
+        assert_eq!(d, BasemapStyle::Obsidian);
+        assert_eq!(d.slug(), "obsidian");
         // Keyless: `available` says yes with no Mapbox key, no MapTiler key, no custom template.
         assert!(d.available(false, false, false));
         // One vector source supplies the dark ground, streets and labels; no second raster layer.
         assert!(!d.is_raster());
         assert_eq!(
             d.vector_palette(),
-            Some(crate::basemap_style::Palette::HighwaySpine)
+            Some(crate::basemap_style::Palette::Obsidian)
         );
         // Reachable from the phone's quick chips, and named short enough to fit one.
         assert_eq!(BasemapStyle::COMMON[0], d);
@@ -3289,6 +3320,28 @@ mod tests {
             assert!(seen.insert(s.key()), "duplicate style key for {s:?}");
         }
         assert_eq!(seen.len(), BasemapStyle::ALL.len());
+    }
+
+    #[test]
+    fn radar_basemaps_keep_saved_slugs_and_legacy_cache_keys() {
+        use crate::basemap_style::Palette;
+        assert_eq!(BasemapStyle::UsgsTopo.key(), 12);
+        assert_eq!(BasemapStyle::OsmHot.key(), 14);
+        assert_eq!(BasemapStyle::HighwaySpine.key(), 82);
+        for (style, slug, palette, key) in [
+            (BasemapStyle::Obsidian, "obsidian", Palette::Obsidian, 83),
+            (BasemapStyle::Nocturne, "nocturne", Palette::Nocturne, 84),
+            (BasemapStyle::Copper, "copper", Palette::Copper, 85),
+            (BasemapStyle::Tidal, "tidal", Palette::Tidal, 86),
+            (BasemapStyle::Frost, "frost", Palette::Frost, 87),
+        ] {
+            assert_eq!(BasemapStyle::lookup(slug), Some(style));
+            assert_eq!(style.key(), key);
+            assert_eq!(style.category(), Category::Vector);
+            assert_eq!(style.vector_palette(), Some(palette));
+            assert!(style.available(false, false, false));
+            assert!(!style.is_raster() && style.thumb_url("", "", "").is_none());
+        }
     }
 
     #[test]
@@ -3472,6 +3525,15 @@ mod tests {
     }
 
     #[test]
+    fn retired_imagery_topo_opens_a_working_common_map() {
+        let style = BasemapStyle::from_slug("usgs-imagery-topo");
+        assert_eq!(style, BasemapStyle::UsgsTopo);
+        assert!(BasemapStyle::COMMON.contains(&style));
+        assert!(style.thumb_url("", "", "").unwrap().contains("/USGSTopo/"));
+        assert_eq!(BasemapStyle::OsmHot.key(), 14);
+    }
+
+    #[test]
     fn slug_roundtrips_for_all_styles() {
         for s in BasemapStyle::ALL {
             assert_eq!(BasemapStyle::from_slug(s.slug()), s, "slug roundtrip {s:?}");
@@ -3491,7 +3553,6 @@ mod tests {
             BasemapStyle::EsriStreets,
             BasemapStyle::EsriTopo,
             BasemapStyle::UsgsTopo,
-            BasemapStyle::UsgsImageryTopo,
             BasemapStyle::OsmHot,
             BasemapStyle::CyclOsm,
             BasemapStyle::EsriDarkGray,

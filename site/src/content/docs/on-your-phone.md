@@ -12,14 +12,16 @@ interface built for a phone. Install it from
 
 ## Getting around
 
-The viewer opens in live Radar mode. Tap a radar marker on the map, or use **Controls → Radar sites** to change stations. On the toolbar, tap **Rain** or **Velocity** to switch products and the play button to start or pause the loop.
+The viewer opens in live Radar mode. Tap a radar marker on the map, or use **Controls → Radar sites** to change stations. The bottom toolbar shows icons above their labels. Its top row holds **Controls**, the combined **Source** and **Tilt** button, **Places**, and **Map & colors**. In the row below, tap **Play** or **Pause** to control the loop and **Rain** or **Velocity** to switch products.
 
-- **Controls → Settings → Radar detail** selects Auto, Level II, or Level III on live NEXRAD radar. Select Level II for more **Elevation** choices.
-- **Controls → Settings → Playback** sets the loop window or frame count, playback speed, and the hold time on the newest scan.
+- Tap the **Source** and **Tilt** button just to the right of **Controls**. On live NEXRAD radar, choose **Auto**, **Level II**, or **Level III**. Tap an available angle in the grid to change the radar elevation.
+- Tap **3D** below **Warnings** to tilt the map. In **Rain**, peaks show radar intensity. Tap **2D** to return to a flat, north-up map.
+- Open **Controls** and tap **−** or **+** to change **Frames** or **Speed** in frames per second. Under **Settings → Playback**, choose a timed loop or adjust the hold on the newest scan.
 - **Controls → National Overview** shows MRMS and active warnings across the country. Turn on **SPC** to choose a Day 1–3 outlook.
 - **Controls → Analysis** opens four linked panes. Pinching or panning one pane keeps the others on the same place.
-- **Controls → Find a location** searches U.S. addresses, towns, and ZIP codes and manages saved places.
-- **Controls → Settings → Display** changes the basemap, radar colors, opacity, and motion.
+- Tap **Places** on the bottom toolbar to search for an address, use your location, or pin the center of the map. **Controls → Find a location** opens the same panel.
+- Tap **Map & colors** on the top row of the toolbar to change the background map, choose colors for **Rain** and **Velocity**, and pick a radar marker under **Site**.
+- **Controls → Settings → Display** adjusts radar edges, opacity, and motion.
 - **Warnings** opens the alert list. Tap a warning to read its details in the bottom sheet.
 
 ![Native HookEcho Android radar replaying the archived Moore storm](/shots/hookecho-android.webp?v=20261209)

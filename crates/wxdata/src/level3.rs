@@ -848,11 +848,8 @@ fn radial_to_field_at_resolution(
 
     // 720-slot azimuth LUT (0.5° each): each slot → the radial covering it.
     let mut az_lut = [usize::MAX; 720];
-    for (ri, rad) in ra.radials.iter().enumerate() {
-        let start = rad.start_deg.rem_euclid(360.0) as f64;
-        let steps = (rad.delta_deg as f64 / 0.5).ceil().max(1.0) as usize;
-        for s in 0..steps {
-            let slot = (((start / 0.5) as usize) + s) % 720;
+    for (ri, (rad, width)) in ra.display_radials().enumerate() {
+        for slot in nexrad_level3::azimuth_rows(rad.start_deg, width) {
             if az_lut[slot] == usize::MAX {
                 az_lut[slot] = ri;
             }
@@ -1298,6 +1295,10 @@ mod tests {
         assert!(radial.reflectivity().is_none());
         let gate = radial.velocity().unwrap().iter().nth(56);
         assert!(matches!(gate, Some(MomentValue::Value(value)) if (value - 28.0).abs() < 0.001));
+        let binned = crate::level2::bin_scan_opts(&scan, crate::level2::Moment::Velocity, 0, false).unwrap();
+        let populated = binned.data.chunks_exact(binned.gate_count)
+            .filter(|row| row.iter().any(|&v| v >= 2)).count();
+        assert_eq!(populated, 720, "every measured radial must reach the display");
         assert!(decode_base_scan(&base_id("KFWS", time, "N0G"), bytes).is_err());
         assert!(decode_base_scan(&base_id("KTLX", time, "N0B"), bytes).is_err());
     }

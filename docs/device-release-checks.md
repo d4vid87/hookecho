@@ -26,16 +26,35 @@ Then check these flows on the phone:
 
 - Open radar, pan/zoom, play through the full loop, and switch stations while
   offline. The previous scan must keep its original station label until replaced.
-- Open and close the Controls drawer. Verify radar sites, Find a location,
-  elevation, radar source, and playback settings remain usable. Save a place,
-  set it as Home, and check that Back returns from its editor to location search.
+- Start with no saved basemap. At Dallas–Fort Worth zoom 8.675, check that
+  Obsidian shows Interstate shields, county lines and nearby radar masts.
+  Tap a mast and verify the Sweep moves to that station. Zoom out to the
+  national view and check that nearby sites become dots. Save another map
+  and reopen the app to confirm the choice persists.
+- Check that the bottom toolbar shows icons above their labels. On phones, verify
+  that the tools sit above playback and the radar products.
+- Open and close **Controls**. Verify **Radar sites**, **Find a location** and
+  playback settings. Tap the combined **Source** and **Tilt** button just to the
+  right of **Controls** to change the radar source and select an available elevation.
+- Open **Places** from the bottom toolbar. Choose **Pin map center** and save it as
+  **Home**. Tap the **Edit** pencil, change the radius and tap **Save changes**.
+  Reopen the editor and check that Back returns to the list. With no saved style,
+  verify that **Places → Map style** shows **Tile** and that the Home frame and
+  radius ring use the same orange as **Pin**.
+- Change **Frames** and **Speed** directly in Controls. Reopen the drawer and
+  check both values. Check the **Level II** and **Level III** labels against
+  the displayed scan before and after a source change. Switch to 3D and back
+  to 2D. Verify the scan, site and map center stay in place.
 - Switch among Radar, National Overview, and four-pane Analysis. Pan, zoom, play,
   and step linked scans. Check that station changes reach all four panes.
 - Turn on SPC and choose Day 1, Day 2, and Day 3 on a narrow screen. Verify the checkmark follows the selected day. Toggle SPC
   off and back on to verify the last selected day returns.
-- Check that the playback button shows a green triangle while playing and amber
-  pause bars while paused. Choose a different basemap and palette under **Settings
-  → Display**, then reset the palette to **Default** and verify the legend.
+- With playback stopped, check for a blue triangle above **Play**. Tap it and
+  verify that the loop starts and two bars appear above **Pause**. Tap **Pause**
+  to stop the loop and confirm **Play** returns.
+- Open **Map & colors** directly from the toolbar on both narrow and wide screens.
+  Change the map and both color schemes. Reset **Rain** to **Default** and verify
+  its legend changes while **Velocity** keeps the selected colors.
 - Open a dated replay and use Go live to return to the current scan.
 - Change the system language to German and tap a warning notification and widget.
   The destination must be the saved point; restore the original language afterward.

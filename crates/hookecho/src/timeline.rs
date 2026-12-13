@@ -157,10 +157,10 @@ impl Default for Timeline {
             playing: false,
             starting_live_loop: false,
             buffered_live_end: None,
-            speed: crate::settings::DEFAULT_PLAYBACK_FPS,
+            speed: crate::settings::DEFAULT_RADAR_FPS,
             end_hold: Duration::from_millis(crate::settings::DEFAULT_PLAYBACK_HOLD_MS.into()),
             loop_enabled: true,
-            live_window: crate::settings::default_live_loop_frames(),
+            live_window: crate::settings::DEFAULT_LIVE_LOOP_FRAMES,
             live_lap: None,
             quick_loop: None,
             frames_key: None,
@@ -241,6 +241,18 @@ impl Timeline {
         minutes.filter(|minutes| matches!(minutes, 15 | 30 | 60))
             .and_then(|minutes| self.frames.len().checked_sub(1).map(|end| self.recent_minute_count(minutes, end)))
             .filter(|count| *count > 0).unwrap_or(count)
+    }
+
+    /// Only a deliberate length edit should resize the current lap. Incoming scans still
+    /// join on rewind, and a paused playhead stays on the user's selected scan.
+    pub(crate) fn resize_live_window(&mut self, window: usize) {
+        if !self.following || self.live_window == window { return; }
+        self.live_window = window;
+        self.live_lap = None;
+        if self.playing {
+            self.sync_live_lap();
+            self.pin_to_live_window();
+        }
     }
 
     fn latest_bounds(&self) -> Option<(usize, usize)> {
@@ -1044,7 +1056,7 @@ pub(crate) fn cadence_start(last: Option<Instant>, now: Instant, interval: Durat
 
 fn frame_interval(speed: f32, degraded: bool) -> std::time::Duration {
     let speed = if degraded { speed.min(8.0) } else { speed };
-    std::time::Duration::from_secs_f32((1.0 / speed).clamp(0.05, 10.0))
+    std::time::Duration::from_secs_f64((1.0 / f64::from(speed)).clamp(0.05, 10.0))
 }
 
 #[cfg(test)]
@@ -1056,11 +1068,11 @@ mod tests {
         let mut timeline = Timeline { frames: day("KTLX", 3), playhead: 2, ..Default::default() };
         assert_eq!(timeline.frame_interval(), Duration::from_secs(2));
         timeline.end_hold = Duration::ZERO;
-        assert_eq!(timeline.frame_interval(), Duration::from_millis(125));
+        assert_eq!(timeline.frame_interval(), Duration::from_millis(100));
         timeline.end_hold = Duration::from_secs(4);
         assert_eq!(timeline.frame_interval(), Duration::from_secs(4));
         timeline.playhead = 1;
-        assert_eq!(timeline.frame_interval(), Duration::from_millis(125));
+        assert_eq!(timeline.frame_interval(), Duration::from_millis(100));
     }
 
     #[test]
@@ -1138,8 +1150,13 @@ mod tests {
     }
 
     #[test]
-    fn default_playback_advances_eight_scans_per_second() {
-        assert_eq!(Timeline::default().frame_interval(), Duration::from_millis(125));
+    fn default_radar_loop_plays_six_scans_at_ten_fps_and_holds_the_newest() {
+        let mut t = Timeline { frames: day("KTLX", 10), playhead: 4, ..Default::default() };
+        assert_eq!(t.live_start_frames(), 4..10);
+        assert_eq!(t.frame_interval(), Duration::from_millis(100));
+        t.playhead = 9;
+        assert_eq!(t.frame_interval(), Duration::from_secs(2));
+        assert_eq!(t.next_volume_from(9), Some(4));
     }
 
     #[test]
@@ -1283,12 +1300,12 @@ mod tests {
         let mut t = Timeline { frames: day("KTLX", 5), playhead: 3, replay: Some((1, 3)), ..Default::default() };
         assert_eq!(t.frame_interval(), Duration::from_secs(2));
         t.loop_enabled = false;
-        assert_eq!(t.frame_interval(), Duration::from_millis(125));
+        assert_eq!(t.frame_interval(), Duration::from_millis(100));
         assert_eq!(t.next_volume_from(3), None);
         t.loop_enabled = true;
         t.cut_playback = true;
         t.set_cut_count(2);
-        assert_eq!(t.frame_interval(), Duration::from_millis(125));
+        assert_eq!(t.frame_interval(), Duration::from_millis(100));
         t.cut_index = 1;
         assert_eq!(t.frame_interval(), Duration::from_secs(2));
     }
@@ -1299,15 +1316,15 @@ mod tests {
         let mut t = Timeline { frames: day("KTLX", 2), playing: true, ..Default::default() };
         t.station_playback_deadlines(start, Some((1, start)));
         t.playhead = 1;
-        let end = start + Duration::from_millis(125);
-        assert_eq!(t.station_playback_deadlines(end, None).unwrap().0, Duration::from_millis(250));
+        let end = start + Duration::from_millis(100);
+        assert_eq!(t.station_playback_deadlines(end, None).unwrap().0, Duration::from_millis(200));
         let painted = end + Duration::from_millis(80);
         assert_eq!(t.station_playback_deadlines(painted, Some((2, painted))).unwrap().0, Duration::from_secs(2));
         let live_update = painted + Duration::from_secs(1);
         assert_eq!(t.station_playback_deadlines(live_update, Some((3, live_update))).unwrap().0, Duration::from_secs(1));
         t.playhead = 0;
         let wrap = painted + Duration::from_millis(2010);
-        assert_eq!(t.station_playback_deadlines(wrap, Some((4, wrap))).unwrap().0, Duration::from_millis(115));
+        assert_eq!(t.station_playback_deadlines(wrap, Some((4, wrap))).unwrap().0, Duration::from_millis(90));
     }
 
     #[test]

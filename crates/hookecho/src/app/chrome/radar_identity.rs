@@ -349,12 +349,8 @@ impl HookEchoApp {
         }
     }
 
-    /// The active pane uses the same appearance controls in settings and its product picker.
-    #[inline(never)]
-    pub(crate) fn radar_appearance_controls(&mut self, ui: &mut egui::Ui) {
-        ui.spacing_mut().interact_size.y = 44.0;
-        ui.label(egui::RichText::new("Radar appearance").strong());
-        let mut smooth = self.views[self.active].smooth;
+    pub(in crate::app) fn radar_sampling_controls(&mut self, ui: &mut egui::Ui) {
+        let smooth = &mut self.views[self.active].smooth;
         ui.horizontal(|ui| {
             let width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
             for (label, value, hint) in [
@@ -365,18 +361,25 @@ impl HookEchoApp {
                     .add_sized(
                         egui::vec2(width, 44.0),
                         egui::Button::new(label)
-                            .selected(smooth == value)
+                            .selected(*smooth == value)
                             .corner_radius(9.0),
                     )
-                    .on_hover_text(hint)
+                    .named_toggle(hint, *smooth == value)
                     .clicked()
                 {
-                    smooth = value;
+                    *smooth = value;
                 }
             }
         });
-        reset_value(ui, &mut smooth, true, "smoothing");
-        self.views[self.active].smooth = smooth;
+    }
+
+    /// The active pane uses the same appearance controls in settings and its product picker.
+    #[inline(never)]
+    pub(crate) fn radar_appearance_controls(&mut self, ui: &mut egui::Ui) {
+        ui.spacing_mut().interact_size.y = 44.0;
+        ui.label(egui::RichText::new("Radar appearance").strong());
+        self.radar_sampling_controls(ui);
+        reset_value(ui, &mut self.views[self.active].smooth, true, "smoothing");
         let pane = &mut self.views[self.active];
         let defaults = crate::radar_appearance::RadarAppearance::default();
         let palette_moment = pane
@@ -397,7 +400,7 @@ impl HookEchoApp {
         aurora_frame().show(ui, |ui| {
             radar_opacity_contents(ui, &mut pane.appearance.opacity, false);
         });
-        if smooth {
+        if pane.smooth {
             ui.horizontal_wrapped(|ui| {
                 ui.checkbox(&mut pane.appearance.show_smoothed_range_folding, "Show range-folded areas")
                     .on_hover_text("Keep ambiguous radar returns in their range-fold color instead of blending valid neighbors over them.");
@@ -436,7 +439,8 @@ impl HookEchoApp {
                 );
                 ui.close();
             }
-            if ui.button("Built-in default").clicked() {
+            let default = if moment == Moment::Reflectivity { crate::colormap::CLASSIC_GRLEVELX } else { "Built-in default" };
+            if ui.button(default).clicked() {
                 pane.appearance
                     .palettes
                     .insert(key.clone(), crate::colormap::default_table(moment).clone());

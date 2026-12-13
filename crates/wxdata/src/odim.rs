@@ -11,8 +11,9 @@
 //!
 //! # Azimuth registration
 //!
-//! Rays retain their measured start and stop bearings when published. Files without usable
-//! bearings use uniformly spaced rays in file order. `a1gate` describes acquisition order.
+//! Rays retain their measured centers. Closely spaced samples share the small gaps between
+//! acquisition windows. Files without usable bearings use uniformly spaced rays in file order.
+//! `a1gate` describes acquisition order.
 
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeZone, Utc};
 use hdf5lite::Value;
@@ -260,11 +261,14 @@ fn sweep(f: &hdf5lite::File, group: &str, elevation_number: u8, rstart_multiplie
         }))
         .collect();
     let spacing = 360.0 / nrays as f32;
-    let azimuths = match (how.get("startazA"), how.get("stopazA")) {
+    let mut azimuths = match (how.get("startazA"), how.get("stopazA")) {
         (Some(Value::Numbers(starts)), Some(Value::Numbers(stops))) =>
             starts.iter().zip(stops).map(|(&start, &stop)| ray_azimuth(start, stop)).collect::<Option<Vec<_>>>(),
         _ => None,
     };
+    if let Some(angles) = &mut azimuths {
+        space_adjacent_rays(angles);
+    }
     let radials = (0..nrays)
         .map(|i| {
             let mut slots: [Option<MomentData>; 6] = Default::default();
@@ -323,6 +327,40 @@ fn ray_azimuth(start: f64, stop: f64) -> Option<(f32, f32)> {
     let span = (stop - start + 180.0).rem_euclid(360.0) - 180.0;
     if span == 0.0 || span.abs() >= 180.0 { return None; }
     Some((((start + span / 2.0) as f32).rem_euclid(360.0), span.abs() as f32))
+}
+
+/// ODIM start/stop bearings can describe just the time spent sampling. For example,
+/// Lithuanian scans alternate narrow and wide windows in a complete 360-ray rotation.
+/// Share the space between adjacent windows without moving a ray or inventing gates.
+fn space_adjacent_rays(angles: &mut [(f32, f32)]) {
+    let n = angles.len();
+    if n < 3 { return; }
+    let separation = |a: f32, b: f32| {
+        let distance = (a - b).abs();
+        distance.min(360.0 - distance)
+    };
+    // Median center spacing works in either rotation direction and ignores missing sectors.
+    let mut scratch: Vec<_> = (0..n)
+        .map(|i| separation(angles[i].0, angles[(i + 1) % n].0))
+        .collect();
+    let limit = 1.5 * *scratch.select_nth_unstable_by(n / 2, f32::total_cmp).1;
+    scratch.fill(0.0);
+    for i in 0..n {
+        let j = (i + 1) % n;
+        let (a, wa) = angles[i];
+        let (b, wb) = angles[j];
+        let distance = separation(a, b);
+        let gap = distance - (wa + wb) * 0.5;
+        if gap <= 0.0 || distance > limit { continue; }
+        // A radial has one symmetric width. Split the gap equally unless one window
+        // already reaches the midpoint, in which case expand only the narrower one.
+        let grow_a = if wa >= distance { 0.0 } else if wb >= distance { 2.0 * gap } else { gap };
+        scratch[i] = scratch[i].max(grow_a);
+        scratch[j] = scratch[j].max(2.0 * gap - grow_a);
+    }
+    for ((_, width), extra) in angles.iter_mut().zip(scratch) {
+        *width += extra;
+    }
 }
 
 /// Read one `data<n>` group into packed gate bytes plus the scale and offset that invert
@@ -580,6 +618,53 @@ mod tests {
         assert_eq!(ray_azimuth(0.5, 359.5), Some((0.0, 1.0)));
         assert_eq!(ray_azimuth(f64::NAN, 0.5), None);
         assert_eq!(ray_azimuth(0.5, 0.5), None);
+    }
+
+    fn covered_rows(angles: &[(f32, f32)]) -> [bool; 720] {
+        let mut rows = [false; 720];
+        for &(center, width) in angles {
+            for row in nexrad_level3::azimuth_rows(center - width * 0.5, width) {
+                rows[row] = true;
+            }
+        }
+        rows
+    }
+
+    #[test]
+    fn alternating_sample_windows_cover_a_full_rotation_in_either_direction() {
+        // Rounded from one LTLAU low tilt. Each second window starts late enough
+        // to leave one of its half-degree rows blank when taken literally.
+        for reverse in [false, true] {
+            let mut angles: Vec<_> = (0..360).map(|i| {
+                let start = i as f64 + if i % 2 == 0 { -0.40 } else { -0.13 };
+                let stop = i as f64 + 0.52;
+                ray_azimuth(start.rem_euclid(360.0), stop).unwrap()
+            }).collect();
+            if reverse { angles.reverse(); }
+            let before = angles.clone();
+            assert_eq!(covered_rows(&angles).iter().filter(|&&v| !v).count(), 180);
+            space_adjacent_rays(&mut angles);
+            assert!(covered_rows(&angles).iter().all(|&v| v));
+            for (&(center, width), (original, window)) in angles.iter().zip(before) {
+                assert_eq!(center, original);
+                assert!(width >= window);
+            }
+        }
+    }
+
+    #[test]
+    fn missing_sectors_stay_empty_including_across_north() {
+        for n in [360, 720] {
+            let spacing = 360.0 / n as f32;
+            let mut angles: Vec<_> = (0..n)
+                .map(|i| ((i as f32 + 0.5) * spacing, spacing * 0.4))
+                .filter(|&(center, _)| (8.0..353.0).contains(&center) && !(40.0..41.0).contains(&center))
+                .collect();
+            space_adjacent_rays(&mut angles);
+            for (row, covered) in covered_rows(&angles).into_iter().enumerate() {
+                assert_eq!(covered, (16..706).contains(&row) && !(80..82).contains(&row));
+            }
+        }
     }
 
     #[test]

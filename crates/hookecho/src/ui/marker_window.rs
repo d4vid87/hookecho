@@ -32,7 +32,10 @@ extern "C" {
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn web_push_button(ui: &mut egui::Ui, marker: &Marker) {
-    if ui.button("Notify me about this place").clicked() {
+    let label = "Notify me about this place";
+    let bell = RichText::new(egui_phosphor::regular::BELL).size(17.);
+    let button = egui::Button::new((bell, label)).corner_radius(8).frame_when_inactive(false);
+    if ui.add_sized([ui.available_width(), 44.],button).named(label).clicked() {
         open_place_push(&marker.id, &marker.name, marker.lat, marker.lon);
     }
 }
@@ -411,7 +414,7 @@ pub(crate) fn marker_editor(ui: &mut egui::Ui, marker: &mut Marker, i: usize, ic
                 ui.add(egui::Image::new(tex).fit_to_exact_size(egui::vec2(20.0, 20.0)));
             }
             if !cfg!(target_arch = "wasm32") && ui.button("Upload custom icon…").clicked() {
-                crate::dialog::request_open(crate::dialog::ImportKind::MarkerIcon, i.to_string());
+                crate::dialog::request_open(crate::dialog::ImportKind::MarkerIcon, marker.id.clone());
             }
             ui.add_space(6.0);
             if ui.button(format!("{} Remove place", egui_phosphor::regular::TRASH)).named("Remove place").clicked() {

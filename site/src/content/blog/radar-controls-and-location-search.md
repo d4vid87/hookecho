@@ -5,9 +5,9 @@ date: 2026-12-09
 image: /shots/hookecho-radar-controls.webp?v=20261209
 ---
 
-Open **Controls → Find a location** to search by U.S. street address, town, or ZIP code. Select a result to open radar there, or save it with a name. **Edit** lets you set Home, adjust its watch radius, rename or remove a saved place, and open its forecast.
+Open **Places** on the bottom toolbar or **Controls → Find a location** to search by U.S. street address, town, or ZIP code. Select a result to open radar there, or save it with a name. **Edit** lets you set Home, adjust its watch radius, rename or remove a saved place, and open its forecast.
 
-**Controls → Settings** groups **Playback**, **Display**, **Radar detail**, and **Warning preferences**. Choose a basemap and radar color scales under **Display**. Use **Radar detail** for Level II or Level III and available elevations. The green play icon shows the radar loop is running. The yellow pause icon shows it is paused.
+**Controls → Settings** groups **Playback**, **Display**, and **Warning preferences**. Choose a basemap and radar color scales under **Display**. The **Source** and **Tilt** button on the toolbar lets you choose the radar source and an available elevation. The green play icon shows the radar loop is running. The yellow pause icon shows it is paused.
 
 ![HookEcho Display settings with basemap and radar palette choices](/shots/hookecho-controls-display.webp?v=20261209)
 

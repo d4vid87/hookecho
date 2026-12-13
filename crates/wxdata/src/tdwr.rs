@@ -286,12 +286,10 @@ pub(crate) fn sweep_from(
     }
     let (scale, offset) = (1.0 / inc, 2.0 - min / inc);
     let first_gate = ra.first_bin.checked_mul(gate_len_m)?;
-    let spacing = ra.radials[0].delta_deg;
     let radials = ra
-        .radials
-        .iter()
+        .display_radials()
         .enumerate()
-        .map(|(i, r)| {
+        .map(|(i, (r, width))| {
             let data = MomentData::from_fixed_point(
                 r.levels.len() as u16,
                 first_gate,
@@ -306,11 +304,13 @@ pub(crate) fn sweep_from(
             } else {
                 (Some(data), None)
             };
+            // Packet 16 gives the leading edge and width of each beam. The
+            // shared sweep model and point sampler expect the beam center.
             Radial::new(
                 collection_timestamp_ms,
                 i as u16,
-                r.start_deg,
-                spacing,
+                (r.start_deg + 0.5 * width).rem_euclid(360.0),
+                width,
                 RadialStatus::ScanStart,
                 elevation_number,
                 elevation,
@@ -846,6 +846,36 @@ mod tests {
             })
         }).await;
         assert!(result.unwrap_err().to_string().contains("low-tilt reflectivity"));
+    }
+
+    #[test]
+    fn packet16_preserves_coverage_across_variable_widths_and_real_gaps() {
+        use crate::level2::bin_sweep;
+        use nexrad_level3::Radial as Beam;
+
+        let mut product = fixture_product("OKC_TZ0").unwrap();
+        let bin = |p: &nexrad_level3::Level3Product| {
+            let sweep = sweep_from(p, 1, 150, false, 0).unwrap();
+            bin_sweep(&sweep, Moment::Reflectivity, p.lat, p.lon).unwrap()
+        };
+        let full = bin(&product);
+        assert!(full.data.chunks_exact(full.gate_count).all(|row| row.iter().any(|&v| v >= 2)));
+
+        // The 88.0°/88.4° pair in the KLCH 2026-12-13 03:12 UTC N0B scan
+        // spans two half-degree rows. Leave the next beam out deliberately.
+        let beam = |start_deg, delta_deg, level| Beam { start_deg, delta_deg, levels: vec![level] };
+        let array = product.radial.as_mut().unwrap();
+        array.nbins = 1;
+        array.radials = vec![
+            beam(88.0, 0.4, 106), beam(88.4, 0.6, 146), beam(89.5, 0.5, 106),
+            beam(359.5, 1.0, 146),
+        ];
+        let data = bin(&product).data;
+        assert!(data[176] >= 2 && data[177] > data[176]);
+        assert_eq!(data[178], 0, "the unobserved 89° beam must stay blank");
+        assert_eq!(data[179], data[176]);
+        assert_eq!((data[719], data[0]), (data[177], data[177]));
+        assert_eq!(data.iter().filter(|&&v| v != 0).count(), 5);
     }
 
     /// A synthetic tilt product round-trips through the fixed-point packing back to its own dBZ.

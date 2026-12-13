@@ -31,8 +31,8 @@ feature. Upstream Last-Modified is HTTP object metadata, not observation time.
 
 In the local viewer, **Auto** uses the base Level III product first and loads Level II
 when zoomed in. The radar status names the station, scan time, and source of the
-image on screen. **Controls → Settings → Radar detail** selects Level II or Level III at
-live NEXRAD sites. **Elevation** lists supported tilts for the scan and product.
+image on screen. On live NEXRAD sites, use the toolbar’s **Source** and **Tilt**
+button to select Auto, Level II, or Level III and an available elevation for the scan and product.
 
 ## Warnings, outlooks and reports
 

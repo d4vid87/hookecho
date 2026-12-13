@@ -388,6 +388,7 @@ mod signal_tests {
                 live_minute: 0,
             },
             revision: 1,
+            track_indices: Vec::new(),
             alerts: Vec::new(),
         };
         let snapshot = |overlay: &PaneOverlay, features: &[GeoFeature]| {

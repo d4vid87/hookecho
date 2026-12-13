@@ -36,6 +36,19 @@ struct Frame {
     rgba: Option<Vec<u8>>,
 }
 
+/// Leave unobserved sectors transparent, including gaps across north.
+fn frame_levels(ra: &nexrad_level3::RadialArray) -> Vec<u8> {
+    let nbins = ra.nbins as usize;
+    let mut levels = vec![0; SLOTS * nbins];
+    for (radial, width) in ra.display_radials() {
+        let n = radial.levels.len().min(nbins);
+        for slot in nexrad_level3::azimuth_rows(radial.start_deg, width) {
+            levels[slot * nbins..slot * nbins + n].copy_from_slice(&radial.levels[..n]);
+        }
+    }
+    levels
+}
+
 /// The product being displayed. Both are super-res digital radial arrays with the same tenths
 /// threshold layout; they differ in color table and in whether level 1 means anything.
 #[derive(Clone, Copy, PartialEq)]
@@ -150,34 +163,7 @@ impl Viewer {
             return false;
         }
         let nbins = ra.nbins as usize;
-        let mut levels = vec![0u8; SLOTS * nbins];
-        let mut filled = [false; SLOTS];
-        for radial in &ra.radials {
-            // A radial covers the wedge [start, start + delta). Fill every slot whose *center*
-            // falls inside it: radials start on arbitrary fractions of a degree, and rounding the
-            // edges instead of the centers leaves unpainted spokes between them.
-            let to_slot = |deg: f32| (deg / 360.0 * SLOTS as f32 - 0.5).ceil() as i32;
-            let first = to_slot(radial.start_deg);
-            let last = to_slot(radial.start_deg + radial.delta_deg.max(f32::EPSILON));
-            for k in 0..(last - first).max(1) {
-                let slot = (first + k).rem_euclid(SLOTS as i32) as usize;
-                let n = radial.levels.len().min(nbins);
-                levels[slot * nbins..slot * nbins + n].copy_from_slice(&radial.levels[..n]);
-                filled[slot] = true;
-            }
-        }
-        // Radial start angles carry jitter, so two neighbours occasionally land in the same slot
-        // and leave the next one empty — which reads as a thin wedge of nothing, most visible when
-        // zoomed in. Backfill an empty slot from the one before it: the wedge is half a degree
-        // wide, and the honest alternative (interpolating) would invent data.
-        let mut last_filled: Option<usize> = (0..SLOTS).rev().find(|&s| filled[s]);
-        for (slot, has_data) in filled.iter().enumerate() {
-            if *has_data {
-                last_filled = Some(slot);
-            } else if let Some(src) = last_filled {
-                levels.copy_within(src * nbins..src * nbins + nbins, slot * nbins);
-            }
-        }
+        let levels = frame_levels(ra);
 
         let (table, folded) = match self.product {
             Product::Reflectivity => (&self.ref_table, false),
@@ -264,6 +250,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn partial_scan_does_not_repeat_the_last_beam_across_missing_sectors() {
+        let bytes = include_bytes!("../../nexrad-level3/tests/data/n0g_tlx.l3");
+        let mut array = nexrad_level3::decode(bytes).unwrap().radial.unwrap();
+        let nbins = array.nbins as usize;
+        let count = |levels: &[u8]| {
+            levels.chunks_exact(nbins).filter(|row| row.iter().any(|&v| v > 1)).count()
+        };
+        assert_eq!(count(&frame_levels(&array)), SLOTS);
+        array.radials.truncate(5);
+        assert_eq!(count(&frame_levels(&array)), 5);
+    }
+
+    #[test]
     fn pixels_map_to_the_expected_azimuth_and_range() {
         let mut v = Viewer::new();
         // 201×201 at zoom 9 around KTLX: ~249 m per pixel at this latitude.
@@ -298,10 +297,10 @@ mod tests {
         let lut = palette::reflectivity().bake(&thr, false);
         assert_eq!(&lut[0..4], &[0, 0, 0, 0], "level 0 is transparent");
         assert_eq!(&lut[4..8], &[0, 0, 0, 0], "reflectivity never range-folds");
-        // The supplied Color4 stop fades in from transparent at -10 dBZ to opaque at 0.
-        assert_eq!(lut[46 * 4 + 3], 0, "-10 dBZ is transparent");
-        assert!(lut[56 * 4 + 3] > 0, "-5 dBZ is partially visible");
-        assert_eq!(lut[66 * 4 + 3], 217, "0 dBZ reaches normal opacity");
+        assert_eq!(lut[57 * 4 + 3], 0, "below the Classic GRLevelX floor");
+        assert_eq!(&lut[58 * 4..59 * 4], &[102, 102, 102, 217], "-4 dBZ");
+        assert_eq!(&lut[106 * 4..107 * 4], &[0, 255, 0, 217], "20 dBZ");
+        assert_eq!(&lut[166 * 4..167 * 4], &[255, 0, 0, 217], "50 dBZ");
     }
 
     #[test]

@@ -18,7 +18,7 @@ pub(super) fn national_warning_priority(feature: &GeoFeature, now: DateTime<Utc>
     }
 }
 
-fn elevation_volume(view: &MapView) -> Option<&Volume> {
+pub(super) fn elevation_volume(view: &MapView) -> Option<&Volume> {
     view.volume.as_ref().filter(|volume| {
         let base = wxdata::level3::is_base_frame(&volume.name);
         view.retained_station.is_none() && match view.preview_base_product {
@@ -26,6 +26,19 @@ fn elevation_volume(view: &MapView) -> Option<&Volume> {
             None => !base,
         }
     })
+}
+
+// The Analysis picker can place a gridded product above the base sweep. Its
+// timestamp and source must describe that product, not the sweep underneath.
+fn analysis_field(view: &MapView) -> Option<(FieldLayer, &'static str, &'static str)> {
+    if view.fields_on.is_empty() { return None; }
+    let layer = FieldLayer::BASE_DRAW_ORDER.into_iter().rev().find(|&layer| {
+        (layer.is_l3_grid() || matches!(layer, FieldLayer::Mesh | FieldLayer::Rotation))
+            && view.fields_on.contains(&layer)
+    })?;
+    let name = if layer == FieldLayer::StormRelativeVelocity { "N0S" } else { layer.descriptor()?.short_name };
+    let source = if layer.is_l3_grid() { "Level III" } else { "MRMS" };
+    Some((layer, name, source))
 }
 
 fn national_camera(rect: egui::Rect) -> Camera {
@@ -140,41 +153,18 @@ impl HookEchoApp {
         self.rebuild_overlays();
     }
 
-    pub(super) fn lean_basemap_control(&mut self, ui: &mut egui::Ui) {
-        use crate::tiles::BasemapStyle;
-
-        let current = self.views[self.active].basemap;
-        let drawer_layer = ui.layer_id();
-        let mut picked = None;
-        egui::ComboBox::from_id_salt("lean_basemap")
-            .selected_text(format!("Basemap · {}", current.short_label()))
-            .height(240.0)
-            .show_ui(ui, |ui| {
-                // Both surfaces use Foreground, so keep the picker above the drawer on touch.
-                ui.ctx().set_sublayer(drawer_layer, ui.layer_id());
-                ui.spacing_mut().interact_size.y = 38.0;
-                for style in BasemapStyle::COMMON.into_iter().filter(|style| style.goes_layer().is_none()) {
-                    let label = style.label();
-                    if ui.selectable_label(style == current, label)
-                        .named_toggle(&format!("Basemap: {label}"), style == current).clicked() {
-                        picked = Some(style);
-                        ui.close();
-                    }
-                }
-            }).response.named("Basemap");
-        if let Some(style) = picked {
-            self.set_basemap(style);
-            self.settings_checked = None;
-            for view in &mut self.views {
-                view.basemap = style;
-            }
-            // Keep the preference when a mode switch restores a previous view.
-            for session in [&mut self.radar_session, &mut self.analyst_session, &mut self.workspace_return_session]
-                .into_iter().flatten()
-            {
-                for pane in &mut session.workspace.panes {
-                    style.slug().clone_into(&mut pane.basemap);
-                }
+    pub(super) fn set_lean_basemap(&mut self, style: crate::tiles::BasemapStyle) {
+        self.set_basemap(style);
+        self.settings_checked = None;
+        for view in &mut self.views {
+            view.basemap = style;
+        }
+        // Keep the preference when a mode switch restores a previous view.
+        for session in [&mut self.radar_session, &mut self.analyst_session, &mut self.workspace_return_session]
+            .into_iter().flatten()
+        {
+            for pane in &mut session.workspace.panes {
+                style.slug().clone_into(&mut pane.basemap);
             }
         }
     }
@@ -199,38 +189,43 @@ impl HookEchoApp {
     }
 
     pub(super) fn lean_tilt_controls(&mut self, ui: &mut egui::Ui) {
+        use super::lean_chrome::detail;
+        detail::heading(ui, egui_phosphor::regular::ANGLE, "Elevation");
         let view = &self.views[self.active];
         let Some(volume) = elevation_volume(view) else {
-            ui.weak("Elevation · Waiting for the selected radar scan");
+            detail::hint(ui, "Waiting for the selected radar scan.");
             return;
         };
         if !volume.moments[view.moment.index()] {
-            ui.weak("Elevation unavailable for this product on this scan");
+            detail::hint(ui, "No elevations available for this product on this scan.");
             return;
         }
-        let angle = volume.elevations.get(view.tilt);
         if view.preview_base_product.is_some() {
-            if let Some(angle) = angle {
-                ui.label(format!("Elevation · {angle:.1}°"));
+            if let Some(angle) = volume.elevations.get(view.tilt) {
+                detail::status(ui, &format!("{angle:.1}° · Lowest tilt"));
             }
-            ui.small("Choose Level II for additional elevations.");
+            detail::hint(ui, "Choose Level II for more elevations.");
             return;
         }
-        let text = angle.map_or_else(|| "Elevation".into(), |angle| format!("Elevation · {angle:.1}°"));
+        let tilts = volume.available_tilts(view.moment);
+        if tilts.is_empty() {
+            detail::hint(ui, "No elevations available for this product on this scan.");
+            return;
+        }
         let mut pick = None;
-        ui.menu_button(text, |ui| {
-            ui.spacing_mut().interact_size.y = 38.0;
-            egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
-                for index in volume.available_tilts(view.moment) {
+        let space = ui.spacing().item_spacing.x;
+        let columns = ((ui.available_width() + space) / (59.0 + space)).floor().clamp(1.0, 6.0) as usize;
+        let width = (ui.available_width() + space) / columns as f32 - space;
+        for row in tilts.chunks(columns) {
+            ui.horizontal(|ui| {
+                for &index in row {
                     let label = format!("{:.1}°", volume.elevations[index]);
-                    if ui.selectable_label(index == view.tilt, &label)
-                        .named_toggle(&format!("Select elevation {label}"), index == view.tilt).clicked() {
+                    if detail::option(ui, width, index == view.tilt, &format!("Select elevation {label}"), &label) {
                         pick = Some(index);
-                        ui.close();
                     }
                 }
             });
-        }).response.named("Radar elevation");
+        }
         if let Some(tilt) = pick {
             for view in &mut self.views {
                 view.follow_low_cut = false;
@@ -240,19 +235,6 @@ impl HookEchoApp {
                 view.clamp_tilt();
                 view.clamp_tilt_to_moment();
             }
-        }
-    }
-
-    pub(in crate::app) fn lean_analysis_scan_controls(&mut self, ui: &mut egui::Ui) {
-        let can_step = self.views[self.active].timeline.frames.len() > 1;
-        if ui.add_enabled(can_step, egui::Button::new("‹ Scan").min_size(egui::vec2(44.0, 40.0)))
-            .named("Previous scan in linked panes").clicked() {
-            self.views[self.active].timeline.step(-1);
-        }
-        self.lean_playback_button(ui);
-        if ui.add_enabled(can_step, egui::Button::new("Scan ›").min_size(egui::vec2(44.0, 40.0)))
-            .named("Next scan in linked panes").clicked() {
-            self.views[self.active].timeline.step(1);
         }
     }
 
@@ -328,19 +310,26 @@ impl HookEchoApp {
             (Moment::Reflectivity, _) => "Reflectivity",
             (moment, srv) => crate::products::name(moment, srv),
         };
-        let time = view.presented_time().map(|time| crate::timefmt::fmt_clock(time, self.active_tz(), false));
-        let title = if view.fields_on.contains(&FieldLayer::StormRelativeVelocity) {
-            let status = self.field_time_status(pane, FieldLayer::StormRelativeVelocity)
-                .map_or_else(|| "awaiting Level III".into(), |(valid, _, _, aligned)| {
-                    if aligned { crate::timefmt::fmt_clock(valid, self.active_tz(), false) }
-                    else { "outside selected scan time".into() }
-                });
-            format!("N0S · {status}")
-        } else { time.map_or_else(|| name.into(), |time| format!("{name} · {time}")) };
+        let title = if let Some((layer, product, source)) = analysis_field(view) {
+            let status = match self.field_time_status(pane, layer) {
+                Some((valid, _, _, true)) if self.field_aligned(pane, layer) =>
+                    crate::timefmt::fmt_clock(valid, self.active_tz(), false),
+                Some((_, _, _, false)) => "outside selected scan time".into(),
+                _ => "waiting".into(),
+            };
+            format!("{product} · {status} · {source}")
+        } else if let Some(time) = view.presented_time() {
+            let clock = crate::timefmt::fmt_clock(time, self.active_tz(), false);
+            match view.painted_nexrad_level() {
+                Some(level) => format!("{name} · {clock} · {}", level.label()),
+                None => format!("{name} · {clock}"),
+            }
+        } else { name.into() };
         let painter = ui.painter().with_clip_rect(rect);
         let text = painter.layout(title, egui::FontId::proportional(13.0), egui::Color32::WHITE,
             (rect.width() - 24.0).max(60.0));
-        let pos = rect.left_top() + egui::vec2(12.0, 12.0);
+        let has_scale = view.show_legend && view.show_radar && view.volume.is_some();
+        let pos = rect.left_top() + egui::vec2(12.0, if has_scale { 28.0 } else { 12.0 });
         painter.rect_filled(egui::Rect::from_min_size(pos, text.size()).expand(5.0), 4.0,
             egui::Color32::from_black_alpha(215));
         painter.galley(pos, text, egui::Color32::WHITE);
@@ -360,6 +349,21 @@ impl HookEchoApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn analysis_caption_identifies_the_selected_field_above_the_sweep() {
+        let mut view = MapView::new(Some("KDMX".into()), Camera::at_lonlat(-93.7, 41.7, 7.0));
+        assert_eq!(analysis_field(&view), None);
+        for (layer, name, source) in [
+            (FieldLayer::StormRelativeVelocity, "N0S", "Level III"),
+            (FieldLayer::EchoTops, "Echo tops", "Level III"),
+            (FieldLayer::Mesh, "MESH", "MRMS"),
+        ] {
+            view.fields_on.insert(layer);
+            assert_eq!(analysis_field(&view), Some((layer, name, source)));
+            view.fields_on.remove(&layer);
+        }
+    }
 
     #[test]
     fn elevation_choices_wait_for_the_selected_station_and_source() {

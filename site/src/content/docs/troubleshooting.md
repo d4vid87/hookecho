@@ -7,7 +7,7 @@ order: 8
 ## The map opens, but radar is missing
 
 1. Check the selected radar, product and time. Press **Go live** to leave archive
-   playback, then try **Rain** with **Controls → Settings → Radar detail → Auto**.
+   playback, then try **Rain** with **Source** set to **Auto** on the toolbar.
 2. Read the scan timestamp. No coloured echoes with a recent timestamp can mean
    there is no precipitation; it does not necessarily mean the app is broken.
 3. Try a neighbouring radar. A single radar can have missing or delayed scans.

@@ -29,6 +29,30 @@ const proxy = (request) =>
     extraHeaders: (host, search, path) => ({ "cache-control": `public, max-age=${cacheSeconds(host, search, path)}` }),
   });
 
+test("OPERA permits hourly listings, large Dutch PVOLs, scans and reflectivity composites only", async () => {
+  const host = "s3.r1.cloud.eumetsat.int";
+  const bucket = "openradar-24h";
+  const prefix = "2026/12/13/NL/nldhl/PVOL/nldhl@20261213T03";
+  const listing = `${bucket}?list-type=2&prefix=${prefix}`;
+  const volume = `${bucket}/${prefix}00@0.3_0.8@DBZH_VRADH.h5`;
+  for (const path of [listing, volume, `${bucket}/2026/12/13/NL/nlhrw/PVOL/nlhrw@20261213T0315@0.3@DBZH.h5`,
+    `${bucket}/2026/12/13/SE/seang/SCAN/seang@20261213T0330@-0.5@DBZH_TH_VRADH.h5`,
+    `${bucket}?list-type=2&prefix=2026/12/13/OPERA/COMP/OPERA@20261213T03`,
+    `${bucket}/2026/12/13/OPERA/COMP/OPERA@20261213T0315@0@DBZH.h5`]) {
+    const calls = stubFetch(upstream(path.includes("/PVOL/") && path.endsWith(".h5")
+      ? { "content-length": String(48 * 1024 * 1024) } : {}));
+    assert.equal((await proxy(ask(`${host}/${path}`))).status, 200, path);
+    assert.equal(calls[0].url, `https://${host}/${path}`);
+  }
+  const calls = stubFetch(upstream());
+  for (const path of [bucket, "other-bucket/", `${bucket}?list-type=2`, `${listing}&prefix=other`,
+    `${volume}?versionId=other`, volume.replace("nldhl@", "nlhrw@"), volume.replace(".h5", ".tiff"),
+    volume.replace("/PVOL/", "/PVOL%2f/"), `${bucket}/2026/12/13/OPERA/COMP/OPERA@20261213T0315@0@RATE.h5`]) {
+    assert.equal((await proxy(ask(`${host}/${path}`))).status, 403, path);
+  }
+  assert.equal(calls.length, 0);
+});
+
 test("a proxied response carries the edge TTL and the upstream validators", async () => {
   stubFetch(upstream({ etag: '"abc"', "last-modified": "Wed, 27 Aug 2026 10:00:00 GMT" }));
   const res = await proxy(ask("api.weather.gov/alerts/active"));

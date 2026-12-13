@@ -22,8 +22,11 @@ export RUSTFLAGS="${RUSTFLAGS:-} --cfg getrandom_backend=\"wasm_js\""
 # `--profile web` is release + opt-level="s", with the decode crates pinned back to 3. See the
 # `[profile.web]` block in the workspace Cargo.toml.
 viewer_features=()
+viewer_budget=5720000
 if [ "${HOOKECHO_LIGHTWEIGHT:-1}" = 0 ]; then
   viewer_features+=(--no-default-features)
+  # Shared radar and alert updates bring the full analyst viewer to 5,734,783 bytes gzip.
+  viewer_budget=5760000
 fi
 cargo build --profile web --target wasm32-unknown-unknown -p hookecho --lib "${viewer_features[@]}"
 wasm-bindgen --target web --no-typescript \
@@ -246,7 +249,7 @@ gz_bytes="$(gzip -9 -c "web/dist/hookecho_bg-$wasm_hash.wasm" | wc -c)"
 # Burkburnett warning evidence, radar inspection, and selected-location history add about 120 KB gzip.
 # Outbreak analysis, camera replay, and briefing tools measure about 5.70 MB gzip.
 # Warning impact coverage loads on demand as a separate regional asset.
-budget="${HOOKECHO_WASM_BUDGET:-5720000}"
+budget="${HOOKECHO_WASM_BUDGET:-$viewer_budget}"
 printf 'wasm: %s raw, %s gzipped (budget %s)\n' \
   "$(stat -c%s "web/dist/hookecho_bg-$wasm_hash.wasm")" "$gz_bytes" "$budget"
 if [ "$gz_bytes" -gt "$budget" ]; then

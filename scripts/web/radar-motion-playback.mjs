@@ -126,7 +126,7 @@ try {
           default_site: 'KTLX', radar_feed: 'ArchiveOnly', live_loop_frames: count, pause_while_panning: false,
           ...(longLoop ? {web_radar_memory_mib: 768} : {}),
           ...(exerciseModes ? {poll_interval_secs: 2} : {}),
-          ...(speed === 8 ? {} : {source_animation_speeds: {radar: speed}}), mute_alerts: true}));
+          source_animation_speeds: {radar: speed}, mute_alerts: true}));
         globalThis.__hookechoMapTraceEnabled = true;
         globalThis.motionInputs = [];
         addEventListener('wheel', () => motionInputs.push([performance.now(), globalThis.__hookechoMapTrace?.frames.at(-1)?.[3]]),

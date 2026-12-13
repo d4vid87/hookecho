@@ -160,8 +160,8 @@ pub fn show(
         ui.style_mut().interaction.selectable_labels = false;
         // Match the selected SPC Signal rail while retaining readable light-theme colors.
         if ui.visuals().dark_mode {
-            ui.visuals_mut().selection.bg_fill = egui::Color32::from_rgb(36, 62, 83);
-            ui.visuals_mut().selection.stroke.color = egui::Color32::from_rgb(143, 207, 255);
+            ui.visuals_mut().selection.bg_fill = crate::theme::glacier::SELECTED;
+            ui.visuals_mut().selection.stroke.color = crate::theme::glacier::ACCENT;
         }
         let accent = ui.visuals().selection.stroke.color;
         // Layout space shrinks with the window; the paint clip may still span the viewport.

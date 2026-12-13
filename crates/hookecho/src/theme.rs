@@ -13,6 +13,38 @@ use egui::{Color32, CornerRadius, Margin, Stroke, Style, Visuals};
 /// theme isn't in scope; live UI accent comes from [`accent`] / `ui.visuals().hyperlink_color`.
 pub const ACCENT: Color32 = Color32::from_rgb(191, 206, 214); // Graphite Silver
 
+/// Glacier blue belongs to the menus. Radar palettes, markers and warning
+/// severity keep their own colors.
+pub(crate) mod glacier {
+    use egui::{Color32, Stroke};
+
+    pub const ACCENT: Color32 = Color32::from_rgb(152, 197, 255);
+    pub const SELECTED: Color32 = Color32::from_rgb(36, 76, 123);
+    pub const ON_ACCENT: Color32 = Color32::from_rgb(7, 19, 31);
+    pub const TINT: Color32 = Color32::from_rgb(25, 45, 69);
+    pub const EDGE: Color32 = Color32::from_rgb(63, 98, 137);
+
+    pub fn apply(ui: &mut egui::Ui) {
+        let visuals = ui.visuals_mut();
+        visuals.selection.bg_fill = SELECTED;
+        visuals.selection.stroke.color = ACCENT;
+        visuals.widgets.hovered.bg_stroke.color = ACCENT;
+        visuals.widgets.active.bg_stroke.color = ACCENT;
+        visuals.widgets.active.bg_fill = SELECTED;
+        visuals.widgets.active.weak_bg_fill = SELECTED;
+    }
+
+    // egui's selection stroke colors the text. Set the border separately.
+    pub fn tab<'a>(selected: bool, label: impl egui::IntoAtoms<'a>) -> egui::Button<'a> {
+        let button = egui::Button::selectable(selected, label);
+        if selected {
+            button.stroke(Stroke::new(1.0, ACCENT))
+        } else {
+            button
+        }
+    }
+}
+
 fn c(hex: u32) -> Color32 {
     Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
@@ -462,6 +494,14 @@ mod clearview_tests {
                 if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) } };
             channel(color.r()) * 0.2126 + channel(color.g()) * 0.7152 + channel(color.b()) * 0.0722
         };
+        for (ink, fill) in [
+            (glacier::ACCENT, glacier::SELECTED),
+            (glacier::ACCENT, glacier::TINT),
+            (glacier::ON_ACCENT, glacier::ACCENT),
+        ] {
+            let (a, b) = (luminance(ink), luminance(fill));
+            assert!((a.max(b) + 0.05) / (a.min(b) + 0.05) >= 4.5, "{ink:?} on {fill:?}");
+        }
         for theme in [Theme::Dark, Theme::Midnight, Theme::Pine, Theme::Plum, Theme::Ember] {
             assert_eq!(serde_json::from_str::<Theme>(&serde_json::to_string(&theme).unwrap()).unwrap(), theme);
             let p = palette(theme, true);

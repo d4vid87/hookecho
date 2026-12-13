@@ -1135,13 +1135,9 @@ pub enum AzimuthAge {
     Current,
 }
 
-/// Half-degree display rows nearest to a beam's center, wrapping at north.
 fn azimuth_bins(radial: &nexrad_model::data::Radial) -> impl Iterator<Item = usize> {
-    const ROWS: usize = 720;
-    let center = radial.azimuth_angle_degrees().rem_euclid(360.0) * 2.0;
-    let width = (radial.azimuth_spacing_degrees() * 2.0).round().clamp(1.0, ROWS as f32) as usize;
-    let first = (center - (width as f32 - 1.0) * 0.5).floor().rem_euclid(ROWS as f32) as usize;
-    (0..width).map(move |offset| (first + offset) % ROWS)
+    let width = radial.azimuth_spacing_degrees();
+    nexrad_level3::azimuth_rows(radial.azimuth_angle_degrees() - width * 0.5, width)
 }
 
 /// Coverage of the displayed sweep in half-degree azimuths. The live object prefix identifies
@@ -1513,17 +1509,38 @@ pub fn bin_sweep_display(sweep: &Sweep, moment: Moment, radar_lat: f32, radar_lo
             }
         }
     } else {
+        let encode = |value| match value {
+            MomentValue::BelowThreshold => 0,
+            MomentValue::RangeFolded => 1,
+            MomentValue::Value(v) => normalize(v),
+        };
+        // Decode each possible byte once per sweep. Use the same decoder for folded,
+        // below-threshold and unscaled levels as for radials with other encodings.
+        let lookup = (sample.data_word_size() == 8 && gate_count >= 256).then(|| {
+            let levels = MomentData::from_fixed_point(
+                256, 0, 1, 8, sample.scale(), sample.offset(), (0..=255).collect(),
+            );
+            let mut codes = [0; 256];
+            for (code, value) in codes.iter_mut().zip(levels.iter()) {
+                *code = encode(value);
+            }
+            codes
+        });
         let fill_row = |bin: usize, row: &mut [u8]| {
             for radial in &by_bin[bin] {
                 let Some(m) = moment.select(radial) else {
                     continue;
                 };
-                for (g, value) in m.iter().enumerate().take(gate_count) {
-                    row[g] = match value {
-                        MomentValue::BelowThreshold => 0,
-                        MomentValue::RangeFolded => 1,
-                        MomentValue::Value(v) => normalize(v),
-                    };
+                if let Some(codes) = lookup.as_ref().filter(|_| m.data_word_size() == 8
+                    && m.scale() == sample.scale() && m.offset() == sample.offset())
+                {
+                    for (dst, &raw) in row.iter_mut().zip(m.raw_values()) {
+                        *dst = codes[raw as usize];
+                    }
+                } else {
+                    for (dst, value) in row.iter_mut().zip(m.iter()) {
+                        *dst = encode(value);
+                    }
                 }
             }
         };
@@ -2029,6 +2046,32 @@ mod tests {
         assert!(decode_volume(Vec::new()).is_err());
         assert!(decode_volume(vec![0u8; 23]).is_err());
         assert!(decode_volume(b"AR2V0006.".to_vec()).is_err());
+    }
+
+    #[test]
+    fn byte_lookup_matches_native_decoding_across_mixed_radials() {
+        let radial = |angle: f32, bits, scale, offset| {
+            let bytes = if bits == 8 {
+                (0..=255).collect()
+            } else {
+                (0..=255u16).flat_map(u16::to_be_bytes).collect()
+            };
+            let moment = MomentData::from_fixed_point(256, 2125, 250, bits, scale, offset, bytes);
+            Radial::new(0, 1, angle, 0.5, nexrad_model::data::RadialStatus::ScanStart, 1, 0.5,
+                Some(moment), None, None, None, None, None, None)
+        };
+        for (scale, offset) in [(2.0, 66.0), (0.0, 0.0)] {
+            let sweep = Sweep::new(1, vec![
+                radial(0.0, 8, scale, offset),
+                radial(0.5, 16, scale, offset),
+                radial(1.0, 8, 3.5, 18.0),
+                radial(1.5, 16, 3.5, 18.0),
+            ]);
+            let grid = bin_sweep(&sweep, Moment::Reflectivity, 35.33, -97.28).unwrap();
+            assert_eq!(&grid.data[..256], &grid.data[256..512]);
+            assert_eq!(&grid.data[512..768], &grid.data[768..1024]);
+            assert_ne!(&grid.data[..256], &grid.data[512..768]);
+        }
     }
 
     #[test]

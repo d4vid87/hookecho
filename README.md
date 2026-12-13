@@ -24,22 +24,24 @@ For Home Assistant weather displays and automations, [follow StormDesk](https://
 
 ## Start here
 
-1. [Open live radar](https://app.hookecho.io/). Use **Controls → Find a location** to use your current position, select a saved place, or search by U.S. street address, town, or ZIP code.
+1. [Open live radar](https://app.hookecho.io/). Tap **Places** on the bottom toolbar to use your position, pick a saved place, or search for a U.S. street address, town, or ZIP code.
 2. Use **Rain** or **Velocity** to change the radar product. Tap a station marker to switch radars, or open **Controls → Radar sites**.
 3. Tap **Warnings** or select a warning on the map. If a warning covers your location, tap its banner for the local expiration time and the storm motion reported in the bulletin.
-4. Open **Controls → Settings → Playback** to pick a loop window or frame count and adjust speed and how long the newest scan holds. Choose **Go live** to return from a replay.
+4. Open **Controls** to change the live frame count and playback speed. **Settings → Playback** also lets you set a time window and hold the newest scan. Choose **Go live** to return from a replay.
 
 ## What you can do
 
 ### Local radar
 
-The newest scan appears first. The default loop covers the last 15 minutes and starts after the remaining frames load. The status shows the scan time and age. A live scan older than 15 minutes gives way to **Waiting for fresh radar**.
+The newest scan appears first. Once the other scans load, live radar loops up to six frames at 10 frames per second and holds the newest scan for two seconds by default. The status shows the scan time and age. A live scan older than 15 minutes gives way to **Waiting for fresh radar**.
 
-At NEXRAD sites, **Controls → Settings → Radar detail** lets you choose **Auto**, **Level II** or **Level III**. Auto starts with Level III and switches to Level II when you zoom in and a volume is ready. Choose Level II for additional **Elevation** angles. Use **Find a location** to save a place and check its warning coverage. On desktop, **Shift** and drag to fit a rectangular area in the map.
+On live NEXRAD radar, **Source** and **Tilt** share one button just to the right of **Controls**. Choose **Auto**, **Level II**, or **Level III** under **Source**. Auto starts with Level III and switches to Level II when you zoom in and a volume is ready. Tap an available angle under **Tilt**. On desktop, hold **Shift** and drag to frame an area.
 
-Open **Controls → Settings → Display** to change the basemap or choose a rain intensity or velocity palette. Each palette has a **Default** option.
+To save a place, open **Places** on the bottom toolbar and choose **Use my location**, **Pin map center**, or **Save** on an address result. Choose a label and tap **Save place**. You can also open **Places** from **Controls → Find a location**.
 
-![Display settings with basemap, radar palettes, and opacity](site/public/shots/hookecho-controls-display.webp)
+Tap **Map & colors** on the bottom toolbar or open **Controls → Map & colors**. Tap a background map or a color strip for **Rain** or **Velocity**. To restore the original colors, choose **Classic GRLevelX** for Rain or **Default** for Velocity.
+
+![Map & colors showing rain color options beside the archived KTLX radar scan](site/public/shots/hookecho-map-colors.jpg)
 
 ### National Overview and SPC outlooks
 
@@ -53,7 +55,7 @@ Tap **SPC** to show the official convective outlook. Open the day menu next to i
 
 ### Four-pane Analysis
 
-Choose **Controls → Analysis** for linked reflectivity, velocity, correlation coefficient, and differential reflectivity. Pan or zoom any pane to move all four together. Play the loop or step through linked scans. Open **Controls** for products, radar tools, and MRMS estimated hail size and rotation tracks. Elevation is under **Settings → Radar detail**.
+Choose **Controls → Analysis** for linked reflectivity, velocity, correlation coefficient, and differential reflectivity. Pan or zoom any pane to move all four together. Play the loop or step through linked scans. Open **Controls** for products, radar tools, and MRMS estimated hail size and rotation tracks. Choose an elevation under **Tilt** on the main toolbar.
 
 ![Four linked radar products shown over the archived Moore storm](site/public/shots/hookecho-analysis.webp)
 
@@ -65,7 +67,7 @@ Choose **Controls → Analysis** for linked reflectivity, velocity, correlation 
 
 ### On your phone
 
-The browser app uses the same radar controls on a phone. Install it from your browser's **Add to Home Screen** or **Install app** option, or download the native Android build.
+On phones, the tools occupy the top row of the bottom toolbar. The row below holds playback and radar products. Install it from your browser's **Add to Home Screen** or **Install app** option, or download the native Android build.
 
 <img src="site/public/shots/hookecho-mobile.webp" alt="HookEcho radar and controls in a mobile browser" width="285">
 <img src="site/public/shots/hookecho-mobile-location.webp" alt="Find a location in HookEcho on a mobile browser" width="285">
@@ -116,7 +118,7 @@ syncing or alert service.
 
 ## Need help?
 
-- If the map chose the wrong area, open **Controls → Find a location** or choose a different radar site.
+- If the map chose the wrong area, open **Places** or choose a different radar site.
 - If radar looks old, check the scan age in the upper-left status. Choose **Go live** if you are viewing an archive.
 - If an outlook looks empty, check the selected SPC day and any message from SPC. Some days have no outlook polygons.
 - If location access was blocked, search manually or choose Home.

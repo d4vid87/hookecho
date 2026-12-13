@@ -1,7 +1,7 @@
 //! Per-site WSR-88D antenna height above the ground elevation the site registry carries.
 //!
 //! The beam-height model used one flat 20 m for every site, with a `ponytail:` note saying the
-//! towers were "all in this neighbourhood". They are not: across the 152 sites below they run
+//! towers were "all in this neighbourhood". They are not: across the sites below they run
 //! from 9.8 m to 54.8 m, a spread of 45.0 m. At 10 km that is about a fifth of a
 //! degree of beam elevation, which is the difference between a ridge clearing the beam and
 //! blocking it.
@@ -28,6 +28,7 @@ const TOWERS: &[(&str, f64)] = &[
     ("KATX", 44.7),
     ("KBBX", 14.4),
     ("KBGM", 29.1),
+    ("KBHX", 34.9),
     ("KBIS", 29.9),
     ("KBLX", 31.7),
     ("KBMX", 34.3),
@@ -51,6 +52,7 @@ const TOWERS: &[(&str, f64)] = &[
     ("KDIX", 25.1),
     ("KDLH", 35.0),
     ("KDMX", 34.8),
+    ("KDOX", 35.0),
     ("KDTX", 43.6),
     ("KDVN", 29.4),
     ("KDYX", 19.2),
@@ -99,6 +101,7 @@ const TOWERS: &[(&str, f64)] = &[
     ("KJKL", 30.3),
     ("KLBB", 36.6),
     ("KLCH", 37.8),
+    ("KLGX", 34.6),
     ("KLIX", 47.6),
     ("KLNX", 42.8),
     ("KLOT", 29.6),
@@ -106,7 +109,7 @@ const TOWERS: &[(&str, f64)] = &[
     ("KLSX", 35.1),
     ("KLTX", 25.2),
     ("KLVX", 34.9),
-    ("KLWX", 40.1),
+    ("KLWX", 34.1),
     ("KLZK", 24.8),
     ("KMAF", 28.8),
     ("KMAX", 14.6),
@@ -165,6 +168,7 @@ const TOWERS: &[(&str, f64)] = &[
     ("PAHG", 34.5),
     ("PAIH", 20.2),
     ("PAKC", 24.9),
+    ("PAPD", 35.1),
     ("PGUA", 39.7),
     ("PHKI", 48.6),
     ("PHKM", 47.8),

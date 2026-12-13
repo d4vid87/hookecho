@@ -4,7 +4,9 @@ description: Get told when weather is coming to a place you care about, without 
 order: 5
 ---
 
-Open **Controls → Find a location** to use your position or search by U.S. address, town, or ZIP code. Select a result to open its radar, or choose **Save** to name it for later. Select a saved place to see its map and warning coverage. Use **Edit** to set it as Home or adjust the Home watch radius.
+Tap **Places** on the bottom toolbar and select a saved place to check its warning coverage. To add one, choose **Use my location**, **Pin map center**, or **Save** beside an address result. Choose a label and tap **Save place**.
+
+Tap the **Edit** pencil to set a place as **Home** or adjust its watch radius. Pick a preset or enter a value, then tap **Save changes**.
 
 ## Finding the warning that affects you
 
@@ -12,7 +14,17 @@ The map shows the selected location and any warning that applies to it. If a tor
 
 A tornado warning that covers the chosen location shows a red banner, briefly pulses the polygon, and can play a short alert tone. A nearby tornado warning can show a quiet banner if its edge is within 25 miles and the reported storm motion is toward the chosen place. **Controls → Settings → Warning preferences → Mute warning tone** silences the in-app tone.
 
-Select a polygon or open **Warnings** to read the affected area, timing, official bulletin, and any storm motion the source reported. A warning panel shows **Storm motion not reported** when the bulletin omits it.
+Open **Warnings** to see alerts in the map view and at your saved places. The number on the button counts active warnings when the feed is current. Each warning counts once, even when it covers multiple places.
+
+Warnings appear first. Tap a category to filter the list or use the search icon to find an event, area or saved place. **Show on map** zooms to the affected area. **Past hour** opens recent warning activity.
+
+Select a polygon or tap **Details** to read the affected area, timing, official bulletin, and any storm motion the source reported. A warning panel shows **Storm motion not reported** when the bulletin omits it.
+
+## Reading storm tracks
+
+For live tornado and severe thunderstorm warnings, a ring marks the reported storm position when recent motion data is available. The dashed blue line shows where the storm could move at the same speed and direction. **+15**, **+30** and **+45** count minutes from the report. The line ends earlier if the warning expires.
+
+Under **Controls → Settings → Warning preferences**, choose **15 min**, **30 min**, **45 min** (default) or **Off**. Turning off tracks leaves the warning outlines visible.
 
 See the [watch and warning guide](/alerts/) for the map outlines.
 

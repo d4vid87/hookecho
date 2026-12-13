@@ -80,7 +80,7 @@ try {
   checks.push('Toolbar product pin persists across reload alongside default MRMS and SPC');
   const scene = await page.evaluate(() => JSON.parse(atob(location.hash.slice(7).replaceAll('-', '+').replaceAll('_', '/'))));
   assert.equal(scene.time_mode, 'live');
-  assert.equal(scene.workspace.panes[0].basemap, 'highway-spine');
+  assert.equal(scene.workspace.panes[0].basemap, 'obsidian');
   const serialized = JSON.stringify(scene);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('hookecho-settings')).youtube_key), 'PRIVATE-KEY-MUST-NOT-BE-SHARED');
   assert(!serialized.includes('PRIVATE-KEY') && !serialized.includes('Private home label'), 'shared scenes must exclude credentials and saved places');
@@ -183,7 +183,7 @@ try {
     const session = JSON.parse(localStorage.getItem('hookecho.recovery.v1'))?.session;
     return scene.time_mode === 'live' && scene.times.every(time => time === null)
       && session?.workspace.panes[1]?.site === 'KTLX' && session.panes.every(pane => pane.following)
-      && scene.workspace.panes[0].basemap === 'highway-spine' && scene.workspace.panes[1].basemap === 'light';
+      && scene.workspace.panes[0].basemap === 'obsidian' && scene.workspace.panes[1].basemap === 'light';
   }, {timeout: 30000});
   checks.push('Reload resumes both panes live, upgrades inherited Dark Streets, and retains Light and both stations');
   assert.deepEqual(errors, []);

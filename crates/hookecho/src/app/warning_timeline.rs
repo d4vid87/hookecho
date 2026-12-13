@@ -67,7 +67,7 @@ impl HookEchoApp {
 
     pub(super) fn missing_warning_activity_windows(&self) -> Vec<i64> {
         if !self.warning_timeline.show_activity
-            || !matches!(self.warning_popup, Some(ui::warning_window::AlertMargin::Directory))
+            || !matches!(self.warning_popup, Some(ui::warning_window::AlertMargin::Directory { .. }))
         { return Vec::new(); }
         let Some(span) = self.warning_activity_span() else { return Vec::new(); };
         let mut missing = activity_windows(span).filter_map(|(start, _, end)| {

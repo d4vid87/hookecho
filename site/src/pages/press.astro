@@ -1,6 +1,7 @@
 ---
 import { DISCORD_INVITE } from "../data/community";
 import Base from "../layouts/Base.astro";
+import sites from "../data/nexrad-sites.json";
 
 // Keep the press screenshots aligned with the rolling app and GitHub gallery.
 const assets = [
@@ -12,7 +13,7 @@ const assets = [
   { href: "/shots/hookecho-warning.webp?v=20261209", label: "Warning details", note: "Official warning information beside archived radar" },
   { href: "/shots/hookecho-controls-settings.webp?v=20261209", label: "Settings menu", note: "Playback, Display, Radar detail, and Warning preferences" },
   { href: "/shots/hookecho-controls-display.webp?v=20261209", label: "Display settings", note: "Basemap, radar palettes, opacity, and reduced motion" },
-  { href: "/shots/hookecho-controls-playback.webp?v=20261209", label: "Playback settings", note: "Loop length, speed, and hold on the newest scan" },
+  { href: "/shots/hookecho-controls-playback.webp?v=20261213", label: "Playback settings", note: "Loop length, speed, and hold on the newest scan" },
   { href: "/shots/hookecho-playback-running.webp?v=20261209", label: "Playback running", note: "Green play icon" },
   { href: "/shots/hookecho-playback-paused.webp?v=20261209", label: "Playback paused", note: "Yellow pause icon" },
   { href: "/shots/hookecho-mobile.webp?v=20261209", label: "Mobile browser", note: "Current lightweight viewer at a phone viewport" },
@@ -57,7 +58,7 @@ const assets = [
         <div><dt>Price</dt><dd>Free. No paid tier, no in-app purchase</dd></div>
         <div><dt>Licence</dt><dd>GPL-3.0</dd></div>
         <div><dt>Data sources</dt><dd>NEXRAD Level II and III, MRMS, Storm Prediction Center, National Weather Service</dd></div>
-        <div><dt>Coverage</dt><dd>152 NEXRAD sites, 44 TDWR terminal radars, Germany's DWD network</dd></div>
+        <div><dt>Coverage</dt><dd>{sites.filter(s => s.network === 'nexrad').length} NEXRAD sites, {sites.filter(s => s.network === 'tdwr').length} TDWR terminal radars, and the DWD and OPERA networks</dd></div>
         <div><dt>Archive</dt><dd>Back to 1991</dd></div>
         <div><dt>Source</dt><dd><a href="https://github.com/d4vid87/hookecho">github.com/d4vid87/hookecho</a></dd></div>
       </dl>

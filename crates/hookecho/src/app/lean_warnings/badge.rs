@@ -1,0 +1,216 @@
+use super::*;
+use crate::settings::Marker;
+use egui::{Align2, Color32, FontId, vec2};
+use egui_phosphor::regular as ph;
+
+type Bounds = (f64, f64, f64, f64);
+
+pub(super) struct Index {
+    marker_key: u64,
+    feature_count: usize,
+    warnings: Vec<Warning>,
+}
+
+struct Warning {
+    expires: Option<DateTime<Utc>>,
+    at_place: bool,
+    parts: Vec<Bounds>,
+}
+
+// Match the directory's ID, saved-point and map rules. A pan only needs
+// rectangle comparisons, even for warnings spanning many county polygons.
+impl Index {
+    fn new(features: &[GeoFeature], markers: &[Marker], marker_key: u64) -> Self {
+        let mut by_id = std::collections::HashMap::new();
+        for feature in features.iter().filter(|f| f.kind == FeatureKind::Warning) {
+            let Some(alert) = &feature.alert else {
+                continue;
+            };
+            let Some(bounds @ (w, s, e, n)) = feature.bbox() else {
+                continue;
+            };
+            let warning = by_id.entry(&alert.id).or_insert_with(|| Warning {
+                expires: alert.expires,
+                at_place: false,
+                parts: Vec::new(),
+            });
+            warning.parts.push(bounds);
+            warning.at_place = warning.at_place
+                || markers.iter().any(|m| {
+                    m.lat >= s
+                        && m.lat <= n
+                        && overlay::longitude_ranges_overlap(w, e, m.lon, m.lon)
+                        && feature.contains(m.lon, m.lat)
+                });
+        }
+        Self {
+            marker_key,
+            feature_count: features.len(),
+            warnings: by_id.into_values().collect(),
+        }
+    }
+
+    fn count(&self, (west, south, east, north): Bounds, now: DateTime<Utc>) -> usize {
+        self.warnings
+            .iter()
+            .filter(|warning| {
+                warning.expires.is_none_or(|end| end > now)
+                    && (warning.at_place
+                        || warning.parts.iter().any(|&(w, s, e, n)| {
+                            n >= south
+                                && s <= north
+                                && overlay::longitude_ranges_overlap(w, e, west, east)
+                        }))
+            })
+            .count()
+    }
+}
+
+impl HookEchoApp {
+    fn lean_warning_count(&mut self) -> usize {
+        if self.archive_warning_frame() != DisplayedOverlayFrame::Live {
+            return 0;
+        }
+        let bounds = self.view_bounds();
+        let key = local_alerts::marker_key(&self.settings.markers);
+        let badge = &mut self.lean_warnings.badge;
+        // A feed replacement clears the index. Optional alert preferences
+        // can also remove features between two refreshes.
+        if badge
+            .as_ref()
+            .is_some_and(|i| i.marker_key != key || i.feature_count != self.alert_features.len())
+        {
+            *badge = None;
+        }
+        let index = badge
+            .get_or_insert_with(|| Index::new(&self.alert_features, &self.settings.markers, key));
+        let count = index.count(bounds, Utc::now());
+        if count == 0 {
+            return 0;
+        }
+        let feed = self.request_health(RequestLane::Feed("Weather alerts"));
+        if !feed.last_update_failed()
+            && feed
+                .last_success
+                .is_some_and(|age| age <= feed.freshness_window)
+        {
+            count
+        } else {
+            0
+        }
+    }
+
+    pub(in crate::app) fn lean_warning_button(
+        &mut self,
+        ui: &mut egui::Ui,
+        compact: bool,
+    ) -> egui::Response {
+        let count = self.lean_warning_count();
+        if count == 0 {
+            return ui
+                .add(egui::Button::new((ph::BELL, "Warnings")).min_size(vec2(88.0, 44.0)))
+                .named("Open weather alerts");
+        }
+        let coral = Color32::from_rgb(255, 148, 129);
+        let fill = Color32::from_rgb(77, 33, 38);
+        let button = egui::Button::new("")
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, coral))
+            .corner_radius(8)
+            .min_size(vec2(if compact { 88.0 } else { 136.0 }, 44.0));
+        let response = ui.add(button).named("Open weather alerts");
+        let label = if count == 1 {
+            "1 active warning".into()
+        } else {
+            format!("{count} active warnings")
+        };
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, response.enabled(), &label)
+        });
+        let p = ui.painter_at(response.rect);
+        let center = response.rect.center();
+        let (bell, title, badge) = if compact {
+            (vec2(-16., -9.), vec2(0., 10.), vec2(9., -9.))
+        } else {
+            (vec2(-50., 0.), vec2(-6., 0.), vec2(46., 0.))
+        };
+        p.text(
+            center + bell,
+            Align2::CENTER_CENTER,
+            ph::BELL_RINGING,
+            FontId::proportional(17.),
+            coral,
+        );
+        p.text(
+            center + title,
+            Align2::CENTER_CENTER,
+            "Warnings",
+            FontId::proportional(if compact { 12. } else { 14. }),
+            Color32::WHITE,
+        );
+        let size = vec2(
+            if count < 10 {
+                18.
+            } else if count < 100 {
+                23.
+            } else {
+                30.
+            },
+            18.,
+        );
+        p.rect_filled(egui::Rect::from_center_size(center + badge, size), 9, coral);
+        let number = if count > 999 {
+            "999+".into()
+        } else {
+            count.to_string()
+        };
+        p.text(
+            center + badge,
+            Align2::CENTER_CENTER,
+            number,
+            FontId::proportional(12.),
+            Color32::BLACK,
+        );
+        response
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_live_warning_ids_once_across_parts_map_and_saved_places() {
+        let now = Utc::now();
+        let feature = |id: &str, west: f64, event: &str| {
+            let json = serde_json::json!({"type":"Feature","properties":{
+                "id": id, "event": event, "areaDesc": id,
+            },"geometry":{"type":"Polygon","coordinates":[
+                [[west,0.],[west+1.,0.],[west+1.,1.],[west,1.],[west,0.]]
+            ]}});
+            alerts::parse_alerts(&json.to_string()).unwrap().remove(0)
+        };
+        let warning = |id, west| feature(id, west, "Tornado Warning");
+        let mut expired = warning("ended", 0.);
+        expired.alert.as_mut().unwrap().expires = Some(now);
+        let features = [
+            warning("split", 1.),
+            warning("split", 6.),
+            warning("map", 0.),
+            feature("watch", 0., "Tornado Watch"),
+            expired,
+        ];
+        let home: Marker = serde_json::from_value(serde_json::json!({
+            "id":"home", "name":"Home", "lon":6.5, "lat":0.5, "home":true,
+        }))
+        .unwrap();
+        let index = Index::new(&features, &[home], 0);
+        assert_eq!(index.count((-1., -1., 8., 2.), now), 2);
+        assert_eq!(index.count((0., 0., 0.5, 0.5), now), 2);
+        assert_eq!(index.count((10., 0., 11., 1.), now), 1);
+        assert_eq!(
+            Index::new(&features, &[], 0).count((10., 0., 11., 1.), now),
+            0
+        );
+    }
+}

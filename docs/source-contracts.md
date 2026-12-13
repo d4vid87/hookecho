@@ -95,7 +95,8 @@ documented cycles; ECMWF 00/12 UTC runs extend to F240 while 06/18 UTC runs stop
 ## Regional radar
 
 - OPERA: the official [Open Radar Data overview](https://eumetnet.github.io/openradardata-documentation/1-ORD-API-overview/)
-  links the public `openradar-24h` bucket and documents the five-minute, 1 km CIRRUS reflectivity
+  lists the [EUMETSAT 24-hour bucket](https://s3.r1.cloud.eumetsat.int/openradar-24h/)
+  for single-site SCAN and PVOL data and the five-minute, 1 km CIRRUS reflectivity
   composite in ODIM HDF5, registered in Lambert Equal Area. The adapter reads advertised
   `OPERA/COMP/OPERA@…@0@DBZH.h5` objects and checks their internal observation time.
 - JMA: [the official nowcast catalog](https://www.data.jma.go.jp/suishin/cgi-bin/catalogue/make_product_page.cgi?id=Nowcast)

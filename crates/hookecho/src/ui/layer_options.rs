@@ -623,8 +623,8 @@ pub(crate) fn show(
     }
 
     if section == "Outlooks" {
-        ui.visuals_mut().selection.bg_fill = egui::Color32::from_rgb(36, 62, 83);
-        ui.visuals_mut().selection.stroke.color = egui::Color32::from_rgb(143, 207, 255);
+        ui.visuals_mut().selection.bg_fill = crate::theme::glacier::SELECTED;
+        ui.visuals_mut().selection.stroke.color = crate::theme::glacier::ACCENT;
         let focus_id = egui::Id::new("outlook_menu_focus");
         let category_id = egui::Id::new("outlook_rail_category");
         let mut category = ui.ctx().data_mut(|d| {
@@ -667,7 +667,7 @@ pub(crate) fn show(
                 egui::ScrollArea::vertical().id_salt(("outlook_detail", category))
                     .max_height(detail_height).show(ui, |ui| {
                         ui.set_width(detail_width - 10.0);
-                        let accent = egui::Color32::from_rgb(143, 207, 255);
+                        let accent = crate::theme::glacier::ACCENT;
                         if category == "severe" {
                             egui::Frame::new()
                                 .fill(ui.visuals().faint_bg_color)

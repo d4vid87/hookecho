@@ -33,7 +33,7 @@ use crate::level2::Identifier;
 use nexrad_model::data::{Scan, Sweep};
 use nexrad_model::meta::registry::SiteEntry;
 
-const BUCKET: &str = "https://s3.waw3-1.cloudferro.com/openradar-24h";
+pub(crate) const BUCKET: &str = "https://s3.r1.cloud.eumetsat.int/openradar-24h";
 
 const fn site(
     id: &'static str,
@@ -552,6 +552,14 @@ pub async fn fetch_volume(
     anyhow::bail!("no OPERA volume published for {id} in the last two hours")
 }
 
+// KNMI bundles all moments into one PVOL, regularly exceeding 32 MiB.
+fn volume_limit(id: &str) -> usize {
+    match id {
+        "NLDHL" | "NLHRW" => 48 * 1024 * 1024,
+        _ => 32 * 1024 * 1024,
+    }
+}
+
 async fn fetch_group(
     http: &reqwest::Client, meta: &SiteEntry, group: Vec<String>, current_name: Option<&str>, anchor: DateTime<Utc>,
 ) -> anyhow::Result<Option<(String, DateTime<Utc>, Scan)>> {
@@ -560,7 +568,7 @@ async fn fetch_group(
         let http = http.clone();
         let url = format!("{BUCKET}/{key}");
         async move {
-            let bytes = bounded_get(&http, &url, 32 * 1024 * 1024).await.ok()?;
+            let bytes = bounded_get(&http, &url, volume_limit(id)).await.ok()?;
             match crate::odim::decode(bytes) {
                 Ok(v) => Some(v),
                 Err(e) => {
@@ -908,6 +916,14 @@ mod tests {
         assert!(paired[1].contains("T0800") && paired[1].contains("VRADH"));
     }
 
+    #[test]
+    fn only_the_two_dutch_multi_moment_volumes_get_the_larger_budget() {
+        for site in SITES {
+            let mib = if matches!(site.id, "NLDHL" | "NLHRW") { 48 } else { 32 };
+            assert_eq!(volume_limit(site.id), mib * 1024 * 1024, "{}", site.id);
+        }
+    }
+
     /// One digit out in the prefix and the listing comes back empty.
     #[test]
     fn the_index_url_names_one_hour_of_one_site() {
@@ -916,7 +932,7 @@ mod tests {
             .with_timezone(&Utc);
         assert_eq!(
             index_url("PL", "plgsa", hour),
-            "https://s3.waw3-1.cloudferro.com/openradar-24h\
+            "https://s3.r1.cloud.eumetsat.int/openradar-24h\
              ?list-type=2&prefix=2026/08/29/PL/plgsa/PVOL/plgsa@20260829T15"
         );
     }

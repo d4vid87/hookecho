@@ -4,6 +4,11 @@ import {fixtureRadar} from './fixtures/radar.mjs';
 import {installUiTargets, targetPoint} from './fixtures/ui.mjs';
 
 const base = process.env.HOOKECHO_BASE_URL ?? 'http://127.0.0.1:8773/';
+const archiveHash = 'goto=KTLX,-97.6,35.35,8,2013-05-20T20:38:33Z,bm:highway-spine';
+const address = '175 E 2nd St, Suite 200, Tulsa, OK 74103-1234';
+const match = {matchedAddress: '175 E 2ND ST, TULSA, OK, 74103', coordinates: {x: -95.9895, y: 36.1554}};
+const misspelling = '175 E Brooke St Tulsa OK 74103';
+const suggestion = {matchedAddress: '175 E BROOK ST, TULSA, OK, 74103', coordinates: {x: -95.9921, y: 36.1492}};
 const warning = {
   type: 'Feature',
   geometry: {type: 'Polygon', coordinates: [[[-99, 35], [-91, 35], [-91, 42], [-99, 42], [-99, 35]]]},
@@ -40,15 +45,22 @@ async function zoomAnalysis(page, phone, direction) {
   if (phone) {
     const session = await page.createCDPSession();
     const fingers = spread => [{x: x - spread, y, id: 1}, {x: x + spread, y, id: 2}];
+    // The toolbar can repaint before the map handles the first finger. Wait for the
+    // pane itself after each event, as in map-motion.mjs.
+    const touch = async (type, touchPoints) => {
+      await session.send('Input.dispatchTouchEvent', {type, touchPoints});
+      const count = await page.evaluate(() => globalThis.__hookechoMapTrace.frames.length);
+      await page.waitForFunction(n => globalThis.__hookechoMapTrace.frames.length > n,
+        {timeout: 5000}, count);
+    };
     try {
       const start = direction > 0 ? 15 : 36;
-      await session.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: fingers(start).slice(0, 1)});
-      await session.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: fingers(start)});
+      await session.send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 2});
+      await touch('touchStart', fingers(start).slice(0, 1));
+      await touch('touchStart', fingers(start));
       for (let step = 1; step <= 3; step++) {
-        await page.evaluate(() => new Promise(requestAnimationFrame));
-        await session.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: fingers(start + direction * step * 7)});
+        await touch('touchMove', fingers(start + direction * step * 7));
       }
-      await page.evaluate(() => new Promise(requestAnimationFrame));
       await session.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
     } finally {
       await session.detach();
@@ -79,7 +91,7 @@ try {
         localStorage.setItem('hookecho-settings', JSON.stringify({
           setup_done: true, seeded_workspaces: true, default_site: 'KTLX',
           radar_feed: 'ArchiveOnly', radar_workspace: true, ui_scale: 1, mute_alerts: true,
-          markers: [{id: 'home', name: 'Home', lat: 35.47, lon: -97.51, home: true}],
+          markers: location.search === '?archive' ? [] : [{id: 'home', name: 'Home', lat: 35.47, lon: -97.51, home: true}],
         }));
         globalThis.__hookechoMapTraceEnabled = true;
         globalThis.readTestScene = () => location.hash.startsWith('#scene=')
@@ -87,6 +99,7 @@ try {
       });
       const errors = [];
       const radarRequests = [];
+      const geocodes = [];
       let mrmsRequests = 0;
       page.on('pageerror', error => errors.push(error.message));
       page.on('request', request => {
@@ -104,6 +117,16 @@ try {
           body: JSON.stringify({tiles: [base + 'vector-fixture/{z}/{x}/{y}.pbf']}),
         }),
         alertsResponse: () => json({type: 'FeatureCollection', features: [warning]}),
+        warningArchiveResponse: () => json({type: 'FeatureCollection', features: []}),
+        geocodeResponse: url => {
+          // Intercept both services so a routing regression never sends the address off-device.
+          const census = url.href.includes('geocoding.geo.census.gov/geocoder/locations/onelineaddress');
+          const query = census ? url.searchParams.get('address') : 'unexpected geocoder';
+          geocodes.push(query);
+          const addressMatches = [query === misspelling ? suggestion : match];
+          return {...json(census ? {result: {addressMatches}} : []),
+            contentType: 'application/json', headers: {'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store'}};
+        },
         mrmsResponse: () => {
           mrmsRequests++;
           return {status: 200, contentType: 'application/xml', body: '<ListBucketResult/>'};
@@ -129,6 +152,39 @@ try {
         await tap(point.x, point.y);
       };
       const where = async (fn, ...args) => page.waitForFunction(fn, {timeout: 30000}, ...args);
+      const checkRadarToolbar = async ({archive = false, day = false} = {}) => {
+        await afterPaint();
+        // Read all hit areas from one egui pass at the fixture's 1:1 scale.
+        const targets = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
+        const {width, height} = page.viewport();
+        const tools = ['Map controls', 'Radar detail'];
+        const maps = ['Places', 'Map & colors'];
+        const products = [targets['Pause radar loop'] ? 'Pause radar loop' : 'Play radar loop',
+          'Show rain intensity', 'Show velocity', 'MRMS mosaic', 'SPC Outlook'];
+        if (day) products.push('SPC outlook day');
+        if (archive) products.push('Go live');
+        const rows = phone ? [[...tools, ...maps], products] : [[...tools, ...products, ...maps]];
+        let previousBottom = 0;
+        for (const row of rows) {
+          let right = 0, bottom = 0, center;
+          for (const [index, name] of row.entries()) {
+            assert.equal(targets[name]?.length, 1, `one visible ${name} on the toolbar`);
+            const {x, y, w, h} = targets[name][0];
+            const minWidth = name === 'Go live' ? 90 : 44;
+            assert(w >= minWidth && h >= 44, `${name} has a ${w}×${h} target, expected at least ${minWidth}×44`);
+            assert(x >= right && y >= previousBottom && x + w <= width && y + h <= height,
+              `${name} must fit on screen without overlapping another toolbar control`);
+            center ??= y + h / 2;
+            assert(Math.abs(y + h / 2 - center) < 2, `${name} stays on the same row as ${row[0]}`);
+            if (name === 'Radar detail' || name === 'Map & colors') {
+              assert(x - right <= 6, `${name} sits directly beside ${row[index - 1]}`);
+            }
+            right = x + w;
+            bottom = Math.max(bottom, y + h);
+          }
+          previousBottom = bottom;
+        }
+      };
       const drawer = async open => {
         await click('Map controls');
         await where(open => {
@@ -187,20 +243,153 @@ try {
         await Promise.all([tapMap(sites[site]), requested, selected]);
         assert(radarRequests.length > before, 'selecting a marker requested radar data');
       };
+      // Start with a direct archive link and no saved location. A hash change alone bypasses startup.
+      const archiveUrl = new URL(base);
+      archiveUrl.search = '?archive';
+      archiveUrl.hash = archiveHash;
+      await page.goto(archiveUrl.href, {waitUntil: 'domcontentloaded'});
+      await targetPoint(page, 'Go live');
+      await targetPoint(page, 'Play radar loop');
+      await where(() => readTestScene()?.time_mode === 'exact' && readTestScene()?.workspace.panes[0].site === 'KTLX'
+        && readTestScene()?.radar_sources?.[0]?.object);
+      assert.equal(await page.evaluate(() => readTestScene().workspace.panes[0].basemap), 'highway-spine',
+        'an explicit archive basemap takes precedence over the default');
+      const mapPosition = () => page.evaluate(() => {
+        const pane = readTestScene().workspace.panes[0];
+        return [pane.site, pane.lon, pane.lat, pane.zoom];
+      });
+      const searchAddress = async (mode, query = address) => {
+        const near = query === misspelling;
+        const {matchedAddress, coordinates} = near ? suggestion : match;
+        const before = await mapPosition();
+        const requests = geocodes.length;
+        await page.evaluate(() => { globalThis.__hookechoMapTrace.frames.length = 0; });
+        const places = await targetPoint(page, 'Places');
+        assert(places.y > page.viewport().height / 2, 'location search opens from the bottom toolbar');
+        assert(!await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Search locations'])),
+          'the scan card does not duplicate location search');
+        await click('Places');
+        await click('U.S. street address, town, or ZIP code');
+        await page.keyboard.type(query, {delay: 15});
+        await afterPaint();
+        if (phone) await click('Find place');
+        else await page.keyboard.press('Enter');
+        const result = `${matchedAddress} (approximate)`;
+        await targetPoint(page, result);
+        await afterPaint();
+        const controls = await page.evaluate(() => Object.keys(globalThis.__hookechoUiTargets.controls));
+        assert.equal(controls.includes('Did you mean?'), near, 'only a spelling suggestion needs confirmation');
+        if (near) {
+          assert(!controls.includes(`Save ${result}`), 'an unconfirmed suggestion cannot be bookmarked');
+        } else {
+          const save = await targetPoint(page, `Save ${result}`);
+          const locate = await targetPoint(page, 'Use my location');
+          assert(save.x < page.viewport().width - 20 && locate.y > save.y,
+            'the result, its bookmark and device location all fit after the dialog grows');
+        }
+        assert.deepEqual(geocodes.slice(requests), [near ? misspelling : '175 E 2nd St Tulsa OK 74103'],
+          'Census receives one address without the unit or ZIP extension');
+        assert.deepEqual(await mapPosition(), before, 'search results leave the radar view unchanged until selection');
+        assert(await page.evaluate(() => {
+          const frames = globalThis.__hookechoMapTrace.frames.filter(frame => frame[1] === 0);
+          return frames.length > 0 && frames.every(frame => frame[3] === frames[0][3]
+            && frame[4] === frames[0][4] && frame[5] === frames[0][5]);
+        }), 'opening search, typing and receiving matches do not move the rendered camera');
+        await click(result);
+        await where((mode, site, {x, y}) => {
+          const scene = readTestScene();
+          const pane = scene?.workspace.panes[0];
+          return !globalThis.__hookechoUiTargets.controls['Done'] && scene?.time_mode === mode
+            && pane.show_radar && pane.site === site && pane.zoom === 12
+            && Math.abs(pane.lon - x) < 0.0001 && Math.abs(pane.lat - y) < 0.0001;
+        }, mode, mode === 'live' ? 'KINX' : before[0], coordinates);
+        if (mode === 'live') {
+          await afterPaint();
+          const [, lon, lat, zoom] = await mapPosition();
+          assert(Math.abs(lon - coordinates.x) < 0.0001 && Math.abs(lat - coordinates.y) < 0.0001
+            && zoom === 12, 'the local warning check preserves the selected address view');
+        }
+      };
+      const flatPosition = await mapPosition();
+      const archivedScan = await page.evaluate(() => readTestScene().radar_sources[0].object);
+      await click('Radar detail');
+      const angles = await page.evaluate(() => Object.keys(globalThis.__hookechoUiTargets.controls)
+        .filter(label => label.startsWith('Select elevation ')));
+      assert(angles.length > 0, 'the archived scan exposes its elevations in the bottom toolbar');
+      await click(angles[0]);
+      await click('Close controls');
+      const projection = async pitch => {
+        await click(pitch ? '3D map' : '2D map');
+        await where(pitch => readTestScene()?.workspace.panes.every(pane =>
+          pane.pitch_deg === pitch && pane.bearing_deg === 0 && !pane.globe), pitch);
+      };
+      const [flat, tilted, warnings] = await Promise.all(['2D map', '3D map', 'Open weather alerts']
+        .map(name => targetPoint(page, name)));
+      assert(flat.x < tilted.x && flat.y === tilted.y);
+      if (phone) assert(tilted.y >= warnings.y + 44, '3D clears Warnings on phones');
+      else assert(Math.abs((flat.x + tilted.x - page.viewport().width) / 2) < 4, 'view switch centered above the map');
+      for (const pitch of [45, 0]) {
+        await projection(pitch);
+        assert.deepEqual(await mapPosition(), flatPosition, 'map projection keeps station, location and scale');
+        assert.equal(await page.evaluate(() => readTestScene().radar_sources[0].object), archivedScan);
+        await targetPoint(page, 'Play radar loop');
+      }
+      console.log('3D and north-up 2D preserve the paused scan, station and camera position');
+      await checkRadarToolbar({archive: true});
+      await click('Show velocity');
+      await where(() => readTestScene()?.workspace.panes[0].moment === 'Velocity');
+      await click('Show rain intensity');
+      await where(() => readTestScene()?.workspace.panes[0].moment === 'Reflectivity');
+      await searchAddress('exact', misspelling);
+      await searchAddress('exact');
+      assert.equal(await page.evaluate(() => readTestScene().radar_sources[0].object), archivedScan);
+      await targetPoint(page, 'Play radar loop');
+      await click('Choose radar station');
+      await targetPoint(page, 'Radar site search');
+      console.log('direct archive links stay paused and product, location and station shortcuts work');
+
       const url = new URL(base);
       url.hash = 'goto=KTLX,-97.51,35.47,8';
       await page.goto(url.href, {waitUntil: 'domcontentloaded'});
       await targetPoint(page, 'Open weather alerts');
+      await targetPoint(page, 'Show rain intensity');
       await targetPoint(page, 'Show velocity');
       await targetPoint(page, 'Tornado Warning for your location');
+      await checkRadarToolbar();
       assert.equal(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Local radar'])), false);
       await click('Open weather alerts');
       await targetPoint(page, 'Close alert panel');
       if (phone) {
         assert.equal(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Map controls'])), false);
       }
+      const readWarning = 'Read Tornado Warning';
+      await targetPoint(page, readWarning);
+      await targetPoint(page, 'Show Tornado Warning on map');
+      await click('Watch');
+      await targetPoint(page, 'Clear filters');
+      assert(!await page.evaluate(name => Boolean(globalThis.__hookechoUiTargets.controls[name]), readWarning),
+        'the watch filter excludes a tornado warning');
+      await click('Clear filters');
+      await targetPoint(page, readWarning);
+      await click('Search alerts');
+      await click('Filter alerts');
+      await page.keyboard.type('fixture', {delay: 15});
+      await afterPaint();
+      await targetPoint(page, readWarning);
+      await page.keyboard.type('zzz', {delay: 15});
+      await click('Clear filters');
+      await click(readWarning);
+      await targetPoint(page, 'Show on map');
+      await click('All alerts');
+      await click('One-hour warning activity');
+      await targetPoint(page, 'Back to alert list');
       await click('Close alert panel');
       await where(() => !globalThis.__hookechoUiTargets.controls['Close alert panel']);
+      await click('Open weather alerts');
+      await targetPoint(page, readWarning);
+      await click('Close alert panel');
+      await where(() => !globalThis.__hookechoUiTargets.controls['Close alert panel']);
+      console.log('active warnings are searchable by area and reopen ahead of warning history');
       await drawer(true);
       assert(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Settings'])),
         'the Essentials Sheet opens with a separate Settings entry');
@@ -209,46 +398,140 @@ try {
       }
       assert.equal(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Saved locations'])), false,
         'saved places are managed in Find a location');
-      const withoutSettings = () => page.evaluate(() => {
+      const withoutAdvancedSettings = () => page.evaluate(() => {
         const controls = globalThis.__hookechoUiTargets.controls;
-        return ['Automatic radar source', 'Playback speed', 'Basemap', 'Mute warning tone']
+        return ['Automatic radar source', 'Hold newest scan', 'Basemap', 'Mute warning tone', 'Warning tracks off']
           .every(name => !controls[name]);
       });
-      assert(await withoutSettings(), 'Controls home shows actions without settings fields');
-      await click('Find a location');
+      assert(await withoutAdvancedSettings(), 'advanced settings stay separate from quick actions');
+      for (const label of ['Frame count', 'Playback speed']) await targetPoint(page, label);
+      await click('Increase Speed');
+      await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).source_animation_speeds.radar === 10.5);
+      const defaults = await page.evaluate(() => {
+        const {site_marker, place_style, warning_track_minutes, live_loop_minutes, live_loop_frames, playback_hold_ms} =
+          JSON.parse(localStorage.getItem('hookecho-settings'));
+        return {site_marker, place_style, warning_track_minutes, live_loop_minutes, live_loop_frames, playback_hold_ms};
+      });
+      assert.deepEqual(defaults, {site_marker: 'sweep', place_style: 'tile', warning_track_minutes: 45,
+        live_loop_minutes: null, live_loop_frames: 6, playback_hold_ms: 2000},
+      'older settings pick up Sweep, Tile, 45-minute time marks and a six-frame loop with a two-second hold');
+      await click('Decrease Speed');
+      await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).source_animation_speeds.radar === 10);
+      for (const [button, frames] of [['Decrease Frames', 5], ['Increase Frames', 6]]) {
+        await click(button);
+        await where(frames => {
+          const value = JSON.parse(localStorage.getItem('hookecho-settings'));
+          return value.live_loop_frames === frames && value.live_loop_minutes === null
+            && value.source_animation_speeds.radar === 10;
+        }, frames);
+      }
+      console.log('Controls adjusts frame count and FPS independently and saves each change');
+      await drawer(false);
+      const places = await targetPoint(page, 'Places');
+      const detail = await targetPoint(page, 'Radar detail');
+      assert(places.x > detail.x && places.x < page.viewport().width && Math.abs(places.y - detail.y) < 2,
+        'Places and radar detail are both on the toolbar');
+      // Use the recorded Level II scans while pinning the map. The stale Level III
+      // fixture can trigger a station change between reading and saving the center.
+      const selectSource = async (button, level) => {
+        await click(button);
+        await where(level => JSON.parse(localStorage.getItem('hookecho-settings')).radar_data_level === level, level);
+      };
+      await click('Radar detail');
+      await selectSource('Use Level II radar', 'LevelII');
+      await click('Close controls');
+      await click('Places');
       await targetPoint(page, 'Home radius');
+      await click('Home radius 10 mi');
+      await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).markers[0].alert_radius_mi === 10);
+      await click('Place map style');
+      for (const style of ['Halo', 'Pin', 'Tile', 'Minimal', 'Classic']) {
+        await click(`Place style: ${style}`);
+        await where(style => JSON.parse(localStorage.getItem('hookecho-settings')).place_style === style, style.toLowerCase());
+      }
+      await click('Back to locations');
+      await click('Pin map center');
+      await click('Set as Home');
+      await click('Home radius 50 mi');
+      await click('Back to locations');
       await click('Edit Home');
       await targetPoint(page, 'Place name');
+      await click('Home radius 5 mi');
       await click('Back to locations');
+      const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('hookecho-settings')).markers);
+      assert.equal(stored.length, 1, 'cancelled pin is not saved');
+      assert.equal(stored[0].alert_radius_mi, 10, 'previewing styles and discarding edits preserves saved radius');
+      await click('Home radius 20 mi');
+      await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).markers[0].alert_radius_mi === 20);
       await targetPoint(page, 'View radar at Home');
+      const pin = await mapPosition();
+      await click('Pin map center');
+      await click('Work');
+      await click('Watch radius 5 mi');
+      await click('Save place');
+      await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).markers.length === 2);
+      const work = await page.evaluate(() => JSON.parse(localStorage.getItem('hookecho-settings')).markers[1]);
+      assert.equal(work.icon, 'builtin:work');
+      assert.equal(work.alert_radius_mi, 5);
+      assert(Math.abs(work.lon - pin[1]) < 0.0001 && Math.abs(work.lat - pin[2]) < 0.0001);
+      assert.deepEqual(await mapPosition(), pin, 'pinning the map center keeps the current view');
+      await click('Places');
+      await click('Edit Work');
+      await click('Custom');
+      await click('Place name');
+      await page.keyboard.press('End');
+      await page.keyboard.type(' Annex');
+      await click('Save changes');
+      await where(id => {
+        const saved = JSON.parse(localStorage.getItem('hookecho-settings')).markers[1];
+        return saved.id === id && saved.name === 'Work Annex' && saved.icon === 'builtin:place';
+      }, work.id);
+      await click('Places');
+      await click('Edit Work Annex');
+      await click('Remove place');
+      await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).markers.length === 1);
+      await click('Undo remove');
+      await where(id => JSON.parse(localStorage.getItem('hookecho-settings')).markers[1]?.id === id, work.id);
+      await click('Edit Work Annex');
+      await click('Remove place');
+      await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).markers.length === 1);
+      console.log('Places preserves radii through style changes, pins the current view, and edits or undoes by ID');
       await click('Done');
       await where(() => !globalThis.__hookechoUiTargets.controls['Done']);
       await drawer(true);
       await settings();
-      assert(await withoutSettings(), 'the Settings index shows categories without settings fields');
-      await settingPage('Radar detail');
-      for (const [button, level] of [['Use Level II radar', 'LevelII'], ['Use Level III radar', 'LevelIII'], ['Automatic radar source', 'Auto']]) {
-        await click(button);
-        await where(level => JSON.parse(localStorage.getItem('hookecho-settings')).radar_data_level === level, level);
-      }
-      await click('Back to settings');
+      assert(await withoutAdvancedSettings(), 'the Settings index shows categories without settings fields');
+      await click('Close controls');
+      await click('Radar detail');
+      await selectSource('Use Level III radar', 'LevelIII');
+      await selectSource('Automatic radar source', 'Auto');
+      await click('Close controls');
+      await drawer(true);
+      await settings();
       await settingPage('Playback');
-      await click('Frames');
       for (const slider of ['Frame count', 'Playback speed', 'Hold newest scan']) {
         await targetPoint(page, slider);
       }
-      await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).live_loop_minutes === null);
-      await click('30 min');
-      await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).live_loop_minutes === 30);
-      await click('15 min');
+      for (const minutes of [30, 15, null]) {
+        await click(minutes ? `${minutes} min` : 'Frames');
+        await where(minutes => JSON.parse(localStorage.getItem('hookecho-settings')).live_loop_minutes === minutes, minutes);
+      }
       await click('Back to settings');
       await settingPage('Warning preferences');
       await targetPoint(page, 'Mute warning tone');
+      for (const minutes of [30, 15, 0, 45]) {
+        const label = minutes ? `Time marks: ${minutes} min` : 'Warning tracks off';
+        await click(label);
+        await where(value => JSON.parse(localStorage.getItem('hookecho-settings')).warning_track_minutes === value, minutes);
+      }
+      console.log('Warning preferences saves each track duration and restores 45 minutes after turning tracks off');
       await click('Back to settings');
       await click('Back to map controls');
       await targetPoint(page, 'Local radar');
       await drawer(false);
       await where(() => readTestScene()?.workspace.panes.length === 1);
+      assert.equal(await page.evaluate(() => readTestScene().workspace.panes[0].basemap), 'obsidian',
+        'live radar without a saved basemap starts on Obsidian');
       console.log(phone ? 'phone opens local radar' : 'desktop opens local radar');
       for (const on of [true, false]) {
         await click('MRMS mosaic');
@@ -262,11 +545,7 @@ try {
           click(day === 1 ? 'SPC Outlook' : `SPC outlook Day ${day}`),
         ]);
         await expectDay(day);
-        if (day === 1 && !phone) {
-          const toggle = await targetPoint(page, 'SPC Outlook');
-          const picker = await targetPoint(page, 'SPC outlook day');
-          assert(Math.abs(toggle.y - picker.y) < 2, 'the SPC controls share one toolbar row on desktop');
-        }
+        await checkRadarToolbar({day: true});
       }
       await click('SPC Outlook');
       await expectDay(0);
@@ -287,6 +566,8 @@ try {
           && view.panes.every((pane, index) => pane.moment === products[index] && pane.site === site && !pane.srv
             && globalThis.__hookechoMapTrace?.frames.some(frame => frame[1] === index));
       }, localStation);
+      await projection(45);
+      await projection(0);
       await drawer(true);
       for (const label of ['Analysis products', 'Analysis MRMS', 'Analysis radar tools']) {
         await targetPoint(page, label);
@@ -369,35 +650,58 @@ try {
         await selectSite('KFWS', 1);
         console.log('national map marker opens the selected live radar');
       }
-      await page.evaluate(() => { location.hash = 'goto=KTLX,-97.6,35.35,8,2013-05-20T20:38:33Z,bm:highway-spine'; });
+      await page.evaluate(hash => { location.hash = hash; }, archiveHash);
       await where(() => readTestScene()?.time_mode === 'exact');
       await targetPoint(page, 'Go live');
       await tapMap([-98.4, 35.1]);
       assert.equal(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Recent rainfall'])), false);
-      const position = await page.evaluate(() => {
-        const pane = readTestScene().workspace.panes[0];
-        return [pane.site, pane.lon, pane.lat, pane.zoom];
-      });
+      const position = await mapPosition();
       // Use a paused archive scan so changes to the legend can only come from the palette.
       await where(() => readTestScene()?.radar_sources?.[0]?.object);
       await drawer(true);
       await settings();
       await settingPage('Display');
+      await click('Show each radar gate with a sharp edge');
+      await where(() => readTestScene()?.workspace.panes[0].smooth === false);
+      await click('Blend neighboring radar gates');
+      await where(() => readTestScene()?.workspace.panes[0].smooth === true);
+      await click('Choose map and radar colors');
+      await targetPoint(page, 'Rain intensity palette: Classic GRLevelX');
+      await click('Back to display');
+      await targetPoint(page, 'Radar opacity');
+      await drawer(false);
+      if (phone) {
+        await drawer(true);
+        await click('Choose map and radar colors');
+        await targetPoint(page, 'Basemap');
+        await click('Close controls');
+        await where(() => !globalThis.__hookechoUiTargets.controls['Basemap']);
+      }
+      await click('Map & colors');
+      await targetPoint(page, 'Basemap');
       const displayChoice = async (picker, option) => {
         const label = `${picker}: ${option}`;
         await click(picker);
         await targetPoint(page, label);
-        // The popup measures its contents on the first frame before settling above the drawer.
-        await afterPaint();
         await click(label);
-        await where(label => !globalThis.__hookechoUiTargets.controls[label], label);
+        // Choices stay visible so people can compare styles without reopening a menu.
+        await targetPoint(page, label);
       };
-      await displayChoice('Basemap', 'Light');
-      await where(() => readTestScene().workspace.panes[0].basemap === 'light'
-        && JSON.parse(localStorage.getItem('hookecho-settings')).basemap === 'light');
-      await displayChoice('Basemap', 'Highway Spine');
-      await where(() => readTestScene().workspace.panes[0].basemap === 'highway-spine'
-        && JSON.parse(localStorage.getItem('hookecho-settings')).basemap === 'highway-spine');
+      for (const style of ['Beacon', 'Focus', 'Diamond', 'Sweep']) {
+        await click('Radar site marker');
+        await click(`Site marker: ${style}`);
+        await where(value => JSON.parse(localStorage.getItem('hookecho-settings')).site_marker === value,
+          style.toLowerCase());
+        assert.deepEqual(await mapPosition(), position, `${style} keeps the same station and camera`);
+      }
+      await click('Basemap');
+      for (const name of ['Obsidian', 'Nocturne', 'Copper', 'Tidal', 'Frost', 'Light', 'Highway Spine']) {
+        await click(`Basemap: ${name}`);
+        await where(slug => readTestScene()?.workspace.panes[0].basemap === slug
+          && JSON.parse(localStorage.getItem('hookecho-settings')).basemap === slug,
+          name.toLowerCase().replaceAll(' ', '-'));
+        assert.deepEqual(await mapPosition(), position, `${name} keeps the same radar site, center and zoom`);
+      }
       const legend = async () => {
         await afterPaint();
         return page.screenshot({clip: {x: 65, y: 17, width: width - 130, height: 3}, encoding: 'base64'});
@@ -410,22 +714,45 @@ try {
       await displayChoice('Velocity palette', 'High contrast (velocity)');
       await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).palettes.VEL === 'builtin:High contrast (velocity)');
       assert.equal(await legend(), rainLegend, 'the velocity palette does not change rain intensity');
-      await displayChoice('Rain intensity palette', 'Default');
+      await displayChoice('Rain intensity palette', 'Classic GRLevelX');
       await where(() => !JSON.parse(localStorage.getItem('hookecho-settings')).palettes.REF);
-      assert.equal(await legend(), defaultLegend, 'the default rain intensity palette is restored');
+      assert.equal(await legend(), defaultLegend, 'Classic GRLevelX restores the default rain intensity legend');
       await displayChoice('Velocity palette', 'Default');
       await where(() => !JSON.parse(localStorage.getItem('hookecho-settings')).palettes.VEL);
-      await drawer(false);
+      await click('Close controls');
+      await where(() => !globalThis.__hookechoUiTargets.controls['Basemap']);
+      assert.equal(await page.evaluate(() => readTestScene().workspace.panes[0].moment), 'Reflectivity');
       console.log('basemaps persist and per-product palettes recolor the displayed legend');
 
       await click('Go live');
       await where(() => readTestScene()?.time_mode === 'live' && !globalThis.__hookechoUiTargets.controls['Go live']);
-      const livePosition = await page.evaluate(() => {
-        const pane = readTestScene().workspace.panes[0];
-        return [pane.site, pane.lon, pane.lat, pane.zoom];
-      });
-      assert.deepEqual(livePosition, position);
+      assert.deepEqual(await mapPosition(), position);
       console.log('archive returns to live without moving the map and ordinary taps open no point comparison');
+      await searchAddress('live');
+      console.log('address search preserves a paused archive and selects the nearest radar when live');
+      // Exercise the browser's location API in this isolated test context only.
+      await page.setGeolocation({longitude: -97.51, latitude: 35.47, accuracy: 15});
+      await context.overridePermissions(new URL(base).origin, ['geolocation']);
+      await click('Places');
+      await click('Use my location');
+      await click('Set as Home');
+      await click('Home radius 50 mi');
+      await click('Place name');
+      await page.keyboard.type('Test home');
+      await click('Save place');
+      await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).markers.length === 2);
+      const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('hookecho-settings')).markers);
+      assert(!saved[0].home && saved[0].id === 'home', 'the previous Home remains a saved place');
+      assert(saved[1].home && saved[1].name === 'Test home' && saved[1].alert_radius_mi === 50);
+      assert.equal(saved[1].lat, 35.47);
+      assert.equal(saved[1].lon, -97.51);
+      await click('Places');
+      await targetPoint(page, 'Edit Test home');
+      await click('Clear location');
+      await where(() => !globalThis.__hookechoUiTargets.controls['Done']);
+      const afterClear = await page.evaluate(() => JSON.parse(localStorage.getItem('hookecho-settings')).markers);
+      assert.deepEqual(afterClear, saved, 'clearing a selection leaves both saved places intact');
+      console.log('device location creates a single Home and retains the previous place');
       assert(mrmsRequests > 0, 'national mode requested the MRMS mosaic');
       assert.deepEqual(errors, []);
     } finally {

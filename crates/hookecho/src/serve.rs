@@ -907,7 +907,8 @@ impl Frame {
         // server, so nothing here touches the filesystem.
         let palette = match crate::cloud::param(query, "palette") {
             Some(name) => {
-                if !crate::colormap::alt_names(moment).any(|n| n == name) {
+                let classic = moment == wxdata::level2::Moment::Reflectivity && name == crate::colormap::CLASSIC_GRLEVELX;
+                if !classic && !crate::colormap::alt_names(moment).any(|n| n == name) {
                     anyhow::bail!("unknown palette '{name}' for {}", moment.short_name());
                 }
                 Some(name)
@@ -1594,7 +1595,7 @@ const ALLOWED_HOSTS: &[&str] = &[
     "geo.weather.gc.ca",
     // EUMETNET OpenRadarData: the ODIM volumes the OPERA network publishes, plus the
     // bucket listing that names the newest one.
-    "s3.waw3-1.cloudferro.com",
+    "s3.r1.cloud.eumetsat.int",
     "api.meteogate.eu",
     "www.jma.go.jp",
     "cwaopendata.s3.ap-northeast-1.amazonaws.com",
@@ -1893,6 +1894,38 @@ fn regional_radar(server: &Server, path: &str, query: &str, if_none_match: Optio
     proxy_reply(ctype, body, etag, ttl, upstream_age, if_none_match)
 }
 
+/// Only hourly OPERA listings and their ODIM objects on this shared S3 host.
+/// Keep in sync with web/_worker.js/proxy-core.js.
+fn opera_request(path: &str, query: &str) -> bool {
+    let listing = path == "openradar-24h";
+    let Some(key) = (if listing {
+        query.strip_prefix("list-type=2&prefix=")
+    } else {
+        path.strip_prefix("openradar-24h/").filter(|_| query.is_empty())
+    }) else { return false };
+    let Some((dir, file)) = key.rsplit_once('/') else { return false };
+    let Some((nod, suffix)) = file.split_once('@') else { return false };
+    let parts: Vec<_> = dir.split('/').collect();
+    let digits = |s: &str, len| s.len() == len && s.bytes().all(|c| c.is_ascii_digit());
+    let [y, m, d, rest @ ..] = parts.as_slice() else { return false };
+    if !digits(y, 4) || !digits(m, 2) || !digits(d, 2) { return false; }
+    match rest {
+        ["OPERA", "COMP"] if nod == "OPERA" => {}
+        [country, site, "PVOL" | "SCAN"] if country.len() == 2 && country.bytes().all(|c| c.is_ascii_uppercase())
+            && *site == nod && matches!(nod.len(), 4 | 5)
+            && nod.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()) => {}
+        _ => return false,
+    }
+    let Some(time) = suffix.strip_prefix(&format!("{y}{m}{d}T")) else { return false };
+    if listing { return digits(time, 2); }
+    let Some((hhmm, fields)) = time.split_once('@') else { return false };
+    if !digits(hhmm, 4) { return false; }
+    if nod == "OPERA" { return fields == "0@DBZH.h5"; }
+    let Some((angles, moments)) = fields.strip_suffix(".h5").and_then(|s| s.split_once('@')) else { return false };
+    !angles.is_empty() && angles.bytes().all(|c| c.is_ascii_digit() || matches!(c, b'.' | b'_' | b'-'))
+        && !moments.is_empty() && moments.bytes().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
+}
+
 /// `GET /proxy/{host}/{rest}` → `https://{host}/{rest}`, for the browser build.
 ///
 /// The trust boundary, in four rules: the host must be in [`ALLOWED_HOSTS`] exactly, only GET is
@@ -1914,6 +1947,9 @@ fn proxy(server: &Server, path: &str, query: &str, if_none_match: Option<&str>, 
     };
     if !ALLOWED_HOSTS.contains(&host) {
         return forbidden("host not in allowlist");
+    }
+    if host == "s3.r1.cloud.eumetsat.int" && !opera_request(rest, query) {
+        return forbidden("unsupported OPERA request");
     }
     let lookup_path = match host {
         "geocoding.geo.census.gov" => Some("geocoder/locations/onelineaddress"),
@@ -2551,6 +2587,9 @@ mod tests {
 
     #[test]
     fn a_palette_is_an_exact_alternate_name_or_a_refusal() {
+        let classic = Frame::parse("site=KTLX&palette=Classic%20GRLevelX").unwrap();
+        assert_eq!(classic.palette.as_deref(), Some("Classic GRLevelX"));
+        assert!(Frame::parse("site=KTLX&product=VEL&palette=Classic%20GRLevelX").is_err());
         let name = crate::colormap::alt_names(wxdata::level2::Moment::Reflectivity)
             .next()
             .expect("reflectivity has an alternate");
@@ -2886,6 +2925,32 @@ mod tests {
             let status = route(&server, path, "", None, None).status;
             assert_eq!(status, "403 Forbidden", "{path} must not be proxied");
         }
+    }
+
+    #[test]
+    fn opera_only_proxies_hourly_indexes_and_odim_objects() {
+        let host = "s3.r1.cloud.eumetsat.int";
+        assert!(ALLOWED_HOSTS.contains(&host));
+        assert!(proxy_max_bytes(host) >= 48 * 1024 * 1024);
+        let listing = "list-type=2&prefix=2026/12/13/NL/nldhl/PVOL/nldhl@20261213T03";
+        assert!(opera_request("openradar-24h", listing));
+        assert!(opera_request("openradar-24h", "list-type=2&prefix=2026/12/13/OPERA/COMP/OPERA@20261213T03"));
+        for key in [
+            "NL/nldhl/PVOL/nldhl@20261213T0300@0.3_0.8@DBZH_VRADH.h5",
+            "NL/nlhrw/PVOL/nlhrw@20261213T0300@0.3@DBZH.h5",
+            "SE/seang/SCAN/seang@20261213T0330@-0.5@DBZH_TH_VRADH.h5",
+            "IS/isx2/PVOL/isx2@20261213T0330@0.5@DBZH.h5",
+            "OPERA/COMP/OPERA@20261213T0315@0@DBZH.h5",
+        ] {
+            let path = format!("openradar-24h/2026/12/13/{key}");
+            assert!(opera_request(&path, ""), "{key}");
+            assert!(!opera_request(&path, "versionId=other"));
+        }
+        assert!(!opera_request("other", listing));
+        assert!(!opera_request("openradar-24h", "list-type=2"));
+        assert!(!opera_request("openradar-24h", &format!("{listing}&prefix=other")));
+        assert!(!opera_request("openradar-24h/2026/12/13/OPERA/COMP/OPERA@20261213T0315@0@RATE.h5", ""));
+        assert!(!opera_request("openradar-24h/2026/12/13/NL/nldhl/PVOL/nlhrw@20261213T0300@0.3@DBZH.h5", ""));
     }
 
     #[test]

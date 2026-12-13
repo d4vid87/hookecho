@@ -318,3 +318,41 @@ fn n0g_matches_metpy_golden() {
     assert_eq!(nexrad_level3::n0g_value(1, &p.thresholds), None);
     assert_eq!(nexrad_level3::n0g_value(2, &p.thresholds), Some(-63.5));
 }
+
+#[test]
+fn complete_sweep_handles_packet16_rounding_without_filling_missing_beams() {
+    use nexrad_level3::{azimuth_rows, Radial, RadialArray};
+
+    // THOU TZ0, 2026-12-13 03:28 UTC. The final beam ends at 100.7° and
+    // the first begins at 100.8°. The product encodes tenths of a degree.
+    let mut array = RadialArray {
+        first_bin: 0,
+        nbins: 1,
+        radials: (0..360)
+            .map(|i| Radial {
+                start_deg: (100.7 + i as f32) % 360.0,
+                delta_deg: 1.0,
+                levels: vec![106],
+            })
+            .collect(),
+    };
+    array.radials[0].start_deg = 100.8;
+    array.radials[1].start_deg = 101.8;
+    array.radials[1].delta_deg = 0.9;
+    let coverage = |array: &RadialArray| {
+        let mut hits = [0; 720];
+        for (beam, width) in array.display_radials() {
+            for row in azimuth_rows(beam.start_deg, width) {
+                hits[row] += 1;
+            }
+        }
+        hits
+    };
+    assert_eq!(coverage(&array), [1; 720]);
+    array.radials.pop();
+    let partial = coverage(&array);
+    assert_eq!(&partial[199..202], &[0, 0, 0]);
+    assert_eq!(partial.iter().sum::<usize>(), 717);
+    assert_eq!(azimuth_rows(90.0, 0.0).count(), 0);
+    assert_eq!(azimuth_rows(90.0, -0.5).count(), 0);
+}

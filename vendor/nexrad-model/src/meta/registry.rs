@@ -246,6 +246,14 @@ static SITES: &[SiteEntry] = &[
         longitude: -156.6297,
         elevation_meters: 19,
     },
+    SiteEntry {
+        id: "PAPD",
+        city: "Fairbanks",
+        state: "AK",
+        latitude: 65.0351,
+        longitude: -147.5014,
+        elevation_meters: 790,
+    },
     // Arizona
     SiteEntry {
         id: "KEMX",
@@ -297,6 +305,14 @@ static SITES: &[SiteEntry] = &[
         elevation_meters: 195,
     },
     // California
+    SiteEntry {
+        id: "KBHX",
+        city: "Eureka",
+        state: "CA",
+        latitude: 40.4986,
+        longitude: -124.2922,
+        elevation_meters: 732,
+    },
     SiteEntry {
         id: "KBBX",
         city: "Beale AFB",
@@ -402,6 +418,15 @@ static SITES: &[SiteEntry] = &[
         latitude: 40.8656,
         longitude: -72.8639,
         elevation_meters: 26,
+    },
+    // Delaware
+    SiteEntry {
+        id: "KDOX",
+        city: "Dover AFB",
+        state: "DE",
+        latitude: 38.8258,
+        longitude: -75.4401,
+        elevation_meters: 15,
     },
     // Florida
     SiteEntry {
@@ -723,9 +748,9 @@ static SITES: &[SiteEntry] = &[
         id: "KLWX",
         city: "Sterling",
         state: "VA",
-        latitude: 38.9753,
-        longitude: -77.4778,
-        elevation_meters: 83,
+        latitude: 38.9761,
+        longitude: -77.4875,
+        elevation_meters: 89,
     },
     // Massachusetts
     SiteEntry {
@@ -916,8 +941,8 @@ static SITES: &[SiteEntry] = &[
         id: "KFDX",
         city: "Cannon AFB",
         state: "NM",
-        latitude: 34.6350,
-        longitude: -103.6297,
+        latitude: 34.6342,
+        longitude: -103.6189,
         elevation_meters: 1417,
     },
     SiteEntry {
@@ -1108,7 +1133,7 @@ static SITES: &[SiteEntry] = &[
         city: "Pittsburgh",
         state: "PA",
         latitude: 40.5317,
-        longitude: -80.0183,
+        longitude: -80.2180,
         elevation_meters: 361,
     },
     // Puerto Rico
@@ -1329,6 +1354,14 @@ static SITES: &[SiteEntry] = &[
     },
     // Washington
     SiteEntry {
+        id: "KLGX",
+        city: "Langley Hill",
+        state: "WA",
+        latitude: 47.1169,
+        longitude: -124.1067,
+        elevation_meters: 77,
+    },
+    SiteEntry {
         id: "KATX",
         city: "Seattle",
         state: "WA",
@@ -1403,14 +1436,5 @@ static SITES: &[SiteEntry] = &[
         latitude: 13.4544,
         longitude: 144.8111,
         elevation_meters: 78,
-    },
-    // DoD/CONUS
-    SiteEntry {
-        id: "KCCX",
-        city: "State College",
-        state: "PA",
-        latitude: 40.9231,
-        longitude: -78.0039,
-        elevation_meters: 733,
     },
 ];

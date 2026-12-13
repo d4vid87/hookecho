@@ -72,19 +72,20 @@ mod rainfall_border_tests {
     }
 
     #[test]
-    fn interactive_warning_gpu_geometry_contains_only_the_faint_tornado_fill() {
+    fn interactive_halo_alerts_leave_the_radar_clear_in_both_themes() {
         use crate::settings::Theme;
-        let mut warning = square("Tornado Warning");
-        warning.kind = FeatureKind::Warning;
-        for (theme, alpha) in [(Theme::Dark, 15), (Theme::HighContrast, 30)] {
-            let mesh = build_map_with_theme(std::slice::from_ref(&warning), 9.0, theme, 0.0);
-            assert_eq!(mesh.indices.len(), 6, "the square needs only two fill triangles");
-            assert!(mesh.vertices.iter().all(|vertex| vertex.color == color([224, 0, 2, alpha])));
-        }
-        for event in ["Severe Thunderstorm Warning", "Flash Flood Warning"] {
-            warning.title = event.into();
+        for (kind, event) in [
+            (FeatureKind::Warning, "Tornado Warning"),
+            (FeatureKind::Warning, "Severe Thunderstorm Warning"),
+            (FeatureKind::Warning, "Flash Flood Warning"),
+            (FeatureKind::Watch, "Air Quality Watch"),
+            (FeatureKind::WatchBox, "Tornado Watch"),
+            (FeatureKind::Advisory, "Wind Advisory"),
+        ] {
+            let mut alert = square(event);
+            alert.kind = kind;
             for theme in [Theme::Dark, Theme::HighContrast] {
-                let mesh = build_map_with_theme(std::slice::from_ref(&warning), 9.0, theme, 0.0);
+                let mesh = build_map_with_theme(std::slice::from_ref(&alert), 9.0, theme, 0.0);
                 assert!(mesh.indices.is_empty(), "{event} has no GPU fill or stroke");
             }
         }

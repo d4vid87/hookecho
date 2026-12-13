@@ -1078,6 +1078,17 @@
     "tz": "America/New_York"
   },
   {
+    "city": "Eureka",
+    "country": "US",
+    "elev_m": 732,
+    "id": "KBHX",
+    "lat": 40.4986,
+    "lon": -124.2922,
+    "network": "nexrad",
+    "state": "CA",
+    "tz": "America/Los_Angeles"
+  },
+  {
     "city": "Bismarck",
     "country": "US",
     "elev_m": 505,
@@ -1331,6 +1342,17 @@
     "tz": "America/Chicago"
   },
   {
+    "city": "Dover AFB",
+    "country": "US",
+    "elev_m": 15,
+    "id": "KDOX",
+    "lat": 38.8258,
+    "lon": -75.4401,
+    "network": "nexrad",
+    "state": "DE",
+    "tz": "America/New_York"
+  },
+  {
     "city": "Detroit",
     "country": "US",
     "elev_m": 327,
@@ -1489,8 +1511,8 @@
     "country": "US",
     "elev_m": 1417,
     "id": "KFDX",
-    "lat": 34.635,
-    "lon": -103.6297,
+    "lat": 34.6342,
+    "lon": -103.6189,
     "network": "nexrad",
     "state": "NM",
     "tz": "America/Denver"
@@ -1859,6 +1881,17 @@
     "tz": "America/Chicago"
   },
   {
+    "city": "Langley Hill",
+    "country": "US",
+    "elev_m": 77,
+    "id": "KLGX",
+    "lat": 47.1169,
+    "lon": -124.1067,
+    "network": "nexrad",
+    "state": "WA",
+    "tz": "America/Los_Angeles"
+  },
+  {
     "city": "North Platte",
     "country": "US",
     "elev_m": 906,
@@ -1927,10 +1960,10 @@
   {
     "city": "Sterling",
     "country": "US",
-    "elev_m": 83,
+    "elev_m": 89,
     "id": "KLWX",
-    "lat": 38.9753,
-    "lon": -77.4778,
+    "lat": 38.9761,
+    "lon": -77.4875,
     "network": "nexrad",
     "state": "VA",
     "tz": "America/New_York"
@@ -2194,7 +2227,7 @@
     "elev_m": 361,
     "id": "KPBZ",
     "lat": 40.5317,
-    "lon": -80.0183,
+    "lon": -80.218,
     "network": "nexrad",
     "state": "PA",
     "tz": "America/New_York"
@@ -2756,6 +2789,17 @@
     "id": "PAKC",
     "lat": 58.6794,
     "lon": -156.6297,
+    "network": "nexrad",
+    "state": "AK",
+    "tz": "America/Anchorage"
+  },
+  {
+    "city": "Fairbanks",
+    "country": "US",
+    "elev_m": 790,
+    "id": "PAPD",
+    "lat": 65.0351,
+    "lon": -147.5014,
     "network": "nexrad",
     "state": "AK",
     "tz": "America/Anchorage"

@@ -248,10 +248,9 @@ impl SharedScene {
                 && pane.pitch_deg.is_finite() && (0.0..=60.0).contains(&pane.pitch_deg)
                 && pane.bearing_deg.is_finite() && (0.0..=360.0).contains(&pane.bearing_deg)
                 && pane.tilt <= 64, "Invalid scene camera or radar tilt");
-            let style = crate::tiles::BasemapStyle::from_slug(&pane.basemap);
-            anyhow::ensure!(style.slug() == pane.basemap
-                && style != crate::tiles::BasemapStyle::CustomXyz
-                && style.provider_kind() == crate::tiles::Provider::Builtin,
+            anyhow::ensure!(crate::tiles::BasemapStyle::lookup(&pane.basemap).is_some_and(|style|
+                style != crate::tiles::BasemapStyle::CustomXyz
+                && style.provider_kind() == crate::tiles::Provider::Builtin),
                 "Scene basemap must be a public built-in source");
             anyhow::ensure!(pane.custom_product.is_none() && pane.appearance.palettes.is_empty(),
                 "Scene links do not import custom products or palettes");
@@ -265,7 +264,7 @@ impl SharedScene {
             appearance.sanitize();
             anyhow::ensure!(appearance == pane.appearance, "Invalid scene display settings");
             anyhow::ensure!(pane.satellite.source_slug.as_ref().is_none_or(|slug|
-                slug.len() <= 80 && crate::tiles::BasemapStyle::from_slug(slug).slug() == slug),
+                slug.len() <= 80 && crate::tiles::BasemapStyle::lookup(slug).is_some()),
                 "Invalid imagery source");
             if let Some(time) = pane.satellite.time { validate_scene_time(time)?; }
             if self.time_mode == SceneTimeMode::Live {
@@ -494,6 +493,18 @@ mod scene_tests {
     }
 
     #[test]
+    fn shared_scene_accepts_retired_imagery_topo_but_not_unknown_maps() {
+        let mut original = scene(SceneTimeMode::Exact);
+        original.workspace.panes[0].basemap = "usgs-imagery-topo".into();
+        let restored = SharedScene::decode(&original.encode().unwrap()).unwrap();
+        let mut view = MapView::new(None, crate::render::mercator::Camera::at_lonlat(0.0, 0.0, 2.0));
+        restored.workspace.panes[0].apply(&mut view);
+        assert_eq!(view.basemap, crate::tiles::BasemapStyle::UsgsTopo);
+        original.workspace.panes[0].basemap = "usgs-unknown".into();
+        assert!(original.encode().is_err());
+    }
+
+    #[test]
     fn shared_scene_rejects_malformed_oversized_unknown_and_unsafe_values() {
         assert!(SharedScene::decode("not json").is_err());
         assert!(SharedScene::decode(&"a".repeat(MAX_SCENE_TOKEN_BYTES + 1)).is_err());
@@ -548,7 +559,8 @@ impl Workspace {
     pub(crate) fn upgrade_default_basemap(&mut self, saved_basemap: &str) {
         if saved_basemap.is_empty() {
             for pane in &mut self.panes {
-                if pane.basemap == "dark" {
+                // Only migrate inherited defaults. The picker persists an explicit slug.
+                if matches!(pane.basemap.as_str(), "dark" | "highway-spine") {
                     pane.basemap = crate::tiles::BasemapStyle::default().slug().into();
                 }
             }

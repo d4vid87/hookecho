@@ -16,7 +16,7 @@ pub fn site_tz(id: &str) -> Option<Tz> {
     Some(match id {
         // Alaska. Southeast (Sitka/Yakutat) keeps its own zone name; everything else is Anchorage.
         "KACG" | "PACG" => America__Sitka,
-        "KABC" | "KAIH" | "KAKC" | "PABC" | "PAEC" | "PAHG" | "PAIH" | "PAKC" => America__Anchorage,
+        "KABC" | "KAIH" | "KAKC" | "PABC" | "PAEC" | "PAHG" | "PAIH" | "PAKC" | "PAPD" => America__Anchorage,
 
         // Hawaii, Guam, Puerto Rico.
         "PHKI" | "PHKM" | "PHMO" | "PHWA" => Pacific__Honolulu,
@@ -24,10 +24,10 @@ pub fn site_tz(id: &str) -> Option<Tz> {
         "TJUA" => America__Puerto_Rico,
 
         // Pacific.
-        "KATX" | "KOTX" => America__Los_Angeles, // WA
+        "KATX" | "KLGX" | "KOTX" => America__Los_Angeles, // WA
         "KMAX" | "KPDT" | "KRTX" => America__Los_Angeles, // OR — Pendleton is Pacific, not Mountain
         "KESX" | "KLRX" | "KRGX" => America__Los_Angeles, // NV
-        "KBBX" | "KDAX" | "KEYX" | "KHNX" | "KMUX" | "KNKX" | "KSOX" | "KVBX" | "KVTX" => {
+        "KBBX" | "KBHX" | "KDAX" | "KEYX" | "KHNX" | "KMUX" | "KNKX" | "KSOX" | "KVBX" | "KVTX" => {
             America__Los_Angeles // CA
         }
 
@@ -77,6 +77,7 @@ pub fn site_tz(id: &str) -> Option<Tz> {
         "KCXX" => America__New_York,          // VT
         "KBGM" | "KBUF" | "KENX" | "KOKX" | "KTYX" => America__New_York, // NY
         "KCCX" | "KDIX" | "KPBZ" => America__New_York, // PA
+        "KDOX" => America__New_York,          // DE
         "KCLE" | "KILN" => America__New_York, // OH
         "KRLX" => America__New_York,          // WV
         "KAKQ" | "KFCX" | "KLWX" => America__New_York, // VA

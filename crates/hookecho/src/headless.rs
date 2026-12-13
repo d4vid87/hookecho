@@ -4676,7 +4676,8 @@ mod golden_tests {
     #[ignore = "gpu"]
     fn gpu_golden_radar_snapshot() {
         let sweep = synthetic_sweep();
-        let table = crate::colormap::default_table(Moment::Reflectivity).clone();
+        // The checked-in GPU fixture was captured with the RadarOmega color table.
+        let table = crate::colormap::builtin_alt("RadarOmega").unwrap();
         let camera = Camera::at_lonlat(sweep.radar_lon as f64, sweep.radar_lat as f64, 8.5);
         let (center, scale) =
             camera.world_to_clip_uniform((GOLDEN_SIZE as f32, GOLDEN_SIZE as f32));

@@ -8,6 +8,9 @@ export async function fixtureRadar(page, options = {}) {
  await page.setRequestInterception(true);
  page.on('request',async request=>{
   const url = new URL(request.url());
+  if(options.geocodeResponse && (url.href.includes('geocoding.geo.census.gov') || url.href.includes('nominatim.openstreetmap.org'))) {
+   await request.respond(await options.geocodeResponse(url)); return;
+  }
   if(options.emptyOverlays && ((url.href.includes('api.weather.gov/alerts/') && !options.alertsResponse)
     || url.href.includes('api.weather.gov/radar/stations')
     || url.href.includes('mapservices.weather.noaa.gov/') || url.href.includes('www.nhc.noaa.gov/CurrentStorms.json')

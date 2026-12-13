@@ -19,6 +19,94 @@ use crate::tiles::{BasemapStyle, Category, TileManager};
 const CARD_W: f32 = 104.0;
 const CARD_H: f32 = 72.0;
 
+/// Wide map sample for the lightweight viewer. Only visible raster choices need a tile.
+pub(crate) fn preview(ui: &egui::Ui, tiles: &mut TileManager, rect: egui::Rect, style: BasemapStyle) {
+    use crate::basemap_style as map;
+    use egui::{Color32, Rect, Shape, Stroke, pos2, vec2};
+    use egui_phosphor::regular as ph;
+
+    if !ui.is_rect_visible(rect) { return; }
+    let painter = ui.painter_at(rect);
+    let thumb = if style.is_raster() { tiles.thumb(style, ui.ctx()) } else { None };
+    if let Some(tex) = thumb {
+        let ratio = tex.aspect_ratio() / rect.aspect_ratio();
+        let size = vec2(ratio.recip().min(1.0), ratio.min(1.0));
+        egui::Image::new(&tex)
+            .uv(Rect::from_center_size(pos2(0.5, 0.5), size))
+            .corner_radius(6.0)
+            .paint_at(ui, rect);
+        return;
+    }
+    let Some(palette) = style.vector_palette() else {
+        let (icon, bg, ink) = match style {
+            BasemapStyle::UsgsTopo => (ph::TREE_EVERGREEN, [48, 74, 61], [193, 225, 195]),
+            BasemapStyle::EsriImagery => (ph::GLOBE_HEMISPHERE_WEST, [30, 54, 70], [164, 213, 242]),
+            BasemapStyle::OsmStandard => (ph::CITY, [234, 229, 219], [105, 82, 65]),
+            BasemapStyle::OpenTopoMap => (ph::MOUNTAINS, [215, 227, 201], [67, 96, 64]),
+            _ => (ph::EYE_SLASH, [14, 19, 26], [131, 147, 164]),
+        };
+        painter.rect_filled(rect, 6.0, Color32::from_rgb(bg[0], bg[1], bg[2]));
+        painter.text(rect.center(), egui::Align2::CENTER_CENTER, icon,
+            egui::FontId::proportional(23.0), Color32::from_rgb(ink[0], ink[1], ink[2]));
+        return;
+    };
+
+    // The same river crossing and street grid make the differences in each palette visible.
+    let at = |x, y| rect.lerp_inside([x, y]);
+    let color = |[r, g, b, _]: [u8; 4]| Color32::from_rgb(r, g, b);
+    let land = map::style(palette).background.map(color).unwrap_or(Color32::BLACK);
+    painter.rect_filled(rect, 6.0, land);
+    if let Some(park) = map::fill(palette, "park", "") {
+        painter.add(Shape::convex_polygon(vec![
+            at(0.04, 0.17), at(0.24, 0.06), at(0.31, 0.43), at(0.09, 0.57),
+        ], color(park), Stroke::NONE));
+    }
+    let quiet = matches!(palette, map::Palette::Obsidian | map::Palette::Nocturne | map::Palette::Tidal);
+    if let Some((minor, width)) = map::stroke(palette, "transportation", "minor").filter(|_| !quiet) {
+        let street = Stroke::new((width * 0.55).max(0.8), color(minor));
+        for i in 1..=10 {
+            let x = i as f32 * 0.083;
+            painter.line_segment([at(x, 0.0), at(x + 0.10, 1.0)], street);
+        }
+        for y in [0.33, 0.52, 0.71, 0.90] {
+            painter.line_segment([at(0.0, y), at(1.0, y - 0.21)], street);
+        }
+    }
+    if let Some(water) = map::fill(palette, "water", "") {
+        painter.add(Shape::line(vec![
+            at(0.78, -0.1), at(0.79, 0.18), at(0.70, 0.40), at(0.62, 0.46),
+            at(0.57, 0.62), at(0.59, 0.84), at(0.53, 1.1),
+        ], Stroke::new(rect.height() * if palette == map::Palette::Tidal { 0.44 } else { 0.25 }, color(water))));
+        if palette == map::Palette::Tidal {
+            painter.add(Shape::line(vec![at(0.29, -0.1), at(0.42, 0.36), at(0.40, 0.54), at(0.6, 0.82)],
+                Stroke::new(4.0, color(water))));
+        }
+    }
+    for (class, path) in [
+        ("primary", [at(0.24, 0.0), at(0.30, 0.34), at(0.34, 0.67), at(0.44, 1.0)]),
+        ("motorway", [at(0.0, 0.81), at(0.37, 0.54), at(0.72, 0.60), at(1.0, 0.25)]),
+    ] {
+        for (ink, width) in [map::casing(palette, "transportation", class),
+            map::stroke(palette, "transportation", class)].into_iter().flatten() {
+            painter.add(Shape::line(path.to_vec(), Stroke::new(width * 0.85, color(ink))));
+        }
+    }
+    if palette == map::Palette::Obsidian {
+        if let Some((county, width)) = map::stroke(palette, "boundary", "6") {
+            for x in [0.16, 0.48, 0.88] {
+                painter.line_segment([at(x, 0.0), at(x, 1.0)], Stroke::new(width, color(county)));
+            }
+            painter.line_segment([at(0.0, 0.36), at(1.0, 0.36)], Stroke::new(width, color(county)));
+        }
+    } else if palette == map::Palette::Nocturne {
+        let style = map::style(palette);
+        for point in [at(0.14, 0.71), at(0.33, 0.56), at(0.79, 0.51)] {
+            painter.circle_filled(point, 4.0, color(style.label_halo));
+            painter.circle_filled(point, 2.4, color(style.label));
+        }
+    }
+}
+
 /// Paint the swatch a vector style gets instead of a fetched tile: its background with a band of
 /// its own road and water colors, so the cards differ the way the maps do.
 fn swatch(painter: &egui::Painter, rect: egui::Rect, style: BasemapStyle) {

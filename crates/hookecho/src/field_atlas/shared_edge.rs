@@ -235,13 +235,16 @@ fn dissolve(parts: &[&Prepared], features: Features<'_>, paths: &mut Vec<Path>) 
                 (edge.b, edge.a)
             };
             // Prefer the broader hazard on a shared exterior, the narrower inside.
-            let rank = (if inside { -*area } else { *area }, *rgb);
+            // The halo needs the filled side even for open, mixed-color contours.
+            let forward = left == (edge.a < edge.b);
+            let rank = (if inside { -*area } else { *area }, *rgb, forward);
             let assigned = owners.entry((inside, ends)).or_insert(rank);
             *assigned = rank.max(*assigned);
         }
     }
     let mut groups = BTreeMap::<_, Vec<_>>::new();
-    for ((inside, ends), (_, rgb)) in owners {
+    for ((inside, (a, b)), (_, rgb, forward)) in owners {
+        let ends = if forward { (a, b) } else { (b, a) };
         groups.entry((inside, rgb)).or_default().push(ends);
     }
     for ((inside, rgb), edges) in groups {
@@ -269,6 +272,7 @@ fn trace(edges: &[(Point, Point)], mut emit: impl FnMut(Contour)) {
             } else {
                 continue;
             };
+            let reverse = node != a;
             let mut next = i;
             let mut points = vec![node];
             while !used[next] {
@@ -282,30 +286,23 @@ fn trace(edges: &[(Point, Point)], mut emit: impl FnMut(Contour)) {
                 }
                 next = if links[0] == next { links[1] } else { links[0] };
             }
+            if reverse {
+                points.reverse();
+            }
             emit(points);
         }
     }
 }
 
 impl Path {
-    pub(super) fn stroke(&self, local: bool, scale: f32) -> egui::Stroke {
-        let color = if self.rgb == [114, 186, 255] {
-            egui::Color32::from_rgb(135, 185, 214)
-        } else {
-            egui::Color32::from_rgb(self.rgb[0], self.rgb[1], self.rgb[2])
-        };
-        let (width, opacity) = if self.interior {
-            (
-                if local { 1.1 } else { 0.8 },
-                if scale > 1.0 { 0.95 } else { 0.76 },
-            )
-        } else {
-            (
-                if local { 1.35 } else { 1.05 },
-                if scale > 1.0 { 1.0 } else { 0.86 },
-            )
-        };
-        egui::Stroke::new(width * scale, color.gamma_multiply(opacity))
+    pub(super) fn divider(&self, local: bool, scale: f32, opacity: f32) -> egui::Stroke {
+        let [r, g, b] = self.rgb;
+        let width = if local { 1.1 } else { 0.8 };
+        let alpha = if scale > 1.0 { 0.95 } else { 0.76 };
+        egui::Stroke::new(
+            width * scale,
+            egui::Color32::from_rgb(r, g, b).gamma_multiply(alpha * opacity),
+        )
     }
 }
 
@@ -360,6 +357,31 @@ mod tests {
             }
         }
         count
+    }
+
+    #[test]
+    fn mixed_and_single_color_exteriors_keep_the_alert_on_the_same_side() {
+        let (x, y) = lonlat_to_world(1.0, 1.0);
+        for event in ["Wind Advisory", "Blowing Dust Advisory"] {
+            let pair = [
+                rect("Wind Advisory", 0., 1., 0., 2.),
+                rect(event, 1., 2., 0., 2.),
+            ];
+            let mut cache = Cache::default();
+            cache.prepare(1, Features([&pair, &[], &[]]));
+            let mut count = 0;
+            for path in cache.advisories.iter().filter(|p| !p.interior) {
+                for e in path.points.windows(2) {
+                    let [(a, b), (c, d)] = [e[0], e[1]];
+                    assert!(
+                        (c - a) * (y - b) - (d - b) * (x - a) > 0.0,
+                        "{event}: {e:?}"
+                    );
+                    count += 1;
+                }
+            }
+            assert!(count >= 4);
+        }
     }
 
     #[test]

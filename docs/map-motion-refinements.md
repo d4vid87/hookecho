@@ -65,7 +65,7 @@ bash scripts/perf/radar-motion.sh /absolute/path/to/HookEcho.AppImage 4
 bash scripts/perf/radar-motion.sh /absolute/path/to/HookEcho.AppImage 8
 ```
 
-The warm browser checks exercise a saved 4 FPS setting and the 8 FPS default.
+The warm browser checks exercise saved speeds of 4 and 8 FPS. The default radar speed is 10 FPS.
 They require ordered laps, no scan downloads, a two-second hold on the last scan,
 at least 95% of transitions within one 60 Hz refresh of their target, and a moving frame p95
 of 20 ms or less. App traces measure camera updates and recorded draws.

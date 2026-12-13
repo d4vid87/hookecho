@@ -4,7 +4,8 @@
 use chrono::{DateTime, Utc};
 use hdf5lite::Value;
 
-const BUCKET: &str = "https://s3.waw3-1.cloudferro.com/openradar-24h";
+use crate::opera::BUCKET;
+
 const MAX_CELLS: usize = 20_000_000;
 pub const ATTRIBUTION: &str = "EUMETNET OPERA · CC BY 4.0";
 
@@ -242,7 +243,7 @@ mod tests {
         let frames = frames_in(xml, start, end);
         assert_eq!(frames.len(), 2);
         assert_eq!(frames[0].time, start);
-        assert!(frames[1].url.starts_with(BUCKET));
+        assert_eq!(frames[1].url, "https://s3.r1.cloud.eumetsat.int/openradar-24h/2026/11/04/OPERA/COMP/OPERA@20261104T0000@0@DBZH.h5");
     }
 
     #[test]

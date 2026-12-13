@@ -1,36 +1,48 @@
 # Radar and Analyst interface
 
-The default HookEcho viewer opens in **Radar**. The map fills the window and a small toolbar holds the controls used most often. Open **Controls** for additional options.
+The default HookEcho viewer opens in **Radar**. The bottom toolbar shows icons above their labels. On phones, the tools sit above playback and the radar products. Open **Controls** for additional options.
 
 ![The radar map and open Controls drawer in the current browser build](../site/public/shots/hookecho-radar-controls.webp)
 
 | Control | What it does |
 | --- | --- |
 | **Radar**, **National Overview**, **Analysis** in Controls | Switch between the local map, national MRMS with surface analysis, and linked four-pane storm analysis. |
-| **Radar sites** | Find a radar. You can also tap an ivory station marker on the map. |
-| **Find a location** | Check warnings for your current location, search by address, town, or ZIP code, and manage saved places. |
-| **Settings → Radar detail** | Select Auto, Level II, or Level III on live local NEXRAD and choose an available tilt. |
-| **Settings → Playback** | Change window, frame count, playback speed, and the hold on the newest scan. |
-| **Settings → Display** | Change the basemap, rain intensity and velocity palettes, radar opacity, and motion preferences. |
-| **Settings → Warning preferences** | Mute the warning tone. |
-| **Rain / Velocity**, **playback**, **MRMS** | Switch to the other local product, control the loop, or toggle the national radar mosaic on the map. |
+| **Radar sites** | Find a radar. You can also tap the station code beside the scan time or a station marker on the map. |
+| **Places** on the bottom toolbar | Search for an address, town, or ZIP code, use your location, or manage saved places. **Controls → Find a location** opens the same panel. |
+| **Source** and **Tilt** | One button just to the right of **Controls** opens both settings. On live NEXRAD radar, select **Auto**, **Level II**, or **Level III**. Tap an available elevation in the tilt grid. |
+| **Frames** and **Speed** in Controls | Adjust the live radar loop. It defaults to six frames at 10 frames per second. |
+| **Settings → Playback** | Switch to a timed loop or change the two-second hold on the newest scan. |
+| **2D** and **3D** above the map | Return to north-up or tilt the map. In Rain, peaks show reflectivity strength. Adjust the angle under **Settings → Display**. |
+| **Map & colors** on the toolbar | Choose a background map, rain colors, velocity colors, or a station marker. |
+| **Settings → Display** | Open Map & colors, adjust opacity, or reduce motion. Choose **Crisp** to see individual radar gates or **Smooth** to blend neighboring gates. |
+| **Settings → Warning preferences** | Choose a storm track length of 15, 30 or 45 minutes (default), hide tracks, or mute the warning tone. |
+| **Play** or **Pause** | Tap the blue triangle to start the loop. While it runs, tap the two bars to pause it. |
+| **Rain**, **Velocity**, **MRMS** | Select a local product or toggle the national radar mosaic. The highlighted product is selected. |
 | **SPC** and the day menu | Toggle outlooks and choose **Day 1**, **Day 2**, or **Day 3**. The checkmark identifies the selected day. |
-| **Warnings** | Browse warning details and source bulletins. |
+| **Warnings** | See active warnings first, filter by alert type, or search by event, area or saved place. **Details** opens the bulletin. **Show on map** fits the warning area. |
 | **Go live** | Leave archive playback at the current map position. |
 
-The playback control shows a green triangle while scans are looping and yellow pause bars while paused. Select it to change the current state. The back arrow goes up one level in Settings. Press **Escape** to close the drawer.
+Tap **Map & colors** on the toolbar or choose **Controls → Map & colors**. In **Map**, tap a thumbnail to change the background. In **Rain** or **Velocity**, tap a color strip. The checkmark shows your choice. Changes save automatically. To reset a single product, choose **Classic GRLevelX** for Rain or **Default** for Velocity. **Done** closes the picker. Use **Rain** or **Velocity** on the toolbar to change the product on the map.
+
+The back arrow goes up one level in Settings. Press **Escape** to close the drawer.
 
 ![Loop length, playback speed, and newest-scan hold settings](../site/public/shots/hookecho-controls-playback.webp)
 
-The selected radar has an ivory diamond and a dark-edged ivory ring. Highway Spine shows major roads with shaped route shields and reveals local streets as you zoom in.
+The selected radar has a mint sweep and a station code. Choose **Map & colors → Site** to switch between Sweep, Beacon, Focus and the original Diamond. Nearby stations appear as white masts with dark outlines. At national scale they appear as dots. Tap a mast or dot to switch stations.
+
+Obsidian is the default map. It shows county boundaries and major Interstate and U.S. highway shields at regional zoom. Zoom in for local roads.
 
 ![SPC day picker with choices for Day 1, Day 2, and Day 3](../site/public/shots/hookecho-spc-outlook.webp)
 
-**Analysis** starts with four linked panes for reflectivity, velocity, correlation coefficient, and differential reflectivity. Pan and zoom stay linked across the panes. Play or step scans with the shared toolbar. Open **Controls** from Analysis for the selected pane's products, estimated hail size, rotation tracks, and radar tools. Elevation is under **Settings → Radar detail**.
+**Analysis** starts with four linked panes for reflectivity, velocity, correlation coefficient, and differential reflectivity. Pan and zoom stay linked across the panes. Play or step scans with the shared toolbar. Open **Controls** from Analysis for the selected pane's products, estimated hail size, rotation tracks, and radar tools. Tap an angle under **Tilt** on the toolbar to change the radar elevation.
 
 ![Four linked panes in Analysis with archived KTLX radar](../site/public/shots/hookecho-analysis.webp)
 
-**Controls → Find a location** brings address search and saved places together. Use **Save** on a result to add it to the list. Tap a saved place to see it on live radar and check its warnings. Use **Edit** to rename it, set it as Home, adjust its watch radius, open its forecast, or remove it. **Undo remove** restores the last removed place while the app is open.
+In **Places**, choose **Use my location**, **Pin map center**, or **Save** beside a search result. Pick **Home**, **Work**, **Custom**, **Car**, or **Favorite**, then tap **Save place**. Tap a saved place to view it on the map.
+
+Use the **Edit** pencil to change the name or watch radius. Choose a preset or enter a radius. **Advanced** contains the coordinates and video URL. Tap **Save changes** to finish. You can also open the forecast or remove a place from the editor. **Undo remove** restores the last removed place while the app is open.
+
+**Places → Map style** changes the appearance of saved places. **Tile** is the default. It uses the same orange as **Pin** for the Home marker’s frame and radius ring. You can also choose **Halo**, **Minimal**, or **Classic**.
 
 Read the [user guide](GUIDE.md) for warning, playback, and source selection workflows.
 
@@ -67,7 +79,9 @@ Radar appearance offers individual resets for smoothing, precision, range-folded
 
 On Dark Streets, the wide overview shows city names and major roads. Interstate shields appear around zoom 6, followed by local street detail as you zoom closer.
 
-Adjacent or overlapping advisories share an outer contour. On the overview map, advisory and watch boundaries use simpler lines. Zoom in to see full detail and the faint dividers between advisory types. Advisory names appear at zoom 9. At storm scale, warnings have bold outlines with clear interiors so the radar remains visible. Tornado warnings are red. Emergencies use a double magenta outline and a label. Watches use dashes. Select an area at any zoom to inspect the individual bulletins, or open **Alerts** to browse them.
+**Halo** is the default style for warnings, watches and advisories. The event color fades inward from the boundary, leaving the center clear for radar. A thin white line runs along the edge. It’s solid for warnings, dashed for watches and dotted for advisories. Tornado warnings are red. Emergencies have a double magenta outline and a label.
+
+Adjacent or overlapping advisories share an outer boundary. Zoom in to see faint dividers between advisory types. Advisory names appear at zoom 9. Select an area at any zoom to inspect individual bulletins, or open **Warnings** to browse them.
 
 SPC mesoscale discussions have a translucent lavender rim just inside the boundary, leaving the center clear for radar. Zoom in for individual labels and tropical forecast timestamps.
 

@@ -1,8 +1,10 @@
 //! Field Atlas map styling. Source geometry, visibility and hit-testing stay untouched.
+mod halo;
 mod shared_edge;
 
-use egui::{Color32, FontId, Painter, Pos2, Rect, Shape, Stroke};
 use chrono::{DateTime, Utc};
+use egui::{Color32, FontId, Painter, Pos2, Rect, Shape, Stroke};
+use halo::Halo;
 use wxdata::overlay::{AlertInfo, FeatureKind, GeoFeature};
 
 pub const INK: Color32 = Color32::from_rgb(7, 14, 21);
@@ -56,10 +58,10 @@ fn style_and_warning(f: &GeoFeature) -> Option<(Style, Warning)> {
         FeatureKind::Watch | FeatureKind::Advisory | FeatureKind::Statement
             if matches!(event, "Air Quality Alert" | "Air Quality Watch") =>
         {
-            ([255, 255, 255], 4, Some((1.5, 5.0)))
+            ([255, 255, 255], if f.kind == FeatureKind::Statement { 4 } else { 0 }, Some((1.5, 5.0)))
         }
         FeatureKind::Warning if emergency => ([255, 47, 225], 0, None),
-        FeatureKind::Warning if warning == Warning::Tornado => ([224, 0, 2], 15, None),
+        FeatureKind::Warning if warning == Warning::Tornado => ([224, 0, 2], 0, None),
         FeatureKind::Warning if warning == Warning::FlashFlood => ([73, 174, 66], 0, None),
         FeatureKind::Warning
             if f.alert
@@ -79,16 +81,16 @@ fn style_and_warning(f: &GeoFeature) -> Option<(Style, Warning)> {
         }
         FeatureKind::Warning => ([255, 117, 93], 0, None),
         FeatureKind::Watch | FeatureKind::WatchBox if event.starts_with("Tornado Watch") => {
-            ([230, 40, 40], 6, Some((5.0, 5.0)))
+            ([230, 40, 40], 0, Some((5.0, 5.0)))
         }
         FeatureKind::Watch if matches!(event, "Fire Weather Watch" | "Extreme Heat Watch" | "Freeze Watch") => {
-            ([f.stroke[0], f.stroke[1], f.stroke[2]], 6, Some((5.0, 5.0)))
+            ([f.stroke[0], f.stroke[1], f.stroke[2]], 0, Some((5.0, 5.0)))
         }
-        FeatureKind::Watch | FeatureKind::WatchBox => ([255, 226, 108], 6, Some((5.0, 5.0))),
-        FeatureKind::Advisory if event == "Blowing Dust Advisory" => ([210, 183, 154], 4, None),
-        FeatureKind::Advisory if event == "Wind Advisory" => ([135, 185, 214], 4, None),
+        FeatureKind::Watch | FeatureKind::WatchBox => ([255, 226, 108], 0, Some((5.0, 5.0))),
+        FeatureKind::Advisory if event == "Blowing Dust Advisory" => ([210, 183, 154], 0, None),
+        FeatureKind::Advisory if event == "Wind Advisory" => ([135, 185, 214], 0, None),
         FeatureKind::Advisory if event == "Heat Advisory" => {
-            ([f.stroke[0], f.stroke[1], f.stroke[2]], 4, Some((1.5, 5.0)))
+            ([f.stroke[0], f.stroke[1], f.stroke[2]], 0, Some((1.5, 5.0)))
         }
         FeatureKind::Statement
             if f.alert
@@ -98,7 +100,8 @@ fn style_and_warning(f: &GeoFeature) -> Option<(Style, Warning)> {
         {
             ([255, 228, 181], 4, Some((1.5, 5.0)))
         }
-        FeatureKind::Advisory | FeatureKind::Statement => ([114, 186, 255], 4, Some((1.5, 5.0))),
+        FeatureKind::Advisory => ([114, 186, 255], 0, Some((1.5, 5.0))),
+        FeatureKind::Statement => ([114, 186, 255], 4, Some((1.5, 5.0))),
         FeatureKind::MesoDiscussion => (wxdata::spc::DISCUSSION_RGB, 0, None),
         // Wind radii and surge share this kind; keep their source intensity colors and fills.
         FeatureKind::TropicalCone if f.title.ends_with(" cone") => {
@@ -118,7 +121,7 @@ fn style_and_warning(f: &GeoFeature) -> Option<(Style, Warning)> {
 }
 
 /// Clip before generating dashes. A zoomed-in state boundary can be millions of pixels long.
-fn clip_segment(a: Pos2, b: Pos2, clip: Rect) -> Option<[Pos2; 2]> {
+pub(crate) fn clip_segment(a: Pos2, b: Pos2, clip: Rect) -> Option<[Pos2; 2]> {
     if clip.contains(a) && clip.contains(b) { return Some([a, b]); }
     let d = b - a;
     let (mut lo, mut hi) = (0.0_f32, 1.0_f32);
@@ -147,7 +150,7 @@ fn clip_segment(a: Pos2, b: Pos2, clip: Rect) -> Option<[Pos2; 2]> {
     Some([if lo == 0.0 { a } else { a + d * lo }, if hi == 1.0 { b } else { a + d * hi }])
 }
 
-/// Draw hazard outlines without a halo obscuring the radar.
+/// Basic outlines for technical overlays such as wind tracks and outages.
 pub fn boundary(painter: &Painter, points: &[Pos2], clip: Rect, style: Style, scale: f32) {
     let mut shapes = Vec::new();
     boundary_shapes(&mut shapes, points, clip, style, scale);
@@ -190,33 +193,28 @@ fn boundary_shapes(shapes: &mut Vec<Shape>, points: &[Pos2], clip: Rect, style: 
     }
 }
 
-// Keep the event color and vary line weight with scale. Emergencies use the double edge.
+// Halo keeps an unbroken, dark-backed event color beneath the thin white guide.
+fn halo_strokes(width: f32, color: Color32, scale: f32) -> (Option<Stroke>, Stroke) {
+    (Some(Stroke::new((width + 1.9) * scale, INK)), Stroke::new(width * scale, color))
+}
+
 fn contour_strokes(kind: FeatureKind, style: Style, warning: Warning, local: bool, scale: f32) -> Option<(Option<Stroke>, Stroke)> {
     let color = style.color();
-    match kind {
-        FeatureKind::Advisory | FeatureKind::Statement => {
+    let width = match kind {
+        FeatureKind::Statement => {
             let alpha = if scale > 1.0 { 1.0 } else if local { 0.86 } else { 0.68 };
             let width = if local { 1.25 } else { 0.9 };
-            Some((None, Stroke::new(width * scale, color.gamma_multiply(alpha))))
+            return Some((None, Stroke::new(width * scale, color.gamma_multiply(alpha))));
         }
-        FeatureKind::Watch | FeatureKind::WatchBox => {
-            let alpha = if local || scale > 1.0 { 1.0 } else { 0.65 };
-            let casing = local.then(|| Stroke::new(3.8 * scale, INK));
-            let width = if local { 1.8 } else { 1.0 };
-            Some((casing, Stroke::new(width * scale, color.gamma_multiply(alpha))))
-        }
-        FeatureKind::Warning if style.emergency || warning != Warning::Other => {
-            let width = if style.emergency { 10.0 } else if warning == Warning::Tornado { 9.0 } else { 5.0 };
-            let casing = Stroke::new((width + 2.0) * scale, INK);
-            Some((Some(casing), Stroke::new(width * scale, color)))
-        }
-        FeatureKind::Warning => {
-            let casing = local.then(|| Stroke::new(4.4 * scale, INK));
-            let width = if local { 3.0 } else { 1.65 };
-            Some((casing, Stroke::new(width * scale, color)))
-        }
-        _ => None,
-    }
+        FeatureKind::Advisory => 2.65,
+        FeatureKind::Watch | FeatureKind::WatchBox => 2.9,
+        FeatureKind::Warning if style.emergency => 10.0,
+        FeatureKind::Warning if warning == Warning::Tornado => 9.0,
+        FeatureKind::Warning if warning != Warning::Other => 5.0,
+        FeatureKind::Warning => 3.7,
+        _ => return None,
+    };
+    Some(halo_strokes(width, color, scale))
 }
 
 /// Simplify in screen points, after removing county seams and clipping the visible runs.
@@ -256,7 +254,7 @@ fn contour_paths(
     shapes: &mut Vec<Shape>,
     edges: impl Iterator<Item = [Pos2; 2]>,
     (casing, stroke): (Option<Stroke>, Stroke),
-    dash: Option<(f32, f32)>,
+    halo: Option<Halo>,
     tolerance: f32,
     mut accents: Option<WarningAccents<'_>>,
 ) {
@@ -265,21 +263,20 @@ fn contour_paths(
         // The last edge already returns to the first vertex. Egui's open stroker bevels
         // sharp turns; its closed stroker can extend an acute miter far outside the polygon.
         let path = simplify_contour(std::mem::take(points), tolerance);
-        if let Some((length, gap)) = dash {
-            if let Some(casing) = casing {
-                Shape::dashed_line_many(&path, casing, length, gap, shapes);
+        if let Some(halo) = halo { halo.fade(&path, stroke, shapes); }
+        if let Some(casing) = casing { shapes.push(Shape::line(path.clone(), casing)); }
+        if let Some(accents) = &mut accents {
+            accents.pulse.push(Shape::line(path.clone(), accents.glow));
+            if let Some(divider) = accents.divider {
+                shapes.push(Shape::line(path.clone(), stroke));
+                shapes.push(Shape::line(path, divider));
+                return;
             }
-            Shape::dashed_line_many(&path, stroke, length, gap, shapes);
+        }
+        if let Some(halo) = halo {
+            shapes.push(Shape::line(path.clone(), stroke));
+            halo.highlight(path, shapes);
         } else {
-            if let Some(casing) = casing { shapes.push(Shape::line(path.clone(), casing)); }
-            if let Some(accents) = &mut accents {
-                accents.pulse.push(Shape::line(path.clone(), accents.glow));
-                if let Some(divider) = accents.divider {
-                    shapes.push(Shape::line(path.clone(), stroke));
-                    shapes.push(Shape::line(path, divider));
-                    return;
-                }
-            }
             shapes.push(Shape::line(path, stroke));
         }
     };
@@ -301,13 +298,25 @@ struct WarningAccents<'a> {
     divider: Option<Stroke>,
 }
 
-/// Hazard chips use quiet surfaces; technical overlays retain their original labels.
+/// Technical overlays keep their existing label treatment.
 pub fn label(
     painter: &Painter,
     clip: Rect,
     anchor: Pos2,
     text: &str,
     style: Style,
+    taken: &mut Vec<Rect>,
+) {
+    label_with_icon(painter, clip, anchor, text, style, None, taken);
+}
+
+fn label_with_icon(
+    painter: &Painter,
+    clip: Rect,
+    anchor: Pos2,
+    text: &str,
+    style: Style,
+    icon: Option<&str>,
     taken: &mut Vec<Rect>,
 ) {
     let text = if style.mesoscale {
@@ -319,7 +328,9 @@ pub fn label(
         text.to_owned()
     };
     let color = style.color();
-    let (font, text_color, padding) = if style.hazard {
+    let (font, text_color, padding) = if icon.is_some() {
+        (FontId::proportional(12.0), Color32::from_rgb(245, 249, 255), egui::vec2(9.0, 6.0))
+    } else if style.hazard {
         (FontId::proportional(11.0), Color32::from_rgb(226, 235, 243), egui::vec2(10.0, 6.0))
     } else if style.mesoscale {
         (FontId::monospace(11.0), Color32::from_rgb(238, 223, 255), egui::vec2(6.0, 3.0))
@@ -327,13 +338,22 @@ pub fn label(
         (FontId::monospace(11.0), color, egui::vec2(6.0, 4.0))
     };
     let galley = painter.layout_no_wrap(text, font, text_color);
-    let marker_space = if style.mesoscale { 8.0 } else { 0.0 };
+    let marker_space = if icon.is_some() { 19.0 } else if style.mesoscale { 8.0 } else { 0.0 };
     let size = galley.size() + padding * 2.0 + egui::vec2(marker_space, 0.0);
-    for offset in [
-        if style.mesoscale { egui::vec2(-size.x * 0.5, 4.0) } else { egui::vec2(8.0, -size.y - 7.0) },
-        egui::vec2(8.0, 8.0),
-        egui::vec2(-size.x - 8.0, 8.0),
-    ] {
+    let offsets = if icon.is_some() {
+        [
+            egui::vec2(16.0, -size.y * 0.5),
+            egui::vec2(-size.x - 16.0, -size.y * 0.5),
+            egui::vec2(-size.x * 0.5, 16.0),
+        ]
+    } else {
+        [
+            if style.mesoscale { egui::vec2(-size.x * 0.5, 4.0) } else { egui::vec2(8.0, -size.y - 7.0) },
+            egui::vec2(8.0, 8.0),
+            egui::vec2(-size.x - 8.0, 8.0),
+        ]
+    };
+    for offset in offsets {
         let rect = Rect::from_min_size(anchor + offset, size);
         if !clip.contains_rect(rect.expand(4.0))
             || taken.iter().any(|r| r.expand(3.0).intersects(rect))
@@ -341,7 +361,16 @@ pub fn label(
             continue;
         }
         taken.push(rect);
-        if style.hazard {
+        if let Some(icon) = icon {
+            painter.line_segment([anchor, rect.center()], Stroke::new(3.5, INK));
+            painter.line_segment([anchor, rect.center()], Stroke::new(1.4, color));
+            painter.circle(anchor, 2.5, color, Stroke::new(1.0, INK));
+            painter.rect_filled(rect, 5.0, Color32::from_rgb(13, 22, 34));
+            painter.rect_stroke(rect, 5.0, Stroke::new(1.5, INK), egui::StrokeKind::Outside);
+            painter.rect_stroke(rect, 5.0, Stroke::new(1.15, color), egui::StrokeKind::Inside);
+            painter.text(egui::pos2(rect.left() + 15.0, rect.center().y), egui::Align2::CENTER_CENTER,
+                icon, FontId::proportional(15.0), color);
+        } else if style.hazard {
             painter.line_segment([anchor, rect.center()], Stroke::new(0.8, color.gamma_multiply(0.5)));
             painter.rect_filled(rect, 7.0, Color32::from_rgb(16, 29, 41));
             painter.rect_stroke(rect, 7.0, Stroke::new(0.8, Color32::from_rgb(70, 88, 102)), egui::StrokeKind::Inside);
@@ -493,6 +522,7 @@ struct ViewKey {
     scale: f32,
     ppp: f32,
     selected_warning: Option<(String, Option<DateTime<Utc>>)>,
+    site_bounds: Option<Rect>,
 }
 struct Pane {
     key: ViewKey,
@@ -624,7 +654,7 @@ impl Cache {
             north_america: false,
         };
         let vp = (key.clip.width(), key.clip.height());
-        let padding = (8.0 * key.scale).max(10.0);
+        let padding = 26.0 * key.scale; // 16 px halo at the maximum join extension.
         let (lo, hi) = cam.visible_bounds((vp.0 + 2.0 * padding, vp.1 + 2.0 * padding));
         let project = |p| {
             let (x, y) = cam.world_to_screen(p, vp);
@@ -650,6 +680,7 @@ impl Cache {
         let divider_opacity = ((key.zoom - 5.5) / 1.5).clamp(0.0, 1.0) as f32;
         for p in &self.prepared {
             let local = key.zoom >= INDIVIDUAL_LABEL_ZOOM;
+            let map_scale = if local { key.scale } else { 0.88 * key.scale };
             let show_label = if p.kind == FeatureKind::Advisory {
                 key.zoom >= ADVISORY_LABEL_ZOOM
             } else {
@@ -667,39 +698,41 @@ impl Cache {
                             let copy = if x0 < 0.0 { Some(1.0) } else if x1 > 1.0 { Some(-1.0) } else { None };
                             [Some(0.0), copy]
                         };
-                        let mut stroke = path.stroke(local, key.scale);
-                        if path.interior {
-                            stroke.color = stroke.color.gamma_multiply(divider_opacity);
-                        } else if tolerance > 0.0 && key.scale <= 1.0 {
-                            stroke.color = stroke.color.gamma_multiply(1.0 - 0.18 * tolerance);
-                        }
+                        let (strokes, halo) = if path.interior {
+                            ((None, path.divider(local, key.scale, divider_opacity)), None)
+                        } else {
+                            let [r, g, b] = path.rgb;
+                            (halo_strokes(2.65, Color32::from_rgb(r, g, b), map_scale),
+                                Halo::new(FeatureKind::Advisory, map_scale, false))
+                        };
                         for shift in copies.into_iter().flatten() {
                             if x1 + shift < lo.0 || x0 + shift > hi.0 { continue; }
                             let edges = path.points.windows(2).filter_map(|e|
                                 project_edge((e[0].0 + shift, e[0].1), (e[1].0 + shift, e[1].1)));
-                            contour_paths(&mut shapes, edges, (None, stroke), None, tolerance, None);
+                            contour_paths(&mut shapes, edges, strokes, halo, tolerance, None);
                         }
                     }
                 }
                 if !show_label { continue; }
             }
             let compact = (vp.0.min(vp.1) / 520.0).clamp(0.6, 1.0);
-            let scale = if p.kind == FeatureKind::Warning { key.scale * compact } else { key.scale };
+            let scale = match p.kind {
+                FeatureKind::Warning => map_scale * compact,
+                FeatureKind::Watch | FeatureKind::WatchBox => map_scale,
+                _ => key.scale,
+            };
             let contour = contour_strokes(p.kind, p.style, p.warning, local, scale);
             let mut pulse_shapes = Vec::new();
-            let dash = if matches!(p.kind, FeatureKind::Watch | FeatureKind::WatchBox) {
-                p.style.dash.map(|(length, gap)| (length * key.scale, gap * key.scale))
-            } else {
-                None
-            };
-            let tolerance = if p.kind == FeatureKind::Warning { 0.0 } else { tolerance };
-            for (ring, shift) in p.rings.iter().flat_map(|ring| {
+            // Keep storm-scale warning boundaries exact. At national scale
+            // suppress subpixel turns that would stack many translucent bands.
+            let tolerance = if p.kind == FeatureKind::Warning { tolerance.min(0.65) } else { tolerance };
+            for (ring_index, ring, shift) in p.rings.iter().enumerate().flat_map(|(i, ring)| {
                 if key.globe {
                     let center = (ring.bounds[0] + ring.bounds[2]) * 0.5;
                     [Some((key.center.0 - center).round()), None]
                 } else {
                     [Some(0.0), p.date_line_copy]
-                }.into_iter().flatten().map(move |shift| (ring, shift))
+                }.into_iter().flatten().map(move |shift| (i, ring, shift))
             }) {
                 let [x0, y0, x1, y1] = ring.bounds;
                 let (x0, x1) = (x0 + shift, x1 + shift);
@@ -745,7 +778,9 @@ impl Cache {
                             glow: Stroke::new(strokes.1.width + 7.0 * scale, p.style.color()),
                             divider: p.style.emergency.then(|| Stroke::new(2.0 * scale, INK)),
                         });
-                        contour_paths(&mut shapes, edges(), strokes, dash, tolerance, accents);
+                        // Prepared rings all wind alike. Hole rims face out into the alert.
+                        let halo = Halo::new(p.kind, scale, ring_index > 0);
+                        contour_paths(&mut shapes, edges(), strokes, halo, tolerance, accents);
                     } else {
                         let stroke = Stroke::new(1.1 * key.scale, p.style.color());
                         for edge in edges() {
@@ -788,7 +823,37 @@ impl Cache {
                     bounds
                 } else { Rect::from_two_pos(project((x0, y0)), project((x1, y1))) };
                 if bounds.width() >= 25.0 && label_seen.insert(&p.key) {
-                    labels.push((p.index, p.style, bounds.intersect(key.clip).center()));
+                    let visible = bounds.intersect(key.clip);
+                    // Point the label at a visible edge, leaving the storm core uncovered.
+                    // When the alert surrounds the entire view, keep the in-view fallback.
+                    let mut anchor = visible.center();
+                    if matches!(p.kind, FeatureKind::Warning | FeatureKind::Watch | FeatureKind::WatchBox | FeatureKind::Advisory) {
+                        let right_label = Rect::from_center_size(
+                            visible.right_center() + egui::vec2(80.0, 0.0), egui::vec2(200.0, 40.0),
+                        );
+                        let target = if right_label.right() <= key.clip.right()
+                            && !key.site_bounds.is_some_and(|r| r.intersects(right_label)) {
+                            visible.right_center()
+                        } else {
+                            visible.left_center()
+                        };
+                        let mut best = f32::INFINITY;
+                        for (i, &exterior) in ring.exterior.iter().enumerate() {
+                            if !exterior { continue; }
+                            let start = shifted(ring.points[i]);
+                            let end = shifted(ring.points[(i + 1) % ring.points.len()]);
+                            let Some([a, b]) = project_edge(start, end) else { continue; };
+                            let Some([a, b]) = clip_segment(a, b, key.clip.shrink(16.0)) else { continue; };
+                            let v = b - a;
+                            let point = a + v * ((target - a).dot(v) / v.length_sq().max(f32::EPSILON)).clamp(0.0, 1.0);
+                            let distance = point.distance_sq(target);
+                            if distance < best {
+                                anchor = point;
+                                best = distance;
+                            }
+                        }
+                    }
+                    labels.push((p.index, p.style, anchor));
                 }
             }
             if !pulse_shapes.is_empty() {
@@ -804,6 +869,7 @@ impl Cache {
         }
     }
 
+    /// Return the occupied label and site bounds so later annotations can avoid them.
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
@@ -815,8 +881,9 @@ impl Cache {
         cam: crate::render::mercator::Camera,
         scale: f32,
         selected_warning: Option<(&str, Option<DateTime<Utc>>)>,
+        site_bounds: Option<Rect>,
         pulse: impl Fn(&AlertInfo) -> f32,
-    ) {
+    ) -> Vec<Rect> {
         self.prepare(generation, features);
         let key = ViewKey {
             center: cam.center,
@@ -827,6 +894,7 @@ impl Cache {
             clip,
             scale,
             ppp: ui.ctx().pixels_per_point(),
+            site_bounds,
             selected_warning: selected_warning.map(|(id, issued)| (id.to_owned(), issued)),
         };
         if self.panes.get(&pane).is_none_or(|p| p.key != key) {
@@ -848,10 +916,18 @@ impl Cache {
             }
         }
         painter.add(Shape::Mesh(cached.mesh.clone()));
-        let mut taken = Vec::new();
+        let mut taken: Vec<_> = site_bounds.into_iter().collect();
         for &(i, s, p) in cached.labels.iter().rev() {
-            label(&painter, clip, p, &features[i].title, s, &mut taken);
+            use egui_phosphor::regular::{CLOCK, INFO, WARNING};
+            let icon = match features[i].kind {
+                FeatureKind::Warning => Some(WARNING),
+                FeatureKind::Watch | FeatureKind::WatchBox => Some(CLOCK),
+                FeatureKind::Advisory => Some(INFO),
+                _ => None,
+            };
+            label_with_icon(&painter, clip, p, &features[i].title, s, icon, &mut taken);
         }
+        taken
     }
 }
 
@@ -931,7 +1007,7 @@ mod tests {
         let cam = Camera::at_lonlat(-98.0, 35.0, 5.0);
         let draw = |cache: &mut Cache, generation, cam, pane| {
             ctx.run_ui(Default::default(), |ui| {
-                cache.draw(ui, pane, generation, Features([&features, &[], &[]]), clip, cam, 1.0, None, |_| 0.0);
+                cache.draw(ui, pane, generation, Features([&features, &[], &[]]), clip, cam, 1.0, None, None, |_| 0.0);
             })
         };
         draw(&mut cache, 1, cam, 0);
@@ -940,7 +1016,7 @@ mod tests {
             Shape::Text(text) => Some(text.galley.text()),
             _ => None,
         }).collect();
-        assert_eq!(labels, ["Tornado Emergency"], "only emergency labels appear at wide zoom");
+        assert_eq!(labels, [egui_phosphor::regular::WARNING, "Tornado Emergency"], "only emergency labels appear at wide zoom");
         assert_eq!(cache.prepared.len(), features.len(), "polygon parts stay intact");
         let mesh = cache.panes[&0].mesh.clone();
         assert!(!mesh.vertices.is_empty());
@@ -1002,13 +1078,13 @@ mod tests {
         let old = start.elapsed();
         let mut cache = Cache::default();
         let _ = ctx.run_ui(Default::default(), |ui| {
-            cache.draw(ui, 0, 1, Features([&features, &[], &[]]), clip, cam, 1.0, None, |_| 0.0);
+            cache.draw(ui, 0, 1, Features([&features, &[], &[]]), clip, cam, 1.0, None, None, |_| 0.0);
         });
         let mesh = cache.panes[&0].mesh.clone();
         let start = std::time::Instant::now();
         for _ in 0..5 {
             let _ = ctx.run_ui(Default::default(), |ui| {
-                cache.draw(ui, 0, 1, Features([&features, &[], &[]]), clip, cam, 1.0, None, |_| 0.0);
+                cache.draw(ui, 0, 1, Features([&features, &[], &[]]), clip, cam, 1.0, None, None, |_| 0.0);
             });
         }
         eprintln!("1,000 polygon parts, five CPU paint passes: original {:?}, cached {:?} (not full browser frame time)",old,start.elapsed());
@@ -1071,7 +1147,7 @@ mod tests {
         assert!(md.mesoscale);
         assert!(md.dash.is_none());
         assert_eq!(warning.fill, 0);
-        assert!(watch.fill > 0);
+        assert_eq!(watch.fill, 0);
         assert!(style(&feature(FeatureKind::Outlook)).is_none());
         let mut flood = feature(FeatureKind::Warning);
         flood.title = "Flood Warning".into();
@@ -1109,7 +1185,7 @@ mod tests {
         );
         let tornado = style(&alert).unwrap();
         assert_eq!(tornado.rgb, [224, 0, 2]);
-        assert!((1..=24).contains(&tornado.fill), "tornado fill leaves radar visible");
+        assert_eq!(tornado.fill, 0, "Halo leaves the center clear");
         alert.alert.as_mut().unwrap().headline = "Tornado Emergency".into();
         let emergency = style(&alert).unwrap();
         assert!(emergency.emergency);
@@ -1161,7 +1237,7 @@ mod tests {
                     let pair = [left.clone(), right.clone()];
                     let mut cache = Cache::default();
                     let _ = ctx.run_ui(Default::default(), |ui| {
-                        cache.draw(ui, 0, 1, Features([&pair, &[], &[]]), clip, cam, 1.0, None, |_| 0.0);
+                        cache.draw(ui, 0, 1, Features([&pair, &[], &[]]), clip, cam, 1.0, None, None, |_| 0.0);
                     });
                     let mesh = &cache.panes[&0].mesh;
                     assert!(!mesh.vertices.is_empty());
@@ -1182,8 +1258,7 @@ mod tests {
         let c = egui::pos2(8.0, 10.0);
         let d = egui::pos2(30.0, 30.0);
         let e = egui::pos2(40.0, 30.0);
-        let advisory = feature(FeatureKind::Advisory);
-        let strokes = contour_strokes(advisory.kind, style(&advisory).unwrap(), Warning::Other, false, 1.0).unwrap();
+        let strokes = (None, Stroke::new(1.0, Color32::WHITE));
         let mut shapes = Vec::new();
         contour_paths(&mut shapes, [[a,b], [b,b], [b,c], [c,a], [d,e]].into_iter(), strokes, None, 0.0, None);
         assert_eq!(shapes.len(), 2);
@@ -1203,15 +1278,120 @@ mod tests {
     }
 
     #[test]
-    fn watch_dashes_continue_through_short_edges_instead_of_restarting() {
+    fn halo_guides_continue_across_short_edges_with_an_unbroken_color_underneath() {
         let pts = (0..=20).map(|i| egui::pos2(i as f32, 0.0)).collect::<Vec<_>>();
+        for (kind, length, step) in [
+            (FeatureKind::Watch, 10.0, 16.0),
+            (FeatureKind::WatchBox, 10.0, 16.0),
+            (FeatureKind::Advisory, 0.7, 5.7),
+        ] {
+            let mut shapes = Vec::new();
+            let strokes = halo_strokes(2.9, Color32::YELLOW, 1.0);
+            contour_paths(&mut shapes, pts.windows(2).map(|p| [p[0], p[1]]),
+                strokes, Halo::new(kind, 1.0, false), 1.5, None);
+            assert!(matches!(&shapes[0], Shape::Mesh(_)));
+            for path in &shapes[1..3] {
+                assert!(matches!(path, Shape::Path(p) if p.points == [pts[0],pts[20]]));
+            }
+            assert!(matches!(&shapes[3..], [Shape::LineSegment { points: first, stroke },
+                Shape::LineSegment { points: second, .. }, ..]
+                if stroke.color == Color32::WHITE && first[0].x == 0.0 &&
+                    (first[1].x - length).abs() < 0.001 && (second[0].x - step).abs() < 0.001));
+        }
+    }
+
+    #[test]
+    fn halo_fades_into_each_alert_without_painting_its_center_or_the_outside() {
+        use crate::render::mercator::{lonlat_to_world, Camera};
+        let ctx = egui::Context::default();
+        let clip = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let cam = Camera::at_lonlat(0.5, 0.5, 9.0);
+        let (left, _) = cam.world_to_screen(lonlat_to_world(0.0, 0.5), (800.0,600.0));
+        for kind in [FeatureKind::Warning, FeatureKind::Watch, FeatureKind::WatchBox, FeatureKind::Advisory] {
+            let mut alert = feature(kind);
+            for _ in 0..2 {
+                alert.rings[0].reverse();
+                let mut cache = Cache::default();
+                let _ = ctx.run_ui(Default::default(), |ui| {
+                    cache.draw(ui, 0, 1, Features([std::slice::from_ref(&alert), &[], &[]]),
+                        clip, cam, 1.0, None, None, |_| 0.0);
+                });
+                let mesh = &cache.panes[&0].mesh;
+                let fade = style(&alert).unwrap().color().gamma_multiply(0.22);
+                assert!(mesh.vertices.iter().any(|v| v.color == fade && v.pos.x > left + 4.0 && v.pos.x < left + 9.0), "{kind:?}");
+                assert!(mesh.vertices.iter().all(|v| v.pos.x >= left - 4.0), "{kind:?}");
+                assert!(mesh.triangles().all(|tri| {
+                    !Rect::from_points(&tri.map(|i| mesh.vertices[i as usize].pos)).contains(clip.center())
+                }), "{kind:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn halo_labels_move_clear_of_the_selected_radar() {
+        let ctx = egui::Context::default();
+        let clip = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let cam = crate::render::mercator::Camera::at_lonlat(0.5, 0.5, 8.0);
+        let mut alert = feature(FeatureKind::Warning);
+        alert.title = "Tornado Warning".into();
+        let alerts = [alert];
+        let mut cache = Cache::default();
+        let mut draw = |badge| {
+            let mut rects = Vec::new();
+            let _ = ctx.run_ui(Default::default(), |ui| {
+                rects = cache.draw(ui, 0, 1, Features([&alerts, &[], &[]]), clip, cam,
+                    1.0, None, badge, |_| 0.0);
+            });
+            rects
+        };
+        let ordinary = draw(None);
+        assert_eq!(ordinary.len(), 1);
+        let badge = Rect::from_center_size(ordinary[0].center(), egui::vec2(85.0, 36.0));
+        let moved = draw(Some(badge));
+        assert_eq!(moved.len(), 2, "both the site and warning must remain visible");
+        assert!(!moved[1].intersects(badge));
+        assert_eq!(draw(None), ordinary);
+    }
+
+    #[test]
+    fn halo_hole_fades_towards_the_alert_for_either_input_winding() {
+        use crate::render::mercator::{lonlat_to_world, Camera};
+        let ctx = egui::Context::default();
+        let clip = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let cam = Camera::at_lonlat(0.5, 0.5, 9.0);
+        let (x, _) = cam.world_to_screen(lonlat_to_world(0.25, 0.5), (800.0, 600.0));
+        for kind in [FeatureKind::Warning, FeatureKind::Watch, FeatureKind::Advisory] {
+            let mut alert = feature(kind);
+            alert.rings.push(vec![[0.25, 0.25], [0.75, 0.25], [0.75, 0.75], [0.25, 0.75]]);
+            let fade = style(&alert).unwrap().color().gamma_multiply(0.22);
+            for _ in 0..2 {
+                alert.rings[1].reverse();
+                let mut cache = Cache::default();
+                let _ = ctx.run_ui(Default::default(), |ui| {
+                    cache.draw(ui, 0, 1, Features([std::slice::from_ref(&alert), &[], &[]]),
+                        clip, cam, 1.0, None, None, |_| 0.0);
+                });
+                let mesh = &cache.panes[&0].mesh;
+                assert!(mesh.vertices.iter().any(|v| v.color == fade && v.pos.x < x - 4.0 && v.pos.x > x - 9.0),
+                    "hole must fade away from the opening for {kind:?}");
+                assert!(mesh.vertices.iter().all(|v| v.color != fade || (v.pos.x - x).abs() > 9.0 || v.pos.x < x));
+            }
+        }
+    }
+
+    #[test]
+    fn halo_does_not_fold_over_a_short_coastal_step() {
+        let path = [egui::pos2(0.0, 0.0), egui::pos2(40.0, 0.0),
+            egui::pos2(40.0, 2.0), egui::pos2(80.0, 2.0)];
         let mut shapes = Vec::new();
-        let stroke = Stroke::new(1.0, Color32::WHITE);
-        contour_paths(&mut shapes, pts.windows(2).map(|p| [p[0], p[1]]),
-            (None, stroke), Some((5.0, 5.0)), 1.5, None);
-        assert!(matches!(&shapes[..], [Shape::LineSegment { points: first, .. },
-            Shape::LineSegment { points: second, .. }]
-            if first[0].x == 0.0 && first[1].x == 5.0 && second[0].x == 10.0 && second[1].x == 15.0));
+        Halo::new(FeatureKind::Warning, 1.0, false).unwrap().fade(
+            &path, Stroke::new(3.7, Color32::RED), &mut shapes);
+        let Shape::Mesh(mesh) = &shapes[0] else { panic!("expected halo") };
+        for point in &path[1..3] {
+            let corner = mesh.vertices.iter().find(|v| v.color == Color32::TRANSPARENT
+                && v.pos.distance(*point) < 1.5);
+            assert!(corner.is_some(), "the inset must shrink with the short segment");
+        }
     }
 
     #[test]
@@ -1236,7 +1416,7 @@ mod tests {
             let (x, y) = cam.world_to_screen(lonlat_to_world(-112.0, 39.0), (800.0, 600.0));
             let divider = Rect::from_center_size(egui::pos2(x, y), egui::vec2(2.0, 2.0));
             let _ = ctx.run_ui(Default::default(), |ui| {
-                cache.draw(ui, 0, 1, Features([&pair, &[], &[]]), clip, cam, 1.0, None, |_| 0.0);
+                cache.draw(ui, 0, 1, Features([&pair, &[], &[]]), clip, cam, 1.0, None, None, |_| 0.0);
             });
             let mesh = &cache.panes[&0].mesh;
             assert!(!mesh.vertices.is_empty(), "still draws the outer contour");
@@ -1282,18 +1462,17 @@ mod tests {
         for local in [false, true] {
             let (advisory_casing, outline) = contour_strokes(FeatureKind::Advisory, advisory, Warning::Other, local, 1.0).unwrap();
             let (warning_casing, warning_outline) = contour_strokes(FeatureKind::Warning, warning, Warning::Other, local, 1.0).unwrap();
-            assert!(advisory_casing.is_none());
-            assert_eq!(warning_casing.is_some(), local);
+            assert_eq!(advisory_casing.unwrap().color, INK);
+            assert_eq!(warning_casing.unwrap().color, INK);
             assert_eq!(warning_outline.color, warning.color());
-            assert!(outline.width < warning_outline.width && outline.color.a() < warning_outline.color.a());
+            assert_eq!(outline.color, advisory.color());
             let contrast = contour_strokes(FeatureKind::Advisory, advisory, Warning::Other, local, 2.2).unwrap().1;
             assert!(contrast.width > outline.width);
             assert_eq!(contrast.color, advisory.color());
             let (watch_casing, watch_outline) = contour_strokes(FeatureKind::Watch, watch, Warning::Other, local, 1.0).unwrap();
-            assert_eq!(watch_casing.is_some(), local);
-            if !local {
-                assert!(watch_outline.width < warning_outline.width && watch_outline.color.a() < warning_outline.color.a());
-            }
+            assert_eq!(watch_casing.unwrap().color, INK);
+            assert_eq!(watch_outline.color, watch.color());
+            assert!(outline.width < watch_outline.width && watch_outline.width < warning_outline.width);
             let (_, emergency) = contour_strokes(FeatureKind::Warning, Style { emergency: true, ..warning }, Warning::Other, local, 1.0).unwrap();
             assert!(emergency.width > warning_outline.width);
         }
@@ -1302,9 +1481,9 @@ mod tests {
     #[test]
     fn warning_contours_are_bold_at_storm_scale_and_keep_the_radar_clear() {
         let mut warning = feature(FeatureKind::Warning);
-        for (event, width, fill) in [("Severe Thunderstorm Warning", 5.0, 0), ("Tornado Warning", 9.0, 15),
-            ("Flash Flood Warning", 5.0, 0), ("Flood Warning", 3.0, 0), ("Freeze Warning", 3.0, 0),
-            ("Winter Storm Warning", 3.0, 0), ("High Wind Warning", 3.0, 0)] {
+        for (event, width, fill) in [("Severe Thunderstorm Warning", 5.0, 0), ("Tornado Warning", 9.0, 0),
+            ("Flash Flood Warning", 5.0, 0), ("Flood Warning", 3.7, 0), ("Freeze Warning", 3.7, 0),
+            ("Winter Storm Warning", 3.7, 0), ("High Wind Warning", 3.7, 0)] {
             warning.title = event.into();
             for scale in [0.5, 1.0, crate::theme::overlay_stroke_scale(crate::settings::Theme::HighContrast)] {
                 let (style, rank) = style_and_warning(&warning).unwrap();
@@ -1341,7 +1520,7 @@ mod tests {
         let mut cache = Cache::default();
         let mut draw = |strength, selected| {
             ctx.run_ui(Default::default(), |ui| {
-                cache.draw(ui, 0, 1, Features([&features, &[], &[]]), clip, cam, 1.0, selected, |alert| {
+                cache.draw(ui, 0, 1, Features([&features, &[], &[]]), clip, cam, 1.0, selected, None, |alert| {
                     if alert.id == "Tornado Warning" { strength } else { 0.0 }
                 });
             }).shapes.into_iter().filter_map(|shape| match shape.shape {

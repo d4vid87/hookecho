@@ -133,7 +133,7 @@ fn parse(text: &str) -> Table {
 }
 
 pub fn reflectivity() -> Table {
-    parse(include_str!("../../hookecho/data/colortables/REF.pal"))
+    parse(include_str!("../../hookecho/data/colortables/wxtools/reflectivity-classic-grlevelx.pal"))
 }
 
 pub fn velocity() -> Table {

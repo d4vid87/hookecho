@@ -685,6 +685,7 @@ impl SettingsWindow {
                     ui.label(key);
 
                     let current = settings.palettes.get(key).cloned();
+                    let default = crate::colormap::default_name(moment, settings.theme);
                     // A `builtin:` value names a compiled-in alternate, not a file, so it has no
                     // stem — show the alternate's own name.
                     let builtin = current
@@ -699,21 +700,22 @@ impl SettingsWindow {
                     let selected_text = builtin
                         .clone()
                         .or_else(|| current_stem.clone())
-                        .unwrap_or_else(|| "Default".to_string());
+                        .unwrap_or_else(|| default.to_string());
 
                     egui::ComboBox::from_id_salt(("pal_combo", key))
                         .selected_text(selected_text)
                         .show_ui(ui, |ui| {
-                            if ui.selectable_label(current.is_none(), "Default").clicked() {
-                                settings.palettes.remove(key);
-                            }
-                            for name in crate::colormap::alt_names(moment) {
-                                let is_sel = builtin.as_deref() == Some(name);
+                            for name in crate::colormap::palette_names(moment, settings.theme) {
+                                let is_sel = current_stem.is_none() && builtin.as_deref().unwrap_or(default) == name;
                                 if ui.selectable_label(is_sel, name).clicked() {
-                                    settings.palettes.insert(
-                                        key.to_string(),
-                                        format!("{}{name}", crate::colormap::BUILTIN_PREFIX),
-                                    );
+                                    if name == default {
+                                        settings.palettes.remove(key);
+                                    } else {
+                                        settings.palettes.insert(
+                                            key.to_string(),
+                                            format!("{}{name}", crate::colormap::BUILTIN_PREFIX),
+                                        );
+                                    }
                                 }
                             }
                             for stem in &self.pal_stems {

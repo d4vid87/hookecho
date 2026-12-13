@@ -267,8 +267,18 @@ pub fn parse_pal(text: &str) -> anyhow::Result<ColorTable> {
 
 // --- Built-in defaults: real .pal files parsed through the one code path above ---
 
+pub const CLASSIC_GRLEVELX: &str = "Classic GRLevelX";
+
+pub fn default_name(moment: Moment, theme: crate::settings::Theme) -> &'static str {
+    if moment == Moment::Reflectivity && !crate::theme::is_high_contrast(theme) {
+        CLASSIC_GRLEVELX
+    } else {
+        "Default"
+    }
+}
+
 const BUILTIN_SRC: [(&str, &str); Moment::ALL.len()] = [
-    ("REF", include_str!("../data/colortables/REF.pal")),
+    ("REF", include_str!("../data/colortables/wxtools/reflectivity-classic-grlevelx.pal")),
     ("VEL", include_str!("../data/colortables/VEL.pal")),
     ("SW", include_str!("../data/colortables/SW.pal")),
     ("ZDR", include_str!("../data/colortables/ZDR.pal")),
@@ -350,9 +360,9 @@ const ALT_SRC: [(&str, usize, &str); 24] = [
         include_str!("../data/colortables/wxtools/reflectivity-custom-baron.pal"),
     ),
     (
-        "Classic GRLevelX",
+        "RadarOmega",
         0,
-        include_str!("../data/colortables/wxtools/reflectivity-classic-grlevelx.pal"),
+        include_str!("../data/colortables/REF.pal"),
     ),
     (
         "AgustBr",
@@ -427,6 +437,14 @@ pub fn alt_names(moment: Moment) -> impl Iterator<Item = &'static str> {
         .map(|(name, _, _)| *name)
 }
 
+/// The first entry follows the theme. Keep Classic selectable explicitly when
+/// high contrast supplies its own default rain colors.
+pub fn palette_names(moment: Moment, theme: crate::settings::Theme) -> impl Iterator<Item = &'static str> {
+    let default = default_name(moment, theme);
+    let classic = (moment == Moment::Reflectivity && default != CLASSIC_GRLEVELX).then_some(CLASSIC_GRLEVELX);
+    std::iter::once(default).chain(alt_names(moment)).chain(classic)
+}
+
 /// Parse the built-in alternate `name`, or `None` if there is no such alternate.
 pub fn builtin_alt(name: &str) -> Option<ColorTable> {
     resolve_builtin(name)
@@ -434,6 +452,10 @@ pub fn builtin_alt(name: &str) -> Option<ColorTable> {
 
 /// Parse the built-in alternate `name`, or `None` if there is no such alternate.
 fn resolve_builtin(name: &str) -> Option<ColorTable> {
+    // Existing preferences and snapshot URLs may explicitly name the new default.
+    if name == CLASSIC_GRLEVELX {
+        return Some(default_table(Moment::Reflectivity).clone());
+    }
     let (_, _, src) = ALT_SRC.iter().find(|(n, _, _)| *n == name)?;
     parse_pal(src).ok()
 }
@@ -452,9 +474,7 @@ pub fn effective_table(
     moment: Moment,
     theme: crate::settings::Theme,
 ) -> ColorTable {
-    if crate::theme::is_high_contrast(theme)
-        && palettes.table(moment) == default_table(moment)
-    {
+    if crate::theme::is_high_contrast(theme) && !palettes.explicit[moment.index()] {
         if let Some(name) = crate::theme::high_contrast_alt_name(moment) {
             if let Some(hc) = builtin_alt(name) {
                 return hc;
@@ -470,6 +490,8 @@ pub fn effective_table(
 pub struct Palettes {
     pub tables: [ColorTable; Moment::ALL.len()],
     pub errors: [Option<String>; Moment::ALL.len()],
+    // A saved palette can match today's default and still be a deliberate choice.
+    explicit: [bool; Moment::ALL.len()],
     pub gen: u64,
 }
 
@@ -478,6 +500,7 @@ impl Default for Palettes {
         Self {
             tables: BUILTINS.clone(),
             errors: [const { None }; Moment::ALL.len()],
+            explicit: [false; Moment::ALL.len()],
             gen: 0,
         }
     }
@@ -526,6 +549,7 @@ impl Palettes {
                 },
             };
             self.tables[i] = table;
+            self.explicit[i] = paths[i].is_some() && err.is_none();
             self.errors[i] = err;
         }
         self.gen = self.gen.wrapping_add(1);
@@ -558,7 +582,7 @@ mod tests {
             assert!(!t.stops.is_empty(), "{name} has stops");
         }
         // And the LazyLock array builds without panicking.
-        assert_eq!(default_table(Moment::Reflectivity).stops.len(), 10);
+        assert_eq!(default_table(Moment::Reflectivity).stops.len(), 16);
     }
 
     #[test]
@@ -655,7 +679,7 @@ SolidColorRange: 60 70 255 0 0
         assert_eq!(&lut[0..4], &[0, 0, 0, 0], "index 0 transparent");
         assert_eq!(
             &lut[4..8],
-            &[128, 128, 128, FOLD_ALPHA],
+            &[64, 64, 64, FOLD_ALPHA],
             "index 1 range-fold"
         );
         assert_eq!(lut[255 * 4 + 3], VALUE_ALPHA, "top opaque");
@@ -666,8 +690,41 @@ SolidColorRange: 60 70 255 0 0
     }
 
     #[test]
-    fn shipped_reflectivity_palette_preserves_user_stops_and_alpha() {
-        let table = default_table(Moment::Reflectivity);
+    fn rain_uses_classic_on_first_run_and_reset_and_preserves_saved_colors() {
+        use crate::settings::{Settings, Theme};
+        let rain = Moment::Reflectivity;
+        let pane = crate::radar_appearance::RadarAppearance::default();
+        let mut settings = Settings::default();
+        let mut palettes = Palettes::default();
+        let classic = parse_pal(include_str!("../data/colortables/wxtools/reflectivity-classic-grlevelx.pal")).unwrap();
+        let choices: Vec<_> = palette_names(rain, settings.theme).collect();
+        assert_eq!(choices[0], "Classic GRLevelX");
+        assert_eq!(choices.iter().filter(|&&name| name == CLASSIC_GRLEVELX).count(), 1);
+        assert!(choices.contains(&"RadarOmega"));
+        assert_eq!(palette_names(Moment::Velocity, settings.theme).next(), Some("Default"));
+        assert_eq!(palettes.table(rain), &classic);
+        assert_eq!(classic.sample(20.0), Some([0, 255, 0, 255]));
+        assert_eq!(classic.sample(54.9), Some([255, 0, 0, 255]));
+        assert_eq!(classic.sample(55.0), Some([215, 0, 0, 255]));
+
+        settings.palettes.insert("REF".into(), "builtin:Classic GRLevelX".into());
+        palettes.reload(&settings.palette_paths());
+        assert!(palettes.errors[rain.index()].is_none());
+        assert_eq!(pane.table(&palettes, rain, Theme::HighContrast), classic);
+        settings.palettes.insert("REF".into(), "builtin:RadarScope".into());
+        settings.palettes.insert("VEL".into(), "builtin:VORTEX".into());
+        palettes.reload(&settings.palette_paths());
+        assert_eq!(pane.table(&palettes, rain, settings.theme), builtin_alt("RadarScope").unwrap());
+        settings.palettes.remove("REF");
+        palettes.reload(&settings.palette_paths());
+        assert_eq!(pane.table(&palettes, rain, settings.theme), classic);
+        assert_eq!(pane.table(&palettes, rain, Theme::HighContrast), builtin_alt("High contrast (reflectivity)").unwrap());
+        assert_eq!(palettes.table(Moment::Velocity), &builtin_alt("VORTEX").unwrap());
+    }
+
+    #[test]
+    fn radaromega_alternate_preserves_user_stops_and_alpha() {
+        let table = builtin_alt("RadarOmega").unwrap();
         assert_eq!(table.sample(-10.0), Some([7, 59, 71, 0]));
         assert_eq!(table.sample(0.0), Some([62, 69, 71, 255]));
         assert_eq!(table.sample(20.0), Some([135, 229, 125, 255]));

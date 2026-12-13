@@ -3,8 +3,7 @@ import Base from "../../layouts/Base.astro";
 import sites from "../../data/nexrad-sites.json";
 import { areaName, countryName, stateName, stateSlug } from "../../data/states";
 
-// Grouped by state, states alphabetical — 152 links need some spine, and "which radar covers me"
-// is a geography question before it is anything else.
+// Group stations by state so visitors can find them without knowing a radar ID.
 const nexrad = sites.filter((s) => s.network === "nexrad");
 const tdwr = sites.filter((s) => s.network === "tdwr").sort((a, b) => a.id.localeCompare(b.id));
 
@@ -34,15 +33,15 @@ const countrySlug = (code: string) =>
 
 <Base
   title="Every radar site | HookEcho"
-  description="All 152 WSR-88D NEXRAD radars, 44 TDWR terminal radars and the German and European networks, by state and country: live loops, active warnings and every tilt of the volume, opened straight in HookEcho."
+  description={`Find ${nexrad.length} NEXRAD radars, ${tdwr.length} TDWR terminal radars and the German and European networks by state and country. Open live loops, warnings and radar tilts in HookEcho.`}
 >
   <section>
     <div class="wrap">
       <p class="eyebrow">Radar sites</p>
       <h1>Find your radar.<br />Follow the storm.</h1>
       <p class="lede">
-        The National Weather Service runs {nexrad.length} WSR-88D radars, and {tdwr.length} faster
-        terminal radars watch the busiest airports. HookEcho also reads {abroad.length} radars
+        HookEcho covers {nexrad.length} WSR-88D radars and {tdwr.length} faster
+        terminal radars at major airports. It also reads {abroad.length} radars
         abroad — Germany's DWD network and EUMETNET's OPERA archive. Each has a page here with a
         link that opens that radar in HookEcho at full resolution.
       </p>

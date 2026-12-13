@@ -1367,7 +1367,7 @@ mod android_location {
     use std::sync::mpsc::{self, Receiver, Sender};
     use std::time::Duration;
 
-    /// Request the fine-location permission if it isn't already granted, then poll the system's
+    /// Request location permission if it isn't already granted, then poll the system's
     /// last known fix and stream changes to the caller.
     ///
     /// Polling `getLastKnownLocation` on a plain thread instead of registering a
@@ -1394,7 +1394,8 @@ mod android_location {
     }
 
     fn poll_loop(tx: Sender<(f64, f64)>, ask_permission: bool) {
-        let mut last: Option<(f64, f64)> = None;
+        let mut last = None;
+        let started = std::time::Instant::now();
         let mut asked = !ask_permission;
         loop {
             if !super::activity::is_active() {
@@ -1402,19 +1403,20 @@ mod android_location {
                 std::thread::sleep(Duration::from_secs(5));
                 continue;
             }
-            match read_fix(&mut asked) {
-                Ok(Some(pos)) => {
-                    // Only send real movement (~1 m) so the chase handoff isn't re-run every poll.
-                    let moved = last.is_none_or(|(lo, la): (f64, f64)| {
-                        (lo - pos.0).abs() > 1e-5 || (la - pos.1).abs() > 1e-5
-                    });
-                    if moved {
-                        last = Some(pos);
+            let mut granted = false;
+            match read_fix(&mut asked, &mut granted) {
+                Ok(Some((at, pos))) => {
+                    // New measurements count even without movement. Never refresh
+                    // a stale fix by sending the same provider timestamp twice.
+                    if last.is_none_or(|prior| at > prior) {
+                        last = Some(at);
                         if tx.send(pos).is_err() {
                             return; // app dropped the receiver
                         }
                     }
                 }
+                Ok(None) if !granted && (!ask_permission || last.is_some()
+                    || started.elapsed() >= crate::gps::FIX_WAIT) => return,
                 Ok(None) => {}
                 Err(e) => log::warn!("location poll failed: {e:?}"),
             }
@@ -1423,7 +1425,7 @@ mod android_location {
     }
 
     /// One permission check + `getLastKnownLocation("gps")` round trip.
-    fn read_fix(asked: &mut bool) -> jni::errors::Result<Option<(f64, f64)>> {
+    fn read_fix(asked: &mut bool, allowed: &mut bool) -> jni::errors::Result<Option<(i64, (f64, f64))>> {
         let Some(app) = super::android::app() else {
             return Ok(None);
         };
@@ -1432,6 +1434,7 @@ mod android_location {
         let activity = unsafe { JObject::from_raw(app.activity_as_ptr() as jni::sys::jobject) };
 
         let perm = env.new_string("android.permission.ACCESS_FINE_LOCATION")?;
+        let coarse = env.new_string("android.permission.ACCESS_COARSE_LOCATION")?;
         let granted = env
             .call_method(
                 &activity,
@@ -1440,11 +1443,13 @@ mod android_location {
                 &[(&perm).into()],
             )?
             .i()?;
-        if granted != 0 {
+        if granted != 0 && env.call_method(&activity, "checkSelfPermission",
+            "(Ljava/lang/String;)I", &[(&coarse).into()])?.i()? != 0 {
             // PackageManager.PERMISSION_GRANTED == 0; anything else means we must ask (once).
             if !*asked {
                 *asked = true;
-                let arr = env.new_object_array(1, "java/lang/String", &perm)?;
+                let arr = env.new_object_array(2, "java/lang/String", &perm)?;
+                env.set_object_array_element(&arr, 1, &coarse)?;
                 env.call_method(
                     &activity,
                     "requestPermissions",
@@ -1456,6 +1461,7 @@ mod android_location {
             return Ok(None);
         }
 
+        *allowed = true;
         let service = env.new_string("location")?;
         let lm = env
             .call_method(
@@ -1468,10 +1474,9 @@ mod android_location {
         if lm.is_null() {
             return Ok(None);
         }
-        // "gps" alone is null indoors and for the first minutes of a cold start. "fused" is the
-        // one the platform actually keeps warm, and "network" is the last resort — take whichever
-        // answers first.
+        // Compare all providers. A stale fused fix must not hide a newer GPS fix.
         let mut loc = JObject::null();
+        let mut newest = 0;
         for name in ["fused", "gps", "network"] {
             let provider = env.new_string(name)?;
             let l = env
@@ -1485,17 +1490,21 @@ mod android_location {
             let _ = env.exception_clear(); // an unknown provider throws; try the next one
             if let Ok(Ok(l)) = l {
                 if !l.is_null() {
-                    loc = l;
-                    break;
+                    let at = env.call_method(&l, "getTime", "()J", &[])?.j()?;
+                    if at > newest {
+                        newest = at;
+                        loc = l;
+                    }
                 }
             }
         }
-        if loc.is_null() {
+        if loc.is_null() || chrono::Utc::now().timestamp_millis() - newest
+            > crate::gps::FIX_MAX_AGE.as_millis() as i64 {
             return Ok(None); // no fix yet from any provider
         }
         let lat = env.call_method(&loc, "getLatitude", "()D", &[])?.d()?;
         let lon = env.call_method(&loc, "getLongitude", "()D", &[])?.d()?;
-        Ok(Some((lon, lat)))
+        Ok(Some((newest, (lon, lat))))
     }
 }
 

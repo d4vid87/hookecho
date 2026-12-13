@@ -35,11 +35,22 @@ pub enum Palette {
     /// Independently authored blue canvas with readable geography under radar.
     Blue,
     HighwaySpine,
+    // Append new variants to preserve the worker's postcard discriminants.
+    Obsidian,
+    Nocturne,
+    Copper,
+    Tidal,
+    Frost,
 }
 
 impl Palette {
+    /// These maps stage roads by zoom and keep local streets under the radar.
+    pub(crate) fn radar_roads(self) -> bool {
+        matches!(self, Self::HighwaySpine | Self::Obsidian | Self::Nocturne | Self::Copper | Self::Tidal | Self::Frost)
+    }
+
     /// Every selectable vector look, in menu order.
-    pub const ALL: [Palette; 9] = [
+    pub const ALL: [Palette; 14] = [
         Palette::Dark,
         Palette::Light,
         Palette::Liberty,
@@ -49,6 +60,11 @@ impl Palette {
         Palette::Presentation,
         Palette::Blue,
         Palette::HighwaySpine,
+        Palette::Obsidian,
+        Palette::Nocturne,
+        Palette::Copper,
+        Palette::Tidal,
+        Palette::Frost,
     ];
 }
 
@@ -317,20 +333,65 @@ const C_BLUE: Colors = Colors {
 };
 
 const C_HIGHWAY_SPINE: Colors = Colors {
-    water: 0x21343e,
+    water: 0x133853,
     wood: 0x172129,
     park: 0x1a252c,
     residential: 0x1b262e,
     building: 0x212f38,
-    motorway: 0x9aa6ab,
-    primary: 0x688089,
+    motorway: 0x82959f,
+    primary: 0x586e7b,
     secondary: 0x42535d,
     minor: 0x2c3a40,
     rail: 0x34434a,
-    admin2: 0x688089,
-    admin4: 0x53656e,
+    admin2: 0x899ba8,
+    admin4: 0x657b8a,
     county: 0x303b43,
     casing: 0x172129,
+};
+
+// Neutral charcoal. County lines remain distinguishable from the dim road network.
+const C_OBSIDIAN: Colors = Colors {
+    water: 0x1d2a35, wood: 0x0b0d10, park: 0x0b0d10,
+    residential: 0x0b0d10, building: 0x1f2327,
+    motorway: 0x62686e, primary: 0x43484e, secondary: 0x34393e,
+    minor: 0x282d32, rail: 0x25292f,
+    admin2: 0xe2e6ed, admin4: 0xb7c1cd, county: 0x77818e, casing: 0x07090c,
+};
+
+// Indigo land and periwinkle roads with more space for town names.
+const C_NOCTURNE: Colors = Colors {
+    water: 0x263e78, wood: 0x151d36, park: 0x151d36,
+    residential: 0x1e2649, building: 0x313965,
+    motorway: 0x7787bf, primary: 0x4f5f91, secondary: 0x384775,
+    minor: 0x303960, rail: 0x283357,
+    admin2: 0xabbbe7, admin4: 0x8096ce, county: 0x414e79, casing: 0x0f1631,
+};
+
+// Warm, cased routes over a slate background. Keep road colors off the radar scale.
+const C_COPPER: Colors = Colors {
+    water: 0x172130, wood: 0x242d2e, park: 0x2a3230,
+    residential: 0x363035, building: 0x484045,
+    motorway: 0xd5a37c, primary: 0x9b7d6d, secondary: 0x6f6260,
+    minor: 0x50484a, rail: 0x473f42,
+    admin2: 0xb7b6bd, admin4: 0x878892, county: 0x57565f, casing: 0x19181e,
+};
+
+// Wide blue-green rivers and subdued roads make coastlines and lakes easy to follow.
+const C_TIDAL: Colors = Colors {
+    water: 0x186076, wood: 0x193938, park: 0x173335,
+    residential: 0x1a333c, building: 0x2e4850,
+    motorway: 0x829c9f, primary: 0x547579, secondary: 0x3b5a61,
+    minor: 0x2c4850, rail: 0x2a424b,
+    admin2: 0xafc8ce, admin4: 0x82a4b1, county: 0x416069, casing: 0x0e262d,
+};
+
+// Cool light paper, white roads and dark text for daytime use.
+const C_FROST: Colors = Colors {
+    water: 0x9ac7e1, wood: 0xcbded9, park: 0xd3e5df,
+    residential: 0xdde3eb, building: 0xcad2df,
+    motorway: 0xffffff, primary: 0xf8fbff, secondary: 0xc4cfdc,
+    minor: 0xc4cdd8, rail: 0xbac4d3,
+    admin2: 0x455678, admin4: 0x7485a2, county: 0xa4b1c5, casing: 0x94a6be,
 };
 
 fn colors(p: Palette) -> &'static Colors {
@@ -344,6 +405,11 @@ fn colors(p: Palette) -> &'static Colors {
         Palette::Presentation => &C_PRESENTATION,
         Palette::Blue => &C_BLUE,
         Palette::HighwaySpine => &C_HIGHWAY_SPINE,
+        Palette::Obsidian => &C_OBSIDIAN,
+        Palette::Nocturne => &C_NOCTURNE,
+        Palette::Copper => &C_COPPER,
+        Palette::Tidal => &C_TIDAL,
+        Palette::Frost => &C_FROST,
         // Never asked for: `fill` and `stroke` handle the overlay before they get here.
         Palette::HybridOverlay => &C_DARK,
     }
@@ -419,6 +485,22 @@ const HIGHWAY_SPINE: VecStyle = VecStyle {
     label_halo: rgb(0x152028),
 };
 
+const OBSIDIAN: VecStyle = VecStyle {
+    background: Some(rgb(0x0b0d10)), label: rgb(0xe4e9ee), label_halo: rgb(0x050608),
+};
+const NOCTURNE: VecStyle = VecStyle {
+    background: Some(rgb(0x111832)), label: rgb(0xf1f3ff), label_halo: rgb(0x0a1028),
+};
+const COPPER: VecStyle = VecStyle {
+    background: Some(rgb(0x29262b)), label: rgb(0xfff1df), label_halo: rgb(0x201a1d),
+};
+const TIDAL: VecStyle = VecStyle {
+    background: Some(rgb(0x102830)), label: rgb(0xd9f4f7), label_halo: rgb(0x071e28),
+};
+const FROST: VecStyle = VecStyle {
+    background: Some(rgb(0xeaf0f6)), label: rgb(0x263756), label_halo: rgb(0xf7fbff),
+};
+
 pub fn style(p: Palette) -> &'static VecStyle {
     match p {
         Palette::Dark => &DARK,
@@ -431,6 +513,11 @@ pub fn style(p: Palette) -> &'static VecStyle {
         Palette::Presentation => &PRESENTATION,
         Palette::Blue => &BLUE,
         Palette::HighwaySpine => &HIGHWAY_SPINE,
+        Palette::Obsidian => &OBSIDIAN,
+        Palette::Nocturne => &NOCTURNE,
+        Palette::Copper => &COPPER,
+        Palette::Tidal => &TIDAL,
+        Palette::Frost => &FROST,
     }
 }
 
@@ -449,12 +536,15 @@ pub fn casing(p: Palette, layer: &str, class: &str) -> Option<([u8; 4], f32)> {
     if layer != "transportation" || p == Palette::Presentation {
         return None;
     }
-    if p == Palette::HighwaySpine && !matches!(class, "motorway" | "trunk") {
+    let major = matches!(class, "motorway" | "trunk");
+    if p == Palette::Obsidian || (p.radar_roads() && !major
+        && !(matches!(p, Palette::Frost | Palette::Copper) && class == "primary")) {
         return None;
     }
     // Only the classes wide enough for a casing to be visible. Below tertiary the casing and the
     // road would be a pixel apart and the result is mud.
     let widen = match class {
+        "motorway" | "trunk" if p.radar_roads() && p != Palette::Frost => 1.4,
         "motorway" | "trunk" => 2.2,
         "primary" => 1.8,
         "secondary" => 1.4,
@@ -470,13 +560,16 @@ pub fn casing(p: Palette, layer: &str, class: &str) -> Option<([u8; 4], f32)> {
     Some((c, w + if p == Palette::Blue { widen * 0.7 } else { widen }))
 }
 
+/// Whole layers the tile reader can omit before decoding their polygons.
+pub(crate) fn skip_fill_layer(p: Palette, layer: &str) -> bool {
+    p == Palette::HybridOverlay
+        || (matches!(p, Palette::HighwaySpine | Palette::Obsidian) && matches!(layer, "landcover" | "landuse" | "park"))
+        || (p == Palette::Nocturne && matches!(layer, "landcover" | "park"))
+}
+
 /// Fill color for a polygon feature, or `None` to skip it.
 pub fn fill(p: Palette, layer: &str, class: &str) -> Option<[u8; 4]> {
-    // Nothing is filled over imagery — the imagery *is* the land cover.
-    if p == Palette::HybridOverlay {
-        return None;
-    }
-    if p == Palette::HighwaySpine && matches!(layer, "landcover" | "landuse" | "park") {
+    if skip_fill_layer(p, layer) {
         return None;
     }
     let k = colors(p);
@@ -559,13 +652,24 @@ pub fn stroke(p: Palette, layer: &str, class: &str) -> Option<([u8; 4], f32)> {
         },
         _ => return None,
     };
-    let w = if p == Palette::HighwaySpine {
+    let w = if p.radar_roads() {
         match (layer, class) {
-            ("transportation", "motorway" | "trunk") => 4.4,
-            ("transportation", "primary") => 2.4,
+            ("transportation", "motorway" | "trunk") if p == Palette::Obsidian => 1.8,
+            ("transportation", "motorway" | "trunk") if p == Palette::Copper => 3.8,
+            ("transportation", "motorway" | "trunk") if matches!(p, Palette::Nocturne | Palette::Tidal) => 2.4,
+            ("transportation", "motorway" | "trunk") => 3.4,
+            ("transportation", "primary") if matches!(p, Palette::Obsidian | Palette::Nocturne | Palette::Tidal) => 1.3,
+            ("transportation", "primary") => 2.0,
+            ("transportation", "secondary" | "tertiary") if p == Palette::Obsidian => 0.8,
             ("transportation", "secondary" | "tertiary") => 1.2,
             ("transportation", "minor" | "street") => 0.7,
             ("transportation" | "aeroway", _) => return None,
+            ("waterway", _) if p == Palette::Tidal => 1.65,
+            ("boundary", "2") if p == Palette::Obsidian => 2.0,
+            ("boundary", "3" | "4") if p == Palette::Obsidian => 1.5,
+            ("boundary", "3" | "4") => 1.0,
+            ("boundary", "6") if p == Palette::Obsidian => 0.9,
+            ("boundary", "6") if p == Palette::Frost => 0.65,
             ("boundary", "6") => 0.35,
             _ => w,
         }
@@ -606,6 +710,29 @@ mod tests {
         assert!(casing(p, "transportation", "minor").is_none());
         assert!(fill(p, "landuse", "residential").is_none());
         assert!(fill(p, "water", "").is_some());
+    }
+
+    #[test]
+    fn radar_maps_have_distinct_land_and_legible_labels_over_land_and_water() {
+        let luminance = |[r, g, b, _]: [u8; 4]| {
+            let linear = |v: u8| {
+                let c = f64::from(v) / 255.0;
+                if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+            };
+            0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+        };
+        let mut backgrounds = std::collections::HashSet::new();
+        for p in Palette::ALL.into_iter().filter(|p| p.radar_roads()) {
+            let st = style(p);
+            let land = st.background.unwrap();
+            assert!(backgrounds.insert(land), "duplicate radar map {p:?}");
+            let ink = luminance(st.label);
+            for surface in [land, fill(p, "water", "").unwrap(), st.label_halo] {
+                let ground = luminance(surface);
+                let ratio = (ink.max(ground) + 0.05) / (ink.min(ground) + 0.05);
+                assert!(ratio >= 4.5, "{p:?} contrast {ratio}");
+            }
+        }
     }
 
     #[test]

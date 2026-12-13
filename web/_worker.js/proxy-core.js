@@ -67,7 +67,7 @@ export const ALLOWED_HOSTS = [
   "geo.weather.gc.ca",
   // EUMETNET OpenRadarData: the ODIM volumes the OPERA network publishes, plus the
   // bucket listing that names the newest one.
-  "s3.waw3-1.cloudferro.com",
+  "s3.r1.cloud.eumetsat.int",
   "api.meteogate.eu",
   "www.jma.go.jp",
   "cwaopendata.s3.ap-northeast-1.amazonaws.com",
@@ -242,6 +242,19 @@ function capped(body, limit) {
   );
 }
 
+// This shared S3 host also serves unrelated buckets. Allow only hourly OPERA
+// listings and the corresponding ODIM files. Keep in sync with serve.rs.
+function operaRequest(path, search) {
+  const listing = path === "/openradar-24h" && search.startsWith("?list-type=2&prefix=");
+  const key = listing ? search.slice("?list-type=2&prefix=".length)
+    : !search && path.startsWith("/openradar-24h/") ? path.slice("/openradar-24h/".length) : "";
+  const match = /^(\d{4})\/(\d{2})\/(\d{2})\/(?:OPERA\/COMP\/OPERA|[A-Z]{2}\/([a-z0-9]{4,5})\/(?:PVOL|SCAN)\/\4)@\1\2\3T\d{2}(.*)$/.exec(key);
+  if (!match) return false;
+  if (listing) return match[5] === "";
+  return match[4] ? /^\d{2}@[\d._-]+@[A-Z\d_]+\.h5$/.test(match[5])
+    : /^\d{2}@0@DBZH\.h5$/.test(match[5]);
+}
+
 /// Handle one `/proxy/{host}/{path}` request. `fetchInit(host, search, range, path)` adds platform
 /// cache hints; `extraHeaders(host, search, path)` adds headers to the response we send back.
 export async function handleProxy(request, { fetchInit = () => ({}), extraHeaders = () => ({}), timeoutMs = UPSTREAM_TIMEOUT_MS } = {}) {
@@ -256,6 +269,9 @@ export async function handleProxy(request, { fetchInit = () => ({}), extraHeader
   if (range === false) return refused("invalid model byte range");
 
   const path = `/${rest.slice(slash + 1)}`;
+  if (host === "s3.r1.cloud.eumetsat.int" && !operaRequest(path, url.search)) {
+    return refused("unsupported OPERA request");
+  }
   const lookupPath = host === "geocoding.geo.census.gov" ? "/geocoder/locations/onelineaddress"
     : host === "nominatim.openstreetmap.org" ? "/search" : null;
   if (lookupPath && path !== lookupPath) return refused("unsupported address lookup path");

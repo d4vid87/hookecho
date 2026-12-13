@@ -17,6 +17,8 @@ use wxdata::{
     overlay::{FeatureKind, GeoFeature},
 };
 
+pub(super) mod time_marks;
+
 #[path = "storm_track_tools.rs"]
 mod storm_track_tools;
 use storm_track_tools::{projected_track, TrackDetails, TrackTool};

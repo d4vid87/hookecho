@@ -124,7 +124,7 @@ pub fn expand(text: &str) -> String {
 /// US states plus the territories NWS issues for, and the Canadian provinces ECCC does. A code
 /// that is not here is not a region, and the whole area string is then passed through untouched —
 /// MeteoAlarm sends `"Bayern"`, and a marine zone sends prose.
-const REGIONS: &[(&str, &str)] = &[
+pub(crate) const US_REGIONS: &[(&str, &str)] = &[
     ("AL", "Alabama"),
     ("AK", "Alaska"),
     ("AZ", "Arizona"),
@@ -181,6 +181,9 @@ const REGIONS: &[(&str, &str)] = &[
     ("GU", "Guam"),
     ("AS", "American Samoa"),
     ("MP", "the Northern Mariana Islands"),
+];
+
+const CA_REGIONS: &[(&str, &str)] = &[
     ("AB", "Alberta"),
     ("BC", "British Columbia"),
     ("MB", "Manitoba"),
@@ -232,7 +235,7 @@ pub fn spoken_area(area: &str) -> String {
         let Some((name, code)) = part.rsplit_once(", ") else {
             return expand(area);
         };
-        let Some((_, region)) = REGIONS.iter().find(|(c, _)| *c == code.trim()) else {
+        let Some((_, region)) = US_REGIONS.iter().chain(CA_REGIONS).find(|(c, _)| *c == code.trim()) else {
             return expand(area);
         };
         let name = name.trim();
