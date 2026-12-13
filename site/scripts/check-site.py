@@ -56,7 +56,7 @@ for filename, page in pages.items():
     if filename.startswith("directions/"):
         continue
     if filename == "index.html":
-        assert page.design == "nocturne", "Homepage must use Nocturne"
+        assert page.design == "stormfront", "Homepage must use the approved Stormfront design"
         assert "noindex" not in getattr(page, "robots", ""), "Homepage must be indexable"
         assert not any(href.startswith("/designs/") for href in page.links), "Remove preview navigation from homepage"
         assert "/docs/storm-analysis/" in page.links, "Missing analysis navigation"
