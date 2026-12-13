@@ -55,11 +55,16 @@ for filename, page in pages.items():
     # The five original studies remain a separate comparison archive.
     if filename.startswith("directions/"):
         continue
-    if filename == "index.html":
-        assert page.design == "stormfront", "Homepage must use the approved Stormfront design"
-        assert "noindex" not in getattr(page, "robots", ""), "Homepage must be indexable"
-        assert not any(href.startswith("/designs/") for href in page.links), "Remove preview navigation from homepage"
-        assert "/docs/storm-analysis/" in page.links, "Missing analysis navigation"
+    if filename in {"index.html", "download/index.html"}:
+        assert page.design == "stormfront", f"Missing Stormfront design: {filename}"
+        assert "noindex" not in getattr(page, "robots", ""), f"Stormfront page must be indexable: {filename}"
+        assert not any(href.startswith("/designs/") for href in page.links), f"Preview navigation on {filename}"
+        assert "/docs/storm-analysis/" in page.links, f"Missing analysis navigation: {filename}"
+        if filename == "download/index.html":
+            links = {href.removeprefix("/download-file/") for href in page.links if href.startswith("/download-file/")}
+            assert links == download_files, "Download page must offer all supported packages"
+            assert {"p-windows", "p-linux", "p-mac", "p-android"} <= page.ids, "Missing platform deep links"
+            assert "https://app.hookecho.io/" in page.links, "Missing direct link to live radar"
     elif not filename.startswith("designs/"):
         assert "site-signal" in page.classes, f"Missing Signal design: {filename}"
         assert page.palette == "carbon", f"Missing default Carbon palette: {filename}"
@@ -101,7 +106,7 @@ for filename, page in pages.items():
         assert (dist / unquote(url.path).lstrip("/")).is_file(), f"Missing media on {filename}: {source}"
 
 for css in dist.rglob("*.css"):
-    for source in re.findall(r'url\(["\']?(/(?:shots|showcase)/[^)"\']+)', css.read_text()):
+    for source in re.findall(r'url\(["\']?(/(?:shots|showcase|stormfront)/[^)"\']+)', css.read_text()):
         assert (dist / unquote(urlsplit(source).path).lstrip("/")).is_file(), f"Missing background media in {css.name}: {source}"
 
 assert any(src.startswith("https://app.hookecho.io/?embed#goto=") for src in pages["index.html"].frames), "Homepage must embed the actual HookEcho radar"
