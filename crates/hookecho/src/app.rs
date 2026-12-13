@@ -169,12 +169,6 @@ impl FreezingLevelCache {
     }
 }
 
-fn radar_payload_budget(settings: &Settings) -> usize {
-    if cfg!(target_os = "android") { 96 * 1024 * 1024 }
-    else if cfg!(target_arch = "wasm32") { settings.web_radar_memory_mib.clamp(192, 768) * 1024 * 1024 }
-    else { NATIVE_RADAR_PAYLOAD_BUDGET }
-}
-
 fn build_xsection_for_points(
     volume: Option<&mut Volume>, points: &[[f64; 2]], moment: Moment,
 ) -> Option<wxdata::xsection::CrossSection> {
@@ -3426,25 +3420,6 @@ struct ReplayPlacefiles {
 
 use crate::imports::stored_gis;
 
-/// A background fetch result routed back to a specific view.
-/// Loop frames a phone keeps decoded at once. Each volume is tens of MB; a longer loop than this
-/// pushes the process into the range Android kills.
-#[cfg(target_os = "android")]
-const ANDROID_LOOP_WINDOW: usize = 6;
-#[cfg(not(target_os = "android"))]
-const ANDROID_LOOP_WINDOW: usize = 6;
-
-/// Frame downloads allowed in flight at once, on top of the head poll and the frame being shown.
-///
-/// A phone (or a browser tab) on a cell radio gets nothing from a deeper queue: the frames arrive
-/// in the same total time and each one lands later than it would have with a queue behind it.
-const MAX_PREFETCH_INFLIGHT: usize = if cfg!(target_os = "android") || cfg!(target_arch = "wasm32")
-{
-    2
-} else {
-    4
-};
-
 /// Scrubbing loads neighboring scans on either side, nearest first.
 const SCRUB_PREFETCH_OFFSETS: &[isize] = &[1, -1, 2, -2];
 
@@ -3466,6 +3441,52 @@ const WEB_LOOP_WINDOW: usize = 250;
 /// The separate encoded-payload budget still evicts large scans before this count is reached.
 pub const NATIVE_LOOP_WINDOW: usize = 250;
 pub const NATIVE_SCAN_CACHE_CAPACITY: usize = NATIVE_LOOP_WINDOW + 2;
+
+/// Session limits only. The user's saved loop length and web budget travel between devices.
+struct RadarLimits {
+    payload_bytes: usize,
+    binned_bytes_per_pane: usize,
+    live_frames: usize,
+    cache_scans: usize,
+    /// Background downloads in addition to the live head and the selected frame.
+    prefetch: usize,
+}
+
+impl RadarLimits {
+    #[cfg(target_arch = "wasm32")]
+    fn current(settings: &Settings) -> Self {
+        Self::web(settings.web_radar_memory_mib, crate::family_hub())
+    }
+
+    #[cfg(any(target_arch = "wasm32", test))]
+    fn web(saved_mib: usize, family_hub: bool) -> Self {
+        // Gate bytes exclude the worker's decode scratch, GPU textures and per-pane sweeps.
+        // Bound small Level III loops by count as well as large Level II volumes by bytes.
+        let live_frames = if family_hub { 4 } else { WEB_LOOP_WINDOW };
+        Self {
+            payload_bytes: (if family_hub { 128 } else { saved_mib.clamp(192, 768) }) * 1024 * 1024,
+            binned_bytes_per_pane: (if family_hub { 16 } else { 32 }) * 1024 * 1024,
+            live_frames,
+            cache_scans: live_frames + 4,
+            prefetch: if family_hub { 1 } else { 2 },
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn current(_: &Settings) -> Self {
+        if cfg!(target_os = "android") {
+            Self { payload_bytes: 96 * 1024 * 1024, binned_bytes_per_pane: 16 * 1024 * 1024,
+                live_frames: 6, cache_scans: 6 + 2, prefetch: 2 }
+        } else {
+            Self { payload_bytes: NATIVE_RADAR_PAYLOAD_BUDGET, binned_bytes_per_pane: 64 * 1024 * 1024,
+                live_frames: NATIVE_LOOP_WINDOW, cache_scans: NATIVE_SCAN_CACHE_CAPACITY, prefetch: 4 }
+        }
+    }
+
+    fn live_window(&self, scan_bytes: usize) -> usize {
+        web_loop_window_for_bytes(scan_bytes, self.payload_bytes).min(self.live_frames)
+    }
+}
 
 fn web_loop_window_for_bytes(scan_bytes: usize, budget: usize) -> usize {
     // Let the initial listing cover the default loop before the first measured scan.
@@ -5893,19 +5914,8 @@ impl HookEchoApp {
         }
         // Sample terrain at the resolution this user packs at, so a hi-res pack is actually read.
         crate::elevation::set_hires(settings.pack_hires_dem);
-        // A decoded volume is tens of MB, so the phone's cache is sized to the loop window it can
-        // actually afford (see ANDROID_LOOP_WINDOW) plus the head and the frame in flight —
-        // enough that a loop stops re-downloading itself on every wrap, without the ~900 MB RSS
-        // that holding a full desktop-sized window cost.
-        // The browser reserves room for its adaptive loop ceiling plus displayed/in-flight scans;
-        // the separate payload budget limits encoded gates, though total 32-bit heap use is higher.
-        let scan_cache_cap = if cfg!(target_os = "android") {
-            ANDROID_LOOP_WINDOW + 2
-        } else if cfg!(target_arch = "wasm32") {
-            WEB_LOOP_WINDOW + 4
-        } else {
-            NATIVE_SCAN_CACHE_CAPACITY
-        };
+        // Retain the live loop plus room for displayed and in-flight scans.
+        let scan_cache_cap = RadarLimits::current(&settings).cache_scans;
         // The alert overlay from the last run, minus anything that has expired since. Also seeds
         // the known-warning ids, so a restart during an event doesn't re-banner and re-speak
         // every warning already on the map.
@@ -15044,23 +15054,21 @@ impl HookEchoApp {
     /// scans vary substantially by site/VCP; a fixed four-frame ceiling wastes the existing
     /// memory budget on small volumes, while a fixed larger ceiling can thrash on large ones.
     pub(crate) fn live_loop_limit(&mut self, idx: usize) -> usize {
-        let max = if cfg!(target_os = "android") { ANDROID_LOOP_WINDOW }
-            else if cfg!(target_arch = "wasm32") { WEB_LOOP_WINDOW } else { NATIVE_LOOP_WINDOW };
-        let Some(pane) = self.views.get(idx) else { return max; };
+        let limits = RadarLimits::current(&self.settings);
+        let Some(pane) = self.views.get(idx) else { return limits.live_frames; };
         let bytes = pane.largest_loop_scan.max(pane.volume.as_ref().filter(|_| pane.retained_station.is_none())
             .map_or(0, |volume| self.radar_memory.scan_bytes(&volume.scan)));
-        if bytes == 0 && !cfg!(target_arch = "wasm32") { return max; }
-        web_loop_window_for_bytes(bytes, radar_payload_budget(&self.settings)).min(max)
+        if bytes == 0 && !cfg!(target_arch = "wasm32") { return limits.live_frames; }
+        limits.live_window(bytes)
     }
 
     fn trim_radar_memory(&mut self) {
         let mut bytes = self.radar_memory.bytes(self.scan_cache.iter().map(|(_, scan)| scan)
             .chain(self.views.iter().flat_map(|view| view.retained_scans())));
         self.radar_memory_highwater = self.radar_memory_highwater.max(bytes);
-        let cap = radar_payload_budget(&self.settings);
-        let binned_cap = if cfg!(target_os = "android") { 16 * 1024 * 1024 }
-            else if cfg!(target_arch = "wasm32") { 32 * 1024 * 1024 } else { 64 * 1024 * 1024 };
-        for view in &mut self.views { view.trim_binned_memory(binned_cap); }
+        let limits = RadarLimits::current(&self.settings);
+        let cap = limits.payload_bytes;
+        for view in &mut self.views { view.trim_binned_memory(limits.binned_bytes_per_pane); }
         if bytes <= cap { return; }
         while bytes > cap {
             let victim = self.scan_cache.iter().rev().find(|(_, scan)| Arc::strong_count(scan) == 1).map(|(key, _)| key.clone());
@@ -16350,7 +16358,7 @@ impl HookEchoApp {
             && (wxdata::sites::is_nexrad(&site) || wxdata::tdwr::is_tdwr(&site))) {
             return;
         }
-        if prefetch_slots(&mut book(&self.prefetching), Instant::now()) >= MAX_PREFETCH_INFLIGHT {
+        if prefetch_slots(&mut book(&self.prefetching), Instant::now()) >= RadarLimits::current(&self.settings).prefetch {
             return;
         }
         let wanted: Vec<Identifier> = if tl.starting_live_loop {
@@ -16377,7 +16385,7 @@ impl HookEchoApp {
         let name = id.name().to_string();
         let mut jobs = book(&self.prefetching);
         let now = Instant::now();
-        if prefetch_slots(&mut jobs, now) >= MAX_PREFETCH_INFLIGHT { return false; }
+        if prefetch_slots(&mut jobs, now) >= RadarLimits::current(&self.settings).prefetch { return false; }
         if name.ends_with("_LIVE") || self.scan_cache.get(&name).is_some() || self.views[idx].has_decoded_frame(&name)
             || jobs.contains_key(&name) || self.views.iter().any(|pane| {
                 pane.frame_request.pending_name() == Some(name.as_str()) || pane.frame_retry.as_ref()
@@ -16455,7 +16463,7 @@ impl HookEchoApp {
         if self.gesture_live || self.views[idx].volume.is_none() || self.views[idx].retained_station.is_some() {
             return;
         }
-        if prefetch_slots(&mut book(&self.prefetching), Instant::now()) >= MAX_PREFETCH_INFLIGHT {
+        if prefetch_slots(&mut book(&self.prefetching), Instant::now()) >= RadarLimits::current(&self.settings).prefetch {
             return;
         }
         let Some(site) = self.views[idx].site.clone() else {
@@ -23682,6 +23690,7 @@ impl HookEchoApp {
             .map(|(name, value)| (name.to_string(), value.into()))
             .collect();
         let encoded_scan_bytes = self.radar_memory.bytes(self.scan_cache.iter().map(|(_, scan)| scan).chain(self.views.iter().flat_map(|view| view.retained_scans())));
+        let radar_budget = RadarLimits::current(&self.settings).payload_bytes;
         let (gpu_bytes, shadow_bytes) = crate::gpu_metrics::memory();
         let pane_metrics: Vec<_> = self.views.iter().enumerate().map(|(idx, view)| serde_json::json!({
             "pane":idx, "binned_bytes":view.binned_cache_bytes(),
@@ -23722,10 +23731,10 @@ impl HookEchoApp {
             "radar_pipeline_scope": "UTC compares systems; monotonic_ms compares local stages. Join upload/paint by token and pane. Paint records draw commands; actual compositor presentation, first byte and upstream publication are unavailable unless explicitly recorded. Overlapping durations must not be summed.",
             "render_metrics": {
                 "map_gpu_timestamps_supported":crate::gpu_metrics::supported(), "nominal_gpu_bytes":gpu_bytes, "cpu_upload_shadow_bytes":shadow_bytes, "encoded_scan_payload_bytes":encoded_scan_bytes, "panes":pane_metrics,
-                "radar_payload_budget_bytes":radar_payload_budget(&self.settings),
+                "radar_payload_budget_bytes":radar_budget,
                 "radar_payload_highwater_bytes":self.radar_memory_highwater,
                 "radar_cache_evictions":self.radar_cache_evictions,
-                "radar_payload_over_budget":encoded_scan_bytes > radar_payload_budget(&self.settings),
+                "radar_payload_over_budget":encoded_scan_bytes > radar_budget,
                 "visual_quality_degraded":crate::ui::motion::degraded(),
                 "adaptive_quality_reduced":self.adaptive.reduced,
                 "ui_cpu_p95_ms":self.adaptive.p95_ms(),
@@ -29986,6 +29995,23 @@ mod tests {
         assert_eq!(super::web_loop_window_for_bytes(mib / 2, budget), 250);
         assert_eq!(super::web_loop_window_for_bytes(30 * mib, budget), 4);
         assert_eq!(super::web_loop_window_for_bytes(64 * mib, budget), 1);
+    }
+
+    #[test]
+    fn family_hub_bounds_the_live_window_even_with_a_large_saved_browser_budget() {
+        let mib = 1024 * 1024;
+        let hub = super::RadarLimits::web(768, true);
+        assert_eq!(hub.live_window(0), 4, "bound the first listing before measuring a scan");
+        assert_eq!(hub.live_window(mib / 2), 4, "small Level III frames still have a count limit");
+        assert_eq!(hub.live_window(30 * mib), 2, "leave room for the live head and a scan in flight");
+        assert_eq!(hub.live_window(64 * mib), 1, "a large volume can still be displayed");
+        assert!(hub.cache_scans >= hub.live_window(0) + 2);
+        assert_eq!(hub.prefetch, 1);
+
+        let browser = super::RadarLimits::web(768, false);
+        assert_eq!(browser.live_window(30 * mib), 23);
+        assert_eq!(browser.live_window(mib / 2), 250);
+        assert_eq!(browser.prefetch, 2);
     }
 
     #[test]

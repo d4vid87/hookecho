@@ -9,7 +9,7 @@
 // ponytail: no test framework, no screenshot diffing — this answers one question, "does it
 // boot", and the golden-image test already covers what the pipeline draws.
 import puppeteer from "puppeteer";
-import { checkFamilyHub } from "./family-hub.mjs";
+import { checkExplicitLite, checkEmbeddedRadar } from "./family-hub.mjs";
 
 const args = process.argv.slice(2);
 // Only meaningful against a deployed origin, where `/proxy/` is real and volumes actually arrive.
@@ -50,7 +50,7 @@ async function emulateFamilyHub(page) {
       value: { request: async (type) => {
         if (type !== "screen") throw new Error(`Unexpected wake lock: ${type}`);
         globalThis.__testWakeRequests++;
-        return { addEventListener: (event, callback) => { if (event === "release") release = callback; } };
+        return { release: async () => release?.(), addEventListener: (event, callback) => { if (event === "release") release = callback; } };
       } },
     });
     globalThis.__testReleaseWakeLock = () => release?.();
@@ -61,19 +61,20 @@ async function emulateFamilyHub(page) {
 }
 const target = new URL(url);
 if (familyHub) {
-  const lite = await browser.newPage();
-  lite.on("pageerror", e => errors.push(`Family Hub Lite: ${e.message}`));
+  const host = await browser.newPage();
+  host.on("pageerror", e => errors.push(`Family Hub: ${e.message}`));
   try {
-    await emulateFamilyHub(lite);
-    await checkFamilyHub(lite, url);
+    await emulateFamilyHub(host);
+    await checkExplicitLite(host, url);
+    await checkEmbeddedRadar(host, url);
   } catch (e) {
-    errors.push(`Family Hub Lite: ${e.message}`);
+    errors.push(`Family Hub: ${e.message}`);
   } finally {
-    await lite.close();
+    await host.close();
   }
-  // Keep the existing full WebGL2 and wake-lock checks on the explicit opt-in.
+  // A fridge must get the full engine on the normal public URL, with no opt-in.
   await emulateFamilyHub(page);
-  target.searchParams.set("full", "1");
+  await page.setViewport({ width: 1080, height: 1840, hasTouch: true });
 }
 if (webgl) {
   // Exercise the fallback used by browsers without WebGPU, including uniform alignment rules.
@@ -143,14 +144,23 @@ try {
     errors.push(`Family Hub did not select WebGL2: ${gpuBackend || "no GPU log"}`);
   }
   if (familyHub) {
+    if (new URL(page.url()).pathname !== "/" || !await page.evaluate(() => window.hookechoFamilyHub)) {
+      errors.push("Family Hub did not start the full radar by default");
+    }
     const firstWakeRequest = await page.evaluate(() => globalThis.__testWakeRequests);
     if (firstWakeRequest !== 1) errors.push(`Family Hub wake lock requests at boot: ${firstWakeRequest}`);
+    await page.evaluate(() => globalThis.__testReleaseWakeLock());
+    // A lost lock must recover even if the display is unattended and visibility never changes.
+    await page.waitForFunction(() => globalThis.__testWakeRequests === 2 &&
+      document.documentElement.dataset.screenWake === "held", { timeout: 8000 });
     await page.evaluate(() => {
       globalThis.__testReleaseWakeLock();
       document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
     });
-    const resumedWakeRequests = await page.evaluate(() => globalThis.__testWakeRequests);
-    if (resumedWakeRequests !== 2) errors.push(`Family Hub wake lock requests after resume: ${resumedWakeRequests}`);
+    const resumed = await page.evaluate(() => globalThis.__testWakeRequests);
+    if (resumed !== 3) errors.push(`Family Hub wake lock requests after resume: ${resumed}`);
+    console.log("Family Hub opened full WebGL radar and recovered the screen lock");
   }
 
   if (expectLoop) {

@@ -315,6 +315,21 @@ pub fn project_goes_abi(bytes: Vec<u8>) -> Result<Vec<u8>, wasm_bindgen::JsValue
     wxdata::abi::project_worker(bytes).map_err(|e| e.to_string().into())
 }
 
+/// The shell selects the device profile before startup. Read it once so the graphics
+/// backend and radar caches agree, including when testing the profile on another browser.
+#[cfg(target_arch = "wasm32")]
+fn family_hub() -> bool {
+    static FAMILY_HUB: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FAMILY_HUB.get_or_init(|| {
+        js_sys::Reflect::get(&js_sys::global(), &"hookechoFamilyHub".into())
+            .ok()
+            .and_then(|flag| flag.as_bool())
+            .unwrap_or_else(|| web_sys::window()
+                .and_then(|w| w.navigator().user_agent().ok())
+                .is_some_and(|ua| ua.to_ascii_lowercase().contains("family hub")))
+    })
+}
+
 /// Web entry point, called from `web/index.html` with the id of a `<canvas>`.
 ///
 /// Same `HookEchoApp` as every other platform — eframe's `WebRunner` takes the identical creation
@@ -345,10 +360,8 @@ pub async fn start(canvas_id: String) -> Result<(), wasm_bindgen::JsValue> {
     let mut web_options = eframe::WebOptions::default();
     // Family Hub is a separate embedded GPU target. Prefer the full app's existing WebGL2
     // backend there while avoiding the browser WebGPU path reported as a render failure.
-    if web_sys::window()
-        .and_then(|w| w.navigator().user_agent().ok())
-        .is_some_and(|ua| ua.contains("Family Hub"))
-    {
+    if family_hub() {
+        web_options.max_fps = Some(30);
         if let egui_wgpu::WgpuSetup::CreateNew(setup) = &mut web_options.wgpu_options.wgpu_setup {
             setup.instance_descriptor.backends = wgpu::Backends::GL;
             setup.power_preference = wgpu::PowerPreference::LowPower;

@@ -70,21 +70,21 @@ Then check these flows on the phone:
 
 ## Samsung Family Hub
 
-On the actual refrigerator browser, record the full model and browser version:
-
-- With the previous viewer installed, visit `app.hookecho.io` and confirm it opens
-  `/lite/`. Repeat in a fresh tab and check the embedded radar on `hookecho.io`.
-  Confirm no full radar WASM or decode worker downloads during the update.
-- Run the three-scan loop for 30 minutes. Switch stations, zoom, change between
-  reflectivity and velocity, then reload and confirm the selected station.
-- Check that an archive link offers a choice before loading the full app.
-  On devices that support it, test the full viewer separately at `/?full=1`,
-  including National Overview, four-pane Analysis and the SPC day picker.
-- Interrupt and restore Wi-Fi. Verify recovery and check station and scan times.
-- Leave the app visible past the appliance's normal sleep interval. Verify the
-  screen remains awake where the browser/appliance permits it. Record any device
-  setting needed; a mocked wake-lock API is not evidence that the appliance stays on.
-- Save photos of the running UI and any startup/render error. Test reload and Retry.
+- Record model, software version, browser user agent and test date. Include
+  RF27CG5900SRAA and RF90F29EECRAA when hardware is available.
+- Open the root app URL, a station link and the live radar embedded in
+  `hookecho.io`. Confirm all open the full WebGL 2 viewer. Expand the embed
+  and check the map still accepts touch input. Test `/?hub=1` on a generic UA.
+- Leave live radar running for 30 minutes. Check up to four live frames,
+  station changes, velocity, an archive link, National Overview, four-pane
+  Analysis and the SPC day picker. Interrupt and restore Wi-Fi.
+- Check that an idle decoder releases memory and resumes on the next scan.
+  Open History when only one scan fits. Confirm the saved loop is unchanged.
+- Leave the tab visible beyond the configured display timeout. Check that
+  the screen stays on, wake lock loss recovers without input, and switching
+  away and back reacquires the lock. Record any firmware limit. Browser
+  emulation cannot verify physical screen power.
+- Check that a direct `/lite/` bookmark still opens the optional Lite viewer.
 
 ## Release decision
 

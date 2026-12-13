@@ -17,16 +17,25 @@ order: 8
 For an old event, not every radar, product or time is available. CC and ZDR are
 not present in volumes recorded before that radar's dual-polarization upgrade.
 
-## Samsung Family Hub shows “Renderer process has crashed”
+## Samsung Family Hub radar and screen timeout
 
-Close the crashed tab and open [HookEcho Lite](https://app.hookecho.io/lite/)
-in a fresh tab. Bookmark the page after choosing your radar station.
+Open [full radar for Family Hub](https://app.hookecho.io/?hub=1) in the
+fridge browser and bookmark it. This link also works if the browser does
+not identify itself as a Family Hub. Close old radar tabs first.
 
-Browsers that identify themselves as Family Hub open Lite automatically.
-The loop uses up to three scans and needs an internet connection. You can
-switch stations, zoom, and choose reflectivity or velocity. For archived scans
-and advanced views, open the link on a phone or computer. The
-[full viewer](https://app.hookecho.io/?full=1) may crash on the fridge.
+The full viewer uses WebGL 2, keeps up to four live scans in memory, and
+limits rendering to 30 frames per second on Family Hub. The playback
+window may shrink for large scans. Your saved playback settings stay intact.
+
+Leave the radar tab visible. HookEcho requests a screen wake lock and
+tries again if the browser releases it. If the browser declines, tap the
+radar to retry. Under the fridge’s **Settings → Display**, choose the
+longest available delay before the cover screen starts. The browser and
+the fridge can still turn the screen off.
+
+If the renderer crashes again, try one fresh tab and check for a Samsung
+software update. [Lite](https://app.hookecho.io/lite/) is optional if
+your browser does not support WebGL 2.
 
 ## The browser app is blank or slow
 

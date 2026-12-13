@@ -10,13 +10,27 @@
 
 /// Build the bridge. `spawnWorker()` returns a fresh worker (already sent its boot message);
 /// returning null means there are no workers here at all and every job should decode inline.
-export function makeBridge({ spawnWorker, maxRespawns = 3, log = console.warn, clock = performance }) {
+/// Positive idleMs starts workers on demand and releases their wasm heap between bursts.
+export function makeBridge({ spawnWorker, maxRespawns = 3, idleMs = 0, log = console.warn, clock = performance }) {
   const pending = new Map();
   const timings = [];
   let worker = null;
   let nextId = 1;
   const queued = [];
   let active = null;
+  // Dormant workers can restart. Failed spawns and exhausted crash budgets stay offline.
+  let dormant = idleMs > 0;
+  let idleTimer = null;
+  const cancelIdle = () => {
+    if (idleTimer !== null) clearTimeout(idleTimer);
+    idleTimer = null;
+  };
+  const detach = () => {
+    cancelIdle();
+    const attached = worker;
+    worker = null;
+    attached?.terminate();
+  };
   const finish = (id, status, workerTiming) => {
     const entry = pending.get(id);
     if (!entry) return null;
@@ -38,7 +52,21 @@ export function makeBridge({ spawnWorker, maxRespawns = 3, log = console.warn, c
     return entry;
   };
   const dispatch = () => {
-    if (active !== null || !worker || !queued.length) return;
+    if (active !== null || !worker) return;
+    if (!queued.length) {
+      if (idleMs > 0 && idleTimer === null) {
+        const timer = setTimeout(() => {
+          if (idleTimer !== timer) return;
+          idleTimer = null;
+          if (active !== null || queued.length) return;
+          detach();
+          dormant = true;
+        }, idleMs);
+        idleTimer = timer;
+      }
+      return;
+    }
+    cancelIdle();
     // Keep radar work ahead of queued map refinement. Never interrupt an executing decode.
     const urgent = queued.findIndex(job => job.op === "bin" || job.op === "assemble");
     const radar = queued.findIndex(job => job.op !== "vector" && job.op !== "import");
@@ -55,8 +83,7 @@ export function makeBridge({ spawnWorker, maxRespawns = 3, log = console.warn, c
   // volume has a fresh heap and every reason to succeed, and a session that decodes inline from
   // then on is a session of multi-second freezes. Rebuild, up to a limit.
   const retire = (why) => {
-    if (worker) worker.terminate();
-    worker = null;
+    detach();
     // Only the active buffer was transferred. Queued peers can use the replacement heap.
     const entry = finish(active, "worker unavailable");
     if (entry) {
@@ -65,6 +92,10 @@ export function makeBridge({ spawnWorker, maxRespawns = 3, log = console.warn, c
     active = null;
     if (++respawns <= maxRespawns) {
       log(`decode worker restarting (${respawns}/${maxRespawns}):`, why);
+      if (idleMs > 0 && !queued.length) {
+        dormant = true;
+        return;
+      }
       attach();
     } else {
       log("decode worker retired:", why);
@@ -78,6 +109,7 @@ export function makeBridge({ spawnWorker, maxRespawns = 3, log = console.warn, c
   };
 
   const attach = () => {
+    dormant = false;
     try {
       worker = spawnWorker();
     } catch (e) {
@@ -108,11 +140,12 @@ export function makeBridge({ spawnWorker, maxRespawns = 3, log = console.warn, c
     };
   };
 
-  attach();
+  if (!dormant) attach();
 
   // What wasm_worker.rs looks up as `globalThis.__decodeVolume`. `op` names the export the worker
   // should call. Only "worker unavailable" requests inline fallback; bad input stays an error.
   const bridge = (bytes, op, context = null) => {
+    if (dormant) attach();
     if (!worker) return Promise.reject(new Error("worker unavailable"));
     const id = nextId++;
     const promise = new Promise((resolve, reject) => {

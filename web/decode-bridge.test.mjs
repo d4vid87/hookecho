@@ -48,9 +48,10 @@ function stubWorker(replies) {
   return w;
 }
 
-function harness(scripts) {
+function harness(scripts, options = {}) {
   const spawned = [];
   const bridge = makeBridge({
+    ...options,
     spawnWorker: () => {
       const w = stubWorker(scripts.shift() ?? []);
       spawned.push(w);
@@ -60,6 +61,82 @@ function harness(scripts) {
   });
   return { bridge, spawned };
 }
+
+test("the default bridge starts eagerly and keeps its worker", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { bridge, spawned } = harness([]);
+  assert.equal(spawned.length, 1);
+  await bridge(new Uint8Array([1]), "decode");
+  t.mock.timers.tick(60_000);
+  assert.equal(spawned[0].terminated, false);
+});
+
+test("idle teardown waits for the last job and starts a fresh worker on demand", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { bridge, spawned } = harness([], { idleMs: 100, maxRespawns: 0 });
+  assert.equal(spawned.length, 0);
+  await bridge(new Uint8Array([1]), "decode");
+  t.mock.timers.tick(90);
+  const next = bridge(new Uint8Array([2]), "assemble");
+  const queued = bridge(new Uint8Array([3]), "bin");
+  t.mock.timers.tick(200); // Replies are microtasks. Neither job has finished yet.
+  assert.equal(spawned[0].terminated, false);
+  await Promise.all([next, queued]);
+  t.mock.timers.tick(99);
+  assert.equal(spawned[0].terminated, false);
+  t.mock.timers.tick(1);
+  assert.equal(spawned[0].terminated, true);
+  assert.equal(spawned.length, 1);
+  const fresh = bridge(new Uint8Array([4]), "vector");
+  spawned[0].onerror({ message: "late error" });
+  await fresh;
+  assert.equal(spawned.length, 2);
+  assert.equal(spawned[1].jobs[0].id, 4);
+  t.mock.timers.tick(100);
+  assert.equal(spawned[1].terminated, true);
+});
+
+test("a cancelled active decode still owns its worker until the reply", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { bridge, spawned } = harness([], { idleMs: 100 });
+  const job = bridge(new Uint8Array([1]), "decode");
+  const cancelled = assert.rejects(job, /decode cancelled/);
+  job.cancel();
+  t.mock.timers.tick(200);
+  assert.equal(spawned[0].terminated, false);
+  await cancelled;
+  t.mock.timers.tick(100);
+  assert.equal(spawned[0].terminated, true);
+});
+
+test("idle release neither spends nor resets the crash budget", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const trap = { err: "unreachable", fatal: true };
+  const { bridge, spawned } = harness([[], [trap], [], [trap]], { idleMs: 100, maxRespawns: 1 });
+  await bridge(new Uint8Array([1]), "decode");
+  t.mock.timers.tick(100);
+  const broken = assert.rejects(bridge(new Uint8Array([2]), "decode"), /unreachable/);
+  const peer = bridge(new Uint8Array([3]), "vector");
+  await Promise.all([broken, peer]);
+  t.mock.timers.tick(100);
+  await assert.rejects(bridge(new Uint8Array([4]), "decode"), /unreachable/);
+  await assert.rejects(bridge(new Uint8Array([5]), "decode"), /worker unavailable/);
+  assert.equal(spawned.length, 4);
+});
+
+test("an idle worker error cancels its timer and delays replacement until the next job", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { bridge, spawned } = harness([], { idleMs: 100 });
+  await bridge(new Uint8Array([1]), "decode");
+  t.mock.timers.tick(90);
+  spawned[0].onerror({ message: "crashed" });
+  assert.equal(spawned.length, 1);
+  await bridge(new Uint8Array([2]), "decode");
+  t.mock.timers.tick(10);
+  assert.equal(spawned[1].terminated, false);
+  t.mock.timers.tick(90);
+  assert.equal(spawned[1].terminated, true);
+});
 
 test("a job carries its op and transfers its buffer", async () => {
   const { bridge, spawned } = harness([[{ ok: new Uint8Array([7, 8]).buffer }]]);

@@ -53,12 +53,11 @@ done
 # Optional on purpose: a dev running this on a laptop without binaryen still gets a working bundle,
 # just a fatter one. CI installs binaryen, so the deployed bundle is always optimized.
 #
-# `-all`: rustc emits bulk-memory, sign-ext and friends by default now, and wasm-opt's validator
-# rejects the input outright unless those proposals are enabled. It never *introduces* a feature
-# the input didn't already use, so this is "accept what rustc produced", not "target the bleeding
-# edge" — the smoke test is what proves the result still runs.
+# Respect the target features emitted by rustc and wasm-bindgen. Enabling every
+# Binaryen feature let the optimizer introduce WebAssembly GC instructions that
+# Chromium 108 rejects before startup (unknown heap type -14).
 if command -v wasm-opt >/dev/null; then
-  wasm-opt -Os --converge -all "$wasm" -o "$wasm.opt"
+  wasm-opt -Os --converge "$wasm" -o "$wasm.opt"
   mv "$wasm.opt" "$wasm"
 else
   echo "warning: wasm-opt not found (install binaryen) — bundle is ~15% larger than a CI build" >&2

@@ -941,6 +941,17 @@ pub(super) struct HistoryActions {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[test]
+fn family_hub_history_opens_at_a_one_frame_limit_without_changing_the_saved_loop() {
+    let mut timeline = crate::timeline::Timeline::default();
+    let mut frames = 6;
+    let _ = egui::Context::default().run_ui(Default::default(), |ui| {
+        history_controls(ui, "KFWS", &mut timeline, &mut frames, &mut None, 1);
+    });
+    assert_eq!(frames, 6);
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[test]
 fn opening_history_preserves_saved_speeds_outside_the_slider_range() {
     let ctx = egui::Context::default();
     for speed in [0.5, 20.0] {
@@ -1224,11 +1235,16 @@ pub(super) fn history_controls(
         {
             t.loop_enabled = !t.loop_enabled;
         }
-        let loop_label = loop_minutes.map_or_else(
-            || format!("{} frames", (*loop_frames).clamp(2, max_loop)),
-            |minutes| format!("{minutes} min"),
-        );
+        let loop_label = match (*loop_minutes, max_loop) {
+            (_, 0 | 1) => "1 frame".to_owned(),
+            (Some(minutes), _) => format!("{minutes} min"),
+            (None, _) => format!("{} frames", (*loop_frames).clamp(2, max_loop)),
+        };
         let count = ui.menu_button(loop_label, |ui| {
+            if max_loop < 2 {
+                ui.weak("Only the latest live frame fits the current radar budget.");
+                return;
+            }
             ui.spacing_mut().interact_size.y = height;
             egui::ScrollArea::vertical().max_height(220.0).show_rows(ui, height, max_loop - 1, |ui, rows| {
                 for row in rows {
@@ -1360,6 +1376,11 @@ pub(super) fn ready_loop_span(
 
 #[cfg(target_arch = "wasm32")]
 pub(super) fn browser_radar_memory_controls(ui: &mut egui::Ui, memory_mib: &mut usize, max_loop: usize) {
+    if crate::family_hub() {
+        let mib = crate::app::RadarLimits::web(*memory_mib, true).payload_bytes / (1024 * 1024);
+        ui.label(format!("Family Hub radar memory · {mib} MiB"));
+        return;
+    }
     ui.label(egui::RichText::new("Browser radar memory").size(13.0));
     egui::Frame::new().fill(ui.visuals().extreme_bg_color).inner_margin(3).corner_radius(7).show(ui, |ui| {
         ui.spacing_mut().item_spacing.x = 3.0;
