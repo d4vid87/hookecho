@@ -6,8 +6,11 @@
 </p>
 
 <p align="center">
-  <a href="https://app.hookecho.io/"><strong>Open live radar</strong></a> &nbsp; · &nbsp;
-  <a href="https://app.hookecho.io/?tour"><strong>Take the guided tour</strong></a> &nbsp; · &nbsp;
+  <a href="https://app.hookecho.io/"><img src="docs/downloads/live-radar.svg" width="360" alt="Open live radar"></a>
+  <a href="https://app.hookecho.io/?tour"><img src="docs/downloads/guided-tour.svg" width="360" alt="Take the guided tour"></a>
+</p>
+
+<p align="center">
   <a href="#get-hookecho"><strong>Download</strong></a> &nbsp; · &nbsp;
   <a href="docs/README.md">Field guide</a> &nbsp; · &nbsp;
   <a href="CHANGELOG.md">What’s new</a>
