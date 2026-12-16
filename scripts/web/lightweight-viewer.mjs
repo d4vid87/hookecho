@@ -113,7 +113,7 @@ try {
           radarRequests.push(decodeURIComponent(url.href));
         }
       });
-      await fixtureRadar(page, {emptyOverlays: true, vector: true, loopFrames: true, outlooks: true,
+      await fixtureRadar(page, {emptyOverlays: true, vector: true, loopFrames: true, outlooks: true, forecast: true,
         // The canned listing cannot decode a current Level III scan. Hold it while the
         // test confirms the site handoff, before the feed recovery can pick a nearby site.
         networkState: {delayLevel3BaseListingMs: 2500},
@@ -190,6 +190,8 @@ try {
       };
       const views = ['Local radar', 'National Overview', 'Analysis mode'];
       const checkRadarToolbar = async ({archive = false, day = false} = {}) => {
+        // A station handoff can leave the last tool disabled for one pass.
+        await targetPoint(page, 'Quick map tools');
         await afterPaint();
         // Read all hit areas from one egui pass at the fixture's 1:1 scale.
         const targets = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);

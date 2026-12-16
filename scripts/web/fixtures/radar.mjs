@@ -69,6 +69,12 @@ export async function fixtureRadar(page, options = {}) {
    counts.spotterRequests.push(url.href);
    await request.respond(await options.spottersResponse(url)); return;
   }
+  // Forecast fixtures use Open-Meteo. Skip the live grid lookup on hosted
+  // previews too, so saved-place rows cannot resize when the network replies.
+  if((options.forecast || options.forecastResponse) && url.href.includes('api.weather.gov/points/')) {
+   await request.respond({status:200, contentType:'application/geo+json',
+    headers:{'Access-Control-Allow-Origin':'*'}, body:JSON.stringify({properties:{}})}); return;
+  }
   if(options.forecastResponse && url.href.includes('api.open-meteo.com')) {
    await request.respond(await options.forecastResponse(url)); return;
   }

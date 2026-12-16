@@ -2,6 +2,7 @@ import puppeteer from 'puppeteer';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {fixtureRadar} from './fixtures/radar.mjs';
+import {installUiTargets, targetPoint} from './fixtures/ui.mjs';
 
 const base = process.env.HOOKECHO_BASE_URL ?? 'http://127.0.0.1:8765/';
 const output = process.env.HOOKECHO_FORECAST_OUTPUT ?? 'outputs/forecast-recovery';
@@ -24,6 +25,7 @@ async function start(forecastResponse, markers = [], context = browser) {
   const page = await context.newPage();
   await page.setViewport({width: 1280, height: 900});
   await page.setBypassServiceWorker(true);
+  await installUiTargets(page);
   await fixtureRadar(page, {loopFrames: true, forecastResponse, vector: true, vectorResponse: async () => ({
     status: 200, contentType: 'application/json', body: JSON.stringify({tiles: [base + 'vector-fixture/{z}/{x}/{y}.pbf']}),
   })});
@@ -59,7 +61,13 @@ async function until(predicate) {
   for (let i = 0; i < 100; i++) { if (predicate()) return; await wait(100); }
   assert(predicate(), 'expected forecast request did not arrive');
 }
-async function captureRegion(page, clip, {fullPath, path} = {}) {
+async function captureTemperature(page, {fullPath, path} = {}) {
+  // Point forecasts open beside the click and can move as the card grows.
+  // Follow the Today tab and compare only the large temperature, excluding
+  // timestamps, the daily high and the moving radar behind the card.
+  await rendered(page);
+  const {x, y} = await targetPoint(page, 'Forecast Today');
+  const clip = {x: Math.round(x) - 50, y: Math.round(y) + 100, width: 110, height: 64};
   // A direct clipped capture can update the canvas viewport and move the forecast window.
   const screenshot = await page.screenshot({path: fullPath, encoding: 'base64'});
   const png = await page.evaluate(async (encoded, {x, y, width, height}) => {
@@ -93,14 +101,12 @@ try {
   await rendered(page); await page.mouse.click(500, 450, {delay: 60});
   await until(() => basicCount === 1 && modelCount === 3);
   await wait(1000);
-  const clip = {x: 535, y: 195, width: 110, height: 65};
-  const basicClip = {x: 535, y: 260, width: 110, height: 100};
-  const basic = await captureRegion(page, basicClip, {
+  const basic = await captureTemperature(page, {
     fullPath: `${output}/basic-full.png`,
     path: `${output}/basic-before-comparisons.png`,
   });
   releaseModels(); await wait(1500);
-  const enriched = await captureRegion(page, clip, {fullPath: `${output}/enriched-full.png`});
+  const enriched = await captureTemperature(page, {fullPath: `${output}/enriched-full.png`});
   const painted = await page.evaluate(async encoded => {
     const image = new Image(); image.src = 'data:image/png;base64,' + encoded; await image.decode();
     const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
@@ -111,6 +117,7 @@ try {
     return gold;
   }, Buffer.from(basic).toString('base64'));
   assert(painted > 200, 'basic forecast temperature must render while comparisons are pending');
+  assert.deepEqual(enriched, basic, 'comparisons must preserve the basic temperature');
   checks.push('Basic forecast renders while all three model comparisons are pending');
   other = true;
   await page.mouse.click(300, 450);
@@ -118,10 +125,10 @@ try {
   await wait(300);
   await page.mouse.click(500, 450); // Return to the cached first location while the other request waits.
   await wait(500);
-  const cached = await captureRegion(page, clip, {path: `${output}/cached-location.png`});
+  const cached = await captureTemperature(page, {path: `${output}/cached-location.png`});
   assert.deepEqual(cached, enriched);
   releaseOther(); await wait(1500);
-  assert.deepEqual(await captureRegion(page, clip, {path: `${output}/after-late-response.png`}), cached,
+  assert.deepEqual(await captureTemperature(page, {path: `${output}/after-late-response.png`}), cached,
     'a late result must not change the cached location forecast');
   assert.equal(basicCount, 2, 'returning to the cached point must not refetch it');
   assert.equal(modelCount, 3, 'an obsolete basic request must not launch comparisons');
