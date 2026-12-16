@@ -15,7 +15,12 @@
   <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-macos.zip"><img src="docs/downloads/macos.svg" width="360" alt="Download HookEcho for macOS (ZIP, Intel, Experimental)"></a>
 </p>
 
-[![Archived NEXRAD radar over Moore, Oklahoma. A red warning boundary crosses the curved hook of the storm south of Oklahoma City.](docs/shots/showcase/radar.webp)](https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z)
+<a href="https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/shots/showcase/radar.webp">
+    <img src="docs/shots/showcase/radar-loop.webp" width="100%" alt="Archived KTLX radar loop showing a storm moving across Moore, Oklahoma, on May 20, 2013. Red outlines mark tornado warnings.">
+  </picture>
+</a>
 
 <p align="center">
   <strong>Moore, Oklahoma</strong> &nbsp; · &nbsp; May 20, 2013 &nbsp; · &nbsp; KTLX Level II archive &nbsp; · &nbsp;

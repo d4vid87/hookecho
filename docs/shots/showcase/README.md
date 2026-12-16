@@ -1,8 +1,10 @@
 # Replay the screenshots
 
-These images show the default HookEcho web viewer on December 16, 2026. The phone images use a 440 × 926 touch viewport in Chromium. A fresh profile kept personal settings and saved places out of every image. The WebP files preserve the entire viewer.
+The still images show the default HookEcho web viewer on December 16, 2026. The phone images use a 440 × 926 touch viewport in Chromium. A fresh profile kept personal settings and saved places out of every image. The WebP files preserve the entire viewer.
 
 ## Moore, Oklahoma · May 20, 2013
+
+The [README radar loop](radar-loop.webp) shows 11 consecutive KTLX Level II reflectivity scans in HookEcho 0.13.0 for desktop. The radar volumes began between 20:03:56 and 20:46:30 UTC. Watch the hook move across Moore as the red tornado warning boundaries change. The README shows a [still image](radar.webp) when reduced motion is enabled.
 
 | Open the example | What to try |
 | --- | --- |
@@ -14,7 +16,7 @@ These images show the default HookEcho web viewer on December 16, 2026. The phon
 | [Phone](https://app.hookecho.io/#goto=KTLX,-97.49,35.34,9.9,2013-05-20T20:31:10Z) | Compare the [radar view](phone.webp) with the [Layers menu](layers.webp), then open [Places](places.webp) to find a location. |
 | [Guided tour](https://app.hookecho.io/?tour) | Select **Start tour** to practice with the archived storm. [Screenshot](tutorial.webp) |
 
-The desktop captures use a 1720 × 946 viewport. The radar view shows 20:29:45 UTC. In Analysis, rain intensity shows 20:25:28 UTC and radial velocity shows 20:25:43 UTC. Check the timestamp in each pane when comparing products.
+The desktop captures use a 1720 × 946 viewport. The radar still shows 20:29:45 UTC. In Analysis, rain intensity shows 20:25:28 UTC and radial velocity shows 20:25:43 UTC. Check the timestamp in each pane when comparing products.
 
 ## Florida and the national map
 
