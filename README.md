@@ -20,6 +20,38 @@
   <a href="https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z">Replay this storm →</a>
 </p>
 
+## At the radar desk
+
+[![Four synchronized views over Moore with rain intensity, radial velocity, particle similarity and drop shape](docs/shots/showcase/analysis.webp)](https://app.hookecho.io/#goto=KTLX,-97.48,35.386,10.38,2013-05-20T20:25:30Z)
+
+[Open this archived scan](https://app.hookecho.io/#goto=KTLX,-97.48,35.386,10.38,2013-05-20T20:25:30Z), choose **Analysis** and pin a location. The panes move together. Compare each product’s scan time before interpreting the readings.
+
+| Rain intensity · REF | Radial velocity · VEL | Particle similarity · CC | Drop shape · ZDR |
+| --- | --- | --- | --- |
+| Find the strongest returns in dBZ. | Compare motion toward and away from the radar. | Look for regions where the radar sees a mixture of targets. | Compare horizontal and vertical reflectivity in dB. |
+
+- **Track a cell.** In [Layers](docs/GUIDE.md#follow-a-cell-and-check-its-surroundings), inspect peak dBZ, hail estimates, echo tops and vertically integrated liquid. Follow its motion or use [Map tools](docs/GUIDE.md#use-map-tools) to measure distance and sketch a projected track.
+- **Check the surroundings.** Blend radar with visible, infrared or water vapor satellite imagery. Tap surface stations for temperature, dew point, wind, pressure and the original METAR. For tropical systems, compare the center track with wind and surge layers.
+- **Test a forecast.** Compare storm trends, dew point, CAPE, helicity and cloud tops. Open a sounding or compare model spread at a pinned point. [Forecast tools guide](https://hookecho.io/docs/forecast-tools/) · [Data and coverage](docs/DATA.md)
+
+> [!IMPORTANT]
+> The examples above are recorded weather. For current conditions, check the station and scan age. Data and notifications can be delayed or unavailable. Keep an independent source of official warnings.
+
+## Get HookEcho
+
+[Launch the web app](https://app.hookecho.io/) · [Open the low-resource viewer](https://app.hookecho.io/lite/) · [Latest complete download](https://github.com/d4vid87/hookecho/releases/latest) · [Install and verify checksums](https://hookecho.io/docs/install/)
+
+| Platform | Choose a file |
+| --- | --- |
+| Windows x64 | Setup EXE, MSI for managed installs or portable ZIP |
+| Linux x86-64 | AppImage or Debian package |
+| Android 10+ · ARM64 | APK for direct installation |
+| macOS · experimental | Intel app bundle in a ZIP |
+
+The latest release includes `SHA256SUMS`. Deprecated builds remain available for rollback. [Release history](CHANGELOG.md) · [Troubleshooting](https://hookecho.io/docs/troubleshooting/)
+
+**Privacy.** No account, ads or app telemetry. Search providers receive location queries. Places and preferences stay on your device unless you enable sharing or sync. [Providers](docs/DATA.md) · [Sync](docs/sync.md)
+
 ## Start with a place
 
 **New to radar?** [Practice with Professor Bolt](https://app.hookecho.io/?tour). In eight short lessons, play three archived scans, read a warning and try different map colors. Practice leaves your live map and settings alone. Skip the tour anytime or come back through **Controls → Replay radar tour**.
@@ -72,38 +104,6 @@
 </td>
 </tr>
 </table>
-
-## At the radar desk
-
-[![Four synchronized views over Moore with rain intensity, radial velocity, particle similarity and drop shape](docs/shots/showcase/analysis.webp)](https://app.hookecho.io/#goto=KTLX,-97.48,35.386,10.38,2013-05-20T20:25:30Z)
-
-[Open this archived scan](https://app.hookecho.io/#goto=KTLX,-97.48,35.386,10.38,2013-05-20T20:25:30Z), choose **Analysis** and pin a location. The panes move together. Compare each product’s scan time before interpreting the readings.
-
-| Rain intensity · REF | Radial velocity · VEL | Particle similarity · CC | Drop shape · ZDR |
-| --- | --- | --- | --- |
-| Find the strongest returns in dBZ. | Compare motion toward and away from the radar. | Look for regions where the radar sees a mixture of targets. | Compare horizontal and vertical reflectivity in dB. |
-
-- **Track a cell.** In [Layers](docs/GUIDE.md#follow-a-cell-and-check-its-surroundings), inspect peak dBZ, hail estimates, echo tops and vertically integrated liquid. Follow its motion or use [Map tools](docs/GUIDE.md#use-map-tools) to measure distance and sketch a projected track.
-- **Check the surroundings.** Blend radar with visible, infrared or water vapor satellite imagery. Tap surface stations for temperature, dew point, wind, pressure and the original METAR. For tropical systems, compare the center track with wind and surge layers.
-- **Test a forecast.** Compare storm trends, dew point, CAPE, helicity and cloud tops. Open a sounding or compare model spread at a pinned point. [Forecast tools guide](https://hookecho.io/docs/forecast-tools/) · [Data and coverage](docs/DATA.md)
-
-> [!IMPORTANT]
-> The examples above are recorded weather. For current conditions, check the station and scan age. Data and notifications can be delayed or unavailable. Keep an independent source of official warnings.
-
-## Get HookEcho
-
-[Launch the web app](https://app.hookecho.io/) · [Open the low-resource viewer](https://app.hookecho.io/lite/) · [Latest complete download](https://github.com/d4vid87/hookecho/releases/latest) · [Install and verify checksums](https://hookecho.io/docs/install/)
-
-| Platform | Choose a file |
-| --- | --- |
-| Windows x64 | Setup EXE, MSI for managed installs or portable ZIP |
-| Linux x86-64 | AppImage or Debian package |
-| Android 10+ · ARM64 | APK for direct installation |
-| macOS · experimental | Intel app bundle in a ZIP |
-
-The latest release includes `SHA256SUMS`. Deprecated builds remain available for rollback. [Release history](CHANGELOG.md) · [Troubleshooting](https://hookecho.io/docs/troubleshooting/)
-
-**Privacy.** No account, ads or app telemetry. Search providers receive location queries. Places and preferences stay on your device unless you enable sharing or sync. [Providers](docs/DATA.md) · [Sync](docs/sync.md)
 
 ## Build and connect
 
