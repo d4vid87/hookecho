@@ -175,9 +175,14 @@ try {
       await targetPoint(page,'All alerts');
       await snap('bulletin');
       if (!phone) {
+        // A busy map can fill Chrome's Resource Timing buffer before this click.
+        // Observe a new archive request from the fixture, not an earlier map load.
+        const beforeHistory = counts.warningArchiveRequests.length;
         await click('Storm history');
-        await page.waitForFunction(() => performance.getEntriesByType('resource').some(r=>r.name.includes('sbw_interval') || r.name.includes('sbw.py')), {timeout:12000});
-        assert(counts.warningArchiveRequests.length>0);
+        for (let i = 0; i < 120 && counts.warningArchiveRequests.length === beforeHistory; i++) {
+          await delay(100);
+        }
+        assert(counts.warningArchiveRequests.length > beforeHistory, 'Opening storm history requests archived warnings');
         await snap('history');
         assert.deepEqual(watchRequests, [], 'No watch downloads before opening a watch');
         await click('All alerts'); await click('Watch');

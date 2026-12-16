@@ -57,7 +57,7 @@ try {
       }
     });
     const counts = await fixtureRadar(page, {
-      emptyOverlays: true, networkState: {offline: true},
+      appOrigin: base.origin, emptyOverlays: true, networkState: {offline: true},
       alertsResponse: () => ({status: 200, contentType: 'application/geo+json',
         headers: {'Cache-Control': 'no-store'}, body: JSON.stringify({type: 'FeatureCollection', features})}),
     });

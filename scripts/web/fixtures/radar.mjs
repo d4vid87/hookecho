@@ -95,7 +95,14 @@ export async function fixtureRadar(page, options = {}) {
    })}); return;
   }
   if (url.href.includes("nexrad-level2.s3.amazonaws.com")) counts.radarRequests.push(url.href);
-  if(options.networkState?.offline && (url.pathname.startsWith("/proxy/") || !["127.0.0.1", "localhost"].includes(url.hostname))) { counts.aborted.push(url.href); await request.abort("internetdisconnected"); return; }
+  // Simulate weather feeds going offline without blocking the app shell on a Pages preview.
+  if (options.networkState?.offline && /^https?:$/.test(url.protocol)
+    && (url.pathname.startsWith('/proxy/') || (options.appOrigin
+      ? url.origin !== options.appOrigin : !['127.0.0.1', 'localhost'].includes(url.hostname)))) {
+   counts.aborted.push(url.href);
+   await request.abort('internetdisconnected');
+   return;
+  }
   if(options.vectorResponse && url.href.includes('tiles.openfreemap.org')) { counts.vectorRequests.push(url.href); await request.respond(await options.vectorResponse(url)); return; }
   if(options.outlooks && /\/products\/outlook\/day\d+otlk_.*\.geojson/.test(url.pathname)) {
    counts.outlookRequests.push(url.href);

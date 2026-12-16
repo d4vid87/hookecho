@@ -40,7 +40,7 @@ try {
   let releaseZones;
   const paused = new Promise(resolve => { releaseZones = resolve; });
   const counts = await fixtureRadar(page, {
-    emptyOverlays: true, networkState: {offline: true},
+    appOrigin: base.origin, emptyOverlays: true, networkState: {offline: true},
     alertsResponse: () => geojson(alerts),
     alertZonesResponse: async () => { await paused; return geojson(zones); },
   });

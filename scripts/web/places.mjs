@@ -43,7 +43,7 @@ try {
       }));
     });
     await fixtureRadar(page, {
-      emptyOverlays: true, networkState: {offline: true},
+      appOrigin: base.origin, emptyOverlays: true, networkState: {offline: true},
       // Intercept both providers, even if a routing regression tries to use Census.
       geocodeResponse: url => {
         const q = url.searchParams.get('q');
