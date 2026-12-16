@@ -97,6 +97,7 @@ const jsonld = {
       <div class="wordmark"><img src="/stormfront/mark.svg" width="48" height="48" alt="" />HookEcho</div>
       <div class="actions">
         <a class="btn live" data-primary href={primaryURL}><span>{primaryLabel}</span><svg class="ico" aria-hidden="true"><use href="#arrow"/></svg></a>
+        <a class="btn download" href="#download"><svg class="ico" aria-hidden="true"><use href="#download-icon"/></svg>Download HookEcho</a>
         <a class="btn git" data-github href={githubURL} target="_blank" rel="noopener noreferrer"><svg class="ico" aria-hidden="true"><use href="#git"/></svg>Star on GitHub</a>
       </div>
       <a id="enter" href="#site">Enter site <svg class="ico" aria-hidden="true"><use href="#down"/></svg></a>
@@ -142,9 +143,9 @@ const jsonld = {
         <span>Tilt the map to see stronger returns as peaks. Open Storm profile to compare beam heights.</span>
       </button>
     </section>
-    <section class="install wrap" id="download">
+    <section class="install wrap" id="download" aria-labelledby="download-title">
       <div class="section-title">
-        <h2>Download HookEcho</h2>
+        <h2 id="download-title">Download HookEcho</h2>
         <a href="/docs/install/"><svg class="ico" aria-hidden="true"><use href="#book"/></svg>Installation guide <svg class="ico" aria-hidden="true"><use href="#ext"/></svg></a>
       </div>
       <div class="systems">

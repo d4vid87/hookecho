@@ -67,6 +67,7 @@ for filename, page in pages.items():
             assert {"storm", "sky", "stormVolume", "stormFragment", "skip", "motion", "enter", "site", "again"} <= page.ids, "Incomplete storm intro"
             assert {"https://app.hookecho.io/", "https://github.com/d4vid87/hookecho", "#site",
                     "/weather/#weather", "/download/", "/docs/install/"} <= set(page.links), "Missing homepage destinations"
+            assert "#download" in page.links[:page.links.index("#site")], "Missing download button in the storm intro"
             assert len({link for link in page.links if link.startswith("/download-file/")}) == 4, "Missing platform download"
         if filename == "download/index.html":
             links = {href.removeprefix("/download-file/") for href in page.links if href.startswith("/download-file/")}

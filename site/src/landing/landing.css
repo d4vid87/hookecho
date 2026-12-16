@@ -47,7 +47,7 @@ a:hover{color:var(--mint)}
 .js .revealed .after{transition-duration:var(--lift,2s)}
 .invitation{
   display:flex;flex-direction:column;position:relative;align-items:center;
-  width:min(94%,640px);transform:translateY(1.7vh);color:white;
+  width:min(94%,840px);transform:translateY(1.7vh);color:white;
 }
 .wordmark,.actions,.btn,#enter,#motion,nav,.repo,.tour,.section-title a,.systems a,.feature-title,footer a,figcaption a{
   display:flex;align-items:center;justify-content:center;
@@ -71,12 +71,15 @@ a:hover{color:var(--mint)}
   background:linear-gradient(115deg,#a3ffe9 0%,#70ecd8 56%,#64dfdf 100%);
   box-shadow:0 3px 16px #05111f42,0 0 40px #3ce6c02e,inset 0 1px 1px #fff6;
 }
-.git{
+.download,.git{
   background:rgba(7,18,30,.77);border-color:rgba(219,241,255,.56);color:white;
   box-shadow:0 3px 16px #05111f42,inset 0 1px 0 #fff1;backdrop-filter:blur(15px)
 }
 .live:hover{color:#041c21;box-shadow:0 4px 19px #0002,0 0 42px #45ffdf63,inset 0 1px 1px #fffc}
 .live:hover .ico{transform:translateX(3px)}
+.download{background:rgba(8,43,49,.88);border-color:#82f6dfab}
+.download .ico{color:var(--mint)}
+.download:hover{color:white;background-color:#10464a;border-color:var(--mint)}
 .git:hover{color:#fff;border-color:#fff;background-color:rgba(35,58,77,.89)}
 .btn:hover,.systems a:hover{transform:translateY(-3px)}
 .btn:active,.systems a:active{transform:translateY(0) scale(.98)}
@@ -85,7 +88,7 @@ a:hover{color:var(--mint)}
   text-shadow:0 1px 7px #051021,0 1px 18px #030c13;margin-top:clamp(14px,2.8vh,32px);
 }
 #enter .ico{transition:transform .27s}
-#enter:hover .ico{transform:translateY(3px)}
+.download:hover .ico,#enter:hover .ico{transform:translateY(3px)}
 #motion{
   position:absolute;right:max(22px,env(safe-area-inset-right));bottom:max(21px,env(safe-area-inset-bottom));
   background:#07152375;border:1px solid #e3f4ff47;width:42px;height:42px;border-radius:50%;
@@ -162,10 +165,14 @@ footer nav{flex-wrap:wrap;justify-content:flex-start;font-size:14px;gap:24px;whi
   .feature-title{flex-direction:column;align-items:flex-start;gap:12px}
   footer{flex-direction:column-reverse;align-items:flex-start}
 }
+@media(max-width:820px),(max-height:500px){
+  .invitation .actions{gap:12px}
+  .invitation .btn{min-width:0;padding:0 16px;gap:9px;font-size:15px}
+}
 @media(max-width:650px){
   .invitation .wordmark{font-size:clamp(43px,11.8vw,61px)}
   .invitation .actions{flex-direction:column;gap:13px;width:min(85%,310px)}
-  .invitation .btn{min-height:58px;width:100%;min-width:0;font-size:16px;border-radius:13px}
+  .invitation .btn{min-height:58px;width:100%;font-size:16px;border-radius:13px}
   .shade{background:radial-gradient(ellipse 91% 40% at 50% 51%,rgba(2,11,22,.62),transparent),linear-gradient(180deg,transparent 23%,#010c195c 66%,#02080f20)}
   #motion{right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom))}
   .wrap{width:calc(100% - 40px)}
@@ -212,16 +219,18 @@ footer nav{flex-wrap:wrap;justify-content:flex-start;font-size:14px;gap:24px;whi
 @media(max-height:500px){
   .invitation{transform:none}
   .invitation .wordmark{font-size:clamp(32px,12vh,54px);margin-bottom:17px}
-  .invitation .actions{flex-direction:row;width:auto;gap:12px}
-  .invitation .btn{min-height:50px;font-size:15px;min-width:0;padding:0 18px;gap:9px}
+  .invitation .btn{min-height:50px;font-size:15px}
   #enter{margin-top:9px}
 }
-@media(max-width:440px) and (max-height:500px){
-  .invitation .actions{flex-direction:column;gap:8px}
+@media(max-width:650px) and (max-height:500px){
+  .invitation .actions{gap:8px}
   .invitation .btn{min-height:44px}
+}
+@media(prefers-reduced-motion:no-preference){
+  html:has(#download:target){scroll-behavior:smooth}
 }
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
-  .btn:hover,.systems a:hover,.live:hover .ico,#enter:hover .ico{transform:none}
+  .btn:hover,.systems a:hover,.live:hover .ico,.download:hover .ico,#enter:hover .ico{transform:none}
 }
 @font-face{font-family:Manrope;font-style:normal;font-weight:200 800;font-display:swap;src:url(/stormfront/manrope-latin-wght-normal.woff2) format("woff2")}
