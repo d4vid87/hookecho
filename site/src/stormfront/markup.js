@@ -10,7 +10,7 @@ export const iconButton = (action, name, label, size = 18) =>
 export const ext = (url, body, cls = '') =>
   `<a class="${cls}" target="_blank" rel="noopener noreferrer" href="${url}">${body}</a>`
 const mark = `<img class="mark" src="/stormfront/mark.svg" width="37" height="37" alt="" />`
-export const brand = `<a class="brand" href="#top">${mark}HookEcho</a>`
+export const brand = `<a class="brand" href="/">${mark}HookEcho</a>`
 
 export const github = 'https://github.com/d4vid87/hookecho'
 

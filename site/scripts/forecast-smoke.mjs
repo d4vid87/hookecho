@@ -29,7 +29,7 @@ try {
       : { properties: { periods: url.endsWith('/daily') ? dailyPeriods : periods, updateTime: new Date(now).toISOString() } };
     return r.fulfill({ json: body });
   });
-  await page.goto(process.argv[2] || 'http://127.0.0.1:4345/');
+  await page.goto(process.argv[2] || 'http://127.0.0.1:4345/weather/');
   await page.locator('.hour').last().waitFor();
   assert.equal(await page.locator('.hour').count(), 24);
   assert.equal(await page.locator('.days details').count(), 8);

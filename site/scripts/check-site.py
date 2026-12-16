@@ -30,6 +30,8 @@ class Page(HTMLParser):
                 self.sharing.append(attrs)
         if tag == "iframe":
             self.frames.append(attrs.get("src", ""))
+        if tag == "button" and attrs.get("data-image"):
+            self.media.append(attrs["data-image"])
         if tag in {"img", "video", "source", "track"}:
             self.media.extend(attrs[key] for key in ("src", "data-src", "poster") if attrs.get(key))
             self.media.extend(item.strip().split()[0] for item in attrs.get("srcset", "").split(",") if item.strip())
@@ -55,11 +57,17 @@ for filename, page in pages.items():
     # The five original studies remain a separate comparison archive.
     if filename.startswith("directions/"):
         continue
-    if filename in {"index.html", "download/index.html"}:
-        assert page.design == "stormfront", f"Missing Stormfront design: {filename}"
-        assert "noindex" not in getattr(page, "robots", ""), f"Stormfront page must be indexable: {filename}"
+    if filename in {"index.html", "weather/index.html", "download/index.html"}:
+        expected = "wall-cloud" if filename == "index.html" else "stormfront"
+        assert page.design == expected, f"Missing {expected} design: {filename}"
+        assert "noindex" not in getattr(page, "robots", ""), f"Page must be indexable: {filename}"
         assert not any(href.startswith("/designs/") for href in page.links), f"Preview navigation on {filename}"
         assert "/docs/storm-analysis/" in page.links, f"Missing analysis navigation: {filename}"
+        if filename == "index.html":
+            assert {"storm", "sky", "stormVolume", "stormFragment", "skip", "motion", "enter", "site", "again"} <= page.ids, "Incomplete storm intro"
+            assert {"https://app.hookecho.io/", "https://github.com/d4vid87/hookecho", "#site",
+                    "/weather/#weather", "/download/", "/docs/install/"} <= set(page.links), "Missing homepage destinations"
+            assert len({link for link in page.links if link.startswith("/download-file/")}) == 4, "Missing platform download"
         if filename == "download/index.html":
             links = {href.removeprefix("/download-file/") for href in page.links if href.startswith("/download-file/")}
             assert links == download_files, "Download page must offer all supported packages"
@@ -109,8 +117,8 @@ for css in dist.rglob("*.css"):
     for source in re.findall(r'url\(["\']?(/(?:shots|showcase|stormfront)/[^)"\']+)', css.read_text()):
         assert (dist / unquote(urlsplit(source).path).lstrip("/")).is_file(), f"Missing background media in {css.name}: {source}"
 
-assert any(src.startswith("https://app.hookecho.io/?embed#goto=") for src in pages["index.html"].frames), "Homepage must embed the actual HookEcho radar"
-for filename in ("index.html", "radar/kfws/index.html"):
+assert any(src.startswith("https://app.hookecho.io/?embed#goto=") for src in pages["weather/index.html"].frames), "Weather must embed the actual HookEcho radar"
+for filename in ("weather/index.html", "radar/kfws/index.html"):
     assert any(link.startswith("https://app.hookecho.io/#goto=") and link.endswith(",launch")
                for link in pages[filename].links), f"Missing first-visit radar launch on {filename}"
 watch_path = "watch/moore-2013/index.html"

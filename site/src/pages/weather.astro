@@ -1,0 +1,106 @@
+---
+import { icon } from '../stormfront/icons.js'
+import { brand, community, forecast, github, radarBody, stormLaunch } from '../stormfront/markup.js'
+import { defaultPlace } from '../stormfront/weather.js'
+import '../stormfront/stormfront.css'
+
+const title = 'HookEcho — Live weather radar and forecasts'
+const description = 'Free, open-source weather radar with live NEXRAD, official National Weather Service alerts and local forecasts. No ads, app telemetry, or accounts.'
+const canonical = 'https://hookecho.io/weather/'
+const image = 'https://hookecho.io/stormfront/storm.webp'
+const jsonld = {
+  '@context': 'https://schema.org', '@type': 'SoftwareApplication',
+  name: 'HookEcho', applicationCategory: 'WeatherApplication', operatingSystem: 'Windows, macOS, Linux, Android, Web',
+  url: canonical, downloadUrl: 'https://hookecho.io/download/', license: 'https://www.gnu.org/licenses/gpl-3.0.html',
+  isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, description
+}
+---
+<!doctype html>
+<html lang="en" data-design="stormfront">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{title}</title>
+  <meta name="description" content={description} />
+  <meta name="theme-color" content="#070f18" />
+  <link rel="canonical" href={canonical} />
+  <link rel="alternate" type="application/rss+xml" title="HookEcho" href="/rss.xml" />
+  <link rel="icon" href="/stormfront/mark.svg" type="image/svg+xml" />
+  <link rel="preload" as="image" href="/stormfront/storm.webp" />
+  <link rel="preload" href="/fonts/InterVariable-subset.woff2" as="font" type="font/woff2" crossorigin />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description} />
+  <meta property="og:image" content={image} />
+  <meta property="og:url" content={canonical} />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content={title} />
+  <meta name="twitter:description" content={description} />
+  <meta name="twitter:image" content={image} />
+  <script type="application/ld+json" set:html={JSON.stringify(jsonld)} />
+</head>
+<body id="top" data-layout="stormfront">
+  <a class="skip" href="#main">Skip to weather</a>
+  <div class="storm-sky">
+    <header class="wrap head">
+      <Fragment set:html={brand} />
+      <a class="btn storm-download" href="/download/"><Fragment set:html={icon('download', 19)} />Download</a>
+    </header>
+    <div class="wrap welcome">
+      <p class="eyebrow"><Fragment set:html={icon('git-branch', 16)} />Free and open source</p>
+      <h1>Track storms.<br /><em>Skip the ads.</em></h1>
+      <p class="privacy">Live radar and forecasts with no app telemetry or sign-up.</p>
+      <div class="actions"><Fragment set:html={stormLaunch} /></div>
+    </div>
+  </div>
+  <main id="main">
+    <Fragment set:html={community()} />
+    <div id="showcase"></div>
+    <div class="wrap split" id="weather">
+      <section class="radar" id="radar" aria-label="HookEcho radar" tabindex="-1" set:html={radarBody({ place: defaultPlace, live: true })} />
+      <section id="forecast" class="wx card" aria-label="Local weather forecast" tabindex="-1" set:html={forecast({ place: defaultPlace, loading: true, unit: 'F' })} />
+    </div>
+    <noscript><p class="wrap noscript">Enable JavaScript for the interactive forecast or <a href="https://forecast.weather.gov/MapClick.php?lat=35.4676&amp;lon=-97.5164">check the forecast at weather.gov</a>.</p></noscript>
+    <section class="wrap weather-alerts" id="weather-alerts" aria-label="Official NWS alerts" hidden></section>
+    <div id="ending">
+      <section class="wrap end-lab" id="analyst">
+        <figure>
+          <div class="end-swipe" style="--split:50%">
+            <img src="/stormfront/lab-vel.webp" width="1398" height="752" loading="lazy" alt="Radial velocity with adjacent green and red returns south of Moore" />
+            <img src="/stormfront/lab-ref.webp" width="1398" height="752" loading="lazy" alt="Reflectivity of the same Oklahoma storm, with a hook on its southern edge" />
+            <b>Reflectivity</b><b>Velocity</b>
+            <span class="end-rail" aria-hidden="true"><span><Fragment set:html={icon('chevron-left', 16) + icon('chevron-right', 16)} /></span></span>
+            <input type="range" min="0" max="100" value="50" aria-label="Compare reflectivity on the left with velocity on the right" aria-valuetext="50% reflectivity, 50% velocity" />
+          </div>
+          <figcaption><span><Fragment set:html={icon('map-pin', 14)} />Moore, OK</span><span>KTLX &nbsp; / &nbsp; 20 MAY 2013 &nbsp; / &nbsp; 20:25 UTC</span></figcaption>
+        </figure>
+        <div class="end-science">
+          <p class="eyebrow"><Fragment set:html={icon('split', 17)} />Radar Lab</p>
+          <h2>One storm. <br /><em>Two views.</em></h2>
+          <p>Slide across the Moore storm to compare where the rain fell with how it was moving.</p>
+          <dl><dt><span></span>Reflectivity</dt><dd>Stronger echoes in yellow and red.</dd><dt><span></span>Velocity</dt><dd>Green toward radar, red away.</dd></dl>
+          <a class="end-more" href="/blog/radar-lesson-reflectivity-and-velocity/">Read the full lesson <Fragment set:html={icon('arrow-right', 17)} /></a>
+        </div>
+      </section>
+      <footer class="end-foot wrap end-labfoot">
+        <div class="end-spread">
+          <Fragment set:html={brand} />
+          <div class="end-checks">{['Free and open source', 'No ads', 'No app telemetry', 'No accounts'].map(text => <span><Fragment set:html={icon('check', 15)} />{text}</span>)}</div>
+        </div>
+        <div class="end-spread">
+          <button type="button" data-do="scan"><Fragment set:html={icon('satellite-dish', 17)} />NEXRAD LEVEL II <Fragment set:html={icon('info', 14)} /></button>
+          <nav aria-label="Project links">
+            <a href="/docs/">Docs</a><a href="/radar/">Radar sites</a><a href="/storms/">Storm archive</a><a href="/docs/storm-analysis/">Analysis</a><a href="/updates/">Updates</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href={github}><Fragment set:html={icon('github', 16)} />GitHub</a>
+          </nav>
+        </div>
+      </footer>
+    </div>
+  </main>
+  <dialog id="modal" aria-labelledby="modal-title"></dialog>
+  <div id="status" role="status"></div>
+  <script>
+    import '../../../web/family-hub.js'
+    import '../stormfront/home.js'
+  </script>
+</body>
+</html>

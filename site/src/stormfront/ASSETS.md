@@ -1,4 +1,7 @@
-# Stormfront homepage artwork
+# Homepage and weather dashboard artwork
+
+- `wall-cloud.webp` and `lift.webp` and their portrait variants are still frames from the procedural shader in `site/src/landing/wall-cloud.frag`. They cover startup, reduced motion and devices without WebGL 2. The opening storm is simulated.
+- `moore-radar.webp`, `moore-analysis.webp` and `moore-3d.webp` are 1250-pixel exports of the archived HookEcho views in `docs/shots/showcase`. The live weather dashboard is at `/weather/`.
 
 - `storm.webp` is an illustrative storm landscape created with image generation. The photo does not depict a current weather event.
 - `mark.svg` is traced from the reflectivity sweep in the [May 3, 1999 KTLX Level II volume](https://unidata-nexrad-level2.s3.amazonaws.com/1999/05/03/KTLX/KTLX19990503_235621.gz). The tight curl is enlarged for legibility at small sizes.
