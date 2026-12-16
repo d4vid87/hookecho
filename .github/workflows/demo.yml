@@ -143,13 +143,21 @@ jobs:
           echo "::error::wasm never became available (last status $code)"
           exit 1
 
-      # The same boot check CI runs against a local server, now against the deployed origin.
-      - name: Wait for all startup assets
+      # Pages can alternate between 200s and 404s as the bundle propagates.
+      # Require two complete passes before launching a fresh Chrome session.
+      - name: Wait for stable startup assets
         run: |
+          ready=0
           for _ in $(seq 1 12); do
-            node scripts/web/check-assets.mjs "$DEPLOY_URL/" && exit 0
+            if node scripts/web/check-assets.mjs "$DEPLOY_URL/"; then
+              if [ "$ready" = 1 ]; then exit 0; fi
+              ready=1
+            else
+              ready=0
+            fi
             sleep 10
           done
+          echo "::error::preview startup assets did not stabilize"
           exit 1
 
       - name: Smoke-test the deployed demo

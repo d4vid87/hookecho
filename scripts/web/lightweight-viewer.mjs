@@ -437,6 +437,11 @@ try {
       await targetPoint(page, 'Play radar loop');
       await click('Choose radar station');
       await targetPoint(page, 'Radar site search');
+      // The live link below reuses this profile. An open station picker is
+      // restored on reload and intentionally hides Quick map tools.
+      await click('Close');
+      await where(() => !globalThis.__hookechoUiTargets.controls['Radar site search']
+        && JSON.parse(localStorage.getItem('hookecho.recovery.v1'))?.session.workspace.chrome.drawer === null);
       console.log('direct archive links stay paused and product, location and station shortcuts work');
 
       const url = new URL(base);
