@@ -10,33 +10,44 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: feed-contracts-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
 jobs:
   official-sources:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
       - name: Verify public NOAA prefixes
         run: scripts/feed-contracts.sh
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Decode same-cycle HRRR station temperatures
-        run: cargo test -p wxdata --lib live_hrrr_station_temperature_uses_one_cycle -- --ignored
+        run: cargo test --locked -p wxdata --lib live_hrrr_station_temperature_uses_one_cycle -- --ignored
       - name: Decode recent RTMA station temperatures
-        run: cargo test -p wxdata --lib live_station_temperature_history_keeps_exact_hours -- --ignored
+        run: cargo test --locked -p wxdata --lib live_station_temperature_history_keeps_exact_hours -- --ignored
       - name: Sample native RTMA analysis at a point and nearby station
-        run: cargo test -p wxdata --lib live_native_pair_reads_exact_analysis_hour -- --ignored
+        run: cargo test --locked -p wxdata --lib live_native_pair_reads_exact_analysis_hour -- --ignored
       - name: Derive native-grid RTMA equivalent potential temperature
-        run: cargo test -p wxdata --lib live_theta_e_uses_matching_native_surface_fields -- --ignored
+        run: cargo test --locked -p wxdata --lib live_theta_e_uses_matching_native_surface_fields -- --ignored
       - name: Decode same-cycle GFS station temperatures
-        run: cargo test -p wxdata --lib live_gfs_station_temperature_includes_prior_analyses -- --ignored
+        run: cargo test --locked -p wxdata --lib live_gfs_station_temperature_includes_prior_analyses -- --ignored
       - name: Capture cross-source valid times
         run: |
           python3 scripts/cross-source-capture.py --self-test
           python3 scripts/cross-source-capture.py cross-source-capture.json
       - name: Upload timing evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: cross-source-timing-${{ github.run_id }}
           path: cross-source-capture.json
@@ -47,9 +58,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Install Linux test dependencies
         run: |
           sudo apt-get update
@@ -61,7 +75,7 @@ jobs:
           scripts/feed-contracts.sh --regional 2>&1 | tee regional-feed-contracts.log
       - name: Upload regional source evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: regional-feed-contracts-${{ github.run_id }}
           path: regional-feed-contracts.log

@@ -12,6 +12,7 @@ test('downloads choose complete stable releases and never fall back to prereleas
   assert.equal(selectDownload([preview, {...stable, draft: true}], name), null);
   assert.equal(selectDownload([{...preview, assets: preview.assets.slice(1)}, stable], name), stable.assets[0].browser_download_url);
   assert.equal(selectDownload([preview], name), null);
+  assert.equal(selectDownload([{...stable, name: "Deprecated · HookEcho 0.12.0"}], name), null);
   assert.equal(selectDownload([release('v0.12.0-beta.1')], name), null);
   assert.equal(selectDownload([preview], '../settings.json'), null);
   assert.equal(selectDownload([{...preview, assets: preview.assets.map(a => ({...a, browser_download_url: 'https://evil.example/file'}))}], name), null);

@@ -1,6 +1,18 @@
 # Where the data comes from
 
-Public data sources, their delivery paths and timestamp meanings. Native clients
+[Documentation](README.md) · [Viewer guide](GUIDE.md) · [Source contracts](source-contracts.md)
+
+## Which time should I check?
+
+| View | Clock to use | Why it matters |
+| --- | --- | --- |
+| Station radar and Analysis | Time of the displayed product and elevation | Linked panes can differ by seconds. A retained image keeps its original station and time. |
+| National Overview | MRMS valid time and individual layer times | The radar mosaic, surface fronts and 250 hPa winds update separately. |
+| HRRR forecast | Run time plus forecast lead | A 09:00 run at +3 h is valid at noon in the same time zone. Warnings remain live. |
+| Warnings | Bulletin issue, hazard start and expiration | A map loop can show old scans alongside current alerts. Archived radar uses historical warnings where available. |
+| Forecast tools | Location, valid time and model run | Latest guidance updates independently of scan playback. A briefing marked **Replay** uses historical time. |
+
+This inventory spans the default viewer and the optional workbench. Native clients
 generally read upstream directly. Browser/PWA clients use the allowlisted
 same-origin feed proxy where required; `--serve` provides the local equivalent.
 Optional provider keys belong to the user.
@@ -38,7 +50,7 @@ button to select Auto, Level II, or Level III and an available elevation for the
 
 | Feed | Source | Cadence | Latency | Key |
 | --- | --- | --- | --- | --- |
-| Active alerts | `api.weather.gov/alerts/active` | polled, ~1 min | seconds after issue | no |
+| Active alerts | `api.weather.gov/alerts/active` | polled while live | varies with refresh, connectivity and boundary lookup | no |
 | Archived warning polygons | IEM `sbw.py` GeoJSON | on demand, any past instant | archival | no |
 | SPC Day 1–3 outlooks | SPC static GeoJSON | per outlook issue | minutes | no |
 | SPC mesoscale discussions | NWS map service | as issued | minutes | no |
@@ -78,6 +90,7 @@ shows the current operational outlook.
 
 | Feed | Source | Cadence | Latency | Key |
 | --- | --- | --- | --- | --- |
+| Ensemble point forecasts (GEFS, IFS, AIFS) | Open-Meteo ensemble API | model dependent | check run and valid times | no |
 | HRRR future radar (REFC) | HRRR on AWS, byte-range GRIB2 | hourly runs, F00–F18 | **~1–2 h** behind the run hour | no |
 | HRRR fields (wind, CAPE, SRH, snow, smoke) | same | hourly runs | ~1–2 h | no |
 | RAP mesoanalysis | RAP on AWS | hourly runs | ~1 h | no |
@@ -86,10 +99,12 @@ shows the current operational outlook.
 | Area forecast discussions | `api.weather.gov` products | per issue (~2×/day + updates) | minutes | no |
 | Surface fronts | WPC `CODSUS` bulletin | ~4×/day | ~1 h | no |
 | Global models (GFS, GEFS mean/spread and members, ECMWF open IFS) | `noaa-gfs-bdp-pds` / `noaa-gefs-pds` on AWS; `data.ecmwf.int` | 6-hourly runs | ~3–5 h behind the run hour | no |
-| Tropical cyclones (positions, cones, tracks) | NHC `CurrentStorms.json` + MapServer | per advisory (6 h, plus intermediates) | minutes | no |
+| Tropical cyclones (positions, cones, tracks, wind radii) | NHC `CurrentStorms.json` + MapServer | per advisory (6 h, plus intermediates) | minutes | no |
 | Storm surge | NHC map service | per advisory | minutes | no |
 
-Selected-point temperature history samples native GFS f00 from the three preceding six-hour cycles and f00–f12 from the newest usable cycle. Missing objects leave gaps; run time and valid time remain distinct in the chart and exports.
+In **Layers**, Tropical checks the NHC storm list every 15 minutes while enabled on a live map. An empty list skips the map requests. With active storms, the app looks up layer IDs in the service catalog and requests cones and forecast points. It requests wind polygons only for the selected threshold and surge polygons only when you enable surge.
+
+In a place forecast, expanding **Station and model history** requests HRRR, RTMA and GFS temperature samples. Reopening the chart at the same point within 15 minutes reuses the results. The GFS series includes f00 from the three preceding six-hour cycles and f00–f12 from the newest usable cycle. Missing objects leave gaps. The chart and exports distinguish run time from valid time.
 
 ## Analysis and verification
 
@@ -104,6 +119,7 @@ Selected-point temperature history samples native GFS f00 from the three precedi
 
 | Feed | Source | Cadence | Latency | Key |
 | --- | --- | --- | --- | --- |
+| GOES ABI imagery | NOAA Cloud and Moisture Imagery, visible C02, infrared C13 and mid-level water vapor C09 | varies by scene | check the image timestamp | no |
 | Basemap (vector and raster) | OpenMapTiles / Carto | static | — | no |
 | Basemap (Mapbox styles) | Mapbox | static | — | **yes** (yours) |
 | Basemap (MapTiler styles) | MapTiler | static | — | **yes** (yours) |
@@ -112,33 +128,25 @@ Selected-point temperature history samples native GFS f00 from the three precedi
 | Windy webcams (global) | Windy | ~10 min | minutes | **yes** (free) |
 | Wildfire perimeters and incidents | WFIGS ArcGIS | daily perimeters | ~1 day | no |
 | Street-address geocoding | U.S. Census Geocoder | on demand | Approximate street-segment coordinates | no |
-| Town, ZIP code, and place geocoding | OpenStreetMap Nominatim | on demand | Place match, subject to provider coverage | no |
+| Business, town, ZIP code and place geocoding | OpenStreetMap Nominatim | on demand | Place match, subject to provider coverage | no |
 | NOAA Weather Radio audio | third-party relays you supply | live | seconds | no |
 
 Address and place searches send the entered query to the corresponding provider.
 The HookEcho proxy handles these lookups without shared response caching.
 
-## Things deliberately absent
+## Optional services and credentials
 
-- **Blitzortung lightning.** Its terms of service forbid use in an application,
-  so it stays out however good the network is. GLM and the MRMS lightning
-  density layer cover the gap from public sources.
-- **A vendor "premium" radar API.** Everything above is a government or
-  volunteer feed; there's no tier of this app that unlocks better data.
-- **Any telemetry.** Nothing reports on you, your machine or your usage — there
-  is no analytics endpoint and no server of ours to send one to.
+Core radar and warning feeds require no personal provider key. Some overlays depend on separate services. Check the **Key** column before troubleshooting an empty layer. Coverage and service availability vary by location.
 
-  For completeness, the requests the app makes that are not feeds in this table,
-  all of them optional or user-initiated: a GitHub Releases check for a newer
-  version; the opt-in Anthropic digest, which sends the discussion text you
-  asked to be summarized and needs your own API key; Google OAuth and Drive,
-  when you turn on settings sync, into your own account's app folder; and the
-  ntfy/Discord/Slack/Matrix push you configured, to the address you gave. Each
-  is off unless you turn it on.
+The viewer uses GOES GLM and MRMS for lightning products where supported. It does not include a Blitzortung feed or a paid radar tier.
+
+### What leaves the device
+
+- A feed request can include a station, map region, coordinates or time. An address lookup includes the search text.
+- Desktop update checks contact GitHub Releases. An optional AI discussion digest sends the requested discussion text to Anthropic with your configured key.
+- [Settings sync](sync.md) uses the connected Google Drive app folder. Synced settings can include provider keys. Review the sync guide before enabling it on another device.
+- Configured notification destinations such as ntfy, Discord, Slack and Matrix receive the notifications you enable.
 
 ## Keys
 
-The keyed feeds (Mapbox, MapTiler, Tempest, Weather Underground, Windy, mPING,
-AirNow) are entered in Settings and live only in your own settings file. Without
-them, those specific layers stay empty and say so; nothing else changes. No key
-of any kind ships in this repository.
+Configure personal provider keys in the relevant settings. Never include keys, credentials or saved-place coordinates in a public issue. See [source contracts](source-contracts.md) for provider-specific requirements and [worldwide radar](worldwide-radar.md) for region-specific access.

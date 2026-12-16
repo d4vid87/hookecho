@@ -1,5 +1,7 @@
 # Remaining REA findings: implementation and verification
 
+> **Historical engineering record** · For the current viewer, see the [user guide](GUIDE.md) and [control reference](INTERFACE.md). [All documentation](README.md)
+
 These are independent HookEcho improvements following the reference app architectural research and the subsequent HookEcho source audit. The research did not establish reference app performance superiority. No proprietary renderer, private service adapter, credentials or palettes are included.
 
 ## Custom products

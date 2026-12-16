@@ -20,7 +20,7 @@ use wxdata::{
 pub(super) mod time_marks;
 
 #[path = "storm_track_tools.rs"]
-mod storm_track_tools;
+pub(super) mod storm_track_tools;
 use storm_track_tools::{projected_track, TrackDetails, TrackTool};
 
 type CameraCapture = (u64, Option<DateTime<Utc>>);
@@ -238,6 +238,18 @@ impl StormInspector {
 
     pub(super) fn has_selection(&self) -> bool {
         self.selection.is_some()
+    }
+
+    /// Only an explicit arrival estimate gets a floating inspector for a warning.
+    /// An ordinary bulletin selection is used solely to focus map labels.
+    fn shows_inspector(&self) -> bool {
+        self.has_selected_cell() || self.picking || self.target.is_some()
+    }
+
+    pub(super) fn clear_bulletin_focus(&mut self) {
+        if self.has_selection() && !self.shows_inspector() {
+            self.clear_selection();
+        }
     }
 
     pub(super) fn has_selected_cell(&self) -> bool {
@@ -847,7 +859,7 @@ impl HookEchoApp {
         overlay: &PaneOverlay,
         painter: &egui::Painter,
     ) {
-        if !self.storm_inspector_available(rect) || self.radar_only_active() {
+        if !self.storm_inspector.shows_inspector() || !self.storm_inspector_available(rect) || self.radar_only_active() {
             return;
         }
         if let Some(details) = &mut self.storm_inspector.track_details {
@@ -889,23 +901,19 @@ impl HookEchoApp {
             return;
         }
         let warning = match &selection.source {
-            Source::Warning(key) => overlay
-                .alerts
-                .iter()
+            Source::Warning(key) => overlay.alerts.iter()
+                // SPC watch boxes are separate map overlays. Never borrow one for a past scan.
+                .chain(self.overlays.iter().filter(|f| live && f.kind == FeatureKind::WatchBox))
                 .find(|feature| matches_warning(feature, key)),
             Source::Cell { .. } => None,
         };
         let cell = self.inspector_cell(idx, live);
-        let warning_selection = matches!(selection.source, Source::Warning(_));
         let storm_point = cell
             .map(|cell| [cell.lon, cell.lat])
             .or_else(|| warning.and_then(super::warning_centroid))
             .or(selection.anchor);
-        let camera_point = picked
-            .or_else(|| warning_selection.then_some(selection.anchor).flatten())
-            .or(storm_point);
+        let details_point = picked.or(storm_point);
         let mut slot_action = None;
-        let mut full_bulletin = false;
         let mut browse_cameras = cell.is_some() && self.storm_inspector.camera_focus.is_some();
         let mut capture_requests = Vec::new();
         let mut camera_action = None;
@@ -923,7 +931,7 @@ impl HookEchoApp {
         let card_at = if picking {
             fallback_pos
         } else {
-            let Some(point) = picked.or(storm_point) else {
+            let Some(point) = details_point else {
                 return;
             };
             let (x, y) = cam.world_to_screen(
@@ -984,8 +992,6 @@ impl HookEchoApp {
                 ui.horizontal(|ui| {
                     ui.strong(if picking || picked.is_some() {
                         "Storm arrival"
-                    } else if warning_selection {
-                        warning.map_or("Selected warning", |feature| &feature.title)
                     } else {
                         "Storm cell"
                     });
@@ -999,39 +1005,8 @@ impl HookEchoApp {
                         }
                     });
                 });
-                if warning_selection && !picking && picked.is_none() {
-                    if let Some(info) = warning.and_then(|feature| feature.alert.as_ref()) {
-                        egui::ScrollArea::vertical()
-                            .id_salt(("warning_summary", &info.id))
-                            .max_height((max_height - 2.0 * row).max(row))
-                            .show(ui, |ui| {
-                                ui.label(if info.area.trim().is_empty() { "Affected area unavailable" } else { &info.area });
-                                if let Some(expires) = info.expires {
-                                    ui.label(format!("Expires {}", crate::timefmt::fmt_date_clock(expires, tz)));
-                                } else {
-                                    ui.weak("Expiration unavailable");
-                                }
-                                if info.motion.is_some() || matches!(info.event.as_str(), "Tornado Warning" | "Severe Thunderstorm Warning") {
-                                    ui.label(super::lean_warnings::motion_summary(info));
-                                }
-                                if let Some(detection) = &info.tornado_detection {
-                                    ui.label(format!("Detection · {}", detection.replace('_', " ")));
-                                }
-                                if let Some(threat) = &info.damage_threat {
-                                    ui.label(format!("Damage threat · {}", threat.replace('_', " ")));
-                                }
-                            });
-                        full_bulletin = ui.add(egui::Button::new("Open full bulletin")
-                            .min_size(egui::vec2(0.0, row)))
-                            .named("Open full bulletin").clicked();
-                    } else {
-                        ui.weak(self.archive_warning_notice(overlay.key.frame)
-                            .unwrap_or("This warning is not active on the displayed scan."));
-                    }
-                    return;
-                }
                 let can_browse =
-                    !picking && camera_point.is_some() && cell.is_some();
+                    !picking && details_point.is_some() && cell.is_some();
                 if can_browse {
                     let label = if browse_cameras {
                         "Back to storm"
@@ -1049,7 +1024,7 @@ impl HookEchoApp {
                 egui::ScrollArea::vertical()
                     .max_height((max_height - row * if can_browse { 2.0 } else { 1.0 }).max(row))
                     .show(ui, |ui| {
-                        if let Some(point) = camera_point.filter(|_| can_browse && browse_cameras) {
+                        if let Some(point) = details_point.filter(|_| can_browse && browse_cameras) {
                             let nearby = nearby_cameras(point, &self.webcams, &self.stations.cams);
                             if nearby.is_empty() {
                                 ui.weak("No usable cameras in the loaded nearby catalogs.");
@@ -1285,9 +1260,6 @@ impl HookEchoApp {
                     });
             });
         });
-        let open_warning = full_bulletin
-            .then(|| warning.and_then(crate::ui::warning_window::WarnCard::from_feature))
-            .flatten();
         let save_slot = slot_action.and_then(|index| {
             let label = if let Some(warning) = warning {
                 warning.title.clone()
@@ -1308,7 +1280,7 @@ impl HookEchoApp {
         let track = track_action.zip(motion.zip(scan)).and_then(|(tool, (motion, scan))|
             Some((tool, projected_track(motion, scan, live), *motion.origins.first()?, scan)));
         self.mobile_occlusion.push(response.response.rect);
-        self.storm_inspector.camera_focus = browse_cameras.then_some(camera_point).flatten();
+        self.storm_inspector.camera_focus = browse_cameras.then_some(details_point).flatten();
         if live && !capture_requests.is_empty() && self.storm_inspector.camera_capture_check.is_none() {
             let (tx, rx) = std::sync::mpsc::channel();
             self.storm_inspector.camera_capture_check = Some(rx);
@@ -1345,10 +1317,6 @@ impl HookEchoApp {
                 super::ToastKind::Info,
                 "Waiting for a displayed radar scan.",
             );
-        }
-        if let Some(card) = open_warning {
-            self.active = idx;
-            self.open_warning_card(card, live);
         }
         if let Some(action) = neighbor_action {
             self.apply_storm_neighbor(action, ctx);
@@ -1539,6 +1507,25 @@ mod tests {
         assert!(in_focus_path(motion, at, ahead));
         assert!(!in_focus_path(motion, at, behind));
         assert!(!in_focus_path(motion, at + Duration::minutes(16), ahead));
+    }
+
+    #[test]
+    fn a_bulletin_never_opens_a_second_inspector_or_hides_explicit_tools() {
+        let mut inspector = StormInspector::default();
+        inspector.select_warning(0, "warning".into(), Some([-97., 35.]));
+        assert!(!inspector.shows_inspector());
+        inspector.clear_bulletin_focus();
+        assert!(!inspector.has_selection());
+        inspector.pick_warning_arrival(0, "warning".into());
+        inspector.clear_bulletin_focus();
+        assert!(inspector.shows_inspector());
+        assert!(inspector.place_target(0, [-97., 35.]));
+        inspector.clear_bulletin_focus();
+        assert!(inspector.shows_inspector());
+        inspector.select_cell(0, "KTLX", &Cell::default());
+        inspector.clear_bulletin_focus();
+        assert!(inspector.has_selected_cell());
+        assert!(inspector.shows_inspector());
     }
 
     #[test]

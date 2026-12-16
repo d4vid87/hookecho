@@ -1,14 +1,16 @@
-# HookEcho media capture · December 9, 2026
+# HookEcho media capture · December 16, 2026
 
 The current UI captures come from the HookEcho lightweight viewer. Archive labels identify the weather date. The capture date identifies the viewer and when the screenshot or recording was made.
 
 ## Web
 
+The December 16 refresh includes desktop Radar, Controls, National Overview, Analysis and the official warning bulletin at 1440 × 900. Mobile radar and Places use 430 × 932. [Replay links and source credits](../docs/shots/showcase/README.md) accompany the larger GitHub images.
+
 - The desktop Radar, Controls, Display, Playback, warning details and linked Analysis captures use KTLX scans from May 20, 2013. Analysis shows reflectivity, velocity, correlation coefficient and differential reflectivity. The warning is from the Iowa Environmental Mesonet archive.
-- The National Overview and SPC screenshots show live MRMS and operational SPC data available at capture time on December 9, 2026. The outlook picker displays the Day 1–3 choices and the selected day.
+- National Overview shows the December 16 MRMS mosaic, surface analysis and jet stream. The SPC screenshot uses December 9 guidance. The outlook picker displays the Day 1–3 choices and the selected day.
 - The Home radius stills use an example saved place at the center of Chickasha, Oklahoma, with a 20-mile radius.
 - The 12 educational case JPGs come from the archive links in the site's education manifest. Each capture was checked for the expected radar station, UTC archive date and displayed product before encoding. They also serve as the rotating replay-card images.
-- The mobile recording used a 390 × 844 CSS viewport with 2× capture sampling and was encoded to 640 × 1386. It shows six archived frames before opening Controls and location search. The location still is a separate mobile-browser capture.
+- The mobile recording used a 390 × 844 CSS viewport with 2× capture sampling and was encoded to 640 × 1386. It shows six archived frames before opening Controls and location search. The Places still uses a fresh browser profile.
 - The 1600 × 1000 captioned Moore video shows nine KTLX Level II frames between 20:03:56 and 20:38:00 UTC at two frames per second. The four-product recording uses six verified linked scans from the same period. The Velocity clip uses six archive scans from 20:16:43 to 20:38:00 UTC. The CC and ZDR clips are crops from the corresponding linked panes. The 1440 × 900, 12-second tour opens National Overview and SPC on the capture date, walks through the current Controls, Display, and Playback screens, then shows the linked archive loop.
 
 ## Native Android

@@ -110,6 +110,9 @@ for css in dist.rglob("*.css"):
         assert (dist / unquote(urlsplit(source).path).lstrip("/")).is_file(), f"Missing background media in {css.name}: {source}"
 
 assert any(src.startswith("https://app.hookecho.io/?embed#goto=") for src in pages["index.html"].frames), "Homepage must embed the actual HookEcho radar"
+for filename in ("index.html", "radar/kfws/index.html"):
+    assert any(link.startswith("https://app.hookecho.io/#goto=") and link.endswith(",launch")
+               for link in pages[filename].links), f"Missing first-visit radar launch on {filename}"
 watch_path = "watch/moore-2013/index.html"
 watch_url = "https://hookecho.io/watch/moore-2013/"
 assert watch_path in pages, "Missing the dedicated Moore watch page"

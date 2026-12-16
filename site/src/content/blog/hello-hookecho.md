@@ -2,7 +2,7 @@
 title: "Hello, HookEcho"
 description: "A free, open-source weather radar app that talks straight to the public NOAA feeds — why it exists, and who it's for."
 date: 2026-08-26
-image: /shots/hookecho-radar.webp?v=20261209
+image: /shots/hookecho-radar.webp?v=20261216
 ---
 
 Every radar app on your phone is somebody's business model. The data underneath
@@ -30,7 +30,7 @@ setup: one question, and it answers that one itself if you let it use your
 location. If all you want is to know whether the rain is going to reach you
 before you get home, you are already done.
 
-Open **Controls → Analysis** for four linked panes, Level II elevations, dual-polarization products, and additional storm tools. **National Overview** shows the MRMS mosaic and current warnings. **SPC** adds a Day 1–3 outlook, and past scans are available from the NOAA archive back to June 1991.
+Choose **Analysis** on the bottom toolbar for four linked panes, Level II elevations, dual-polarization products, and additional storm tools. **National Overview** shows the MRMS mosaic and current warnings. **SPC** adds a Day 1–3 outlook, and past scans are available from the NOAA archive back to June 1991.
 
 ## What it runs on
 

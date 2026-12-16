@@ -202,6 +202,17 @@ test("model byte ranges reach the upstream and remain partial responses", async 
   assert.deepEqual(calls[0].init.headers, { "user-agent": calls[0].init.headers["user-agent"], range: "bytes=0-3" });
 });
 
+test("RRFS and REFS support both indexes and validated model ranges", async () => {
+  const host = "noaa-rrfs-ops-pds.s3.amazonaws.com";
+  stubFetch(upstream({}, "index"));
+  assert.equal((await proxy(ask(host + "/rrfs.grib2.idx"))).status, 200);
+  const calls = stubFetch(new Response("GRIB", { status: 206, headers: { "content-range": "bytes 10-13/100" } }));
+  const res = await proxy(ask(host + "/refs.grib2", { range: "bytes=10-13" }));
+  assert.equal(res.status, 206);
+  assert.equal(calls[0].init.headers.range, "bytes=10-13");
+  assert.equal(res.headers.get("content-range"), "bytes 10-13/100");
+});
+
 test("IEM catalogue and volume URLs are allowed without caching the head for five minutes", async () => {
   for (const path of ["dir.list", "KTLX_20261031_191524.bz2"]) {
     const calls = stubFetch(upstream({}, "radar"));
@@ -303,4 +314,26 @@ test('a broken error body can be discarded without an unhandled cancellation rej
   assert.equal(result.status, 503);
   assert.equal(result.headers.get('retry-after'), '1');
   assert.deepEqual(await result.json(), {error: 'provider temporarily unavailable'});
+});
+
+test("missing model inventories can fall back without hiding service errors", async () => {
+  const host = "noaa-nbm-grib2-pds.s3.amazonaws.com";
+  for (const [suffix, status, expected] of [[".idx", 404, 404], ["", 404, 502], [".idx", 500, 502]]) {
+    stubFetch(new Response("private", {status}));
+    const result = await proxy(ask(host + "/test.grib2" + suffix));
+    assert.equal(result.status, expected);
+    assert.doesNotMatch(await result.text(), /private/);
+    if (expected === 404) assert.equal(result.headers.get("cache-control"), "no-store");
+  }
+});
+
+test("TxDOT catalogs and stills use the camera refresh cadence", async () => {
+  const calls = stubFetch(upstream());
+  const path = "its.txdot.gov/its/DistrictIts/GetCctvSnapshotByIcdId?icdId=IH20+%40+Dallas-Tarrant+CL&districtCode=DAL";
+  const result = await proxy(ask(path));
+  assert.equal(result.status, 200);
+  assert.equal(calls[0].url, "https://" + path);
+  assert.equal(cacheSeconds("its.txdot.gov"), 60);
+  assert.equal(cacheSeconds("www.spotternetwork.org"), 60);
+  assert.equal((await proxy(ask("its.txdot.gov.example.test/camera"))).status, 403);
 });

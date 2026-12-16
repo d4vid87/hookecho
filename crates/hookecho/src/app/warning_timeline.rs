@@ -53,7 +53,7 @@ struct CacheKey {
 }
 
 impl HookEchoApp {
-    fn warning_activity_span(&self) -> Option<Span> {
+    pub(super) fn warning_activity_span(&self) -> Option<Span> {
         let end = match self.archive_warning_frame() {
             DisplayedOverlayFrame::Live => {
                 let minute = Utc::now().timestamp().div_euclid(60) * 60;
@@ -66,10 +66,11 @@ impl HookEchoApp {
     }
 
     pub(super) fn missing_warning_activity_windows(&self) -> Vec<i64> {
-        if !self.warning_timeline.show_activity
-            || !matches!(self.warning_popup, Some(ui::warning_window::AlertMargin::Directory { .. }))
-        { return Vec::new(); }
-        let Some(span) = self.warning_activity_span() else { return Vec::new(); };
+        let directory = self.warning_timeline.show_activity
+            && matches!(self.warning_popup, Some(ui::warning_window::AlertMargin::Directory { .. }));
+        if !directory && !self.history_open() { return Vec::new(); }
+        let span = if directory { self.warning_activity_span() } else { self.history_span() };
+        let Some(span) = span else { return Vec::new(); };
         let mut missing = activity_windows(span).filter_map(|(start, _, end)| {
             self.arch_warning_windows.peek(&start).is_none_or(|window| window.covered_until() < end).then_some(start)
         }).collect::<Vec<_>>();
@@ -206,7 +207,7 @@ impl HookEchoApp {
     }
 }
 
-fn activity_windows((start, end): Span) -> impl Iterator<Item = (i64, DateTime<Utc>, DateTime<Utc>)> {
+pub(super) fn activity_windows((start, end): Span) -> impl Iterator<Item = (i64, DateTime<Utc>, DateTime<Utc>)> {
     let first = archive_warnings::window_start(start.timestamp());
     (first..end.timestamp()).step_by(30 * 60).filter_map(move |slot| {
         let from = DateTime::from_timestamp(slot, 0)?;

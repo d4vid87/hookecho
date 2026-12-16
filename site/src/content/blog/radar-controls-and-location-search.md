@@ -2,7 +2,7 @@
 title: "Find a place, tune radar, and see when the loop is playing"
 description: "HookEcho brings address search and saved places into one menu, adds green and amber playback indicators, and organizes basemap, palettes, radar source, and warning settings."
 date: 2026-12-09
-image: /shots/hookecho-radar-controls.webp?v=20261209
+image: /shots/hookecho-radar-controls.webp?v=20261216
 ---
 
 Open **Places** on the bottom toolbar or **Controls → Find a location** to search by U.S. street address, town, or ZIP code. Select a result to open radar there, or save it with a name. **Edit** lets you set Home, adjust its watch radius, rename or remove a saved place, and open its forecast.

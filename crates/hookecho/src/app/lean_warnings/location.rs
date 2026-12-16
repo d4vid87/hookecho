@@ -10,7 +10,7 @@ use egui_phosphor::regular as ph;
 const SECONDARY: Color32 = Color32::from_rgb(181, 201, 219);
 const BORDER: Color32 = Color32::from_rgb(61, 83, 100);
 const PANEL: Color32 = Color32::from_rgb(17, 28, 39);
-const FIELD: &str = "U.S. street address, town, or ZIP code";
+const FIELD: &str = "Business, U.S. address, city or ZIP code";
 
 fn icon(glyph: &str) -> RichText {
     RichText::new(glyph).size(19.0).color(glacier::ACCENT)
@@ -19,17 +19,20 @@ fn icon(glyph: &str) -> RichText {
 fn input_frame(focused: bool) -> Frame {
     Frame::new()
         .inner_margin(egui::Margin::symmetric(12, 13))
-        .stroke(Stroke::new(1., if focused { glacier::ACCENT } else { BORDER }))
+        .stroke(Stroke::new(
+            1.,
+            if focused { glacier::ACCENT } else { BORDER },
+        ))
         .fill(Color32::from_rgb(9, 19, 29))
         .corner_radius(9)
 }
 
 fn chip(label: &str, selected: bool) -> Button<'_> {
-    Button::new(
-        RichText::new(label)
-            .size(14.)
-            .color(if selected { glacier::ACCENT } else { SECONDARY }),
-    )
+    Button::new(RichText::new(label).size(14.).color(if selected {
+        glacier::ACCENT
+    } else {
+        SECONDARY
+    }))
     .fill(if selected {
         glacier::SELECTED
     } else {
@@ -124,11 +127,7 @@ fn header(ui: &mut Ui, state: &mut LeanWarnings) -> bool {
 }
 
 fn search_bar(ui: &mut Ui, state: &mut LeanWarnings) -> bool {
-    let label = ui.label(
-        RichText::new("U.S. street address, city or ZIP code")
-            .size(14.0)
-            .color(SECONDARY),
-    );
+    let label = ui.label(RichText::new(FIELD).size(14.0).color(SECONDARY));
     let wide = ui.available_width() >= 380.0;
     let button_width = if wide { 96.0 } else { 48.0 };
     ui.horizontal(|ui| {
@@ -142,7 +141,7 @@ fn search_bar(ui: &mut Ui, state: &mut LeanWarnings) -> bool {
             .frame(frame)
             .hint_text(
                 RichText::new(if wide {
-                    "e.g. 1500 Marilla St, Dallas, TX"
+                    "e.g. Central Library, Dallas, TX"
                 } else {
                     "e.g. Dallas, TX"
                 })
@@ -190,7 +189,23 @@ fn search_bar(ui: &mut Ui, state: &mut LeanWarnings) -> bool {
     .inner
 }
 
-fn result_row(ui: &mut Ui, address: &str, suggested: bool) -> (bool, bool) {
+fn forecast_button(ui: &mut Ui, name: &str) -> bool {
+    let button = egui::Button::new(
+        RichText::new("Forecast")
+            .strong()
+            .size(13.)
+            .color(glacier::ACCENT),
+    )
+    .fill(glacier::TINT)
+    .stroke(Stroke::new(1., glacier::EDGE))
+    .min_size(vec2(76., 44.))
+    .corner_radius(9);
+    ui.add(button)
+        .named(&format!("Forecast for {name}"))
+        .clicked()
+}
+
+fn result_row(ui: &mut Ui, address: &str, suggested: bool) -> (bool, bool, bool) {
     let mut text = egui::text::LayoutJob::default();
     let (title, region) = address.split_once(',').unwrap_or((address, ""));
     text.append(
@@ -206,7 +221,7 @@ fn result_row(ui: &mut Ui, address: &str, suggested: bool) -> (bool, bool) {
         );
     }
     ui.horizontal(|ui| {
-        let save_width = if ui.available_width() >= 360.0 {
+        let save_width = if ui.available_width() >= 400.0 {
             80.0
         } else {
             46.0
@@ -214,7 +229,7 @@ fn result_row(ui: &mut Ui, address: &str, suggested: bool) -> (bool, bool) {
         let width = if suggested {
             ui.available_width()
         } else {
-            ui.available_width() - save_width - ui.spacing().item_spacing.x
+            ui.available_width() - save_width - 80. - 2. * ui.spacing().item_spacing.x
         };
         ui.spacing_mut().button_padding = vec2(10.0, 8.0);
         // Reserve both icons and the bookmark before laying out long place names.
@@ -231,8 +246,9 @@ fn result_row(ui: &mut Ui, address: &str, suggested: bool) -> (bool, bool) {
             .clicked();
         // Confirm a spelling change on the map before offering "Save place".
         if suggested {
-            return (selected, false);
+            return (selected, false, false);
         }
+        let forecast = forecast_button(ui, address);
         let save = if save_width > 46.0 {
             Button::new((icon(ph::BOOKMARK_SIMPLE), "Save"))
         } else {
@@ -242,7 +258,7 @@ fn result_row(ui: &mut Ui, address: &str, suggested: bool) -> (bool, bool) {
             .add(save.min_size(vec2(save_width, 48.0)).corner_radius(9))
             .named(&format!("Save {address}"))
             .clicked();
-        (selected, saved)
+        (selected, saved, forecast)
     })
     .inner
 }
@@ -250,6 +266,8 @@ fn result_row(ui: &mut Ui, address: &str, suggested: bool) -> (bool, bool) {
 impl HookEchoApp {
     fn save_place_settings(&mut self) {
         self.settings_checked = None;
+        self.marker_window.briefings_at = None;
+        self.lean_warnings.point_status = None;
         self.request_settings_save();
     }
 
@@ -343,15 +361,29 @@ impl HookEchoApp {
         let [lon, lat] = place.point;
         let caution = Color32::from_rgb(255, 211, 143);
         let (label, color) = if health.last_update_failed()
-            || health.last_success.is_some_and(|age| age > health.freshness_window)
+            || health
+                .last_success
+                .is_some_and(|age| age > health.freshness_window)
         {
             ("Current warning coverage unavailable".into(), caution)
         } else if health.last_success.is_none() || state.last_check.is_none() {
             ("Checking warnings…".into(), SECONDARY)
-        } else if let Some(alert) = state.covering.iter().find_map(|k| self.lean_warning_by_event(k)) {
+        } else if let Some(alert) = state
+            .covering
+            .iter()
+            .find_map(|k| self.lean_warning_by_event(k))
+        {
             (format!("Inside {}", alert.event), caution)
-        } else if state.nearby.as_deref().and_then(|k| self.lean_warning_by_event(k)).is_some() {
-            ("Tornado warning nearby · Outside the warning".into(), caution)
+        } else if state
+            .nearby
+            .as_deref()
+            .and_then(|k| self.lean_warning_by_event(k))
+            .is_some()
+        {
+            (
+                "Tornado warning nearby · Outside the warning".into(),
+                caution,
+            )
         } else if self.alert_coverage.covers((lon, lat, lon, lat)) {
             ("Outside active warning polygons".into(), SECONDARY)
         } else {
@@ -359,7 +391,11 @@ impl HookEchoApp {
         };
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 3.;
-            ui.label(RichText::new(format!("{}  {}", ph::MAP_PIN, place.label)).size(15.).strong());
+            ui.label(
+                RichText::new(format!("{}  {}", ph::MAP_PIN, place.label))
+                    .size(15.)
+                    .strong(),
+            );
             ui.label(RichText::new(label).size(13.).color(color));
         });
     }
@@ -380,6 +416,7 @@ impl HookEchoApp {
             });
         }
         let mut selected = None;
+        let mut forecast = None;
         let mut save = None;
         if self.lean_warnings.search.is_some() {
             ui.horizontal(|ui| {
@@ -390,7 +427,11 @@ impl HookEchoApp {
             match results {
                 Ok(choices) => {
                     if choices.suggested {
-                        let prompt = ui.label(RichText::new("Did you mean?").strong().color(glacier::ACCENT));
+                        let prompt = ui.label(
+                            RichText::new("Did you mean?")
+                                .strong()
+                                .color(glacier::ACCENT),
+                        );
                         ui::a11y::record_target(&prompt, "Did you mean?");
                         ui.label(
                             RichText::new("Check the street spelling before selecting a location.")
@@ -398,16 +439,22 @@ impl HookEchoApp {
                                 .color(SECONDARY),
                         );
                     } else {
-                        ui.label(RichText::new("Select a match to center the map").color(glacier::ACCENT));
+                        ui.label(
+                            RichText::new("Select a match to center the map")
+                                .color(glacier::ACCENT),
+                        );
                     }
                     for (label, address, lat, lon) in &choices.results {
-                        let (view, bookmark) = result_row(ui, address, choices.suggested);
+                        let (view, bookmark, weather) = result_row(ui, address, choices.suggested);
                         let place = || Place {
                             label: label.clone(),
                             point: [*lon, *lat],
                         };
                         if view {
                             selected = Some(LocationChoice::Search(place()));
+                        }
+                        if weather {
+                            forecast = Some((place(), None));
                         }
                         if bookmark {
                             save = Some(place());
@@ -462,6 +509,15 @@ impl HookEchoApp {
         if let Some(place) = &self.lean_warnings.place {
             ui.separator();
             self.place_coverage(ui, place);
+            if !self
+                .settings
+                .markers
+                .iter()
+                .any(|m| [m.lon, m.lat] == place.point)
+                && forecast_button(ui, &place.label)
+            {
+                forecast = Some((place.clone(), None));
+            }
         }
         if let Some(place) = self
             .lean_warnings
@@ -518,34 +574,85 @@ impl HookEchoApp {
         ui.separator();
         if self.settings.markers.is_empty() {
             ui.label(RichText::new("Save your first place").size(16.).strong());
-            ui.label(RichText::new("Search for an address or pin the center of the map. Choose Home to show its watch radius.").size(14.).color(SECONDARY));
+            ui.label(
+                RichText::new(
+                    "Search or pin the map center. Each saved place gets its own watch radius.",
+                )
+                .size(14.)
+                .color(SECONDARY),
+            );
         } else {
             ui.label(RichText::new("Saved places").size(16.).strong());
         }
         let metric = self.metric();
         let mut changed = false;
+        let order = &mut self.lean_warnings.saved_order;
+        let briefings = &self.marker_window.briefings;
+        let mut positions: Vec<_> = self
+            .settings
+            .markers
+            .iter()
+            .enumerate()
+            .map(|(i, m)| (i, m.home, m.id.clone()))
+            .collect();
+        positions.sort_by_key(|(_, home, id)| {
+            (
+                order.iter().position(|v| v == id).unwrap_or(usize::MAX),
+                briefings.get(id).is_none_or(|b| b.alerts.is_empty()),
+                !*home,
+            )
+        });
+        if order.is_empty() && !briefings.is_empty() {
+            *order = positions.iter().map(|p| p.2.clone()).collect();
+        }
         let markers = &mut self.settings.markers;
         let mut edit = None;
         let mut first = true;
-        for home in [true, false] {
-            for m in markers.iter_mut().filter(|m| m.home == home) {
-                if !first {
-                    ui.separator();
-                }
-                first = false;
-                ui.push_id(egui::Id::new(&m.id), |ui| {
-                    let (view, pencil) = editor::saved_row(ui, m, metric);
-                    if view {
-                        selected = Some(LocationChoice::Saved(m.id.clone()));
-                    }
-                    if pencil {
-                        edit = Some(m.id.clone());
-                    }
-                    if home {
-                        changed |= editor::radius(ui, m, metric);
-                    }
-                });
+        for (i, _, _) in positions {
+            let m = &mut markers[i];
+            if !first {
+                ui.separator();
             }
+            first = false;
+            ui.push_id(egui::Id::new(&m.id), |ui| {
+                let (view, pencil, weather) = editor::saved_row(ui, m, metric);
+                if weather {
+                    forecast = Some((
+                        Place {
+                            label: m.name.clone(),
+                            point: [m.lon, m.lat],
+                        },
+                        Some(m.id.clone()),
+                    ));
+                }
+                if let Some(b) = briefings.get(&m.id) {
+                    ui.spacing_mut().item_spacing.y = 4.;
+                    let ink = if b.alerts.is_empty() {
+                        SECONDARY
+                    } else {
+                        Color32::from_rgb(255, 158, 128)
+                    };
+                    ui.label(RichText::new(&b.alerts_status).size(12.).color(ink));
+                    ui.label(RichText::new(&b.forecast).size(14.).color(Color32::WHITE));
+                    if let Some(change) = &b.next_change {
+                        ui.label(RichText::new(change).size(13.).color(glacier::ACCENT));
+                    }
+                    ui.label(RichText::new(&b.forecast_source).size(11.).color(SECONDARY));
+                }
+                if view {
+                    selected = Some(LocationChoice::Saved(m.id.clone()));
+                }
+                if pencil {
+                    edit = Some(m.id.clone());
+                }
+                changed |= editor::radius(ui, m, metric);
+            });
+        }
+        if let Some((place, marker)) = forecast {
+            self.fetch_point_forecast(ctx, place.point[0], place.point[1]);
+            self.forecast_label = Some(place.label);
+            self.forecast_marker = marker;
+            return true;
         }
         if changed {
             self.save_place_settings();

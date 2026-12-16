@@ -1,5 +1,7 @@
 # Analyst UI and application audit
 
+> **Historical engineering record** · For the current viewer, see the [user guide](GUIDE.md) and [control reference](INTERFACE.md). [All documentation](README.md)
+
 Baseline: `3c1975a` (2026-09-22). This is a reproducible defect ledger, not a claim that passing unit tests proves every live provider or GPU is healthy. The current preview branch fixes the first two navigation issues below; new findings are added with a trigger and evidence before changing code.
 
 | Priority | Area | Trigger and finding | Resolution / gate |

@@ -21,7 +21,11 @@ pub fn parse_forecast(body: &str) -> anyhow::Result<PointForecast> {
     if let Some(reason) = v.get("reason").and_then(|r| r.as_str()) {
         anyhow::bail!("open-meteo: {reason}");
     }
-    let local_offset = v.get("utc_offset_seconds")
+    let timezone = v["timezone"]
+        .as_str()
+        .and_then(|s| s.parse::<crate::tz::Tz>().ok());
+    let local_offset = v
+        .get("utc_offset_seconds")
         .and_then(|offset| offset.as_i64())
         .filter(|offset| (-86_399..=86_399).contains(offset))
         .map(TimeDelta::seconds)
@@ -47,7 +51,17 @@ pub fn parse_forecast(body: &str) -> anyhow::Result<PointForecast> {
             start,
             // Open-Meteo's daily rows are calendar days, so the weekday is the name; the NWS's
             // "This Afternoon" / "Tuesday Night" split doesn't exist here.
-            name: start.checked_add_signed(local_offset).unwrap_or(start).format("%A").to_string(),
+            name: timezone.map_or_else(
+                || {
+                    start
+                        .checked_add_signed(local_offset)
+                        .unwrap_or(start)
+                        .format("%A")
+                        .to_string()
+                },
+                |tz| start.with_timezone(&tz).format("%A").to_string(),
+            ),
+            low_f: number(array(daily, "temperature_2m_min"), i),
             temp_f: number(temps, i).unwrap_or(f32::NAN),
             precip_pct: probability(precip, i),
             short: number(codes, i).map_or("", wmo_label).to_string(),
@@ -56,6 +70,7 @@ pub fn parse_forecast(body: &str) -> anyhow::Result<PointForecast> {
             wind_deg: direction,
             // A daily row covers a whole day; the window colors it as a day period.
             is_day: true,
+            ..Period::default()
         });
     }
 
@@ -65,8 +80,9 @@ pub fn parse_forecast(body: &str) -> anyhow::Result<PointForecast> {
         office: "Open-Meteo".to_string(),
         daily: out,
         hourly,
-        models: Vec::new(),
-        spc_risk: None,
+        timezone,
+        retrieved: Utc::now(),
+        ..PointForecast::default()
     })
 }
 
@@ -84,27 +100,49 @@ fn parse_hourly(hourly: &serde_json::Value) -> Vec<Period> {
         .enumerate()
         .filter_map(|(i, time)| {
             let time = time.as_i64()?;
-            if time < now - 3600 {
+            if time <= now - 3600 {
                 return None;
             }
             let (speed, direction) = (number(wind, i), number(wind_dir, i));
+            // Open-Meteo timestamps probability, amount and gusts at the END of the hour.
+            // Leave gaps unknown rather than borrowing a value from another interval.
+            let next = (times.get(i + 1).and_then(|t| t.as_i64()) == time.checked_add(3600))
+                .then_some(i + 1);
+            let code = number(array(hourly, "weather_code"), i);
+            let upcoming = next.and_then(|j| number(array(hourly, "weather_code"), j));
+            let weather = upcoming.filter(|v| *v >= 50.).or(code.filter(|v| *v < 50.));
             Some(Period {
                 start: Utc.timestamp_opt(time, 0).single()?,
                 name: String::new(),
                 temp_f: number(temps, i).unwrap_or(f32::NAN),
-                precip_pct: probability(precip, i),
-                short: String::new(),
+                end: Utc.timestamp_opt(time.checked_add(3600)?, 0).single(),
+                precip_pct: next.and_then(|j| probability(precip, j)),
+                precip_in: next
+                    .and_then(|j| number(array(hourly, "precipitation"), j))
+                    .filter(|mm| *mm >= 0.)
+                    .map(|mm| mm / 25.4),
+                gust_mph: next
+                    .and_then(|j| number(array(hourly, "wind_gusts_10m"), j))
+                    .filter(|v| *v >= 0.),
+                humidity_pct: number(array(hourly, "relative_humidity_2m"), i)
+                    .filter(|v| (0.0..=100.0).contains(v)),
+                apparent_f: number(array(hourly, "apparent_temperature"), i),
+                short: weather.map_or("", wmo_label).to_string(),
                 wind: wind_label(speed, direction),
                 wind_mph: speed,
                 wind_deg: direction,
                 is_day: true,
+                ..Period::default()
             })
         })
         .collect()
 }
 
 fn array<'a>(v: &'a serde_json::Value, key: &str) -> &'a [serde_json::Value] {
-    v.get(key).and_then(|a| a.as_array()).map(Vec::as_slice).unwrap_or_default()
+    v.get(key)
+        .and_then(|a| a.as_array())
+        .map(Vec::as_slice)
+        .unwrap_or_default()
 }
 
 fn number(values: &[serde_json::Value], index: usize) -> Option<f32> {
@@ -113,7 +151,9 @@ fn number(values: &[serde_json::Value], index: usize) -> Option<f32> {
 }
 
 fn probability(values: &[serde_json::Value], index: usize) -> Option<u8> {
-    number(values, index).filter(|p| (0.0..=100.0).contains(p)).map(|p| p as u8)
+    number(values, index)
+        .filter(|p| (0.0..=100.0).contains(p))
+        .map(|p| p as u8)
 }
 
 fn wind_label(speed: Option<f32>, direction: Option<f32>) -> String {
@@ -175,8 +215,8 @@ pub async fn fetch(http: &reqwest::Client, lat: f64, lon: f64) -> anyhow::Result
     let url = format!(
         "{BASE}?latitude={lat:.4}&longitude={lon:.4}\
          &temperature_unit=fahrenheit&wind_speed_unit=mph&timeformat=unixtime&timezone=auto\
-         &hourly=temperature_2m,precipitation_probability,wind_speed_10m,wind_direction_10m\
-         &daily=temperature_2m_max,precipitation_probability_max,weather_code,\
+         &hourly=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m\
+         &daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code,\
 wind_speed_10m_max,wind_direction_10m_dominant&forecast_days=7"
     );
     let body = http
@@ -240,6 +280,8 @@ mod tests {
         // 2100-01-01 11:00 UTC is midnight Saturday in Auckland.
         assert_eq!(forecast.daily[0].start.timestamp(), 4_102_484_400);
         assert_eq!(forecast.daily[0].name, "Saturday");
+        let us = parse_forecast(&body.replace("Pacific/Auckland", "America/Chicago")).unwrap();
+        assert_eq!(us.timezone.unwrap().name(), "America/Chicago");
     }
 
     #[test]
@@ -248,13 +290,31 @@ mod tests {
         let f = parse_forecast(SAMPLE).unwrap();
         assert_eq!(f.hourly.len(), 2);
         assert_eq!(f.hourly[0].temp_f, 48.2);
-        assert_eq!(f.hourly[1].precip_pct, Some(35));
+        assert_eq!(f.hourly[0].precip_pct, Some(35));
+        assert_eq!(f.hourly[1].precip_pct, None);
         assert!(f.hourly[0].name.is_empty(), "hourly periods are unnamed");
     }
 
     #[test]
+    fn weather_gust_and_amount_match_the_preceding_hour_only() {
+        let f = parse_forecast(
+            r#"{"daily":{"time":[4102444800]},"hourly":{
+            "time":[4102444800,4102448400,4102455600],"weather_code":[0,71,61],
+            "wind_gusts_10m":[50,18,20],"precipitation":[0,25.4,12.7]
+        }}"#,
+        )
+        .unwrap();
+        assert_eq!(f.hourly[0].short, "Light Snow");
+        assert_eq!(f.hourly[0].gust_mph, Some(18.));
+        assert_eq!(f.hourly[0].precip_in, Some(1.));
+        assert_eq!(f.hourly[1].precip_in, None);
+        assert_eq!(f.hourly[1].gust_mph, None);
+    }
+
+    #[test]
     fn missing_values_stay_unknown_and_missing_times_do_not_shift_rows() {
-        let forecast = parse_forecast(r#"{
+        let forecast = parse_forecast(
+            r#"{
             "daily": {
                 "time": [null, 4102444800, 4102531200],
                 "temperature_2m_max": [72, null, 50],
@@ -270,7 +330,9 @@ mod tests {
                 "wind_speed_10m": [10, null],
                 "wind_direction_10m": [90, null]
             }
-        }"#).unwrap();
+        }"#,
+        )
+        .unwrap();
         assert_eq!(forecast.daily.len(), 2);
         let first = &forecast.daily[0];
         assert!(first.temp_f.is_nan() && first.short.is_empty());
@@ -284,7 +346,10 @@ mod tests {
         assert!(next.wind.is_empty());
         let hourly = &forecast.hourly[0];
         assert_eq!(hourly.temp_f, 50.0);
-        assert_eq!((hourly.precip_pct, hourly.wind_mph, hourly.wind_deg), (None, None, None));
+        assert_eq!(
+            (hourly.precip_pct, hourly.wind_mph, hourly.wind_deg),
+            (None, None, None)
+        );
     }
 
     #[test]

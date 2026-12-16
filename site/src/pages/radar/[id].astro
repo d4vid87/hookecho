@@ -2,6 +2,7 @@
 import Base from "../../layouts/Base.astro";
 import LiveMosaic from "../../components/LiveMosaic.astro";
 import sites from "../../data/nexrad-sites.json";
+import { radarUrl } from "../../data/radar-link.mjs";
 import { areaName, countryName, regionName, regionSlug } from "../../data/states";
 import { kmBetween, milesBetween } from "../../data/geo";
 
@@ -59,7 +60,7 @@ const props = Astro.props as
 
 const site = props.kind === "site" ? props.site : null;
 // lon before lat — the app's #goto vocabulary, same as the deep links on /features.
-const appLink = site ? `https://app.hookecho.io/#goto=${site.id},${site.lon},${site.lat},8` : "";
+const appLink = site ? radarUrl({site: site.id, lon: site.lon, lat: site.lat}) : "";
 // The lite viewer carries NEXRAD only: the Level 3 bucket has no super-res digital products for
 // the terminal radars, and the international networks are not in it at all, so either link there
 // would open an empty loop.

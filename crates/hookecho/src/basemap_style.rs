@@ -49,6 +49,10 @@ impl Palette {
         matches!(self, Self::HighwaySpine | Self::Obsidian | Self::Nocturne | Self::Copper | Self::Tidal | Self::Frost)
     }
 
+    pub(crate) fn road_casings(self) -> bool {
+        !matches!(self, Self::Presentation | Self::Obsidian)
+    }
+
     /// Every selectable vector look, in menu order.
     pub const ALL: [Palette; 14] = [
         Palette::Dark,
@@ -349,12 +353,15 @@ const C_HIGHWAY_SPINE: Colors = Colors {
     casing: 0x172129,
 };
 
-// Neutral charcoal. County lines remain distinguishable from the dim road network.
+// The shared road scale takes this from ~1.5 px at z6 to ~2.6 px at z9.
+pub(crate) const OBSIDIAN_INTERSTATE: ([u8; 4], f32) = (rgb(0x97c4ed), 4.2);
+
+// Charcoal land with cool highways, neutral county lines and subdued side streets.
 const C_OBSIDIAN: Colors = Colors {
     water: 0x1d2a35, wood: 0x0b0d10, park: 0x0b0d10,
     residential: 0x0b0d10, building: 0x1f2327,
-    motorway: 0x62686e, primary: 0x43484e, secondary: 0x34393e,
-    minor: 0x282d32, rail: 0x25292f,
+    motorway: 0x8294a6, primary: 0x526578, secondary: 0x384756,
+    minor: 0x293540, rail: 0x25292f,
     admin2: 0xe2e6ed, admin4: 0xb7c1cd, county: 0x77818e, casing: 0x07090c,
 };
 
@@ -533,12 +540,12 @@ pub fn road_scale(zoom: f64) -> f64 {
 /// Width here is the total width of the casing stroke, so it has to exceed the road's own or the
 /// road would cover it entirely.
 pub fn casing(p: Palette, layer: &str, class: &str) -> Option<([u8; 4], f32)> {
-    if layer != "transportation" || p == Palette::Presentation {
+    if layer != "transportation" || !p.road_casings() {
         return None;
     }
     let major = matches!(class, "motorway" | "trunk");
-    if p == Palette::Obsidian || (p.radar_roads() && !major
-        && !(matches!(p, Palette::Frost | Palette::Copper) && class == "primary")) {
+    if p.radar_roads() && !major
+        && !(matches!(p, Palette::Frost | Palette::Copper) && class == "primary") {
         return None;
     }
     // Only the classes wide enough for a casing to be visible. Below tertiary the casing and the
@@ -654,13 +661,17 @@ pub fn stroke(p: Palette, layer: &str, class: &str) -> Option<([u8; 4], f32)> {
     };
     let w = if p.radar_roads() {
         match (layer, class) {
-            ("transportation", "motorway" | "trunk") if p == Palette::Obsidian => 1.8,
+            ("transportation", "motorway") if p == Palette::Obsidian => 2.8,
+            ("transportation", "trunk") if p == Palette::Obsidian => 2.1,
+            ("transportation", "primary") if p == Palette::Obsidian => 1.7,
+            ("transportation", "tertiary") if p == Palette::Obsidian => 0.95,
+            ("transportation", "minor" | "street") if p == Palette::Obsidian => 0.8,
+            ("transportation", "service") if p == Palette::Obsidian => 0.6,
             ("transportation", "motorway" | "trunk") if p == Palette::Copper => 3.8,
             ("transportation", "motorway" | "trunk") if matches!(p, Palette::Nocturne | Palette::Tidal) => 2.4,
             ("transportation", "motorway" | "trunk") => 3.4,
-            ("transportation", "primary") if matches!(p, Palette::Obsidian | Palette::Nocturne | Palette::Tidal) => 1.3,
+            ("transportation", "primary") if matches!(p, Palette::Nocturne | Palette::Tidal) => 1.3,
             ("transportation", "primary") => 2.0,
-            ("transportation", "secondary" | "tertiary") if p == Palette::Obsidian => 0.8,
             ("transportation", "secondary" | "tertiary") => 1.2,
             ("transportation", "minor" | "street") => 0.7,
             ("transportation" | "aeroway", _) => return None,
@@ -787,6 +798,14 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(stroke_with_details(Palette::Blue, "boundary", "4", custom).unwrap().1, 0.5);
+    }
+
+    #[test]
+    fn obsidian_highways_are_legible_at_regional_scale() {
+        let widths = ["motorway", "trunk", "primary", "secondary", "tertiary", "minor", "service"]
+            .map(|class| stroke(Palette::Obsidian, "transportation", class).unwrap().1);
+        assert!(widths.windows(2).all(|w| w[0] > w[1]));
+        assert!((1.0..1.2).contains(&(f64::from(widths[0]) * road_scale(6.175))));
     }
 
     #[test]

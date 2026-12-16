@@ -1,32 +1,31 @@
 # Architecture
 
-How HookEcho is put together, for someone about to change it.
-[CONTRIBUTING.md](CONTRIBUTING.md) covers the workflow — the gate, the tests,
-the commit style. This file covers the shape of the code.
+HookEcho has one shared radar engine for desktop, Android and the web. Start with [the frame loop](#the-frame-loop) for interaction bugs, [rendering](#rendering) for map output or [data sources](docs/DATA.md) for a feed problem. See [Contributing](CONTRIBUTING.md) for local checks.
 
-The one-sentence version: **a frame of UI mutates state, one sync step turns that
-state into GPU uploads and background fetches, and results come back over
-channels and repaint.** Everything below is a detail of that loop.
+## Choose the right build
+
+The standard `hookecho` build enables `lightweight-viewer`. Its bottom toolbar switches between Radar, National Overview and Analysis. The optional full workbench uses `--no-default-features` or `HOOKECHO_LIGHTWEIGHT=0` in the web builder. Both share the radar pipeline and application state. The browser's `/lite/` route is a separate Canvas 2D viewer for devices without WebGL2.
 
 ## The crates
 
 | Crate | What it is |
 | --- | --- |
 | `crates/hookecho` | The app. egui UI, wgpu pipelines, settings, desktop binary, Android `cdylib`, wasm entry. |
+| `crates/hookecho-lite` | Level III decoding and CPU rasterization for `web/lite/`. |
 | `crates/wxdata` | Fetch and decode. One module per feed (see [docs/DATA.md](docs/DATA.md)). Draws nothing, holds no UI state. |
 | `crates/nexrad-level3` | From-scratch NEXRAD Level 3 (RPG) product decoder. |
 | `crates/hdf5lite` | Minimal read-only HDF5, enough for NOAA's netCDF-4 granules. |
 | `crates/hookecho-ffi` | C ABI over the decoders, for embedding elsewhere. |
 | `vendor/gribberish` | Vendored GRIB2 decoder with local fixes; grep `hookecho patch:`. |
 
-The `wxdata`/`hookecho` split is the load-bearing boundary. A new feed is a
+A new feed is a
 module in `wxdata` that returns plain data, plus a layer in `hookecho` that
 draws it. If a decoder needs to know about the camera, the split is being
 violated.
 
 ## Entry points
 
-All four platforms build the same `HookEchoApp`; only the launch differs
+Desktop, Android and the full browser bundle start `HookEchoApp` through platform entry points
 (`crates/hookecho/src/lib.rs`):
 
 - **Desktop** — `main.rs` dispatches any `--headless-*` verifier or `--serve`, then `run_desktop()`.
@@ -36,12 +35,22 @@ All four platforms build the same `HookEchoApp`; only the launch differs
 
 ## The frame loop
 
-`app.rs` is the shell (it is large; the mobile chrome is split into
-`app/mobile/`, per-pane state into `view.rs`):
+`crates/hookecho/src/app.rs` owns shared state and the frame sequence in
+`eframe::App::ui`. Follow the calls into the modules under `app/` for each step.
 
-1. **UI runs.** Buttons, hotkeys, the command palette and the mobile sheet all mutate the *active* `MapView` and nothing else. One action, one path — this is why a hotkey and a button never drift apart.
-2. **Sync step.** Once per frame, the app diffs that state against what the GPU and the fetchers already have: uploads a changed sweep, requests a missing tilt, kicks off a feed refresh.
-3. **Results arrive.** Every fetch returns over an `std::sync::mpsc` channel and asks egui to repaint. `rt.rs` is the whole platform difference: a tokio runtime natively, `spawn_local` on the web.
+1. **Collect results.** `radar_feed::poll_messages` and `overlay_results::poll_overlays` apply completed background work. Workers request a repaint when results arrive.
+2. **Refresh feeds.** `weather_layers` reconciles the viewer's layer preferences with the current mode and playback time. `feed_schedule` decides which data is due, `overlay_fetch` starts requests and `request_book` tracks work in flight.
+3. **Handle controls.** `commands`, `map_controls` and `tool_windows` share app actions with the desktop and mobile controls. `radar_playback::sync_pane` synchronizes radar frames and tilts for each view.
+4. **Draw the map.** `pane_layout` places the panes. `pane_input` handles pointer and touch gestures. `pane_render` assembles the map with geometry from `overlay_geometry` and GPU resources from `uploads`.
+
+| To change | Start in `app/` |
+| --- | --- |
+| Startup, deep links and saved views | `startup`, `navigation`, `workspaces`, `cloud_sync` |
+| Radar data and derived products | `radar_sites`, `radar_feed`, `radar_products`, `radar_derived` |
+| Weather layers and playback | `weather_layers/`, `mrms_playback`, `observation_feeds`, `imagery`, `archive_overlays` |
+| Alerts and notifications | `alert_panel`, `notifications`, `rule_engine` |
+| Storage, import and export | `offline`, `data_exchange`, `captures` |
+| Cross-module regression tests | `tests.rs`, `tests/` |
 
 `platform.rs` gates background work on foreground state — eframe stops calling
 `update()` when Android tears down the surface, so workers check that stamp
@@ -67,6 +76,12 @@ pass:
 - `tiles.rs`, `vector_tiles.rs` — basemap fetch, LRU cache, visible-tile computation.
 - `wind_gpu.rs`, `stationlayer.rs`, `fronts_draw.rs`, … — the individual overlay layers.
 
+## Web size and loading
+
+- **Deployment size** includes the main viewer, Lite and optional speech files. Measure it with `du -sb web` after `scripts/web/build.sh` finishes. The build renames generated JS and WASM files so each has one content-hashed copy in `web/dist/`.
+- **Startup** uses the files referenced by the generated page. `scripts/web/shell-assets.mjs` follows the JS imports to build the offline cache. The build checks the compressed WASM size for each viewer separately. Use the same Binaryen version as CI when comparing builds.
+- **Optional downloads** include Amy speech assets in `web/voice/`. Keep the runtime list in `web/amy-bootstrap.js` aligned with `scripts/web/piper-runtime.sh`. Weather feeds have their own triggers and refresh intervals in [docs/DATA.md](docs/DATA.md).
+
 ## Extension points, in order of how much they cost you
 
 1. **A `.pal` color table** — no code.
@@ -76,7 +91,7 @@ pass:
 
 ## Where the sharp edges are
 
-- **`app.rs` is a god file.** Splitting it is welcome, but state that is genuinely per-pane belongs in `view.rs`, not a new module beside `app.rs`.
+- **Keep the shell focused.** Put feature methods in the relevant `app/` module's `impl HookEchoApp`. Keep helpers private and use `pub(super)` for methods shared within the app. Per-pane state belongs in `view.rs`.
 - **The Android field-name contract.** `AlertService.kt` parses `settings.json` by hand in another language. The test `kotlin_alert_service_field_names_survive` is the only compiler that sees both sides.
 - **`cfg` fences are load-bearing.** Web has no filesystem or process spawning; Android has neither `serve` nor ffmpeg. Check `lib.rs` — the module list documents which is which.
 - **`// ponytail:` comments** are the ledger of deliberate ceilings. `grep -rn "ponytail:" crates/` is where [ROADMAP.md](ROADMAP.md) gets restocked.

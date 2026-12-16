@@ -1,11 +1,10 @@
 # Settings sync with Google
 
-Sign in once and your settings — saved locations, placefiles, palette choices, theme, alert
-configuration and API keys — stay the same on every machine you run HookEcho on.
+[Documentation](README.md) · [Optional workbench](technical-reference.md#optional-full-workbench) · [Data sources](DATA.md)
 
-The data lives in **your own Google Drive**, in the hidden per-app folder (`appDataFolder`) that
-only this app and you can see. There is no HookEcho server, no account, and nothing to pay for.
-The OAuth grant covers exactly one scope, `drive.appdata`: it cannot read the rest of your Drive.
+This optional integration can copy saved places, alert configuration, themes, placefiles, palettes and provider keys between devices signed in to the same Google account. Check the receiving devices before enabling sync.
+
+Settings live in Google Drive’s private application folder (`appDataFolder`). HookEcho requests the `drive.appdata` scope for this integration.
 
 Device-specific settings, including screen scale, your position-sharing device name, Android
 background alerts, and executable plugins, stay local. Custom palette contents travel with the
@@ -22,9 +21,7 @@ minutes and it is yours.
    name).
 2. **APIs & Services → Library →** enable the **Google Drive API**.
 3. **APIs & Services → OAuth consent screen**: pick **External**, fill in the app name and your
-   email, and add yourself under **Test users**. You do not need to publish or get verified —
-   `drive.appdata` is not a restricted scope, and a testing-mode app works indefinitely for its
-   own test users.
+   email, and add yourself under **Test users**. If the client is in testing mode, be prepared to sign in again when the grant expires.
 4. **APIs & Services → Credentials → Create credentials → OAuth client ID**, application type
    **Desktop app**. That type allows the loopback redirect (`http://127.0.0.1:<port>`) the app
    signs in with — no redirect URIs to configure, any port is accepted.

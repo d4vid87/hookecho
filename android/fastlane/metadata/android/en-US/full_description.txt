@@ -1,8 +1,11 @@
 Open live radar and see whether a warning covers your location. HookEcho is free and open source. No account or ads.
 
+• Learn the controls with Professor Bolt in a guided storm replay.
 • View NEXRAD rain intensity and velocity. Tap radar sites on the map to switch stations.
 • Choose Level II or Level III at live NEXRAD sites. Explore the available Level II elevations.
 • Read official weather warnings, see local expiration times, and follow storm motion when the bulletin reports it.
 • Use National Overview for the MRMS mosaic and active tornado and severe thunderstorm warnings. Toggle the SPC outlook and choose Day 1, Day 2, or Day 3.
 • Compare four linked radar products in Analysis. Play or step through scans, or view estimated hail size and rotation tracks.
-• Save locations and use optional background alerting and the home-screen warning widget.
+• Blend satellite with radar, view weather stations and follow tropical tracks in Layers.
+• Use Forecast tools to plan a weather window, read a sounding or compare model guidance.
+• Give each saved place a watch radius. Customize alert outlines and fill, enable optional background alerts or add the home-screen warning widget.

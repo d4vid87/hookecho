@@ -54,6 +54,26 @@ fn bench_derived(c: &mut Criterion) {
     g.finish();
 }
 
+fn bench_volume3d(c: &mut Criterion) {
+    let mut sweeps = sweeps(45.0);
+    for sweep in &mut sweeps {
+        // Cover the full 150 km box, including the far corners at high elevation.
+        sweep.gate_count = 920;
+        sweep
+            .data
+            .resize(sweep.az_bins * sweep.gate_count, sweep.data[0]);
+    }
+    let mut g = c.benchmark_group("volume3d");
+    g.sample_size(10);
+    g.bench_function("build", |b| {
+        b.iter(|| wxdata::volume3d::build(std::hint::black_box(&sweeps), 192, 48, 150.0, 18.0))
+    });
+    g.bench_function("cappi", |b| {
+        b.iter(|| wxdata::volume3d::cappi(std::hint::black_box(&sweeps), 4.0, 256, 150.0))
+    });
+    g.finish();
+}
+
 fn bench_dualpol(c: &mut Criterion) {
     let z = sweeps(45.0);
     let mut cc = sweeps(45.0);
@@ -136,5 +156,12 @@ fn bench_real_volume(c: &mut Criterion) {
     g.finish();
 }
 
-criterion_group!(benches, bench_derived, bench_dualpol, bench_product_dsl, bench_real_volume);
+criterion_group!(
+    benches,
+    bench_derived,
+    bench_volume3d,
+    bench_dualpol,
+    bench_product_dsl,
+    bench_real_volume
+);
 criterion_main!(benches);

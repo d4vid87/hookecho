@@ -101,9 +101,9 @@ pub fn from_metars(obs: &[crate::metar::SurfaceOb]) -> Vec<StationOb> {
                 _ => None,
             },
             wdir_deg: m.wdir_deg,
-            wspd_kt: Some(m.wspd_kt),
+            wspd_kt: m.wspd_kt,
             gust_kt: m.wgst_kt,
-            pressure_mb: m.altim_mb,
+            pressure_mb: m.slp_mb,
             precip_rate_mmh: None,
             elev_m: m.elev_m,
         })
@@ -437,7 +437,7 @@ mod tests {
     #[test]
     fn metar_plots_become_cards() {
         let json = r#"[{"icaoId":"KJWG","lat":35.863,"lon":-98.423,"temp":35.6,"dewp":15,
-          "wdir":140,"wspd":10,"wgst":15,"altim":1010.2,"elev":469,"obsTime":1785287700,
+          "wdir":140,"wspd":10,"wgst":15,"altim":1010.2,"slp":1008.3,"elev":469,"obsTime":1785287700,
           "name":"Watonga Rgnl, OK, US","fltCat":"VFR","rawOb":"METAR KJWG ..."}]"#;
         let cards = from_metars(&crate::metar::parse(json));
         assert_eq!(cards.len(), 1);
@@ -445,7 +445,7 @@ mod tests {
         assert_eq!(c.network, Network::Metar);
         assert_eq!(c.key(), "METAR:KJWG");
         assert_eq!(c.gust_kt, Some(15.0));
-        assert_eq!(c.pressure_mb, Some(1010.2));
+        assert_eq!(c.pressure_mb, Some(1008.3));
         assert_eq!(c.time.unwrap().timestamp(), 1785287700);
         // Humidity is derived, since METAR never reports it directly: 35.6 °C over a 15 °C
         // dewpoint is dry Plains air, near 30 %.

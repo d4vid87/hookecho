@@ -1,5 +1,7 @@
 # Worldwide radar
 
+[Documentation](README.md) · [Optional workbench](technical-reference.md#optional-full-workbench) · [Data sources](DATA.md)
+
 Worldwide radar uses regional observations where they are published. It does not turn satellite
 rainfall estimates into ground radar, or imply that every country publishes Doppler volumes.
 Saved map positions are retained; regional overview selects an appropriate composite instead of

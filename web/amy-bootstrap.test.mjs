@@ -138,6 +138,10 @@ test('import stays idle; enable streams one model buffer and waits for worker re
   const worker = await untilWorker(env);
   assert.equal(completed, false);
   assert.match(env.context.__hookechoAmyStatus, /starting voice/);
+  assert.deepEqual(env.stats.requests.filter(url => url.startsWith('/voice/runtime/ort-wasm')), [
+    '/voice/runtime/ort-wasm.wasm',
+    '/voice/runtime/ort-wasm-simd.wasm',
+  ], 'single-threaded Piper needs only the scalar and SIMD engines');
   assert.equal(env.stats.modelAllocations, 1);
   assert.equal(env.stats.hashes, 1);
   assert.deepEqual(env.stats.writes, [modelName, `${modelName}.json`, 'hookecho-amy-verified.json']);

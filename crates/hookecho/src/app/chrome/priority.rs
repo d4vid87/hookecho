@@ -155,18 +155,17 @@ impl HookEchoApp {
             && priority::map_visible(feature, at)
     }
     pub(crate) fn refresh_priority_overlays(&mut self, ctx: &egui::Context) {
-        // Rebuild on reference/settings changes, and once a minute for expiry. All alert feeds,
-        // notification rules and the full bulletin list retain their original data.
-        let point = self.priority_reference().0;
+        // The dock ranks alerts by location and has its own cache. A pan in National
+        // Overview changes that reference every frame, but never the warning geometry.
+        // Switching between national and local views does change which warnings qualify.
         let signature = (
-            (point.0 * 10000.).round() as i64,
-            (point.1 * 10000.).round() as i64,
+            self.lean_national_active(),
             self.priority_time().timestamp() / 60,
             self.settings.priority_rules.clone(),
         );
         let id = egui::Id::new("priority_overlay_signature");
         let changed = ctx.data_mut(|d| {
-            if d.get_temp::<(i64, i64, i64, crate::settings::PriorityRules)>(id)
+            if d.get_temp::<(bool, i64, crate::settings::PriorityRules)>(id)
                 .as_ref()
                 == Some(&signature)
             {
@@ -409,6 +408,11 @@ mod signal_tests {
         let loaded = snapshot(&overlay, &warnings);
         assert_eq!(loaded.count, 1, "new archived warnings must replace the empty snapshot");
         assert_eq!(loaded.first.unwrap().0.id, alert.id);
+
+        // A pan can move the dock reference without changing the warning mesh.
+        let distant = priority_dock_snapshot(&ctx, &overlay, &warnings, &rules, (-120., 42.), at);
+        assert_eq!(distant.count, 0);
+        assert_eq!(snapshot(&overlay, &warnings).count, 1);
 
         // Another pane can show a different scan within this same minute and location.
         overlay.key.frame = DisplayedOverlayFrame::Scan(at.timestamp() + 10);

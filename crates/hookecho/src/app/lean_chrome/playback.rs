@@ -3,10 +3,50 @@ use super::HookEchoApp;
 use crate::settings::AnimationSource;
 use crate::theme::glacier;
 use crate::ui::a11y::{record_target, Named as _};
-use egui::{vec2, Button, Color32, DragValue, RichText, Ui};
+use crate::ui::forecast_style as style;
+use egui::{vec2, Button, DragValue, RichText, Stroke, Ui};
 use egui_phosphor::regular as ph;
 
 impl HookEchoApp {
+    pub(super) fn toggle_radar_loop(&mut self) {
+        self.autoplay_pending = false;
+        self.views[self.active].timeline.toggle_play();
+    }
+
+    pub(super) fn quick_playback(&mut self, ui: &mut Ui) {
+        egui::Frame::new()
+            .fill(style::BASE)
+            .stroke(Stroke::new(1., style::EDGE))
+            .inner_margin(egui::Margin::symmetric(12, 8))
+            .corner_radius(12)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 5.;
+                ui.horizontal(|ui| {
+                    style::section(ui, ph::REPEAT, "Radar loop");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let (icon, label, name) = if self.views[self.active].timeline.playing {
+                            (ph::PAUSE, "Pause", "Pause loop in Controls")
+                        } else {
+                            (ph::PLAY, "Play", "Play loop in Controls")
+                        };
+                        let button = Button::new((
+                            RichText::new(icon).size(17.).color(glacier::ON_ACCENT),
+                            RichText::new(label).size(14.).color(glacier::ON_ACCENT),
+                        ))
+                        .fill(style::ACCENT)
+                        .stroke(Stroke::NONE)
+                        .corner_radius(10);
+                        if ui.add_sized([94., 44.], button).named(name).clicked() {
+                            self.toggle_radar_loop();
+                        }
+                    });
+                });
+                ui.separator();
+                self.lean_loop_controls(ui);
+            });
+    }
+
     pub(super) fn lean_loop_controls(&mut self, ui: &mut Ui) {
         let limit = self.live_loop_limit(self.active);
         let minutes = self.settings.live_loop_minutes;
@@ -22,7 +62,7 @@ impl HookEchoApp {
         }
         .clamp(1, limit);
         let hint = match minutes {
-            _ if !live => "Live loop only".into(),
+            _ if !live => "Live radar only".into(),
             Some(n) => format!("Last {n} min · Auto"),
             None if saved > limit => format!("Limit {limit} · Set to {saved}"),
             None => format!("Up to {limit} frames"),
@@ -104,9 +144,9 @@ fn stepper(
     let draft = ui.make_persistent_id(("playback_drag", name));
     let mut next = value;
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        let field = (ui.available_width() - 218.0).clamp(52.0, 88.0);
-        let labels = (ui.available_width() - field - 100.0).max(1.0);
+        ui.spacing_mut().item_spacing.x = 3.0;
+        let field = (ui.available_width() - 222.).clamp(50., 76.);
+        let labels = (ui.available_width() - field - 98.).max(1.);
         let caption = ui
             .allocate_ui_with_layout(
                 vec2(labels, 44.0),
@@ -115,19 +155,28 @@ fn stepper(
                     ui.set_width(labels);
                     ui.spacing_mut().item_spacing.y = 1.0;
                     ui.add_space(3.0);
-                    let label = ui.label(RichText::new(title).strong().size(15.0));
+                    let label = ui.label(
+                        RichText::new(if title == "Frames" {
+                            "Loop length"
+                        } else {
+                            title
+                        })
+                        .strong()
+                        .size(15.0),
+                    );
                     ui.label(
                         RichText::new(hint)
-                            .size(12.0)
-                            .color(Color32::from_rgb(174, 195, 210)),
+                            .size(if labels >= 116. { 13. } else { 12. })
+                            .color(style::MUTED),
                     );
                     label.id
                 },
             )
             .inner;
         let button = |glyph: &'static str| {
-            Button::new(RichText::new(glyph).size(18.0))
+            Button::new(RichText::new(glyph).size(18.0).color(glacier::ACCENT))
                 .min_size(vec2(44.0, 44.0))
+                .stroke(Stroke::NONE)
                 .corner_radius(8)
         };
         let down = ui
@@ -140,9 +189,12 @@ fn stepper(
         let edit = ui
             .scope(|ui| {
                 ui.spacing_mut().interact_size = vec2(field, 44.0);
+                ui.spacing_mut().button_padding.x = 3.;
                 ui.style_mut().drag_value_text_style = egui::TextStyle::Heading;
-                ui.visuals_mut().override_text_color = Some(glacier::ACCENT);
-                ui.visuals_mut().widgets.inactive.weak_bg_fill = glacier::TINT;
+                ui.visuals_mut().override_text_color = Some(style::INK);
+                let resting = &mut ui.visuals_mut().widgets.inactive;
+                resting.weak_bg_fill = glacier::TINT;
+                resting.bg_stroke = Stroke::NONE;
                 ui.add(
                     DragValue::new(&mut next)
                         .range(min..=max)

@@ -1,5 +1,7 @@
 # REA research integration
 
+> **Historical engineering record** · For the current viewer, see the [user guide](GUIDE.md) and [control reference](INTERFACE.md). [All documentation](README.md)
+
 This applies observed rendering and update patterns to HookEcho's own public-data
 pipeline. No reference app client code, credentials, private service adapter, or
 proprietary palette is imported.

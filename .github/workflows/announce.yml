@@ -19,6 +19,10 @@ permissions:
   actions: read
   contents: read
 
+concurrency:
+  group: announce-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 env:
   GITHUB_TOKEN: ${{ github.token }}
   DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
@@ -42,16 +46,20 @@ jobs:
   prepare:
     if: github.event_name == 'workflow_dispatch' || !contains(github.ref_name, '-')
     runs-on: ubuntu-latest
+    timeout-minutes: 115
     outputs:
       tag: ${{ steps.tag.outputs.value }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: { node-version: "24" }
       - id: tag
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
-        run: echo "value=$TAG" >> "$GITHUB_OUTPUT"
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]] || { echo "::error::Expected a version tag"; exit 1; }
+          echo "value=$TAG" >> "$GITHUB_OUTPUT"
       - name: Wait for the complete release to be published
         if: env.DRY_RUN != 'true'
         env:
@@ -67,29 +75,37 @@ jobs:
       - name: Test promotion logic
         run: node --test scripts/announce/promotion.test.mjs
       - name: Prepare release campaign
-        run: node scripts/announce/post.mjs prepare-release campaign.json hookecho "${{ steps.tag.outputs.value }}" CHANGELOG.md
+        env:
+          TAG: ${{ steps.tag.outputs.value }}
+        run: node scripts/announce/post.mjs prepare-release campaign.json hookecho "$TAG" CHANGELOG.md
       - name: Install media tools
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
       - name: Render vertical video
         run: scripts/announce/render-social.sh campaign.json social.mp4
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-promotion-${{ github.run_id }}
           path: |
             campaign.json
             social.mp4
+          compression-level: 0
+          if-no-files-found: error
           retention-days: 1
 
   publish:
     needs: prepare
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         channel: [bluesky, mastodon, discord, youtube, facebook, instagram]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: {node-version: "24"}
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with: { name: "release-promotion-${{ github.run_id }}" }
       - id: post
         if: github.event_name == 'workflow_dispatch' || vars.HOOKECHO_EDUCATION_ENABLED != 'true' || !contains(fromJSON('["bluesky","mastodon"]'), matrix.channel)
@@ -98,14 +114,14 @@ jobs:
       - name: Save success marker
         if: steps.post.outputs.posted == 'true'
         run: echo "${{ steps.post.outputs.marker }}" > promotion-marker.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: steps.post.outputs.posted == 'true'
         with:
           name: ${{ steps.post.outputs.marker }}
           path: promotion-marker.txt
           retention-days: 90
-      - uses: actions/upload-artifact@v4
-        if: steps.post.outcome == 'failure'
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: steps.post.outcome == 'failure' && steps.post.outputs.failure_marker != ''
         with:
           name: ${{ steps.post.outputs.failure_marker }}
           path: promotion-failure.txt

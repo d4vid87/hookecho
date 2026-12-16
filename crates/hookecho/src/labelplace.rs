@@ -14,6 +14,7 @@
 //! either fits where it belongs or it is not drawn.
 
 use std::collections::HashSet;
+use crate::vector_tiles::RoadShield;
 
 /// Draw priority. Higher-priority layers reserve first, so a warning label can never be squeezed
 /// out by a river gauge that happened to be drawn earlier.
@@ -57,7 +58,7 @@ pub(crate) struct BasemapLabels {
 }
 
 impl BasemapLabels {
-    pub fn new(labels: Vec<crate::vector_tiles::PlaceLabel>) -> Self {
+    pub fn new(labels: Vec<crate::vector_tiles::PlaceLabel>, interstate_center: Option<(f64, f64)>) -> Self {
         let mut ranked = Self::default();
         for label in labels {
             let mut id = key(&label.name);
@@ -66,8 +67,16 @@ impl BasemapLabels {
             }
             ranked.tiers[usize::from(label.priority())].push((id, label));
         }
-        for tier in &mut ranked.tiers {
-            tier.sort_by_key(|(_, label)| label.rank);
+        for (i, tier) in ranked.tiers.iter_mut().enumerate() {
+            // Start each corridor near the camera instead of the first tile's edge.
+            // Only rank anchors on a tile cache rebuild, never per frame.
+            if let Some((cx, cy)) = interstate_center.filter(|_| i == 1) {
+                let distance = |p: [f64; 2]| (p[0] - cx).powi(2) + (p[1] - cy).powi(2);
+                tier.sort_by(|(_, a), (_, b)| a.rank.cmp(&b.rank)
+                    .then_with(|| distance(a.world).total_cmp(&distance(b.world))));
+            } else {
+                tier.sort_by_key(|(_, label)| label.rank);
+            }
         }
         ranked
     }
@@ -84,9 +93,33 @@ impl BasemapLabels {
     }
 }
 
+/// Minimum distance between two shields, in screen points. Opposite carriageways
+/// share a number, but parallel interstates should each get a shield.
+pub(crate) fn shield_spacing(
+    palette: crate::basemap_style::Palette,
+    zoom: f64,
+    a: (&str, RoadShield),
+    b: (&str, RoadShield),
+) -> f32 {
+    let obsidian = palette == crate::basemap_style::Palette::Obsidian;
+    if obsidian && a.1 == RoadShield::Interstate && b.1 == RoadShield::Interstate {
+        if a.0 != b.0 { return 46.0; }
+        return if zoom < 7.0 { 290.0 } else if zoom < 10.0 { 220.0 } else { 200.0 };
+    }
+    if a == b {
+        if palette.radar_roads() && zoom < 12.0 { return f32::INFINITY; }
+        return if zoom < 8.0 { 160.0 } else { 220.0 };
+    }
+    if obsidian && zoom < 10.0 { 72.0 } else { 0.0 }
+}
+
+// Label keys have already been hashed. Reuse the tile cache's fast hasher for
+// both visibility passes, keeping full key equality checks.
+type LabelKeys = HashSet<LabelKey, lru::DefaultHasher>;
+
 pub(crate) struct FocusedPlaces {
     labels: Vec<(LabelKey, crate::vector_tiles::PlaceLabel)>,
-    keys: HashSet<LabelKey>,
+    keys: LabelKeys,
 }
 
 impl FocusedPlaces {
@@ -102,13 +135,24 @@ impl FocusedPlaces {
     }
 }
 
+// Most labels span only one or two rows. Clamp offscreen coordinates to the
+// outer rows so even very large or partially clipped symbols stay searchable.
+const ROWS: usize = 32;
+
+fn occupied_rows(rect: egui::Rect) -> std::ops::RangeInclusive<usize> {
+    let row = |y: f32| ((y / 64.0) as usize).min(ROWS - 1);
+    let (a, b) = (row(rect.min.y), row(rect.max.y));
+    // Rect::intersects counts touching edges, including at a row boundary.
+    a.min(b)..=a.max(b)
+}
+
 #[derive(Default)]
 pub struct Placer {
-    taken: Vec<egui::Rect>,
+    taken: [Vec<egui::Rect>; ROWS],
     /// Keys that were drawn on the previous frame.
-    shown_last: HashSet<LabelKey>,
+    shown_last: LabelKeys,
     /// Keys drawn so far this frame; becomes `shown_last` at the next [`Self::begin`].
-    shown_now: HashSet<LabelKey>,
+    shown_now: LabelKeys,
     /// Highest priority seen this frame, to catch a layer reserving out of order.
     last_priority: Option<Priority>,
 }
@@ -116,17 +160,27 @@ pub struct Placer {
 impl Placer {
     /// Start a frame. Call once, before any layer places anything.
     pub fn begin(&mut self) {
-        self.taken.clear();
+        self.begin_pane();
         std::mem::swap(&mut self.shown_last, &mut self.shown_now);
         self.shown_now.clear();
-        self.last_priority = None;
     }
 
     /// Each pane has its own clipped map and priority pass. Keep visibility history for the
     /// frame, but don't let a rectangle clipped at one pane's edge suppress a neighbor's text.
     pub fn begin_pane(&mut self) {
-        self.taken.clear();
+        for row in &mut self.taken {
+            row.clear();
+        }
         self.last_priority = None;
+    }
+
+    /// Fixed map symbols need collision space but have no text visibility history.
+    pub fn reserve_symbols(&mut self, bounds: &[egui::Rect]) {
+        for &rect in bounds {
+            for row in &mut self.taken[occupied_rows(rect)] {
+                row.push(rect);
+            }
+        }
     }
 
     /// Was this label drawn on the previous frame? Layers sort their candidates by this first, so
@@ -144,10 +198,13 @@ impl Placer {
             self.last_priority
         );
         self.last_priority = Some(priority);
-        if self.taken.iter().any(|r| r.intersects(rect)) {
+        let rows = &mut self.taken[occupied_rows(rect)];
+        if rows.iter().any(|row| row.iter().any(|r| r.intersects(rect))) {
             return false;
         }
-        self.taken.push(rect);
+        for row in rows {
+            row.push(rect);
+        }
         self.shown_now.insert(key);
         true
     }
@@ -173,7 +230,7 @@ mod tests {
             label("Dallas", 1, true, RoadShield::None, 0.5),
             label("Fort Worth", 2, true, RoadShield::None, 0.5),
             label("35", 100, false, RoadShield::Interstate, 0.6),
-        ]);
+        ], None);
         let mut placer = Placer::default();
         for (id, item, first_pass) in labels.draw_order() {
             if first_pass && (item.name == "Fort Worth" || item.world[0] == 0.6) {
@@ -187,6 +244,50 @@ mod tests {
             .collect();
         assert_eq!(names, [("Fort Worth", 0.5), ("Dallas", 0.5), ("35", 0.6),
             ("35", 0.4), ("Main St", 0.5)]);
+    }
+
+    #[test]
+    fn obsidian_prefers_central_through_routes_and_repeats_long_corridors() {
+        use crate::basemap_style::Palette;
+        use RoadShield::{Interstate, Us};
+        let route = |name: &str, x, rank| crate::vector_tiles::PlaceLabel {
+            world: [x, 0.5], name: name.into(), rank, city: false, shield: Interstate, min_zoom: 6.0,
+        };
+        let labels = BasemapLabels::new(vec![
+            route("20", 0.1, 90), route("635", 0.5, 100),
+            route("30", 0.52, 90), route("20", 0.45, 90),
+        ], Some((0.5, 0.5)));
+        let ranked: Vec<_> = labels.draw_order().filter(|(_, _, first)| *first)
+            .map(|(_, l, _)| (l.name.as_str(), l.world[0])).collect();
+        assert_eq!(ranked, [("30", 0.52), ("20", 0.45), ("20", 0.1), ("635", 0.5)]);
+
+        let i20 = ("20", Interstate);
+        let i30 = ("30", Interstate);
+        for z in [6., 7.5, 9., 10.5, 12., 14.] {
+            let gap = |route| shield_spacing(Palette::Obsidian, z, i20, route);
+            assert!((190.0..=300.0).contains(&gap(i20)));
+            assert!((35.0..=55.0).contains(&gap(i30)));
+        }
+        let us67 = ("67", Us);
+        assert!(shield_spacing(Palette::Obsidian, 9., us67, us67).is_infinite());
+        assert!(shield_spacing(Palette::HighwaySpine, 9., i20, i20).is_infinite());
+    }
+
+    #[test]
+    fn only_obsidian_needs_to_check_other_route_names() {
+        use crate::basemap_style::Palette;
+        let i20 = ("20", RoadShield::Interstate);
+        for palette in Palette::ALL.into_iter().chain([Palette::HybridOverlay]) {
+            if palette == Palette::Obsidian {
+                continue;
+            }
+            for zoom in [6.0, 8.0, 10.0, 12.0, 14.0] {
+                for shield in [RoadShield::Interstate, RoadShield::Us, RoadShield::State, RoadShield::Other] {
+                    assert_eq!(shield_spacing(palette, zoom, i20, ("30", shield)), 0.0);
+                }
+                assert!(shield_spacing(palette, zoom, i20, i20) > 0.0);
+            }
+        }
     }
 
     #[test]
@@ -204,6 +305,42 @@ mod tests {
         assert!(p.place(key("a"), r(0.0, 0.0), Priority::Place));
         assert!(!p.place(key("b"), r(5.0, 5.0), Priority::Place));
         assert!(p.place(key("c"), r(50.0, 50.0), Priority::Place));
+    }
+
+    #[test]
+    fn row_index_matches_a_full_scan_across_pans_and_panes() {
+        let mut placer = Placer::default();
+        let mut last = HashSet::new();
+        for frame in 0..4 {
+            placer.begin();
+            let mut shown = HashSet::new();
+            for pane in 0..2 {
+                placer.begin_pane();
+                let mut taken = vec![
+                    r(0.0, 54.0), // touches the next row at exactly 64 points
+                    egui::Rect::from_min_size(egui::pos2(200.0, -90.0), egui::vec2(25.0, 375.0)),
+                    r(88.0, 2600.0),
+                ];
+                placer.reserve_symbols(&taken);
+                let edge_cases = [r(10.0, 64.0), r(190.0, 235.0), r(80.0, 2601.0)];
+                let candidates = (0..512).map(|i| {
+                    let x = (i * 151 % 830 + frame * 5) as f32;
+                    let y = (i * 137 % 1560 + pane * 1100 + frame * 3) as f32 - 80.0;
+                    egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(70.0, 28.0))
+                });
+                for (id, rect) in edge_cases.into_iter().chain(candidates).enumerate() {
+                    let id = id as u64 + 1000 * pane as u64;
+                    assert_eq!(placer.was_shown(id), last.contains(&id));
+                    let fits = !taken.iter().any(|r| r.intersects(rect));
+                    assert_eq!(placer.place(id, rect, Priority::Place), fits);
+                    if fits {
+                        taken.push(rect);
+                        shown.insert(id);
+                    }
+                }
+            }
+            last = shown;
+        }
     }
 
     /// The whole point of sharing one placer: a later layer must see what an earlier one took.

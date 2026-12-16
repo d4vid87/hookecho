@@ -1,5 +1,7 @@
 # Local warning light and wall display
 
+[Documentation](../README.md) · [MQTT](../technical-reference.md#over-mqtt)
+
 Use a Home Assistant light and dashboard to show when an official NWS tornado or severe thunderstorm warning polygon covers your HookEcho Home marker. The lamp stays on steadily. The card shows the place, warning name, affected area, and expiration in Home Assistant's time zone. This is a supplemental cue alongside official warning channels.
 
 1. In HookEcho desktop, save a marker at the intended location and mark it **Home**. Under **Settings → Alerts → MQTT / Home Assistant**, configure the broker and turn on **Publish local warning state**. Restart HookEcho and keep it running where it can refresh live warnings. Use one HookEcho desktop publisher for the chosen prefix.

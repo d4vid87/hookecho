@@ -82,6 +82,13 @@ impl File {
     /// data.
     #[cfg(feature = "nexrad-model")]
     pub fn scan(&self) -> crate::result::Result<nexrad_model::data::Scan> {
+        self.scan_records(self.records()?)
+    }
+
+    /// HookEcho: browser workers can inflate independent LDM records in parallel.
+    /// Preserve record boundaries and use the same ordered message decoder as scan().
+    #[cfg(feature = "nexrad-model")]
+    pub fn scan_records(&self, records: Vec<Record<'_>>) -> crate::result::Result<nexrad_model::data::Scan> {
         use nexrad_decode::messages::volume_coverage_pattern as vcp;
         use nexrad_decode::messages::MessageContents;
         use nexrad_model::data::{
@@ -97,8 +104,6 @@ impl File {
             tower_height: u16,
         }
 
-        let records = self.records()?;
-
         let process_record = |record: Record<'_>| -> crate::result::Result<(
             Option<vcp::Message<'static>>,
             Vec<Radial>,
@@ -107,7 +112,7 @@ impl File {
             let record = if record.compressed() {
                 record.decompress()?
             } else {
-                Record::new(record.data().to_vec())
+                record
             };
 
             let mut vcp = None;

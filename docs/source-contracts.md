@@ -1,5 +1,7 @@
 # External source contracts
 
+[Documentation](README.md) · [Feed directory](DATA.md)
+
 Adapters in this roadmap are added only after their public contract is checked against an official
 provider source. Live network checks belong in scheduled CI; ordinary tests use committed fixtures.
 The scheduled `Feed contracts` workflow runs `scripts/feed-contracts.sh` against the public NOAA

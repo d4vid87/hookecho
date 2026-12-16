@@ -15,13 +15,13 @@ const MOSAIC_TOLERANCE: chrono::Duration = chrono::Duration::minutes(5);
 type Outcome<T> = Result<T, String>;
 type InfraredFrame = (wxdata::field::FieldFrame, Option<mrms::MrmsField>);
 
-struct Job<T> {
+pub(super) struct Job<T> {
     rx: Receiver<Outcome<T>>,
     abort: AbortHandle,
 }
 
 impl<T> Job<T> {
-    fn result(&self) -> Option<Outcome<T>> {
+    pub(super) fn result(&self) -> Option<Outcome<T>> {
         match self.rx.try_recv() {
             Ok(result) => Some(result),
             Err(TryRecvError::Empty) => None,
@@ -69,13 +69,15 @@ struct ForecastComparison {
     original: ModeSession,
     original_name: Option<String>,
     original_analyst: bool,
+    original_fronts: bool,
     original_transport: Vec<(bool, f32, bool)>,
     run: DateTime<Utc>,
     valid: DateTime<Utc>,
     pending_model: Option<MrmsUpload>,
     pending_mosaic: Option<MrmsUpload>,
-    mosaic_job: Option<Job<(DateTime<Utc>, MrmsUpload)>>,
+    mosaic_job: Option<Job<(DateTime<Utc>, MrmsUpload, String)>>,
     mosaic: Option<Outcome<DateTime<Utc>>>,
+    assessment: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -98,7 +100,7 @@ impl InfraredRequest {
 }
 
 impl HookEchoApp {
-    fn environment_job<F, T>(&self, ctx: &egui::Context, future: F) -> Job<T>
+    pub(super) fn environment_job<F, T>(&self, ctx: &egui::Context, future: F) -> Job<T>
     where
         F: std::future::Future<Output = anyhow::Result<T>>
             + wxdata::shared_read::MaybeSend
@@ -124,7 +126,7 @@ impl HookEchoApp {
     ) {
         self.environment_tools.front = None;
         self.environment_tools.point = None;
-        if self.show_fronts && self.active_workspace.as_deref() == Some("National overview") {
+        if self.national_fronts_visible() {
             if let Some(front) = self
                 .fronts
                 .as_ref()
@@ -265,9 +267,20 @@ impl HookEchoApp {
         let Some(model) = self.available_forecast_frame().cloned() else {
             return;
         };
+        self.open_model_comparison(ctx, model);
+    }
+
+    pub(super) fn open_model_comparison(
+        &mut self,
+        ctx: &egui::Context,
+        model: wxdata::field::FieldFrame,
+    ) {
         let Some(run) = model.stamp.run_time else {
             return;
         };
+        let (x, y) = self.views[self.active].camera.center;
+        let center = crate::render::mercator::world_to_lonlat(x, y).into();
+        let metric = self.metric();
         let valid = model.stamp.valid_time;
         let table = self.palettes.table(Moment::Reflectivity).clone();
         let cap = self.field_texture_cap().min(2_048);
@@ -275,6 +288,7 @@ impl HookEchoApp {
         let original = self.capture_mode_session();
         let original_name = self.active_workspace.clone();
         let original_analyst = self.analyst_open;
+        let original_fronts = self.show_fronts;
         let original_transport = self
             .views
             .iter()
@@ -311,7 +325,8 @@ impl HookEchoApp {
         self.panel_open = false;
         for view in &mut self.views {
             view.timeline.playing = false;
-            view.timeline.following = false;
+            // The national map always keeps the warning clock live.
+            view.timeline.following = LIGHTWEIGHT_VIEWER;
             view.timeline.seek_target = None;
             view.clear_presentation();
         }
@@ -334,16 +349,19 @@ impl HookEchoApp {
             .await?;
             let mut ordered = keys;
             ordered.sort_by_key(|(at, _)| ((*at - valid).abs(), *at));
-            for (_, key) in ordered {
+            for (advertised, key) in ordered {
                 let Ok((frame, display)) =
                     mrms::fetch_frame_key_display(&http, mrms::REFLECTIVITY, &key, cap).await
                 else {
                     continue;
                 };
-                if (frame.stamp.valid_time - valid).abs() <= MOSAIC_TOLERANCE {
+                if (frame.stamp.valid_time - valid).abs() <= MOSAIC_TOLERANCE
+                    && (frame.stamp.valid_time - advertised).abs() <= chrono::Duration::minutes(1)
+                {
                     return Ok((
                         frame.stamp.valid_time,
                         mrms_upload(display.as_ref().unwrap_or_else(|| frame.field()), &table),
+                        echo_comparison(model.field(), frame.field(), center, metric),
                     ));
                 }
             }
@@ -353,6 +371,7 @@ impl HookEchoApp {
             original,
             original_name,
             original_analyst,
+            original_fronts,
             original_transport,
             run,
             valid,
@@ -360,10 +379,11 @@ impl HookEchoApp {
             pending_mosaic: None,
             mosaic_job: Some(mosaic_job),
             mosaic: None,
+            assessment: None,
         });
     }
 
-    fn close_forecast_comparison(&mut self, ctx: &egui::Context, restore: bool) {
+    pub(super) fn close_forecast_comparison(&mut self, ctx: &egui::Context, restore: bool) {
         let Some(comparison) = self.environment_tools.comparison.take() else {
             return;
         };
@@ -375,6 +395,17 @@ impl HookEchoApp {
             self.undo_suspended = suspended;
             self.active_workspace = comparison.original_name;
             self.analyst_open = comparison.original_analyst;
+            self.show_fronts = comparison.original_fronts;
+            // A paired map cancels outstanding field requests. Resume a pending
+            // national frame immediately on return, even after a long comparison.
+            if self.national_forecast() && !self.national_forecast_ready() {
+                self.hrrr_fetched_hour = None;
+            } else if self.lean_national_active() && !self.national_forecast() {
+                let state = self.fields.entry(FL::Mrms).or_default();
+                if state.metadata.is_none() {
+                    state.last_fetch = None;
+                }
+            }
             for (view, (playing, speed, looping)) in
                 self.views.iter_mut().zip(comparison.original_transport)
             {
@@ -423,7 +454,9 @@ impl HookEchoApp {
                 }
             }
             draws.clear();
-            draws.push((DISPLAY_LAYERS[idx], 1.0));
+            if idx == 0 || matches!(&comparison.mosaic, Some(Ok(_))) {
+                draws.push((DISPLAY_LAYERS[idx], 1.0));
+            }
         }
     }
 
@@ -446,7 +479,8 @@ impl HookEchoApp {
                 None => "MRMS observation loading…".into(),
             }
         };
-        let anchor = rect.left_top() + egui::vec2(12.0, 29.0);
+        let y = if LIGHTWEIGHT_VIEWER && rect.width() < 560.0 { 86.0 } else { 29.0 };
+        let anchor = rect.left_top() + egui::vec2(12.0, y);
         let text = painter.layout_no_wrap(
             label,
             egui::FontId::proportional(13.0),
@@ -505,8 +539,9 @@ impl HookEchoApp {
         if let Some(comparison) = &mut self.environment_tools.comparison {
             if let Some(result) = comparison.mosaic_job.as_ref().and_then(Job::result) {
                 comparison.mosaic_job = None;
-                comparison.mosaic = Some(result.map(|(time, upload)| {
+                comparison.mosaic = Some(result.map(|(time, upload, assessment)| {
                     comparison.pending_mosaic = Some(upload);
+                    comparison.assessment = Some(assessment);
                     time
                 }));
             }
@@ -558,7 +593,7 @@ impl HookEchoApp {
             return;
         }
         let compare = self.comparing_forecast();
-        let forecast = self.views[self.active].fields_on.contains(&FL::Hrrr);
+        let forecast = self.views[self.active].fields_on.contains(&FL::Hrrr) && !self.national_forecast();
         let can_compare = forecast && self.available_forecast_frame().is_some();
         let infrared = self.infrared_candidate();
         let has_probe =
@@ -592,6 +627,9 @@ impl HookEchoApp {
                         .filter(|_| compare)
                     {
                         ui.strong("Forecast and observed radar");
+                        if LIGHTWEIGHT_VIEWER && self.filters.show_alerts {
+                            ui.weak("Warning polygons are live");
+                        }
                         ui.label(format!(
                             "HRRR run {} · valid {}",
                             pair.run.format("%b %-d %H:%MZ"),
@@ -604,6 +642,11 @@ impl HookEchoApp {
                                     at.format("%b %-d %H:%M:%SZ"),
                                     (*at - pair.valid).num_seconds() as f64 / 60.0
                                 ));
+                                if let Some(summary) = &pair.assessment {
+                                    ui.separator();
+                                    ui.weak("35+ dBZ within 100 km of the initial map center");
+                                    ui.strong(summary);
+                                }
                             }
                             Some(Err(error)) => {
                                 ui.weak(error);
@@ -783,6 +826,66 @@ impl HookEchoApp {
     }
 }
 
+// A displacement between centers of echo coverage is not a storm track.
+// Sample both grids at the same points, excluding gaps in either product.
+fn echo_comparison(
+    forecast: &mrms::MrmsField,
+    observed: &mrms::MrmsField,
+    [lon, lat]: [f64; 2],
+    metric: bool,
+) -> String {
+    use crate::geo::{compass, fmt_distance, great_circle};
+    let width = 111.2 * lat.to_radians().cos().max(0.05);
+    let mut sums = [[0.0; 2]; 2];
+    let mut counts = [0; 2];
+    let (mut total, mut valid) = (0, 0);
+    for y in -20..=20 {
+        for x in -20..=20 {
+            if x * x + y * y > 20 * 20 {
+                continue;
+            }
+            total += 1;
+            let a = lon + f64::from(x) * 5.0 / width;
+            let b = lat + f64::from(y) * 5.0 / 111.2;
+            let (Some(f), Some(o)) = (forecast.sample_nearest(a, b), observed.sample_nearest(a, b))
+            else {
+                continue;
+            };
+            valid += 1;
+            for (i, z) in [f, o].into_iter().enumerate() {
+                if z >= 35.0 {
+                    counts[i] += 1;
+                    sums[i][0] += a;
+                    sums[i][1] += b;
+                }
+            }
+        }
+    }
+    if valid * 4 < total * 3 {
+        return "Insufficient overlapping coverage".into();
+    }
+    match counts {
+        [0, 0] => "No strong echoes sampled on either map".into(),
+        [_, 0] => "Strong echoes only in the forecast samples".into(),
+        [0, _] => "Strong echoes only in the radar samples".into(),
+        [a, b] if a < 4 || b < 4 => "Too few echoes to estimate an offset".into(),
+        [a, b] => {
+            let (km, bearing) = great_circle(
+                sums[0].map(|v| v / f64::from(a)),
+                sums[1].map(|v| v / f64::from(b)),
+            );
+            if km < 5.0 {
+                return "Echo centers agree within 5 km".into();
+            }
+            format!(
+                "Observed echo center ~{} {} of forecast",
+                fmt_distance(km, metric, 0),
+                compass(bearing as f32)
+            )
+        }
+    }
+}
+
 fn pick_front(
     analysis: &wxdata::fronts::SurfaceAnalysis,
     cam: Camera,
@@ -901,18 +1004,13 @@ fn front_observation_text(name: &str, station: Option<&SurfaceOb>, metric: bool)
             }
         })
     };
-    let wind = station.wdir_deg.map_or_else(
-        || {
-            if station.raw.contains("00000KT") {
-                "Calm".into()
-            } else if station.wspd_kt > 0.0 {
-                format!("Variable at {:.0} kt", station.wspd_kt)
-            } else {
-                "Wind direction unavailable".into()
-            }
-        },
-        |direction| format!("{direction:03.0}° at {:.0} kt", station.wspd_kt),
-    );
+    let wind = match (station.wspd_kt, station.wdir_deg) {
+        (Some(0.0), _) => "Calm".into(),
+        (Some(speed), Some(direction)) => format!("{direction:03.0}° at {speed:.0} kt"),
+        (Some(speed), None) if station.variable_wind => format!("Variable at {speed:.0} kt"),
+        (Some(speed), None) => format!("{speed:.0} kt · direction unavailable"),
+        (None, _) => "Wind unavailable".into(),
+    };
     let time = station
         .obs_time
         .and_then(|time| DateTime::from_timestamp(time, 0))
@@ -1006,6 +1104,28 @@ mod tests {
 
     fn at(value: &str) -> DateTime<Utc> {
         value.parse().unwrap()
+    }
+
+    #[test]
+    fn comparison_distinguishes_echo_offset_from_missing_observations() {
+        let mut radar = mrms::MrmsField {
+            nx: 100, ny: 100, values: vec![0.; 10_000],
+            lon_west: -100., lon_east: -96., lat_north: 37., lat_south: 33.,
+            time: at("2026-12-14T22:00:00Z"),
+        };
+        let mut model = radar.clone();
+        for row in 40..60 {
+            model.values[row * 100 + 40..row * 100 + 45].fill(40.);
+            radar.values[row * 100 + 55..row * 100 + 60].fill(40.);
+        }
+        let compare = |f: &mrms::MrmsField, o: &mrms::MrmsField| echo_comparison(f, o, [-98., 35.], false);
+        assert!(compare(&model, &radar).contains("mi E of forecast"));
+        assert!(compare(&model, &model).contains("agree"));
+        radar.values.fill(0.);
+        assert!(compare(&model, &radar).contains("only in the forecast"));
+        assert!(compare(&radar, &model).contains("only in the radar"));
+        radar.values.fill(f32::NAN);
+        assert!(compare(&model, &radar).contains("Insufficient"));
     }
 
     #[test]

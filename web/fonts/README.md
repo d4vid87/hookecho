@@ -17,3 +17,10 @@ gets it a moment later, from a file the browser then has cached for a year.
 Updating egui means re-copying these — if the faces drift, the web build's fallbacks drift with
 them. `fonts.rs` mirrors epaint's family order and `FontTweak` scales; both live in
 `epaint/src/text/fonts.rs`.
+
+The browser embeds the Phosphor icons used by HookEcho in
+`crates/hookecho/data/fonts/Phosphor-subset.ttf`. After adding icons or updating
+`egui-phosphor`, run `uv run scripts/web/subset-icons.py` from the workspace root
+after fetching Cargo dependencies. Use `--check` to verify coverage without
+writing the font. The generator uses the pinned dependency's regular face
+and the Rust icon names. Its MIT license sits beside the subset.

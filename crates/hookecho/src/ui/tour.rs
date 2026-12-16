@@ -1,13 +1,19 @@
-//! The optional 60-second guide, four stops long.
-//!
-//! Nothing here auto-starts. The first-run card offers it, and it is re-runnable from the command
-//! palette, the panel's App section, and Settings → General.
+//! The default radar tour and the optional guide for the full analyst viewer.
+//! Both follow the controls drawn in the current frame, including on narrow maps.
+
+#[cfg(feature = "lightweight-viewer")]
+mod radar;
+#[cfg(feature = "lightweight-viewer")]
+mod bolt;
+#[cfg(feature = "lightweight-viewer")]
+mod example;
 
 use wxdata::level2::Moment;
 
+#[cfg(not(feature = "lightweight-viewer"))]
 use crate::ui::style;
 
-/// Where the chrome actually drew the four things the tour points at, this frame.
+/// Where the chrome actually drew the controls the tour points at, this frame.
 ///
 /// Cleared before chrome runs and re-registered by the draw sites, desktop and mobile alike; a
 /// stop whose anchor is `None` (hidden chrome, obs mode, a collapsed sheet) still shows its card,
@@ -18,6 +24,12 @@ pub struct TourAnchors {
     pub product: Option<egui::Rect>,
     pub menu: Option<egui::Rect>,
     pub alerts: Option<egui::Rect>,
+    pub places: Option<egui::Rect>,
+    pub layers: Option<egui::Rect>,
+    pub colors: Option<egui::Rect>,
+    pub forecast: Option<egui::Rect>,
+    pub views: Option<egui::Rect>,
+    pub radar: Option<egui::Rect>,
 }
 
 /// The live product state used to make the guide copy specific to the current view.
@@ -29,7 +41,12 @@ pub struct Signals {
     pub following: bool,
 }
 
-/// Stop titles, and the one source of truth for how many stops there are.
+#[cfg(feature = "lightweight-viewer")]
+const STEP_COUNT: usize = radar::STOPS.len() + 1; // Include the welcome card.
+#[cfg(not(feature = "lightweight-viewer"))]
+const STEP_COUNT: usize = TITLES.len();
+
+#[cfg(not(feature = "lightweight-viewer"))]
 const TITLES: [&str; 4] = [
     "Time travel",
     "The products",
@@ -41,6 +58,12 @@ const TITLES: [&str; 4] = [
 pub struct Tour {
     pub open: bool,
     step: usize,
+    #[cfg(feature = "lightweight-viewer")]
+    reduce_motion: bool,
+    #[cfg(feature = "lightweight-viewer")]
+    practice: example::Practice,
+    #[cfg(all(feature = "lightweight-viewer", target_arch = "wasm32"))]
+    announced: Option<(usize, usize)>,
 }
 
 impl Tour {
@@ -48,12 +71,27 @@ impl Tour {
     pub fn start(&mut self) {
         self.open = true;
         self.step = 0;
+        #[cfg(feature = "lightweight-viewer")]
+        { self.practice = example::Practice::default(); }
     }
 
     fn next(&mut self) {
         self.step += 1;
-        if self.step >= TITLES.len() {
-            self.open = false;
+        if self.step >= STEP_COUNT {
+            self.dismiss();
+        }
+    }
+
+    pub fn dismiss(&mut self) {
+        self.open = false;
+        #[cfg(all(feature = "lightweight-viewer", target_arch = "wasm32"))]
+        if self.announced.take().is_some() {
+            radar::announce("");
+        }
+        #[cfg(feature = "lightweight-viewer")]
+        {
+            self.practice = example::Practice::default();
+            crate::platform::set_back_consumed(false);
         }
     }
 
@@ -71,6 +109,7 @@ impl Tour {
         false
     }
 
+    #[cfg(not(feature = "lightweight-viewer"))]
     fn body(&self, sig: Signals, phone: bool) -> String {
         match self.step {
             0 => if phone {
@@ -114,6 +153,7 @@ impl Tour {
         }
     }
 
+    #[cfg(not(feature = "lightweight-viewer"))]
     /// Draw a readable guide and outline its target without obscuring the map.
     pub fn show(
         &mut self,
@@ -245,7 +285,7 @@ mod tests {
         t.next();
         t.back();
         assert_eq!(t.step, 0);
-        for _ in 0..TITLES.len() {
+        for _ in 0..STEP_COUNT {
             t.next();
         }
         assert!(!t.open);

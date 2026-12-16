@@ -218,6 +218,7 @@ pub struct RgbImage {
 struct RgbWire {
     width: usize,
     height: usize,
+    #[serde(with = "crate::worker_array")]
     pixels: Vec<[u8; 4]>,
     valid_time: DateTime<Utc>,
     lon_west: f64,
@@ -408,16 +409,13 @@ fn prefix(at: DateTime<Utc>, scene: Scene, band: u8) -> String {
 
 async fn hour_image_listing(
     http: &reqwest::Client,
-    satellite: Satellite,
+    bucket: &str,
     scene: Scene,
     band: u8,
     hour: DateTime<Utc>,
 ) -> anyhow::Result<String> {
     let prefix = prefix(hour, scene, band);
-    let url = format!(
-        "{}/?list-type=2&prefix={prefix}&max-keys=1000",
-        satellite.bucket()
-    );
+    let url = format!("{bucket}/?list-type=2&prefix={prefix}&max-keys=1000");
     Ok(http
         .get(crate::net::fetch_url(&url))
         .timeout(crate::net::FEED_TIMEOUT)
@@ -442,7 +440,7 @@ async fn latest_key(
     at: DateTime<Utc>,
 ) -> anyhow::Result<String> {
     for hour in [at, at - chrono::Duration::hours(1)] {
-        let listing = hour_image_listing(http, satellite, scene, band, hour).await?;
+        let listing = hour_image_listing(http, satellite.bucket(), scene, band, hour).await?;
         if let Some((_, key)) = image_keys(&listing).filter(|(time, _)| *time <= at)
             .max_by_key(|(time, _)| *time)
         {
@@ -465,16 +463,16 @@ pub async fn fetch_nearest(
     let span = Duration::minutes(15);
     let start = at - span;
     let end = at + span;
-    let first = hour_image_listing(http, satellite, scene, band, start).await?;
+    let first = hour_image_listing(http, satellite.bucket(), scene, band, start).await?;
     let mut second = String::new();
     if start.timestamp().div_euclid(3600) != end.timestamp().div_euclid(3600) {
-        second = hour_image_listing(http, satellite, scene, band, end).await?;
+        second = hour_image_listing(http, satellite.bucket(), scene, band, end).await?;
     }
     let nearest = image_keys(&first).chain(image_keys(&second))
         .filter(|(time, _)| (*time - at).abs() <= span)
         .min_by_key(|(time, _)| ((*time - at).abs(), *time));
     let Some((_, key)) = nearest else { return Ok(None) };
-    let image = fetch_key(http, satellite, band, key).await?;
+    let image = fetch_key(http, satellite.bucket(), band, key).await?;
     // The key dates the start of the scan. NetCDF supplies the time used to align the image.
     Ok(((image.valid_time - at).abs() <= span).then_some(image))
 }
@@ -485,6 +483,66 @@ fn key_time(key: &str) -> Option<DateTime<Utc>> {
     chrono::NaiveDate::from_yo_opt(number(0..4)? as i32, number(4..7)?)?
         .and_hms_opt(number(7..9)?, number(9..11)?, number(11..13)?)
         .map(|time| time.and_utc())
+}
+
+/// An observed CONUS scan whose last pixel was collected by the requested
+/// instant. Keep discovery separate so a replay can reuse a decoded image.
+pub struct CompletedScan {
+    pub end: DateTime<Utc>,
+    bucket: &'static str,
+    band: u8,
+    key: String,
+}
+
+impl CompletedScan {
+    pub async fn fetch(self, http: &reqwest::Client) -> anyhow::Result<Image> {
+        let image = fetch_key(http, self.bucket, self.band, &self.key).await?;
+        anyhow::ensure!(image.valid_time <= self.end, "ABI image time exceeds scan end");
+        Ok(image)
+    }
+}
+
+fn completed_key(xml: &str, at: DateTime<Utc>) -> Option<(DateTime<Utc>, &str)> {
+    image_keys(xml).filter_map(|(start, key)| {
+        // The filename carries tenths of a second. Rounding down can select
+        // a still-in-progress scan when the radar timestamp is on a boundary.
+        let value = key.split_once("_e")?.1;
+        let time = chrono::NaiveDateTime::parse_from_str(value.get(..13)?, "%Y%j%H%M%S").ok()?;
+        let tenth = value.get(13..14)?.parse::<i64>().ok()?;
+        let end = time.and_utc() + chrono::Duration::milliseconds(100 * tenth);
+        (start < end && end <= at && at - end <= CONUS_MAX_AGE).then_some((end, key))
+    }).max_by_key(|(end, _)| *end)
+}
+
+/// Allow one missed five-minute CONUS cycle, then show a coverage gap.
+pub const CONUS_MAX_AGE: chrono::Duration = chrono::Duration::minutes(10);
+
+fn conus_bucket(satellite: Satellite, at: DateTime<Utc>) -> &'static str {
+    // Use the operational East platform during the period of parallel feeds.
+    // https://ospo.noaa.gov/data/messages/2025/04/MSG_20250407_1510.html
+    if satellite == Satellite::East && at < Utc.with_ymd_and_hms(2025, 4, 7, 15, 10, 0).unwrap() {
+        "https://noaa-goes16.s3.amazonaws.com"
+    } else {
+        satellite.bucket()
+    }
+}
+
+pub async fn completed_scan(
+    http: &reqwest::Client,
+    satellite: Satellite,
+    band: u8,
+    at: DateTime<Utc>,
+) -> anyhow::Result<Option<CompletedScan>> {
+    anyhow::ensure!((1..=16).contains(&band), "GOES ABI: invalid band");
+    let bucket = conus_bucket(satellite, at);
+    // Listings are filed by scan start. An early scan can end in the next hour.
+    for hour in [at, at - chrono::Duration::hours(1)] {
+        let xml = hour_image_listing(http, bucket, Scene::Conus, band, hour).await?;
+        if let Some((end, key)) = completed_key(&xml, at) {
+            return Ok(Some(CompletedScan { end, bucket, band, key: key.into() }));
+        }
+    }
+    Ok(None)
 }
 
 pub async fn fetch_latest(
@@ -507,12 +565,12 @@ pub async fn fetch_at(
         anyhow::bail!("GOES ABI: band must be 1 through 16");
     }
     let key = latest_key(http, satellite, scene, band, at).await?;
-    fetch_key(http, satellite, band, &key).await
+    fetch_key(http, satellite.bucket(), band, &key).await
 }
 
 async fn fetch_key(
     http: &reqwest::Client,
-    satellite: Satellite,
+    bucket: &str,
     band: u8,
     key: &str,
 ) -> anyhow::Result<Image> {
@@ -520,11 +578,7 @@ async fn fetch_key(
         Some(cached) => (cached.bytes, cached.received_at),
         None => {
             let bytes = http
-                .get(crate::net::fetch_url(&format!(
-                    "{}/{}",
-                    satellite.bucket(),
-                    key
-                )))
+                .get(crate::net::fetch_url(&format!("{bucket}/{key}")))
                 .timeout(crate::net::FEED_TIMEOUT)
                 .send()
                 .await?
@@ -617,8 +671,10 @@ pub struct Image {
     pub width: usize,
     pub height: usize,
     pub band: u8,
+    #[cfg_attr(any(target_arch = "wasm32", test), serde(with = "crate::worker_array"))]
     pub values: Vec<f32>,
     /// NOAA DQF: 0 good, 1 conditionally usable, 2 out of range, 3 missing, 4 focal-plane limit.
+    #[cfg_attr(any(target_arch = "wasm32", test), serde(with = "crate::worker_array"))]
     pub quality: Vec<u8>,
     pub x: Vec<f64>,
     pub y: Vec<f64>,
@@ -766,7 +822,14 @@ impl Image {
 
 fn nearest(values: &[f64], target: f64) -> Option<usize> {
     let first = *values.first()?;
-    let ascending = first <= *values.last()?;
+    let last = *values.last()?;
+    // The geographic bounding box also contains points outside the actual
+    // scan. Clamping them to the closest edge would smear data beyond coverage.
+    let half_pixel = values.get(1).map_or(1e-8, |next| (first - next).abs() / 2.);
+    if !(first.min(last) - half_pixel..=first.max(last) + half_pixel).contains(&target) {
+        return None;
+    }
+    let ascending = first <= last;
     let split = values.partition_point(|value| {
         if ascending {
             *value < target
@@ -1007,6 +1070,7 @@ mod tests {
             image.sample_nearest(lon, lat),
             Some(image.values[250 * 500 + 250])
         );
+        assert_eq!(image.sample_nearest(-118., 34.), None, "outside the scan");
         let frame = image.into_frame(Utc::now()).unwrap();
         assert_eq!(frame.descriptor.id, C13_DESCRIPTOR.id);
         assert_eq!(
@@ -1029,6 +1093,30 @@ mod tests {
             assert_eq!(small.x[x], full.x[x * 5]);
             assert_eq!(small.y[y], full.y[y * 5]);
         }
+    }
+
+    #[test]
+    fn conus_archive_follows_the_operational_east_platform() {
+        let replay = Utc.with_ymd_and_hms(2024, 5, 25, 23, 0, 57).unwrap();
+        let transition = Utc.with_ymd_and_hms(2025, 4, 7, 15, 10, 0).unwrap();
+        let archive = "https://noaa-goes16.s3.amazonaws.com";
+        assert_eq!(conus_bucket(Satellite::East, replay), archive);
+        assert_eq!(conus_bucket(Satellite::East, transition - chrono::Duration::seconds(1)), archive);
+        assert_eq!(conus_bucket(Satellite::East, transition), crate::glm::EAST);
+        assert_eq!(conus_bucket(Satellite::West, replay), crate::glm::WEST);
+    }
+
+    #[test]
+    fn conus_replay_uses_scan_end_across_midnight_and_rejects_stale_data() {
+        let xml = "<Key>G19_s20253652356231_e20253652359003_c.nc</Key>
+                   <Key>G19_s20260010001231_e20260010004003_c.nc</Key>
+                   <Key>G19_s20260010001231_eBROKEN_c.nc</Key>";
+        let at = Utc.with_ymd_and_hms(2026, 1, 1, 0, 4, 0).unwrap();
+        assert!(completed_key(xml, at).unwrap().1.contains("s2025365"));
+        let finished = at + chrono::Duration::milliseconds(300);
+        assert_eq!(completed_key(xml, finished).unwrap().0, finished);
+        assert!(completed_key(xml, at - chrono::Duration::minutes(5)).is_none());
+        assert!(completed_key(xml, at + chrono::Duration::minutes(15)).is_none());
     }
 
     #[test]
@@ -1076,6 +1164,8 @@ mod tests {
         assert_eq!(nearest(&[4.0, 2.0, 0.0], 2.9), Some(1));
         assert_eq!(nearest(&[0.0, 2.0], -1.0), Some(0));
         assert_eq!(nearest(&[2.0, 0.0], -1.0), Some(1));
+        assert_eq!(nearest(&[0.0, 2.0], -1.1), None);
+        assert_eq!(nearest(&[2.0, 0.0], 3.1), None);
     }
 
     #[test]

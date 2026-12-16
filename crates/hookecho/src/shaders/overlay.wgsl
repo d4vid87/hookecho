@@ -16,6 +16,8 @@ struct Camera {
     center_low: vec2<f32>,
     globe: vec4<f32>,
     planar: vec4<f32>,
+    radar_height: f32,
+    alert_opacity: f32,
 };
 
 
@@ -30,9 +32,6 @@ fn world_delta(world: vec2<f32>, low: vec2<f32>) -> vec2<f32> {
 // Perspective Mercator plane; CPU mirror is Camera::planar_point.
 // Keep homogeneous W here so world/UV varyings interpolate on the ground plane.
 fn planar_clip(world: vec2<f32>, low: vec2<f32>) -> vec4<f32> {
-    if (all(camera.planar == vec4<f32>(1.0, 0.0, 1.0, 0.0))) {
-        return vec4<f32>(world_delta(world, low) * camera.scale, 0.0, 1.0);
-    }
     let q = world_delta(world, low) / camera.world_per_pixel * vec2<f32>(1.0, -1.0);
     let r = vec2<f32>(camera.planar.x * q.x - camera.planar.y * q.y,
         camera.planar.y * q.x + camera.planar.x * q.y);
@@ -111,15 +110,17 @@ fn vs_main(in: VsIn) -> VsOut {
     let b = world - in.world;
     let low = in.world_low + ((in.world - (world - b)) + (shift - b));
     let projected = project_world(world, low);
-    // Offset Z of 2 marks the already-wrapped Mercator polygon copy.
-    out.horizon = select(projected.z, -1.0, in.offset.z == 2.0);
+    // Already-wrapped Mercator copy of a regular polygon (2) or alert fill (4).
+    out.horizon = select(projected.z, -1.0, in.offset.z == 2.0 || in.offset.z == 4.0);
     out.stroke = vec4<f32>(0.0, 0.0, 1.0, 0.0);
     out.building = select(0.0, 1.0, in.offset.z <= -1.0);
     let p = projected.xy
         + in.offset.xy * mix(1.0, camera.road_scale, in.offset.z)
         * camera.world_per_pixel * camera.scale;
     out.clip = vec4<f32>(p, 0.0, 1.0);
-    if (camera.globe.z == 0.0) {
+    // In the north-up 2D view, p already includes the exact screen-space
+    // stroke. Only pitched or rotated maps need the projection Jacobian.
+    if (camera.globe.z == 0.0 && any(camera.planar != vec4<f32>(1.0, 0.0, 1.0, 0.0))) {
         out.clip = planar_clip(world, low);
         if (out.building > 0.5 && camera.planar.w != 0.0) {
             // The map plane uses homogeneous W. A height in metres must move both its clip Y
@@ -152,6 +153,9 @@ fn vs_main(in: VsIn) -> VsOut {
         }
     }
     out.color = in.color;
+    if (in.offset.z == 3.0 || in.offset.z == 4.0) {
+        out.color.a *= camera.alert_opacity;
+    }
     return out;
 }
 

@@ -19,18 +19,18 @@ export const PRODUCTS = Object.freeze({
 });
 
 const hookecho = [
-  ["See the rain move", "Play and pause the radar from the bottom of the map. A green triangle shows playback and yellow bars show a pause.", "site/public/showcase/moore-2013-single.mp4", "ARCHIVE"],
+  ["See the rain move", "Play and pause the radar from the bottom of the map. Tap the triangle to play recent scans or the two bars to pause.", "site/public/showcase/moore-2013-single.mp4", "ARCHIVE"],
   ["Warnings belong on the map", "Tap an official warning to see the affected area, timing, and available storm motion beside the radar.", "site/public/shots/hookecho-warning.webp", "ARCHIVE"],
   ["Velocity shows the wind", "Compare velocity toward and away from the radar with reflectivity in four linked panes.", "site/public/shots/hookecho-analysis.webp", "ARCHIVE"],
   ["Four products in sync", "Compare reflectivity, velocity, correlation coefficient, and differential reflectivity at the same location and scan.", "site/public/shots/hookecho-analysis.webp", "ARCHIVE"],
-  ["Choose a radar elevation", "Open Radar settings to choose Level II and select an available elevation angle.", "site/public/shots/hookecho-radar-controls.webp", "ARCHIVE"],
+  ["Choose a radar elevation", "Select Level II under Source and choose an available elevation under Tilt.", "site/public/shots/hookecho-radar-controls.webp", "ARCHIVE"],
   ["See the SPC outlook", "Turn on SPC in the toolbar, then choose the Day 1, Day 2, or Day 3 outlook.", "site/public/shots/hookecho-spc-outlook.webp", "OUTLOOK"],
   ["Replay historic storms", "Open a historic event at an exact scan and step through the radar, then choose Go live to return.", "site/public/showcase/moore-2013-single.mp4", "ARCHIVE"],
   ["Radar on a small screen", "The compact toolbar keeps playback, radar products, and outlooks within reach on your phone.", "site/public/shots/hookecho-mobile.webp", "ARCHIVE"],
   ["Playback at your pace", "Choose how many scans to loop, how fast to play them, and how long to hold the most recent scan.", "site/public/shots/hookecho-controls-playback.webp", "ARCHIVE"],
   ["Check a warning for your location", "Find a place by name, ZIP code, or U.S. street address and see whether it is inside a warning polygon.", "site/public/shots/hookecho-warning.webp", "ARCHIVE"],
   ["One national radar view", "National Overview combines NOAA MRMS radar with surface fronts, highs, and lows.", "site/public/shots/hookecho-national.webp", "NATIONAL RADAR"],
-  ["Choose your own radar site", "Tap a radar-site diamond on the map to view the scans from that radar.", "site/public/shots/hookecho-radar.webp", "ARCHIVE"],
+  ["Choose your own radar site", "Tap a radar site on the map to view the scans from that radar.", "site/public/shots/hookecho-radar.webp", "ARCHIVE"],
   ["Weather software without surveillance", "The app talks to public weather feeds from your machine and sends us no telemetry.", "site/public/shots/hookecho-radar.webp", "ARCHIVE"],
 ];
 

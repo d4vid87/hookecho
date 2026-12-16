@@ -34,19 +34,19 @@ impl std::fmt::Display for Error {
 }
 
 /// Decode `bytes` in the worker, returning the postcard-encoded `Scan`.
-pub async fn decode_volume(bytes: Vec<u8>, object: &str) -> Result<Vec<u8>, Error> {
+pub async fn decode_volume(bytes: &[u8], object: &str) -> Result<Vec<u8>, Error> {
     call_named("decode", bytes, Some(object)).await
 }
 
 /// Assemble a framed live chunk window in the worker, returning the postcard-encoded partial
 /// `Scan`. Same bridge, same fallback: [`Error::Unavailable`] means "assemble it inline".
 pub async fn assemble_chunks(framed: Vec<u8>, object: &str) -> Result<Vec<u8>, Error> {
-    call_named("assemble", framed, Some(object)).await
+    call_named("assemble", &framed, Some(object)).await
 }
 
 /// Bin a selected cut without pausing map input.
 pub async fn bin_display(payload: Vec<u8>, object: &str) -> Result<Vec<u8>, Error> {
-    call_named("bin", payload, Some(object)).await
+    call_named("bin", &payload, Some(object)).await
 }
 
 pub async fn build_volume3d(payload: Vec<u8>) -> Result<Vec<u8>, Error> {
@@ -55,11 +55,15 @@ pub async fn build_volume3d(payload: Vec<u8>) -> Result<Vec<u8>, Error> {
 
 /// Decode MRMS and prepare its display grid on the worker heap.
 pub async fn decode_mrms(payload: Vec<u8>, object: &str) -> Result<Vec<u8>, Error> {
-    call_named("mrms", payload, Some(object)).await
+    call_named("mrms", &payload, Some(object)).await
 }
 
 pub async fn sample_mrms_precip_rate(payload: Vec<u8>, object: &str) -> Result<Vec<u8>, Error> {
-    call_named("mrms-point", payload, Some(object)).await
+    call_named("mrms-point", &payload, Some(object)).await
+}
+
+pub async fn sample_model_point(payload: Vec<u8>) -> Result<Vec<u8>, Error> {
+    call("model-point", payload).await
 }
 
 pub async fn decode_model(payload: Vec<u8>) -> Result<Vec<u8>, Error> {
@@ -80,8 +84,8 @@ pub async fn decode_kma(payload: Vec<u8>) -> Result<Vec<u8>, Error> {
 }
 
 /// Build a vector basemap tile off the thread handling map input.
-pub async fn tessellate_vector(payload: Vec<u8>) -> Result<Vec<u8>, Error> {
-    call("vector", payload).await
+pub async fn tessellate_vector(payload: &[u8]) -> Result<Vec<u8>, Error> {
+    call_named("vector", payload, None).await
 }
 
 /// Decode a GOES band into a bounded display grid on the worker heap.
@@ -110,10 +114,10 @@ pub async fn prepare_import(payload: Vec<u8>) -> Result<Vec<u8>, Error> {
 
 /// Run one job on the worker. `op` names the export it should call.
 async fn call(op: &str, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
-    call_named(op, bytes, None).await
+    call_named(op, &bytes, None).await
 }
 
-async fn call_named(op: &str, bytes: Vec<u8>, object: Option<&str>) -> Result<Vec<u8>, Error> {
+async fn call_named(op: &str, bytes: &[u8], object: Option<&str>) -> Result<Vec<u8>, Error> {
     let global = js_sys::global();
     let f = js_sys::Reflect::get(&global, &"__decodeVolume".into())
         .ok()
@@ -122,7 +126,7 @@ async fn call_named(op: &str, bytes: Vec<u8>, object: Option<&str>) -> Result<Ve
 
     // A JS-heap copy, deliberately: the worker takes ownership of the buffer (it is transferred),
     // and transferring a view of wasm memory detaches the entire wasm heap out from under the app.
-    let arg = js_sys::Uint8Array::from(bytes.as_slice());
+    let arg = js_sys::Uint8Array::from(bytes);
     if let Some(object) = object {
         crate::stats::radar_event("worker_queued", object, serde_json::json!({"op": op, "bytes": bytes.len()}));
     }
@@ -148,7 +152,11 @@ async fn call_named(op: &str, bytes: Vec<u8>, object: Option<&str>) -> Result<Ve
     }
     cancel.0 = None;
     match result {
-        Ok(v) => Ok(js_sys::Uint8Array::new(&v).to_vec()),
+        // The bridge already wraps the transferred buffer in a Uint8Array.
+        // Constructing another typed array from it copies the entire result.
+        Ok(v) => v.dyn_into::<js_sys::Uint8Array>()
+            .map(|bytes| bytes.to_vec())
+            .map_err(|_| Error::Unavailable),
         Err(e) => {
             let msg = e
                 .as_string()

@@ -578,6 +578,7 @@ fn content_type(path: &std::path::Path) -> &'static str {
         Some("html") => "text/html; charset=utf-8",
         Some("js") | Some("mjs") => "text/javascript; charset=utf-8",
         Some("wasm") => "application/wasm",
+        Some("mp3") => "audio/mpeg",
         Some("css") => "text/css; charset=utf-8",
         Some("json") => "application/json",
         Some("webmanifest") => "application/manifest+json",
@@ -901,14 +902,15 @@ impl Frame {
             .and_then(|v| v.parse().ok())
             .unwrap_or(0)
             .min(30);
-        // Palettes are chosen by exact name from the built-in alternates for this product, and
+        // Palettes are chosen by exact name from the built-in tables for this product, and
         // an unknown one is a 400 rather than a silent fallback — the caller asked for a specific
         // picture. A name is never a path: this must not become a way to read a file off the
         // server, so nothing here touches the filesystem.
         let palette = match crate::cloud::param(query, "palette") {
             Some(name) => {
-                let classic = moment == wxdata::level2::Moment::Reflectivity && name == crate::colormap::CLASSIC_GRLEVELX;
-                if !classic && !crate::colormap::alt_names(moment).any(|n| n == name) {
+                if crate::colormap::named_default(moment) != Some(name.as_str())
+                    && !crate::colormap::alt_names(moment).any(|n| n == name)
+                {
                     anyhow::bail!("unknown palette '{name}' for {}", moment.short_name());
                 }
                 Some(name)
@@ -1553,8 +1555,10 @@ const ALLOWED_HOSTS: &[&str] = &[
     "noaa-rap-pds.s3.amazonaws.com",
     "noaa-nam-pds.s3.amazonaws.com",
     "noaa-nbm-grib2-pds.s3.amazonaws.com",
+    "noaa-rrfs-ops-pds.s3.amazonaws.com",
     "noaa-goes19.s3.amazonaws.com",
     "noaa-goes18.s3.amazonaws.com",
+    "noaa-goes16.s3.amazonaws.com",
     "noaa-gfs-bdp-pds.s3.amazonaws.com",
     "nomads.ncep.noaa.gov",
     "data.ecmwf.int",
@@ -1615,6 +1619,7 @@ const ALLOWED_HOSTS: &[&str] = &[
     "weathercams.faa.gov",
     "images.wcams-static.faa.gov",
     "cwwp2.dot.ca.gov",
+    "its.txdot.gov",
 ];
 
 /// The feeds that go stale in seconds. Mirrors `LIVE_HOSTS` in web/_worker.js/proxy-core.js.
@@ -1639,7 +1644,7 @@ const ARCHIVE_BUCKET: &str = "unidata-nexrad-level2.s3.amazonaws.com";
 fn cache_seconds(host: &str, query: &str, path: &str) -> u64 {
     if host == "www.jma.go.jp" || host == "cwaopendata.s3.ap-northeast-1.amazonaws.com" { return 60; }
     // Caltrans still URLs stay fixed while the image changes; match the open-card refresh cycle.
-    if host == "cwwp2.dot.ca.gov" {
+    if matches!(host, "cwwp2.dot.ca.gov" | "its.txdot.gov" | "www.spotternetwork.org") {
         return 60;
     }
     if host == "tgftp.nws.noaa.gov" && path.ends_with("/sn.last") {
@@ -2053,6 +2058,7 @@ fn model_range_host(host: &str) -> bool {
         "noaa-rap-pds.s3.amazonaws.com",
         "noaa-nam-pds.s3.amazonaws.com",
         "noaa-nbm-grib2-pds.s3.amazonaws.com",
+        "noaa-rrfs-ops-pds.s3.amazonaws.com",
         "nomads.ncep.noaa.gov",
     ];
     HOSTS.contains(&host)
@@ -2140,7 +2146,26 @@ fn retry_after_seconds(value: Option<&str>, now: chrono::DateTime<chrono::Utc>) 
     date.map_or(30, |date| (date - now).num_seconds().clamp(0, 86_400) as u64)
 }
 
+// An unpublished inventory is expected while a model cycle is being posted. Forward
+// that status only for inventory URLs so clients can locate the last complete cycle.
+fn missing_model_index(status: reqwest::StatusCode, url: &reqwest::Url) -> bool {
+    status == reqwest::StatusCode::NOT_FOUND && url.path().ends_with(".idx")
+        && url.host_str().is_some_and(model_range_host)
+}
+
+#[derive(Debug)]
+struct MissingModelIndex;
+impl std::fmt::Display for MissingModelIndex {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("model inventory not published")
+    }
+}
+impl std::error::Error for MissingModelIndex {}
+
 fn check_proxy_status(response: &reqwest::Response) -> anyhow::Result<()> {
+    if missing_model_index(response.status(), response.url()) {
+        return Err(MissingModelIndex.into());
+    }
     let status = match response.status().as_u16() {
         429 => Some("429 Too Many Requests"),
         503 => Some("503 Service Unavailable"),
@@ -2158,6 +2183,7 @@ fn check_proxy_status(response: &reqwest::Response) -> anyhow::Result<()> {
 }
 
 fn proxy_error_reply(error: &anyhow::Error, fallback: &'static str) -> Reply {
+    let fallback = if error.is::<MissingModelIndex>() { "404 Not Found" } else { fallback };
     let backoff = error.downcast_ref::<UpstreamBackoff>();
     let mut headers = vec![("Cache-Control", "no-store".into())];
     if let Some(backoff) = backoff { headers.push(("Retry-After", backoff.retry_after.to_string())); }
@@ -2432,6 +2458,17 @@ mod tests {
     }
 
     #[test]
+    fn unpublished_inventory_is_not_a_gateway_error() {
+        let url = reqwest::Url::parse("https://noaa-nbm-grib2-pds.s3.amazonaws.com/qmd.grib2.idx").unwrap();
+        assert!(missing_model_index(reqwest::StatusCode::NOT_FOUND, &url));
+        assert!(!missing_model_index(reqwest::StatusCode::BAD_GATEWAY, &url));
+        assert!(!missing_model_index(reqwest::StatusCode::NOT_FOUND, &url.join("qmd.grib2").unwrap()));
+        let reply = proxy_error_reply(&MissingModelIndex.into(), "502 Bad Gateway");
+        assert_eq!(reply.status, "404 Not Found");
+        assert_eq!(reply.headers, [("Cache-Control", "no-store".into())]);
+    }
+
+    #[test]
     fn proxy_backoff_survives_full_and_range_fetches_without_upstream_body() {
         use std::io::{Read, Write};
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -2586,7 +2623,20 @@ mod tests {
     }
 
     #[test]
-    fn a_palette_is_an_exact_alternate_name_or_a_refusal() {
+    fn a_palette_is_an_exact_builtin_name_or_a_refusal() {
+        let rain = Frame::parse("site=KTLX&palette=Ben%27s%20BR").unwrap();
+        assert_eq!(rain.palette.as_deref(), Some("Ben's BR"));
+        let wind = Frame::parse("site=KTLX&product=VEL&palette=SamBV").unwrap();
+        assert_eq!(wind.palette.as_deref(), Some("SamBV"));
+        let cc = Frame::parse("site=KTLX&product=CC&palette=Stony%20Brook%20University").unwrap();
+        let zdr = Frame::parse("site=KTLX&product=ZDR&palette=Stony%20Brook%20University").unwrap();
+        assert_ne!(cc.tag(), zdr.tag());
+        assert!(Frame::parse("site=KTLX&product=CC&palette=NWS%20St.%20Louis%20CC").is_ok());
+        assert!(Frame::parse("site=KTLX&product=CC&palette=Russian%20CC").is_ok());
+        assert!(Frame::parse("site=KTLX&product=ZDR&palette=WDT%20CU%20ZDR").is_ok());
+        assert!(Frame::parse("site=KTLX&product=ZDR&palette=Classic%20ZDR").is_ok());
+        assert!(Frame::parse("site=KTLX&product=ZDR&palette=Russian%20CC").is_err());
+        assert!(Frame::parse("site=KTLX&palette=SamBV").is_err());
         let classic = Frame::parse("site=KTLX&palette=Classic%20GRLevelX").unwrap();
         assert_eq!(classic.palette.as_deref(), Some("Classic GRLevelX"));
         assert!(Frame::parse("site=KTLX&product=VEL&palette=Classic%20GRLevelX").is_err());
@@ -2802,17 +2852,24 @@ mod tests {
         assert_eq!(cache_seconds("tgftp.nws.noaa.gov", "", "SL.us008001/DF.of/DC.radar/DS.p59hi/SI.ktlx/sn.last"), 15);
         assert_eq!(cache_seconds("tgftp.nws.noaa.gov", "", "SL.us008001/DF.of/DC.radar/DS.p59hi/SI.ktlx/sn.0001"), 300);
         assert_eq!(cache_seconds("cwwp2.dot.ca.gov", "", ""), 60);
+        assert!(ALLOWED_HOSTS.contains(&"its.txdot.gov"));
+        assert_eq!(cache_seconds("its.txdot.gov", "", ""), 60);
+        assert_eq!(cache_seconds("www.spotternetwork.org", "", ""), 60);
         assert_eq!(cache_seconds("basemaps.cartocdn.com", "", ""), 300);
     }
 
     #[test]
     fn daytime_goes_files_have_a_bounded_larger_proxy_limit() {
-        assert_eq!(proxy_max_bytes("noaa-goes19.s3.amazonaws.com"), 96 * 1024 * 1024);
+        for host in ["noaa-goes19.s3.amazonaws.com", "noaa-goes18.s3.amazonaws.com", "noaa-goes16.s3.amazonaws.com"] {
+            assert!(ALLOWED_HOSTS.contains(&host));
+            assert_eq!(proxy_max_bytes(host), 96 * 1024 * 1024);
+        }
         assert_eq!(proxy_max_bytes("noaa-gfs-bdp-pds.s3.amazonaws.com"), PROXY_MAX_BYTES);
     }
 
     #[test]
     fn model_ranges_are_bounded_and_host_scoped() {
+        assert!(valid_model_range("noaa-rrfs-ops-pds.s3.amazonaws.com", "bytes=1234-4567"));
         assert!(!model_range_host("unidata-nexrad-level3.s3.amazonaws.com"));
         assert!(valid_model_range("noaa-gfs-bdp-pds.s3.amazonaws.com", "bytes=0-1023"));
         assert!(valid_model_range("nomads.ncep.noaa.gov", "bytes=1024-"));

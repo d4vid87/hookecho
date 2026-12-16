@@ -3,16 +3,29 @@
 //! a vertical profile for a Skew-T / hodograph. Reuses the HRRR bucket + gribberish decode.
 
 use crate::alerts::USER_AGENT;
-use chrono::{DateTime, Datelike, Timelike, Utc};
+use chrono::{DateTime, Timelike, Utc};
 use futures_util::StreamExt;
 
-const BUCKET: &str = "https://noaa-hrrr-bdp-pds.s3.amazonaws.com";
+/// Denser in the boundary layer, plus the true model surface below the pressure levels.
+const LEVELS_HPA: &[u32] = &[
+    1000, 975, 950, 925, 900, 875, 850, 825, 800, 775, 750, 700, 600, 500, 400, 300, 250, 200, 150,
+    100,
+];
 
-/// Mandatory pressure levels (hPa), surface-up. Kept small so a click is ~48 range fetches. The
-/// top two are above the tropopause on purpose: an uncapped plains parcel is still buoyant at
-/// 200 hPa, and without an equilibrium level the effective-layer shear and STP have nothing to
-/// measure against and come back absent.
-const LEVELS_HPA: &[u32] = &[1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150, 100];
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileModel {
+    #[default]
+    Hrrr,
+    Rrfs,
+}
+impl ProfileModel {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Hrrr => "HRRR",
+            Self::Rrfs => "RRFS",
+        }
+    }
+}
 
 /// One level of the sounding.
 #[derive(Debug, Clone, Copy)]
@@ -40,6 +53,14 @@ pub struct Parcel {
     pub trace_c: Vec<f64>,
 }
 
+impl Parcel {
+    /// Without an LFC the accumulated negative energy runs to the profile top.
+    /// That integral is not a measure of the cap and must not be reported as CIN.
+    pub fn inhibition(&self) -> Option<f64> {
+        self.lfc_m.map(|_| self.cin)
+    }
+}
+
 /// A vertical profile at a point.
 #[derive(Clone)]
 pub struct Sounding {
@@ -63,9 +84,9 @@ impl Sounding {
 }
 
 /// Severe-weather composite indices derived from the profile (feature FF). These are the
-/// *fixed-layer* published forms, computed from the 10 mandatory levels. The effective-layer
+/// *fixed-layer* published forms, computed from the available levels. The effective-layer
 /// forms live beside them in [`crate::severe::effective_indices`], solved off the same profile —
-/// still coarse at 10 levels, but the same method the gridded layers use.
+/// still coarse on pressure levels, but the same method the gridded layers use.
 #[derive(Debug, Clone, Copy)]
 pub struct Indices {
     /// Surface-based CAPE (J/kg).
@@ -148,7 +169,69 @@ impl Sounding {
     /// inflow layer is made of: a parcel from each candidate level, kept when it has enough CAPE
     /// and little enough CIN.
     pub fn parcel_from(&self, i: usize) -> Option<Parcel> {
-        let sfc = self.levels.get(i)?;
+        self.lift(i, *self.levels.get(i)?)
+    }
+
+    /// Lift the highest equivalent potential temperature sample within 300 hPa of the surface.
+    pub fn most_unstable(&self) -> Option<(f64, Parcel)> {
+        let bottom = self.levels.first()?.pressure_hpa;
+        let (i, _) = self
+            .levels
+            .iter()
+            .enumerate()
+            .take_while(|(_, l)| bottom - l.pressure_hpa <= 300.)
+            .filter_map(|(i, l)| {
+                Some((
+                    i,
+                    crate::rtma::theta_e_k(
+                        (l.temp_c + 273.15) as f32,
+                        (l.dewpt_c + 273.15) as f32,
+                        (l.pressure_hpa * 100.) as f32,
+                    )?,
+                ))
+            })
+            .max_by(|a, b| a.1.total_cmp(&b.1))?;
+        Some((self.levels[i].pressure_hpa, self.parcel_from(i)?))
+    }
+
+    /// Pressure-weight potential temperature and mixing ratio over exactly 100 hPa,
+    /// including a partial final layer. Lift against the unmodified environment.
+    pub fn mixed_layer(&self) -> Option<Parcel> {
+        let mut source = *self.levels.first()?;
+        let top = source.pressure_hpa - 100.;
+        if self.levels.last()?.pressure_hpa > top {
+            return None;
+        }
+        let fields = |l: SoundingLevel| {
+            let e = e_sat_hpa(l.dewpt_c);
+            [
+                (l.temp_c + 273.15) * (1000. / l.pressure_hpa).powf(KAPPA),
+                0.622 * e / (l.pressure_hpa - e),
+            ]
+        };
+        let mut means = [0.; 2];
+        for pair in self.levels.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            let dp = a.pressure_hpa - b.pressure_hpa;
+            if dp <= 0. || dp > 100. {
+                return None;
+            }
+            let used = dp.min(a.pressure_hpa - top);
+            let (low, high) = (fields(a), fields(b));
+            for j in 0..2 {
+                means[j] += (low[j] + (high[j] - low[j]) * 0.5 * used / dp) * used / 100.;
+            }
+            if b.pressure_hpa <= top {
+                break;
+            }
+        }
+        source.temp_c = means[0] * (source.pressure_hpa / 1000.).powf(KAPPA) - 273.15;
+        let ln = (means[1] * source.pressure_hpa / (0.622 + means[1]) / 6.112).ln();
+        source.dewpt_c = (243.5 * ln / (17.67 - ln)).min(source.temp_c);
+        self.lift(0, source)
+    }
+
+    fn lift(&self, i: usize, sfc: SoundingLevel) -> Option<Parcel> {
         if self.levels.len() - i < 3 {
             return None;
         }
@@ -172,7 +255,10 @@ impl Sounding {
         // over the negative ones, but only up to the LFC — negative area above the EL is not what
         // holds a parcel down.
         let (mut cape, mut cin) = (0.0, 0.0);
-        let (mut lfc_m, mut el_m) = (None, None);
+        let (mut lfc_m, mut el_m) = (
+            (sfc.temp_c > self.levels[i].temp_c).then_some(heights[i]),
+            None,
+        );
         for (k, w) in self.levels[i..].windows(2).enumerate() {
             let (lo, hi) = (&w[0], &w[1]);
             let b_lo = parcel_k(lo.pressure_hpa) - (lo.temp_c + 273.15);
@@ -306,7 +392,7 @@ impl Sounding {
             let p = self.parcel();
             put("sbcape_jkg", format!("{:.0}", ix.sbcape));
             if let Some(p) = p.as_ref() {
-                put("sbcin_jkg", format!("{:.0}", p.cin));
+                put("sbcin_jkg", p.inhibition().map_or_else(String::new, |v| format!("{v:.0}")));
             }
             put("lcl_m", format!("{:.0}", ix.lcl_m));
             for (name, v) in [
@@ -352,9 +438,9 @@ impl Sounding {
     }
 }
 
-/// How many of the 40 range requests are in flight at once. The same trade the gridded HRRR
+/// How many of the profile range requests are in flight at once. The same trade the gridded HRRR
 /// fetch makes: enough to hide latency, not enough to look like a scraper.
-const SOUNDING_CONCURRENCY: usize = 8;
+const SOUNDING_CONCURRENCY: usize = 4;
 
 /// Fetch a sounding at `(lon, lat)` from the most recent HRRR pressure-level analysis (f00).
 pub async fn fetch(http: &reqwest::Client, lon: f64, lat: f64) -> anyhow::Result<Sounding> {
@@ -363,141 +449,149 @@ pub async fn fetch(http: &reqwest::Client, lon: f64, lat: f64) -> anyhow::Result
 
 /// Fetch a sounding valid `fh` hours into the most recent usable HRRR run.
 ///
-/// HRRR runs out to 48 hours on the 00/06/12/18Z cycles and 18 hours otherwise, so the hour is
-/// clamped to what the chosen run actually published.
 pub async fn fetch_at(
     http: &reqwest::Client,
     lon: f64,
     lat: f64,
     fh: u8,
 ) -> anyhow::Result<Sounding> {
-    let now = Utc::now();
-    let mut last_err = None;
-    for back in 1..=6 {
-        let run = (now - chrono::Duration::hours(back))
-            .with_minute(0)
-            .unwrap()
-            .with_second(0)
-            .unwrap()
-            .with_nanosecond(0)
-            .unwrap();
-        let max_fh = if run.hour().is_multiple_of(6) { 48 } else { 18 };
-        match fetch_run(http, run, lon, lat, fh.min(max_fh)).await {
-            Ok(s) => return Ok(s),
-            Err(e) => last_err = Some(e),
-        }
-    }
-    Err(last_err.unwrap_or_else(|| anyhow::anyhow!("no HRRR run found")))
+    fetch_profile(http, lon, lat, fh, ProfileModel::Hrrr).await
 }
 
-async fn fetch_run(
+pub async fn fetch_profile(
     http: &reqwest::Client,
-    run: DateTime<Utc>,
     lon: f64,
     lat: f64,
     fh: u8,
+    source: ProfileModel,
 ) -> anyhow::Result<Sounding> {
-    let date = format!("{:04}{:02}{:02}", run.year(), run.month(), run.day());
-    let base = format!(
-        "{BUCKET}/hrrr.{date}/conus/hrrr.t{:02}z.wrfprsf{fh:02}.grib2",
-        run.hour()
-    );
-    let idx = http
-        .get(crate::net::fetch_url(&format!("{base}.idx")))
-        .timeout(crate::net::FEED_TIMEOUT)
-        .header("User-Agent", USER_AGENT)
-        .send()
-        .await?
-        .error_for_status()?
-        .text()
-        .await?;
-
-    // Fetch all (var, level) messages, several at a time. Awaiting them one by one made these
-    // forty range requests serial in everything but name — a click cost forty round trips.
-    // Slot index rather than the variable name: a `&'static str` in the job tuple makes the
-    // stream's closure higher-ranked over a lifetime and the whole future stops being `Send`.
-    const VARS: [&str; 4] = ["TMP", "DPT", "UGRD", "VGRD"];
-    let mut jobs: Vec<(u32, usize, u64, Option<u64>)> = Vec::new();
-    for &hpa in LEVELS_HPA {
-        let level = format!("{hpa} mb");
-        for (i, var) in VARS.iter().enumerate() {
-            if let Some((start, end)) = crate::hrrr::field_byte_range(&idx, var, &level) {
-                jobs.push((hpa, i, start, end));
-            }
+    use crate::hrrr::Model;
+    let model = match source {
+        ProfileModel::Hrrr => Model::HrrrPressure,
+        ProfileModel::Rrfs => Model::Rrfs,
+    };
+    let now = Utc::now();
+    let hour = DateTime::from_timestamp(now.timestamp() / 3600 * 3600, 0).unwrap();
+    for back in 1..=12 {
+        let run = hour - chrono::Duration::hours(back);
+        if !model.supports_forecast_hour(run.hour(), fh.into()) {
+            continue;
         }
-    }
-    // `base` is cloned per job rather than borrowed: a borrow here makes the whole future
-    // higher-ranked over the borrow's lifetime, which the app's `spawn` can't prove is `Send`.
-    let results: Vec<_> =
-        futures_util::stream::iter(jobs.into_iter().map(|(hpa, slot, start, end)| {
-            let (base, http) = (base.clone(), http.clone());
-            async move {
+        let bucket = model.definition().base_url;
+        let h = run.hour();
+        let date = run.format("%Y%m%d");
+        let (levels, surface) = match source {
+            ProfileModel::Hrrr => {
+                let url = format!("{bucket}/hrrr.{date}/conus/hrrr.t{h:02}z.wrfprsf{fh:02}.grib2");
+                (url.clone(), url)
+            }
+            ProfileModel::Rrfs => {
+                let url = format!("{bucket}/rrfs.{date}/{h:02}/rrfs.t{h:02}z");
                 (
-                    hpa,
-                    slot,
-                    sample_message(&http, &base, start, end, lon, lat)
-                        .await
-                        .ok(),
+                    format!("{url}.prslev.3km.f{fh:03}.conus.grib2"),
+                    format!("{url}.2dfld.3km.f{fh:03}.conus.grib2"),
                 )
             }
-        }))
-        .buffered(SOUNDING_CONCURRENCY)
-        .collect()
-        .await;
-
-    let mut by_level: std::collections::BTreeMap<u32, [Option<f64>; 4]> =
-        std::collections::BTreeMap::new();
-    for (hpa, slot, val) in results {
-        by_level.entry(hpa).or_insert([None; 4])[slot] = val;
-    }
-
-    // Assemble complete levels (surface-first = highest pressure first).
-    let mut levels: Vec<SoundingLevel> = Vec::new();
-    for (&hpa, vals) in by_level.iter().rev() {
-        if let [Some(t), Some(d), Some(u), Some(v)] = *vals {
+        };
+        let Some(idx) = index(http, &levels).await? else {
+            continue;
+        };
+        let surface_idx = if levels == surface {
+            idx.clone()
+        } else {
+            let Some(body) = index(http, &surface).await? else {
+                continue;
+            };
+            body
+        };
+        let end = run + chrono::Duration::hours(fh.into());
+        let range = crate::hrrr::field_byte_range(&surface_idx, "PRES", "surface")
+            .ok_or_else(|| anyhow::anyhow!("Missing model surface pressure"))?;
+        let pressure =
+            crate::model_point::sample(http, &surface, range, [lon, lat], run, end).await? / 100.;
+        anyhow::ensure!(
+            (450.0..1100.).contains(&pressure),
+            "Surface pressure unavailable"
+        );
+        let mut jobs = Vec::new();
+        for hpa in std::iter::once(0).chain(
+            LEVELS_HPA
+                .iter()
+                .copied()
+                .filter(|&p| (p as f64) < pressure - 1.),
+        ) {
+            for (slot, var) in ["TMP", "DPT", "UGRD", "VGRD"].iter().enumerate() {
+                let (base, index, level) = if hpa == 0 {
+                    (
+                        &surface,
+                        &surface_idx,
+                        format!("{} m above ground", if slot < 2 { 2 } else { 10 }),
+                    )
+                } else {
+                    (&levels, &idx, format!("{hpa} mb"))
+                };
+                let range = crate::hrrr::field_byte_range(index, var, &level)
+                    .ok_or_else(|| anyhow::anyhow!("Missing {var} {level}"))?;
+                jobs.push((base.clone(), hpa, slot, range));
+            }
+        }
+        let mut results =
+            futures_util::stream::iter(jobs.into_iter().map(|(url, p, slot, range)| {
+                let http = http.clone();
+                async move {
+                    (
+                        p,
+                        slot,
+                        crate::model_point::sample(&http, &url, range, [lon, lat], run, end).await,
+                    )
+                }
+            }))
+            .buffered(SOUNDING_CONCURRENCY);
+        let mut by_level = std::collections::BTreeMap::new();
+        while let Some((p, slot, val)) = results.next().await {
+            by_level.entry(p).or_insert([0.; 4])[slot] = val?;
+        }
+        let [t, d, u, v] = by_level
+            .remove(&0)
+            .ok_or_else(|| anyhow::anyhow!("Missing surface data"))?;
+        let mut levels = vec![SoundingLevel {
+            pressure_hpa: pressure,
+            temp_c: t - 273.15,
+            dewpt_c: d - 273.15,
+            u_ms: u,
+            v_ms: v,
+        }];
+        for (p, [t, d, u, v]) in by_level.into_iter().rev() {
             levels.push(SoundingLevel {
-                pressure_hpa: hpa as f64,
-                temp_c: t - 273.15, // grib TMP/DPT are Kelvin
+                pressure_hpa: p as f64,
+                temp_c: t - 273.15,
                 dewpt_c: d - 273.15,
                 u_ms: u,
                 v_ms: v,
             });
         }
+        return Ok(Sounding {
+            lon,
+            lat,
+            run,
+            fh,
+            levels,
+        });
     }
-    anyhow::ensure!(levels.len() >= 3, "sounding has too few complete levels");
-    Ok(Sounding {
-        lon,
-        lat,
-        run,
-        fh,
-        levels,
-    })
+    anyhow::bail!("No available {} run for +{fh} h", source.name())
 }
 
-/// Range-GET one GRIB2 message, decode it, and return the value at the grid point nearest
-/// `(lon, lat)`.
-async fn sample_message(
-    http: &reqwest::Client,
-    base: &str,
-    start: u64,
-    end: Option<u64>,
-    lon: f64,
-    lat: f64,
-) -> anyhow::Result<f64> {
-    let bytes = crate::object_cache::fetch_range(http, base, start, end)
-        .await?
-        .bytes;
-    // Off the async worker: each of these decodes a full HRRR level and scans ~1.9M grid points,
-    // so leaving them here made forty concurrent fetches finish one decode at a time.
-    crate::task::blocking(move || {
-        crate::task::guarded(|| sample_nearest(&bytes, lon, lat))
-            .unwrap_or_else(|_| anyhow::bail!("grib decode panicked"))
-    })
-    .await?
-}
-
-fn sample_nearest(raw: &[u8], lon: f64, lat: f64) -> anyhow::Result<f64> {
-    Ok(sample_grib_points(raw, &[(lon, lat)])?.1[0].1)
+async fn index(http: &reqwest::Client, url: &str) -> anyhow::Result<Option<String>> {
+    let response = http
+        .get(crate::net::fetch_url(&format!("{url}.idx")))
+        .timeout(crate::net::FEED_TIMEOUT)
+        .header("User-Agent", USER_AGENT)
+        .send()
+        .await?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    Ok(Some(response.error_for_status()?.text().await?))
 }
 
 /// Decode once and return native nearest values for all requested coordinates.
@@ -513,25 +607,40 @@ pub(crate) fn decode_grib_grid(raw: &[u8]) -> anyhow::Result<GribGrid> {
     let dm = DataMessage::try_from(&msg).map_err(|e| anyhow::anyhow!("decode: {e:?}"))?;
     let (lats, lons) = dm.metadata.latlng();
     let data = dm.data;
-    anyhow::ensure!(lats.len() == data.len() && lons.len() == data.len(), "latlng/data mismatch");
+    anyhow::ensure!(
+        lats.len() == data.len() && lons.len() == data.len(),
+        "latlng/data mismatch"
+    );
     Ok((valid, lats, lons, data))
 }
 
 pub(crate) fn sample_grib_points(
-    raw: &[u8], points: &[(f64, f64)],
+    raw: &[u8],
+    points: &[(f64, f64)],
 ) -> anyhow::Result<GribPointSamples> {
     let (valid, lats, lons, data) = decode_grib_grid(raw)?;
     let mut best = vec![(f64::INFINITY, f64::NAN); points.len()];
     for k in 0..data.len() {
-        if !data[k].is_finite() || !lats[k].is_finite() || !lons[k].is_finite() { continue; }
-        let lon = if lons[k] > 180.0 { lons[k] - 360.0 } else { lons[k] };
+        if !data[k].is_finite() || !lats[k].is_finite() || !lons[k].is_finite() {
+            continue;
+        }
+        let lon = if lons[k] > 180.0 {
+            lons[k] - 360.0
+        } else {
+            lons[k]
+        };
         for (i, &(target_lon, target_lat)) in points.iter().enumerate() {
             let dx = (lon - target_lon) * target_lat.to_radians().cos();
             let d = dx * dx + (lats[k] - target_lat).powi(2);
-            if d < best[i].0 { best[i] = (d, data[k]); }
+            if d < best[i].0 {
+                best[i] = (d, data[k]);
+            }
         }
     }
-    anyhow::ensure!(best.iter().all(|(_, value)| value.is_finite()), "no finite grid point");
+    anyhow::ensure!(
+        best.iter().all(|(_, value)| value.is_finite()),
+        "no finite grid point"
+    );
     Ok((valid, best))
 }
 
@@ -755,6 +864,7 @@ mod tests {
         };
         let (cape, _) = s.sb_parcel().unwrap();
         assert!(cape < 10.0, "inversion profile CAPE ~0, got {cape:.1}");
+        assert_eq!(s.parcel().unwrap().inhibition(), None);
     }
 
     #[test]
@@ -797,5 +907,42 @@ mod tests {
         // sb_parcel still answers what it always did.
         let (cape, lcl) = s.sb_parcel().unwrap();
         assert_eq!((cape, lcl), (p.cape, p.lcl_m));
+    }
+
+    #[test]
+    fn parcel_comparison_uses_layer_depth_and_elevated_source() {
+        let mut s = supercell_profile();
+        assert!(s.mixed_layer().unwrap().cape < s.parcel().unwrap().cape);
+        s.levels[0].temp_c = 10.;
+        s.levels[0].dewpt_c = 2.;
+        let (p, most) = s.most_unstable().unwrap();
+        assert!((700.0..1000.0).contains(&p));
+        assert!(most.cape > s.parcel().unwrap().cape);
+        s.levels.remove(1);
+        assert!(s.mixed_layer().is_none());
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    #[tokio::test]
+    #[ignore = "live pressure profiles"]
+    async fn live_model_profiles() {
+        let http = reqwest::Client::new();
+        for model in [ProfileModel::Hrrr, ProfileModel::Rrfs] {
+            let s = fetch_profile(&http, -104.99, 39.74, 3, model)
+                .await
+                .unwrap();
+            eprintln!(
+                "{model:?} {} {} levels, surface {}",
+                s.run,
+                s.levels.len(),
+                s.levels[0].pressure_hpa
+            );
+            assert!(s.levels[0].pressure_hpa < 900.);
+            assert!(s
+                .levels
+                .windows(2)
+                .all(|w| w[0].pressure_hpa > w[1].pressure_hpa));
+            assert!(s.levels.len() >= 10 && s.mixed_layer().is_some());
+            assert_eq!(s.fh, 3);
+        }
     }
 }

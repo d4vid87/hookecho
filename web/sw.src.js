@@ -34,6 +34,7 @@ const MAX_TILE_WRITES = 8;
 let pendingTileWrites = 0;
 let tileWrites = Promise.resolve();
 let tileSizes = null;
+let tileBytesUsed = 0;
 
 // Is this an XYZ tile (or the glyphs and sprites a vector basemap needs to draw one)? Matched on
 // URL shape rather than a host list: the app ships a dozen basemaps and lets the user paste their
@@ -77,6 +78,7 @@ async function tileBytes(response) {
     }
   } finally { reader.releaseLock(); }
   if (!length) return null;
+  if (chunks.length === 1) return chunks[0];
   const bytes = new Uint8Array(length);
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
@@ -112,33 +114,49 @@ function queueTile(request, response, path) {
   }).catch(() => {}).finally(() => { pendingTileWrites--; });
 }
 
+// Read a bounded number of headers together, retaining FIFO order even if reads
+// finish out of order. A storage error must not publish a partial quota index.
+async function indexTiles(cache) {
+  const keys = await cache.keys();
+  const sizes = new Map();
+  for (let i = 0; i < keys.length; i += MAX_TILE_WRITES) {
+    const batch = keys.slice(i, i + MAX_TILE_WRITES);
+    const lengths = await Promise.all(batch.map(async key => {
+      const stored = await cache.match(key);
+      return Number(stored?.headers.get("x-hookecho-cache-bytes"));
+    }));
+    for (const [j, key] of batch.entries()) {
+      const size = lengths[j];
+      if (!Number.isSafeInteger(size) || size <= 0) await cache.delete(key);
+      else sizes.set(key.url, size);
+    }
+  }
+  tileBytesUsed = 0;
+  for (const size of sizes.values()) tileBytesUsed += size;
+  tileSizes = sizes;
+}
+
 // Serialize quota accounting and eviction; cache failures must never delay map display.
 async function storeTile(request, responseHeaders, bytes) {
   const c = await caches.open(TILES);
-  if (!tileSizes) {
-    tileSizes = new Map();
-    for (const key of await c.keys()) {
-      const stored = await c.match(key);
-      const size = Number(stored?.headers.get("x-hookecho-cache-bytes"));
-      if (!Number.isSafeInteger(size) || size <= 0) await c.delete(key);
-      else tileSizes.set(key.url, size);
-    }
-  }
+  if (!tileSizes) await indexTiles(c);
   const headers = new Headers(responseHeaders);
   headers.set("x-hookecho-cache-bytes", String(bytes.byteLength));
   // Stored bytes are already decoded by fetch; don't retain transport compression metadata.
   headers.delete("content-encoding");
   headers.delete("content-length");
-  let total = [...tileSizes.values()].reduce((sum, size) => sum + size, 0)
-    - (tileSizes.get(request.url) || 0) + bytes.byteLength;
-  for (const [url, size] of tileSizes) {
-    if (total <= TILE_BYTES) break;
-    if (url === request.url) continue;
-    await c.delete(url);
-    tileSizes.delete(url);
-    total -= size;
+  const growth = bytes.byteLength - (tileSizes.get(request.url) || 0);
+  if (tileBytesUsed + growth > TILE_BYTES) {
+    for (const [url, size] of tileSizes) {
+      if (url === request.url) continue;
+      await c.delete(url);
+      tileSizes.delete(url);
+      tileBytesUsed -= size;
+      if (tileBytesUsed + growth <= TILE_BYTES) break;
+    }
   }
   await c.put(request, new Response(bytes, { headers }));
+  tileBytesUsed += growth;
   tileSizes.delete(request.url);
   tileSizes.set(request.url, bytes.byteLength);
 }

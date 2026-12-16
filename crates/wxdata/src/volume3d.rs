@@ -3,8 +3,9 @@
 //! per-column vertical interpolation as the cross-section reconstruction.
 
 use crate::level2::{BinnedSweep, Moment, Scan};
+use crate::task::for_each_row;
+use crate::xsection::{beam_height_from_sin, sample_profile};
 use std::sync::Arc;
-use crate::xsection::{beam_height_km, sample_profile};
 
 /// A regular Cartesian reflectivity grid centered on the radar. `data` is the normalized
 /// reflectivity index (`0` = empty, `2..=255` = dBZ over the REF range), laid out
@@ -12,6 +13,7 @@ use crate::xsection::{beam_height_km, sample_profile};
 /// x = east, y = north, z = up.
 #[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize))]
 pub struct Volume3d {
+    #[cfg_attr(target_arch = "wasm32", serde(with = "crate::worker_array"))]
     pub data: Vec<u8>,
     pub n: usize,
     pub nz: usize,
@@ -21,6 +23,75 @@ pub struct Volume3d {
     pub top_km: f32,
     pub value_min: f32,
     pub value_max: f32,
+}
+
+struct Tilt<'a> {
+    sweep: &'a BinnedSweep,
+    sin: f64,
+    cos: f64,
+}
+
+/// Horizontal geometry shared by the 3D texture and the altitude slice. Both
+/// use the first sweep's value scale and the same Cartesian slant projection.
+struct Grid<'a> {
+    axis: Vec<f64>,
+    tilts: Vec<Tilt<'a>>,
+    values: [f32; 256],
+}
+
+impl<'a> Grid<'a> {
+    fn new(sweeps: &'a [BinnedSweep], n: usize, half_km: f32) -> Self {
+        let axis = (0..n)
+            .map(|i| -half_km as f64 + 2.0 * half_km as f64 * i as f64 / (n - 1) as f64)
+            .collect();
+        let tilts = sweeps
+            .iter()
+            .map(|sweep| {
+                let angle = (sweep.elevation_deg as f64).to_radians();
+                Tilt {
+                    sweep,
+                    sin: angle.sin(),
+                    cos: angle.cos(),
+                }
+            })
+            .collect();
+        let min = sweeps[0].value_min;
+        let span = (sweeps[0].value_max - min).max(f32::EPSILON);
+        let values = std::array::from_fn(|idx| min + (idx as f32 - 2.0) / 253.0 * span);
+        Self {
+            axis,
+            tilts,
+            values,
+        }
+    }
+
+    fn profile(&self, x: f64, y: f64, samples: &mut Vec<(f64, f32)>) {
+        samples.clear();
+        let ground = (x * x + y * y).sqrt();
+        if ground < 0.5 {
+            return; // cone of silence at the radar
+        }
+        let turn = x.atan2(y).to_degrees().rem_euclid(360.0) / 360.0;
+        for tilt in &self.tilts {
+            let s = tilt.sweep;
+            let slant = ground / tilt.cos;
+            let gate = ((slant - s.first_gate_km as f64)
+                / s.gate_interval_km.max(f32::EPSILON) as f64)
+                .round();
+            if gate < 0.0 || gate as usize >= s.gate_count {
+                continue;
+            }
+            let bin = ((turn * s.az_bins as f64) as usize) % s.az_bins;
+            let idx = s.data[bin * s.gate_count + gate as usize];
+            if idx >= 2 {
+                samples.push((
+                    beam_height_from_sin(slant, tilt.sin),
+                    self.values[idx as usize],
+                ));
+            }
+        }
+        samples.sort_by(|p, q| p.0.partial_cmp(&q.0).unwrap_or(std::cmp::Ordering::Equal));
+    }
 }
 
 /// Build an `n × n × nz` reflectivity volume out to `half_km` horizontally and `top_km` up.
@@ -39,50 +110,38 @@ pub fn build(
     let nz = nz.max(2);
     let mut data = vec![0u8; n * n * nz];
 
-    for j in 0..n {
-        let y = -half_km as f64 + 2.0 * half_km as f64 * j as f64 / (n - 1) as f64;
-        for i in 0..n {
-            let x = -half_km as f64 + 2.0 * half_km as f64 * i as f64 / (n - 1) as f64;
-            let ground = (x * x + y * y).sqrt();
-            if ground < 0.5 {
-                continue; // cone of silence at the radar
-            }
-            let az = x.atan2(y).to_degrees().rem_euclid(360.0);
-
-            // Vertical profile of (beam_height, dBZ) from every tilt at this ground range/azimuth.
-            let mut samples: Vec<(f64, f32)> = Vec::with_capacity(sweeps.len());
-            for s in sweeps {
-                let e = s.elevation_deg as f64;
-                let slant = ground / e.to_radians().cos();
-                let gate = ((slant - s.first_gate_km as f64)
-                    / s.gate_interval_km.max(f32::EPSILON) as f64)
-                    .round();
-                if gate < 0.0 || gate as usize >= s.gate_count {
-                    continue;
-                }
-                let bin = ((az / 360.0 * s.az_bins as f64) as usize) % s.az_bins;
-                let idx = s.data[bin * s.gate_count + gate as usize];
-                if idx < 2 {
-                    continue;
-                }
-                let h = beam_height_km(slant, e);
-                let v = value_min + (idx as f32 - 2.0) / 253.0 * span;
-                samples.push((h, v));
-            }
+    let grid = Grid::new(sweeps, n, half_km);
+    let heights: Vec<_> = (0..nz)
+        .map(|k| top_km as f64 * k as f64 / (nz - 1) as f64)
+        .collect();
+    // Group matching rows across texture layers. Each worker writes directly
+    // into the final z-major texture without copying or transposing voxels.
+    let mut rows: Vec<_> = (0..n).map(|_| Vec::with_capacity(nz)).collect();
+    for layer in data.chunks_exact_mut(n * n) {
+        for (row, slice) in rows.iter_mut().zip(layer.chunks_exact_mut(n)) {
+            row.push(slice);
+        }
+    }
+    for_each_row(rows.into_iter(), |(j, mut row)| {
+        let mut samples = Vec::with_capacity(sweeps.len());
+        for (i, &x) in grid.axis.iter().enumerate() {
+            grid.profile(x, grid.axis[j], &mut samples);
             if samples.is_empty() {
                 continue;
             }
-            samples.sort_by(|p, q| p.0.partial_cmp(&q.0).unwrap_or(std::cmp::Ordering::Equal));
-
-            for k in 0..nz {
-                let z = top_km as f64 * k as f64 / (nz - 1) as f64;
-                if let Some(v) = sample_profile(&samples, z) {
+            // Ascending levels only need the current bracket and higher beams.
+            let mut profile = samples.as_slice();
+            for (&z, layer) in heights.iter().zip(&mut row) {
+                while top_km >= 0.0 && profile.len() > 1 && profile[1].0 < z {
+                    profile = &profile[1..];
+                }
+                if let Some(v) = sample_profile(profile, z) {
                     let t = ((v - value_min) / span).clamp(0.0, 1.0);
-                    data[i + n * j + n * n * k] = 2 + (t * 253.0) as u8;
+                    layer[i] = 2 + (t * 253.0) as u8;
                 }
             }
         }
-    }
+    });
 
     Some(Volume3d {
         data,
@@ -143,48 +202,18 @@ pub struct Cappi {
 /// Re-slice the stacked tilts at a single altitude `alt_km` into an `n × n` CAPPI out to
 /// `half_km`. Mirrors [`build`]'s inner column loop but samples one height. `None` if no sweeps.
 pub fn cappi(sweeps: &[BinnedSweep], alt_km: f32, n: usize, half_km: f32) -> Option<Cappi> {
-    let s0 = sweeps.first()?;
-    let (value_min, value_max) = (s0.value_min, s0.value_max);
-    let span = (value_max - value_min).max(f32::EPSILON);
+    sweeps.first()?;
     let n = n.max(2);
     let mut dbz = vec![None; n * n];
-
-    for j in 0..n {
+    let grid = Grid::new(sweeps, n, half_km);
+    for_each_row(dbz.chunks_exact_mut(n), |(j, row)| {
+        let mut samples = Vec::with_capacity(sweeps.len());
         // Row 0 = north: invert y so the image displays north-up.
-        let y = half_km as f64 - 2.0 * half_km as f64 * j as f64 / (n - 1) as f64;
-        for i in 0..n {
-            let x = -half_km as f64 + 2.0 * half_km as f64 * i as f64 / (n - 1) as f64;
-            let ground = (x * x + y * y).sqrt();
-            if ground < 0.5 {
-                continue;
-            }
-            let az = x.atan2(y).to_degrees().rem_euclid(360.0);
-            let mut samples: Vec<(f64, f32)> = Vec::with_capacity(sweeps.len());
-            for s in sweeps {
-                let e = s.elevation_deg as f64;
-                let slant = ground / e.to_radians().cos();
-                let gate = ((slant - s.first_gate_km as f64)
-                    / s.gate_interval_km.max(f32::EPSILON) as f64)
-                    .round();
-                if gate < 0.0 || gate as usize >= s.gate_count {
-                    continue;
-                }
-                let bin = ((az / 360.0 * s.az_bins as f64) as usize) % s.az_bins;
-                let idx = s.data[bin * s.gate_count + gate as usize];
-                if idx < 2 {
-                    continue;
-                }
-                let h = beam_height_km(slant, e);
-                let v = value_min + (idx as f32 - 2.0) / 253.0 * span;
-                samples.push((h, v));
-            }
-            if samples.is_empty() {
-                continue;
-            }
-            samples.sort_by(|p, q| p.0.partial_cmp(&q.0).unwrap_or(std::cmp::Ordering::Equal));
-            dbz[i + n * j] = sample_profile(&samples, alt_km as f64);
+        for (cell, &x) in row.iter_mut().zip(&grid.axis) {
+            grid.profile(x, -grid.axis[j], &mut samples);
+            *cell = sample_profile(&samples, alt_km as f64);
         }
-    }
+    });
 
     Some(Cappi {
         n,
@@ -272,6 +301,33 @@ mod tests {
         assert_eq!(v.data.len(), 64 * 64 * 24);
         let filled = v.data.iter().filter(|&&b| b >= 2).count();
         assert!(filled > 0, "east-side echo should populate some voxels");
+    }
+
+    #[test]
+    fn texture_layers_match_independent_north_up_slices() {
+        // Exercise skipped gates, tied heights, unsorted tilts and both edges
+        // of the cone. Each slice searches the full profile from the start.
+        let mut sweeps = [sweep(6.0), sweep(0.5), sweep(2.4), sweep(2.4), sweep(9.9)];
+        for (tilt, s) in sweeps.iter_mut().enumerate() {
+            for (i, idx) in s.data.iter_mut().enumerate() {
+                *idx = ((i * 73 + tilt * 31) % 256) as u8;
+            }
+        }
+        let n = 65;
+        let v = build(&sweeps, n, 17, 100.0, 16.0).unwrap();
+        for (z, layer) in v.data.chunks_exact(n * n).enumerate() {
+            let slice = cappi(&sweeps, z as f32, n, 100.0).unwrap();
+            for (j, row) in layer.chunks_exact(n).enumerate() {
+                for (i, &voxel) in row.iter().enumerate() {
+                    let value = slice.dbz[(n - 1 - j) * n + i];
+                    let expected = value.map_or(0, |x| {
+                        let t = (x - v.value_min) / (v.value_max - v.value_min);
+                        2 + (t.clamp(0.0, 1.0) * 253.0) as u8
+                    });
+                    assert_eq!(voxel, expected, "cell ({i}, {j}, {z})");
+                }
+            }
+        }
     }
 
     #[test]

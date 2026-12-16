@@ -16,6 +16,7 @@ struct Camera {
     center_low: vec2<f32>,
     globe: vec4<f32>,
     planar: vec4<f32>,
+    radar_height: f32,
 };
 
 

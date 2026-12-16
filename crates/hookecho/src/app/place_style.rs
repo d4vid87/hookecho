@@ -4,7 +4,7 @@ use super::{
     HookEchoApp,
 };
 use crate::render::mercator::{lonlat_to_world, Camera};
-use crate::settings::PlaceStyle;
+use crate::settings::{Marker, PlaceStyle};
 use egui::{
     pos2, vec2, Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Ui,
 };
@@ -42,6 +42,19 @@ impl PlaceStyle {
         }
     }
 
+    fn marker_accent(self, glyph: &str, home: bool) -> Color32 {
+        if home {
+            self.accent()
+        } else {
+            match glyph {
+                ph::BRIEFCASE => Color32::from_rgb(197, 172, 255),
+                ph::STAR => Color32::from_rgb(255, 220, 100),
+                ph::CAR => Color32::from_rgb(255, 154, 178),
+                _ => Color32::from_rgb(127, 228, 235),
+            }
+        }
+    }
+
     fn marker(
         self,
         painter: &Painter,
@@ -51,16 +64,7 @@ impl PlaceStyle {
         photo: Option<egui::TextureId>,
     ) {
         let p = self.center(anchor);
-        let accent = if home {
-            self.accent()
-        } else {
-            match glyph {
-                ph::BRIEFCASE => Color32::from_rgb(197, 172, 255),
-                ph::STAR => Color32::from_rgb(255, 220, 100),
-                ph::CAR => Color32::from_rgb(255, 154, 178),
-                _ => Color32::from_rgb(127, 228, 235),
-            }
-        };
+        let accent = self.marker_accent(glyph, home);
         let edge = Stroke::new(1.8, DARK);
         let (ink, size) = match self {
             Self::Halo => {
@@ -82,7 +86,7 @@ impl PlaceStyle {
                 (WHITE, 17.)
             }
             Self::Minimal => {
-                painter.circle(p, 10., if home { WHITE } else { accent }, edge);
+                painter.circle(p, 10., accent, edge);
                 (DARK, 14.)
             }
             Self::Classic => {
@@ -110,8 +114,7 @@ impl PlaceStyle {
     }
 
     /// Use the same bearings in the sample and on the map. No area fill obscures weather.
-    fn ring(self, mut draw: impl FnMut(f64, f64, &[Stroke])) {
-        let accent = self.accent();
+    fn ring(self, accent: Color32, mut draw: impl FnMut(f64, f64, &[Stroke])) {
         let edge = Stroke::new(4., Color32::from_rgba_unmultiplied(13, 23, 32, 186));
         let (count, degrees, strokes): (u32, f64, &[Stroke]) = match self {
             Self::Classic => (4, 50., &[edge, Stroke::new(1.6, accent)]),
@@ -126,7 +129,7 @@ impl PlaceStyle {
             ),
             Self::Pin => (16, 14., &[edge, Stroke::new(2.2, accent)]),
             Self::Tile => (4, 74., &[Stroke::new(5., DARK), Stroke::new(2., accent)]),
-            Self::Minimal => (8, 28., &[Stroke::new(3., DARK), Stroke::new(1.2, WHITE)]),
+            Self::Minimal => (8, 28., &[Stroke::new(3., DARK), Stroke::new(1.2, accent)]),
         };
         let step = 360. / count as f64;
         for i in 0..count {
@@ -172,7 +175,7 @@ impl HookEchoApp {
                     let painter = ui.painter_at(sample);
                     let home = sample.center();
                     let r = (sample.width() * 0.22).min(32.);
-                    style.ring(|start, span, strokes| {
+                    style.ring(style.accent(), |start, span, strokes| {
                         let points: Vec<_> = bearings(start, span)
                             .map(|angle| {
                                 home + egui::Vec2::angled((angle as f32 - 90.).to_radians()) * r
@@ -227,6 +230,21 @@ fn bearings(start: f64, span: f64) -> impl Iterator<Item = f64> {
     (0..=steps).map(move |i| start + span * i as f64 / steps as f64)
 }
 
+// Use identical world copies and distances for shield placement and marker drawing.
+pub(super) fn place_projection(cam: &Camera, map: Rect) -> impl Fn(f64, f64) -> Pos2 + '_ {
+    let (center_lon, _) = crate::render::mercator::world_to_lonlat(cam.center.0, cam.center.1);
+    move |lon, lat| {
+        let lon = wxdata::overlay::longitude_near(lon, center_lon);
+        let (x, y) = cam.world_to_screen(lonlat_to_world(lon, lat), (map.width(), map.height()));
+        map.min + vec2(x, y)
+    }
+}
+
+pub(super) fn watch_radius_km(m: &Marker) -> Option<f64> {
+    (m.alert_radius_mi.is_finite() && m.alert_radius_mi > 0.)
+        .then_some(m.alert_radius_mi * crate::geo::KM_PER_MILE)
+}
+
 impl HookEchoApp {
     pub(super) fn paint_saved_places(
         &self,
@@ -234,41 +252,33 @@ impl HookEchoApp {
         cam: &Camera,
         map: Rect,
         idx: usize,
+        pressure_bounds: &[Rect],
     ) {
         if self.settings.markers.is_empty() {
             return;
         }
         let style = self.settings.place_style;
         let classic = style == PlaceStyle::Classic;
-        let (center_lon, _) = crate::render::mercator::world_to_lonlat(cam.center.0, cam.center.1);
-        let project = |lon, lat| {
-            let lon = wxdata::overlay::longitude_near(lon, center_lon);
-            let (x, y) =
-                cam.world_to_screen(lonlat_to_world(lon, lat), (map.width(), map.height()));
-            map.min + vec2(x, y)
-        };
+        let project = place_projection(cam, map);
         let positions = self.settings.markers.iter().filter_map(|m| {
             let p = project(m.lon, m.lat);
             if !map.contains(p) {
                 return None;
             }
-            let radius = (m.home && m.alert_radius_mi.is_finite() && m.alert_radius_mi > 0.)
-                .then_some(m.alert_radius_mi * crate::geo::KM_PER_MILE);
-            Some((m, p, radius))
+            let glyph = crate::ui::marker_window::builtin_icon(m.icon.as_deref(), m.home);
+            Some((m, p, glyph, watch_radius_km(m)))
         });
-        // Reserve marker space before laying out any labels. The Home radius is
-        // always below every symbol, even when a location lies on its boundary.
-        let mut occupied = Vec::new();
-        for (m, p, radius) in positions.clone() {
-            if !classic {
-                occupied.push(Rect::from_center_size(style.center(p), vec2(28., 28.)));
-            }
+        // Draw all watch rings underneath the symbols, including nearby places.
+        let mut occupied = pressure_bounds.to_vec();
+        for (m, p, glyph, radius) in positions.clone() {
+            occupied.push(Rect::from_center_size(style.center(p), vec2(28., 28.)));
             if let Some(km) = radius {
                 let origin = [m.lon, m.lat];
                 let [lon, lat] = crate::geo::destination_point(origin, 90., km);
                 let r = p.distance(project(lon, lat));
                 if r > 4. && r < 4000. {
-                    style.ring(|start, span, strokes| {
+                    let accent = style.marker_accent(glyph.unwrap_or(ph::MAP_PIN), m.home);
+                    style.ring(accent, |start, span, strokes| {
                         let arc: Vec<_> = bearings(start, span)
                             .map(|angle| crate::geo::destination_point(origin, angle, km))
                             .collect();
@@ -279,70 +289,27 @@ impl HookEchoApp {
                 }
             }
         }
-        for (m, p, radius) in positions {
+        for (m, p, glyph, radius) in positions {
             let photo = m
                 .icon
                 .as_ref()
                 .and_then(|n| self.marker_icon_tex.get(n))
                 .and_then(|t| t.as_ref())
                 .map(|tex| tex.id());
-            let glyph = crate::ui::marker_window::builtin_icon(m.icon.as_deref(), m.home);
             let distance = radius.map(|km| crate::geo::fmt_distance(km, self.metric_in(idx), 0));
             if !classic {
-                let label = match distance {
-                    Some(d) => format!("Home · {d}"),
-                    None => m.name.clone(),
-                };
                 style.marker(painter, p, glyph.unwrap_or(ph::MAP_PIN), m.home, photo);
-                style.place_label(painter, map, p, label, m.home, &mut occupied);
-                continue;
-            }
-            let col = crate::theme::accent(self.settings.theme);
-            let label_dx = if let Some(id) = photo {
+            } else if let Some(id) = photo {
                 let r = crate::ui::marker_window::ICON_D / 2.;
                 photo_disc(painter, id, p, r);
                 painter.circle_stroke(p, r, Stroke::new(1.5, Color32::from_white_alpha(230)));
-                r + 2.
             } else if let Some(icon) = glyph {
                 style.marker(painter, p, icon, m.home, None);
-                16.
             } else {
+                let col = crate::theme::accent(self.settings.theme);
                 painter.circle(p, 4., col, Stroke::new(1.5, Color32::WHITE));
-                7.
-            };
-            if let Some(distance) = distance {
-                let color = Color32::from_rgb(237, 243, 248);
-                let text = painter.layout_no_wrap(
-                    format!("Home · {distance}"),
-                    FontId::proportional(11.),
-                    color,
-                );
-                let size = text.size();
-                let x = (p.x - size.x * 0.5)
-                    .min(map.right() - size.x - 5.)
-                    .max(map.left() + 5.);
-                let below = p.y + label_dx + 2.;
-                let y = if below + size.y + 3. < map.bottom() {
-                    below
-                } else {
-                    p.y - label_dx - size.y - 2.
-                };
-                let anchor = pos2(x, y);
-                painter.rect_filled(
-                    Rect::from_min_size(anchor, size).expand2(vec2(5., 3.)),
-                    3,
-                    Color32::from_rgb(20, 31, 42),
-                );
-                painter.galley(anchor, text, color);
-            } else {
-                painter.text(
-                    p + vec2(label_dx, 0.),
-                    Align2::LEFT_CENTER,
-                    &m.name,
-                    FontId::proportional(12.),
-                    col,
-                );
             }
+            style.place_label(painter, map, p, m, distance, &mut occupied);
         }
     }
 }
@@ -353,26 +320,40 @@ impl PlaceStyle {
         painter: &Painter,
         map: Rect,
         anchor: Pos2,
-        label: String,
-        home: bool,
+        marker: &Marker,
+        distance: Option<String>,
         occupied: &mut Vec<Rect>,
     ) {
+        let home = marker.home;
+        let label = if home { "Home" } else { marker.name.trim() };
         if label.is_empty() {
             return;
         }
-        let mut job =
-            egui::text::LayoutJob::simple_singleline(label, FontId::proportional(12.), WHITE);
-        job.wrap.max_width = (map.width() * 0.5).min(154.);
-        job.wrap.max_rows = 1;
+        // A long business name or address must never push the distance off the label.
+        let classic = self == Self::Classic;
+        let font = FontId::proportional(if classic { 11. } else { 12. });
+        let suffix =
+            distance.map(|d| painter.layout_no_wrap(format!(" · {d}"), font.clone(), WHITE));
+        let suffix_width = suffix.as_ref().map_or(0., |s| s.size().x);
+        let mut job = egui::text::LayoutJob::simple_singleline(label.into(), font, WHITE);
+        let width = (map.width() * 0.5).min(154.);
+        job.wrap = egui::text::TextWrapping::truncate_at_width((width - suffix_width).max(24.));
         let text = painter.layout_job(job);
-        let size = text.size() + vec2(12., 6.);
+        let size = text.size() + vec2(12. + suffix_width, 6.);
         if let Some(area) = label_area(map, self.center(anchor), size, home, occupied) {
-            let color = if home {
-                self.accent()
+            if classic {
+                painter.rect_filled(area, 3, Color32::from_rgb(20, 31, 42));
             } else {
-                Color32::from_rgb(82, 103, 123)
-            };
-            painter.rect(area, 6, DARK, Stroke::new(1., color), StrokeKind::Inside);
+                let color = if home {
+                    self.accent()
+                } else {
+                    Color32::from_rgb(82, 103, 123)
+                };
+                painter.rect(area, 6, DARK, Stroke::new(1., color), StrokeKind::Inside);
+            }
+            if let Some(suffix) = suffix {
+                painter.galley(area.min + vec2(6. + text.size().x, 3.), suffix, WHITE);
+            }
             painter.galley(area.min + vec2(6., 3.), text, WHITE);
             occupied.push(area.expand(2.));
         }
@@ -410,6 +391,51 @@ mod tests {
     use super::*;
 
     #[test]
+    fn saved_place_rings_use_each_radius_and_keep_the_distance_visible() {
+        let markers: Vec<Marker> = serde_json::from_str(
+            r#"[
+            {"name":"House","home":true,"lat":33,"lon":-96,"alert_radius_mi":5},
+            {"name":"Work","icon":"builtin:work","lat":33,"lon":-96.1,"alert_radius_mi":10},
+            {"name":"A long address that needs truncation on the map","lat":33.1,"lon":-96}
+        ]"#,
+        )
+        .unwrap();
+        let ctx = egui::Context::default();
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let map = Rect::from_min_size(Pos2::ZERO, vec2(300., 350.));
+            let mut occupied = Vec::new();
+            for (i, marker) in markers.iter().enumerate() {
+                let distance =
+                    watch_radius_km(marker).map(|km| crate::geo::fmt_distance(km, false, 0));
+                PlaceStyle::Tile.place_label(
+                    ui.painter(),
+                    map,
+                    pos2(75., 40. + 100. * i as f32),
+                    marker,
+                    distance,
+                    &mut occupied,
+                );
+            }
+        });
+        let labels: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                Shape::Text(t) if !t.galley.elided => Some(t.galley.job.text.as_str()),
+                _ => None,
+            })
+            .collect();
+        for expected in ["Home", "Work", " · 5 mi", " · 10 mi", " · 20 mi"] {
+            assert!(labels.contains(&expected), "{labels:?}");
+        }
+        let mut pin = markers[2].clone();
+        for radius in [0., -1., f64::NAN, f64::INFINITY] {
+            pin.alert_radius_mi = radius;
+            assert_eq!(watch_radius_km(&pin), None);
+        }
+    }
+
+    #[test]
     fn place_labels_move_away_from_map_edges_and_nearby_places() {
         let map = Rect::from_min_size(Pos2::ZERO, vec2(300., 200.));
         let point = pos2(274., 100.);
@@ -423,5 +449,8 @@ mod tests {
         let below = label_area(map, home, size, true, &[]).unwrap();
         let next = label_area(map, home, size, true, &[below]).unwrap();
         assert!(below.top() > home.y && next.bottom() < home.y);
+        let low = Rect::from_center_size(home + vec2(40., 22.), vec2(26., 26.));
+        assert!(below.intersects(low));
+        assert_eq!(label_area(map, home, size, true, &[low]), Some(next));
     }
 }

@@ -169,14 +169,12 @@ pub enum Model {
     #[default]
     Hrrr,
     Rap,
-    /// RRFS v1 pre-implementation parallel. The adapter uses the operational bucket contract;
-    /// source status remains explicit until NOAA promotes it operationally.
+    /// Operational RRFS v1, hourly with extended forecasts every six hours.
     Rrfs,
     /// HRRR's pressure-level file. Not offered as a user-facing source — it exists for the
     /// effective-layer parameters, which need real columns.
     HrrrPressure,
-    /// NAM 3 km CONUS nest. A second convection-allowing opinion at HRRR's resolution, on its own
-    /// dynamical core and its own 6-hourly cycle — which is the point of having it.
+    /// Archived NAM CONUS nest. Retain the identifier for older scenes.
     NamNest,
     /// National Blend of Models, CONUS domain. Statistically post-processed guidance rather than
     /// a raw model: no updraft helicity, but the calibrated probabilities nobody else publishes.
@@ -222,7 +220,7 @@ impl Model {
             },
             Self::Rrfs => ModelDefinition {
                 id: "rrfs-v1",
-                label: "RRFS v1 parallel",
+                label: "RRFS v1",
                 provider: "NOAA",
                 base_url: RRFS_BUCKET,
                 cycle_hours: 1,
@@ -236,7 +234,7 @@ impl Model {
             },
             Self::NamNest => ModelDefinition {
                 id: "nam-conus-nest",
-                label: "NAM 3 km nest",
+                label: "NAM 3 km nest (archive)",
                 provider: "NOAA",
                 base_url: NAM_BUCKET,
                 cycle_hours: 6,
@@ -266,6 +264,10 @@ impl Model {
     }
 
     pub fn validate_forecast_hour(self, hour: u16) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            self != Self::NamNest,
+            "NAM has retired. Select RRFS or HRRR for live forecasts."
+        );
         anyhow::ensure!(
             hour <= self.definition().max_forecast_hour,
             "{} forecast hour {hour} exceeds F{}",
@@ -360,7 +362,7 @@ impl HrrrForecast {
     ) -> FieldFrame {
         let date = self.run.format("%Y%m%d").to_string();
         let source_identity = model.url(&date, self.run.hour(), self.fcst_hour);
-        self.into_frame_with_identity(descriptor, model, source_identity)
+        self.into_frame_with_identity(descriptor, source_identity)
     }
 
     pub fn into_swath_frame(
@@ -371,13 +373,12 @@ impl HrrrForecast {
         let date = self.run.format("%Y%m%d").to_string();
         let first = model.url(&date, self.run.hour(), 1);
         let last = model.url(&date, self.run.hour(), self.fcst_hour);
-        self.into_frame_with_identity(descriptor, model, format!("{first} … {last}"))
+        self.into_frame_with_identity(descriptor, format!("{first} … {last}"))
     }
 
     fn into_frame_with_identity(
         self,
         descriptor: &'static FieldDescriptor,
-        model: Model,
         source_identity: String,
     ) -> FieldFrame {
         let valid_time = self.valid();
@@ -390,7 +391,7 @@ impl HrrrForecast {
                 run_time: Some(self.run),
                 valid_time,
                 received_time: Utc::now(),
-                class: if model == Model::Rap || self.fcst_hour == 0 {
+                class: if self.fcst_hour == 0 {
                     DataClass::Analysis
                 } else {
                     DataClass::Forecast
@@ -414,6 +415,14 @@ pub async fn fetch_forecast(http: &reqwest::Client, fcst_hour: u8) -> anyhow::Re
         -30.0,
     )
     .await
+}
+
+/// The same REFC grid as `fetch_forecast`, pinned to a loop's model run.
+/// Never substitute an adjacent cycle for a missing frame.
+pub async fn fetch_forecast_at_run(
+    http: &reqwest::Client, run: DateTime<Utc>, hour: u8,
+) -> anyhow::Result<HrrrForecast> {
+    reflectivity_at_run(http, run, hour, -30.).await
 }
 
 /// Fetch any single HRRR surface field for `fcst_hour` by variable + level idx strings, regridding
@@ -875,8 +884,8 @@ fn decode_model(raw: &[u8], resolution: f64, min_valid: f64, submessage: usize) 
 #[cfg(any(target_arch = "wasm32", test))]
 #[doc(hidden)]
 pub fn decode_worker(payload: Vec<u8>) -> anyhow::Result<Vec<u8>> {
-    let (bytes, resolution, min_valid, submessage): (Vec<u8>, f64, f64, usize) = postcard::from_bytes(&payload)?;
-    postcard::to_allocvec(&decode_model(&bytes, resolution, min_valid, submessage)?).map_err(Into::into)
+    let (bytes, resolution, min_valid, submessage): (&[u8], f64, f64, usize) = postcard::from_bytes(&payload)?;
+    postcard::to_allocvec(&decode_model(bytes, resolution, min_valid, submessage)?).map_err(Into::into)
 }
 
 /// Decode a single-message HRRR GRIB2 (Lambert grid) and scatter-regrid onto a regular lat/lon
@@ -1007,11 +1016,18 @@ pub(crate) fn regrid(
 pub async fn exact_reflectivity(
     http: &reqwest::Client, run: DateTime<Utc>, hour: u8,
 ) -> anyhow::Result<(HrrrForecast, String)> {
+    let forecast = reflectivity_at_run(http, run, hour, -35.).await?;
+    let object = Model::Hrrr.url(&run.format("%Y%m%d").to_string(), run.hour(), hour);
+    Ok((forecast, object))
+}
+
+async fn reflectivity_at_run(
+    http: &reqwest::Client, run: DateTime<Utc>, hour: u8, min_valid: f64,
+) -> anyhow::Result<HrrrForecast> {
     anyhow::ensure!(run.minute() == 0 && run.second() == 0 && run.nanosecond() == 0
         && Model::Hrrr.supports_forecast_hour(run.hour(), hour.into()), "Invalid HRRR run or lead");
-    let field = fetch_run_field(http, Model::Hrrr, run, hour, "REFC", "entire atmosphere", -35.).await?;
-    let object = Model::Hrrr.url(&run.format("%Y%m%d").to_string(), run.hour(), hour);
-    Ok((HrrrForecast { field, run, fcst_hour: hour }, object))
+    let field = fetch_run_field(http, Model::Hrrr, run, hour, "REFC", "entire atmosphere", min_valid).await?;
+    Ok(HrrrForecast { field, run, fcst_hour: hour })
 }
 
 #[cfg(test)]
@@ -1151,7 +1167,6 @@ mod tests {
             Model::Hrrr,
             Model::Rap,
             Model::Rrfs,
-            Model::NamNest,
             Model::Nbm,
         ];
         let mut ids = std::collections::HashSet::new();
@@ -1166,6 +1181,7 @@ mod tests {
             assert!(!definition.domain.is_empty());
         }
         assert!(Model::Hrrr.validate_forecast_hour(48).is_ok());
+        assert!(Model::NamNest.validate_forecast_hour(0).is_err());
         assert!(Model::Hrrr.validate_forecast_hour(49).is_err());
         assert!(Model::Nbm.validate_forecast_hour(255).is_ok());
         assert!(Model::Hrrr.supports_forecast_hour(12, 48));
@@ -1233,14 +1249,14 @@ mod tests {
         assert!(points.windows(2).all(|pair| pair[0].stamp.valid_time < pair[1].stamp.valid_time));
     }
 
-    /// `cargo test -p wxdata rrfs_parallel_live -- --ignored --nocapture`
+    /// `cargo test -p wxdata rrfs_operational_live -- --ignored --nocapture`
     #[tokio::test]
     #[ignore = "network"]
-    async fn rrfs_parallel_live() {
+    async fn rrfs_operational_live() {
         let http = reqwest::Client::new();
         let forecast = fetch_field(&http, Model::Rrfs, "CAPE", "surface", 0, 0.0)
             .await
-            .expect("RRFS parallel CAPE");
+            .expect("RRFS CAPE");
         let finite = forecast
             .field
             .values

@@ -1,4 +1,4 @@
-; HookEcho default reflectivity color table — RadarOmega (user-supplied .pal)
+; HookEcho reflectivity color table — RadarOmega (user-supplied .pal)
 units: dBZ
 step: 10
 product: BR

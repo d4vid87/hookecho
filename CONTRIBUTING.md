@@ -1,43 +1,34 @@
 # Contributing
 
-Bug reports, feature requests and patches are all welcome. This file is the
-short version of how the code is put together and what a change is expected to
-clear before it lands.
+Start with the [field guide](docs/README.md), [architecture](ARCHITECTURE.md) and [build instructions](docs/technical-reference.md#install). The standard viewer uses the `lightweight-viewer` Cargo feature. Check both layouts when changing shared commands or rendering.
+
+## Reproducing a problem
+
+Include the platform, app version or commit, radar site and scan time with time zone. Note whether you were live or replaying a case, which product was selected and what you expected. A [replay link](docs/shots/showcase/README.md) helps others compare the same scan. Remove private pins, account information and addresses from screenshots and logs.
 
 ## The workspace
 
 | Crate | What it is |
 | --- | --- |
 | `crates/hookecho` | The app: egui UI, wgpu render pipelines, settings, the desktop binary and the Android `cdylib`. |
+| `crates/hookecho-lite` | CPU-based browser fallback for `/lite/`. |
+| `crates/hookecho-ffi` | Decoder bindings for C callers. |
 | `crates/wxdata` | Data plumbing: every feed the app decodes, and nothing that draws. See [docs/DATA.md](docs/DATA.md). |
 | `crates/nexrad-level3` | From-scratch NEXRAD Level 3 (RPG) product decoder. |
 | `crates/hdf5lite` | Minimal read-only HDF5 reader, enough for NOAA's netCDF-4 granules. |
 | `vendor/gribberish` | Vendored GRIB2 decoder with local fixes; grep `hookecho patch:`. |
 
-Rule of thumb: if it fetches or decodes, it belongs in `wxdata`; if it draws or
-holds UI state, it belongs in `hookecho`.
-
-[ARCHITECTURE.md](ARCHITECTURE.md) goes a level deeper: the frame loop, where
-state lives, the render layers, and the sharp edges worth knowing before you
-change one.
-
-## Issues
-
-Bug reports and feature requests get a first reply within about a week. There is
-one maintainer and no company behind this, so an issue that sits is unread, not
-rejected — a nudge on the thread is welcome. Issues tagged `good first issue`
-are ones with a known shape and no hidden context; take one without asking.
-
-## The gate
-
-Every commit is expected to pass:
+## Checks before sending changes
 
 ```sh
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+node --test scripts/announce/*.test.mjs scripts/release/*.test.mjs web/_worker.js/*.test.mjs
 ```
 
-Both are clean on `main`, so a warning that appears is yours.
+- **Web app** — build with `bash scripts/web/build.sh` before running `node --test web/*.test.mjs scripts/web/shell-assets.test.mjs`. The [CI workflow](.github/workflows/ci.yml) exercises the workbench and [Demo](.github/workflows/demo.yml) tests the default viewer before promotion.
+- **Site and guides** — in `site/` run `npm ci`, `npm test`, `npm run build` and `npm run test:site`. Check new screenshots at phone width. Record the source, event date and capture date in [the media guide](site/DEMO_CAPTURE.md).
+- **Workflows** — run `actionlint` with ShellCheck installed. Keep write permissions limited to the jobs that publish.
 
 ## Tests
 
@@ -59,7 +50,7 @@ Run those deliberately with `cargo test -- --ignored`.
 ## Headless verifiers
 
 Every data-backed feature has a `--headless-*` mode that renders a PNG or prints
-a report without opening a window (see the Verification section of the README).
+a report without opening a window (see [verification](docs/technical-reference.md#verification)).
 They are the smoke tests: when you add a feed, add its verifier, and when you
 change a decoder, run the existing one.
 

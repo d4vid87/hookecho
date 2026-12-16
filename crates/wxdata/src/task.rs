@@ -5,6 +5,22 @@
 //! no tokio and no thread to move to, so it runs where it stands — the web build is single
 //! threaded either way.
 
+/// Process independent radar grid rows. Each row owns all its output slices, so
+/// scheduling never changes the order of operations within a column.
+pub(crate) fn for_each_row<T: Send>(
+    rows: impl ExactSizeIterator<Item = T> + Send,
+    fill: impl Fn((usize, T)) + Send + Sync,
+) {
+    let rows = rows.enumerate();
+    #[cfg(not(target_arch = "wasm32"))]
+    if rows.len() >= 64 && rayon::current_num_threads() > 1 {
+        use rayon::prelude::*;
+        rows.par_bridge().for_each(fill);
+        return;
+    }
+    rows.for_each(fill);
+}
+
 /// Run `f` off the async runtime and await its result.
 #[cfg(not(target_arch = "wasm32"))]
 pub async fn blocking<T: Send + 'static>(

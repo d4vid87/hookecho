@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in the app is wrong, broken, or lying about the weather.
+description: Report a radar, forecast, warning, installation or display problem.
 labels: ["bug"]
 body:
   - type: textarea
@@ -13,8 +13,8 @@ body:
     id: version
     attributes:
       label: Version
-      description: Output of `hookecho --version`.
-      placeholder: hookecho 0.5.0
+      description: Desktop users can run `hookecho --version`. For the web, give the browser version and site URL without the map location.
+      placeholder: HookEcho 0.13.0
     validations:
       required: true
   - type: dropdown
@@ -22,6 +22,8 @@ body:
     attributes:
       label: Platform
       options:
+        - Web browser or installed web app
+        - Lite web viewer
         - Linux (Wayland)
         - Linux (X11)
         - Windows
@@ -34,17 +36,17 @@ body:
     attributes:
       label: Radar site and time
       description: Which site, and roughly when — live or a scrubbed archive time.
-      placeholder: KTLX, 2026-05-20 20:30Z (archive)
+      placeholder: KTLX, May 20 2013 at 20:30 UTC (archive), Analysis, Level II
   - type: textarea
     id: logs
     attributes:
-      label: Log output
+      label: Log output (optional)
       description: >
-        Run with `RUST_LOG=hookecho=debug,wxdata=debug` and paste the relevant
+        Remove personal locations and credentials first. On desktop, run with `RUST_LOG=hookecho=debug,wxdata=debug` and paste the relevant
         lines. On Android, `adb logcat -s hookecho`.
       render: text
   - type: textarea
     id: extra
     attributes:
       label: Anything else
-      description: Screenshots, GPU, or a headless verifier command that reproduces it.
+      description: Include the map view and product. Hide saved places and exact addresses in screenshots.

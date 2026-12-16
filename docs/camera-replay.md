@@ -1,5 +1,7 @@
 # Camera replay
 
+[Documentation](README.md) · [Optional workbench](technical-reference.md#optional-full-workbench) · [Data sources](DATA.md)
+
 Open **Camera replay** from the command palette or **Public camera streams**. Load the sample to try the controls, then choose **Seek radar to first capture**. Its three camera illustrations and thermometer readings are sample data from HookEcho. They use times from the May 20, 2013 Moore replay so they can follow the real KTLX radar timeline.
 
 Import a `.json` camera archive you have permission to view. The replay selects the closest still within five minutes of the radar scan currently displayed, then shows the exact signed time difference. Equal distances favor the earlier capture. Vehicle readings are hidden until you enable them for the current archive. Export requires your confirmation that you have permission to share the stills and leaves vehicle readings out.

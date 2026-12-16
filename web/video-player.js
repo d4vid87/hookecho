@@ -41,42 +41,83 @@ function ensureStyle() {
   const style = document.createElement("style");
   style.id = "hookecho-video-style";
   style.textContent = `
-    .hookecho-video-shade { position: fixed; inset: 0; z-index: 30; display: grid;
-      place-items: center; padding: 16px; background: #030b16c9; }
-    .hookecho-video-card { width: min(720px, 100%); max-height: min(90vh, 820px);
-      overflow: auto; box-sizing: border-box; padding: 16px; border: 1px solid #37668b;
-      border-radius: 14px; background: #10283d; color: #eaf5ff;
-      box-shadow: 0 20px 60px #000b; font: 14px system-ui, sans-serif; }
-    .hookecho-video-head { display: flex; align-items: center; justify-content: space-between;
-      gap: 12px; margin-bottom: 12px; }
-    .hookecho-video-head strong { font-size: 17px; }
-    .hookecho-video-card button, .hookecho-video-card a { min-height: 40px; padding: 8px 12px;
-      box-sizing: border-box; border: 1px solid #4b82ab; border-radius: 8px;
-      background: #19466a; color: #eaf5ff; font: inherit; text-decoration: none; cursor: pointer; }
-    .hookecho-video-card button:hover, .hookecho-video-card a:hover { background: #21608f; }
-    .hookecho-video-card video { display: block; width: 100%; max-height: 60vh;
-      aspect-ratio: 4 / 3; background: #050b12; border-radius: 8px; }
-    .hookecho-video-status { margin: 10px 0; min-height: 20px; color: #bdd4e5; }
-    .hookecho-video-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .hookecho-video-foot span { color: #bdd4e5; font-size: 12px; }
+    .hookecho-video-shade { position:fixed; z-index:30; top:max(88px,env(safe-area-inset-top));
+      right:12px; width:min(364px,calc(100vw - 24px)); }
+    .hookecho-video-shade.left { right:auto; left:12px; }
+    .hookecho-video-shade.large { width:min(720px,calc(100vw - 24px)); }
+    .hookecho-video-shade.docked { top:calc(88px + env(safe-area-inset-top,0px)); width:248px; }
+    .hookecho-video-shade.docked .hookecho-video-card { padding:6px; }
+    @media(max-width:799px){
+      .hookecho-video-shade.docked { right:auto; left:12px; width:min(248px,calc(100vw - 148px)); }
+    }
+    .hookecho-video-shade.docked .hookecho-video-head { margin:0; }
+    .hookecho-video-shade.docked .hookecho-video-card > :not(.hookecho-video-head) { display:none; }
+    .hookecho-video-card { max-height:calc(100dvh - 170px); overflow:auto; box-sizing:border-box;
+      padding:10px; border:1px solid #3c536c; border-radius:14px; background:#0e1927; color:#f1f6ff;
+      box-shadow:0 10px 36px #0008; font:13px system-ui,sans-serif; }
+    .hookecho-video-head,.hookecho-video-foot { display:flex; align-items:center; gap:6px; }
+    .hookecho-video-head { margin-bottom:8px; }
+    .hookecho-video-head strong { font-size:15px; flex:1; padding-left:4px; overflow:hidden;
+      text-overflow:ellipsis; white-space:nowrap; }
+    .hookecho-video-card button,.hookecho-video-card a { min-height:35px; min-width:36px; padding:7px 9px;
+      box-sizing:border-box; border:1px solid #32475d; border-radius:8px; background:#162638;
+      color:#c7e3ff; font:inherit; text-decoration:none; cursor:pointer; }
+    .hookecho-video-head button { font-size:18px; line-height:1; }
+    .hookecho-video-card :is(button,a):hover { background:#264d75; }
+    .hookecho-video-card video,.hookecho-video-card iframe { display:block; width:100%; max-height:55vh;
+      aspect-ratio:16 / 9; background:#050b12; border:0; border-radius:8px; }
+    .hookecho-video-status { margin:8px 3px; color:#afc3d9; }
+    .hookecho-video-foot { flex-wrap:wrap; }
+    @media(max-height:480px){.hookecho-video-shade{top:8px}
+      .hookecho-video-card{max-height:calc(100dvh - 78px)}}
   `;
   document.head.append(style);
 }
 
-async function showHls(title, url) {
+async function showHls(title, url, youtube) {
   closeActive?.();
   ensureStyle();
   const shade = make("div", "hookecho-video-shade");
   shade.setAttribute("role", "dialog");
-  shade.setAttribute("aria-modal", "true");
+  shade.setAttribute("aria-modal", "false");
   shade.setAttribute("aria-label", `${title} camera`);
   const card = make("div", "hookecho-video-card");
   const head = make("div", "hookecho-video-head");
   const heading = make("strong", "", title);
   head.append(heading);
-  const closeButton = make("button", "", "Close ×");
-  closeButton.type = "button";
-  head.append(closeButton);
+  heading.title = title;
+  function action(parent, icon, label, callback) {
+    const button = make("button", "", icon);
+    button.type = "button";
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    button.addEventListener("click", callback);
+    parent.append(button);
+    return button;
+  }
+  const dock = (on) => {
+    shade.classList.toggle("docked", on);
+    minimize.textContent = on ? "▢" : "−";
+    minimize.title = on ? "Restore camera" : "Minimize camera";
+    minimize.setAttribute("aria-label", minimize.title);
+    move.hidden = size.hidden = on;
+  };
+  const move = action(head, "⇆", "Move camera to other side", () => shade.classList.toggle("left"));
+  const minimize = action(head, "−", "Minimize camera", () => dock(!shade.classList.contains("docked")));
+  const size = action(head, "⤢", "Expand camera", () => {
+    const large = shade.classList.toggle("large");
+    size.textContent = large ? "⤡" : "⤢";
+    size.title = large ? "Shrink camera" : "Expand camera";
+    size.setAttribute("aria-label", size.title);
+  });
+  const closeButton = action(head, "×", "Close camera", close);
+  globalThis.__hookechoDockVideo = () => {
+    if (window.innerWidth < 800) dock(true);
+    else {
+      shade.classList.add("left");
+      if (shade.classList.contains("large")) size.click();
+    }
+  };
   const video = make("video", "");
   video.controls = true;
   video.autoplay = true;
@@ -85,11 +126,19 @@ async function showHls(title, url) {
   const status = make("p", "hookecho-video-status", "Connecting to camera…");
   status.setAttribute("role", "status");
   const foot = make("div", "hookecho-video-foot");
-  const source = make("a", "", "Open source stream");
+  const source = make("a", "", youtube ? "Open on YouTube ↗" : "Open source stream ↗");
   source.href = url;
   source.target = "_blank";
   source.rel = "noopener noreferrer";
-  foot.append(source, make("span", "", "Public fixed camera · video availability depends on the provider"));
+  foot.append(source);
+  if (!youtube && document.pictureInPictureEnabled && video.requestPictureInPicture) {
+    action(foot, "Picture in picture", "Picture in picture", async () => {
+      try {
+        if (document.pictureInPictureElement === video) await document.exitPictureInPicture();
+        else await video.requestPictureInPicture();
+      } catch { status.textContent = "Play the video first or use the floating view."; }
+    });
+  }
   card.append(head, video, status, foot);
   shade.append(card);
   document.body.append(shade);
@@ -103,7 +152,7 @@ async function showHls(title, url) {
   activeCamera = health;
   const update = (state, message) => {
     health.state = state;
-    heading.textContent = state === "live" ? `${title} · Live` : title;
+
     status.textContent = message;
   };
   const lastFrameText = () => health.capturedAt
@@ -140,7 +189,11 @@ async function showHls(title, url) {
   video.addEventListener("playing", () => { lastProgress = performance.now(); });
   video.addEventListener("error", () => { if (!closed) fail("Stream unavailable."); });
   const stallTimer = setInterval(() => {
-    if (permanentlyFailed || health.state === "stalled") return;
+    if (youtube || permanentlyFailed || health.state === "stalled") return;
+    if (health.state === "live" && health.capturedAt) {
+      const age = Math.floor((Date.now() - health.capturedAt) / 60000);
+      status.textContent = age >= 2 ? `Delayed · Captured ${age} min ago` : "Receiving video";
+    }
     if (performance.now() - lastProgress >= stallAfterMs && (health.state === "connecting" || !video.paused)) {
       update("stalled", `Camera signal stalled.${lastFrameText()}`);
     }
@@ -157,14 +210,27 @@ async function showHls(title, url) {
     video.load();
     shade.remove();
     document.removeEventListener("keydown", onKey, true);
-    if (closeActive === close) closeActive = undefined;
+    if (closeActive === close) {
+      closeActive = undefined;
+      globalThis.__hookechoDockVideo = undefined;
+    }
     if (activeCamera === health) activeCamera = undefined;
   }
   closeActive = close;
-  closeButton.addEventListener("click", close);
   shade.addEventListener("click", (event) => { if (event.target === shade) close(); });
   document.addEventListener("keydown", onKey, true);
   closeButton.focus();
+
+  if (youtube) {
+    const frame = make("iframe", "");
+    frame.title = title;
+    frame.allow = "fullscreen; picture-in-picture";
+    frame.referrerPolicy = "strict-origin-when-cross-origin";
+    frame.src = "https://www.youtube-nocookie.com/embed/" + youtube + "?playsinline=1";
+    video.replaceWith(frame);
+    update("unknown", "YouTube · Check the player for live status");
+    return;
+  }
 
   try {
     const Hls = await loadHls();
@@ -191,6 +257,13 @@ async function showHls(title, url) {
 }
 
 globalThis.__hookechoPlayHls = (title, url) => {
-  void showHls(title, url);
+  let parsed;
+  try { parsed = new URL(url); } catch { return false; }
+  if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password) return false;
+  const youtube = /^https:\/\/www\.youtube\.com\/watch\?v=([a-zA-Z0-9_-]{11})$/.exec(url)?.[1];
+  if (!youtube && !/\.m3u8$/i.test(parsed.pathname)) return false;
+  void showHls(title, url, youtube);
   return true;
 };
+
+globalThis.__hookechoCloseVideo = () => closeActive?.();

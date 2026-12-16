@@ -24,8 +24,10 @@ export async function checkRF27Bookmark(page, base) {
   if (await page.evaluate(() => !!__hookechoUiTargets.controls["Map controls"])) {
     const { x, y } = await targetPoint(page, "Map controls");
     assert(y < 1060, "Controls must be above the browser bar");
+    const overview = await targetPoint(page, "National Overview");
+    assert(overview.y < 1060, "The radar view switch must be above the browser bar");
     await page.touchscreen.tap(x, y);
-    await targetPoint(page, "Local radar");
+    await targetPoint(page, "Close controls");
   }
   console.log("RF27 full viewer fits above the browser bars");
 }

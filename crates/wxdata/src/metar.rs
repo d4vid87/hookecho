@@ -21,11 +21,16 @@ pub struct SurfaceOb {
     pub dewp_c: Option<f32>,
     /// Wind direction (° from north); `None` for variable ("VRB") or calm.
     pub wdir_deg: Option<f32>,
-    pub wspd_kt: f32,
+    /// Explicit variable direction. Neither calm nor an omitted direction means VRB.
+    pub variable_wind: bool,
+    /// Missing speed is not a calm (zero knot) report.
+    pub wspd_kt: Option<f32>,
     /// Gust (kt); `None` when the station reported no gust.
     pub wgst_kt: Option<f32>,
     /// Altimeter setting (mb).
     pub altim_mb: Option<f32>,
+    /// Reported mean sea-level pressure (hPa), distinct from the altimeter setting.
+    pub slp_mb: Option<f32>,
     /// Field elevation (m).
     pub elev_m: Option<f32>,
     /// Observation time (Unix seconds).
@@ -47,13 +52,20 @@ pub fn parse(json: &str) -> Vec<SurfaceOb> {
     let Some(arr) = v.as_array() else {
         return Vec::new();
     };
+    parse_rows(arr)
+}
+
+fn parse_rows(arr: &[serde_json::Value]) -> Vec<SurfaceOb> {
     let mut out = Vec::new();
     for m in arr {
         let (Some(lat), Some(lon)) = (num(m, "lat"), num(m, "lon")) else {
             continue;
         };
-        // wdir arrives as an int, or the string "VRB" for variable wind.
-        let wdir_deg = m.get("wdir").and_then(|w| w.as_f64()).map(|d| d as f32);
+        let raw = str_of(m, "rawOb");
+        let variable_wind = m.get("wdir").and_then(|v| v.as_str()) == Some("VRB") || variable(&raw);
+        let wdir_deg = num(m, "wdir")
+            .filter(|d| !variable_wind && (0.0..=360.0).contains(d))
+            .map(|d| d as f32);
         out.push(SurfaceOb {
             icao: str_of(m, "icaoId"),
             name: str_of(m, "name"),
@@ -62,19 +74,29 @@ pub fn parse(json: &str) -> Vec<SurfaceOb> {
             temp_c: num(m, "temp").map(|t| t as f32),
             dewp_c: num(m, "dewp").map(|t| t as f32),
             wdir_deg,
-            wspd_kt: num(m, "wspd").map(|s| s as f32).unwrap_or(0.0),
+            variable_wind,
+            wspd_kt: num(m, "wspd")
+                .map(|s| s as f32)
+                .filter(|s| (0.0..=300.0).contains(s)),
             wgst_kt: num(m, "wgst").map(|s| s as f32),
             altim_mb: num(m, "altim").map(|s| s as f32),
+            slp_mb: num(m, "slp").map(|s| s as f32),
             elev_m: num(m, "elev").map(|s| s as f32),
             obs_time: m.get("obsTime").and_then(|v| v.as_i64()),
             flt_cat: str_of(m, "fltCat"),
             // Waves are a buoy field; airports never report them.
             wvht_ft: None,
             dpd_s: None,
-            raw: str_of(m, "rawOb"),
+            raw,
         });
     }
     out
+}
+
+fn variable(raw: &str) -> bool {
+    raw.split_ascii_whitespace()
+        .take_while(|s| *s != "RMK")
+        .any(|group| group.starts_with("VRB") && (group.ends_with("KT") || group.ends_with("MPS")))
 }
 
 fn str_of(m: &serde_json::Value, k: &str) -> String {
@@ -94,7 +116,7 @@ pub async fn fetch_bbox(
     lat1: f64,
     lon1: f64,
 ) -> anyhow::Result<Vec<SurfaceOb>> {
-    fetch_bbox_window(client, (lat0, lon0, lat1, lon1), None).await
+    fetch_bbox_window(client, (lat0, lon0, lat1, lon1), None, 200).await
 }
 
 /// Recent METARs as issued at or before the selected analysis time.
@@ -103,33 +125,217 @@ pub async fn fetch_bbox_at(
     bounds: (f64, f64, f64, f64),
     at: chrono::DateTime<chrono::Utc>,
 ) -> anyhow::Result<Vec<SurfaceOb>> {
-    fetch_bbox_window(client, bounds, Some(at)).await
+    fetch_bbox_window(client, bounds, Some((at, 2)), 200).await
+}
+
+// The Aviation Weather Center rejects full-precision camera coordinates
+// as an invalid bounding box. Four decimals resolve roughly 11 meters.
+fn awc_bounds(lat0: f64, lon0: f64, lat1: f64, lon1: f64) -> String {
+    format!("{lat0:.4},{lon0:.4},{lat1:.4},{lon1:.4}")
 }
 
 async fn fetch_bbox_window(
     client: &reqwest::Client,
     (lat0, lon0, lat1, lon1): (f64, f64, f64, f64),
-    at: Option<chrono::DateTime<chrono::Utc>>,
+    window: Option<(chrono::DateTime<chrono::Utc>, u8)>,
+    limit: usize,
 ) -> anyhow::Result<Vec<SurfaceOb>> {
-    let bbox = format!("{lat0},{lon0},{lat1},{lon1}");
+    let bbox = awc_bounds(lat0, lon0, lat1, lon1);
     let mut request = client
         .get(crate::net::fetch_url(METAR_URL))
         .timeout(crate::net::FEED_TIMEOUT)
         .query(&[("bbox", bbox.as_str()), ("format", "json")])
         .header("User-Agent", USER_AGENT);
-    if let Some(at) = at {
-        request = request.query(&[("date", at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)),
-            ("hours", "2".to_owned())]);
+    if let Some((at, hours)) = window {
+        request = request.query(&[
+            (
+                "date",
+                at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            ),
+            ("hours", hours.to_string()),
+        ]);
     }
-    let body = request
+    let body = request.send().await?.error_for_status()?.text().await?;
+    if body.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&body)?;
+    let mut obs = parse_rows(&rows);
+    obs.truncate(limit);
+    Ok(obs)
+}
+
+/// Three hours of regional reports for playback. Keep prior reports at each
+/// station so stepping to an earlier frame does not require another request.
+pub async fn fetch_history(
+    client: &reqwest::Client,
+    bounds: (f64, f64, f64, f64),
+    end: chrono::DateTime<chrono::Utc>,
+) -> anyhow::Result<Vec<SurfaceOb>> {
+    fetch_bbox_window(client, bounds, Some((end, 3)), 4000).await
+}
+
+/// IEM provides a time slice of METAR and SPECI reports. Its ASOS endpoint
+/// ignores geographic bounding boxes, so fetch once for all pans in a replay.
+pub async fn fetch_archive(
+    client: &reqwest::Client,
+    end: chrono::DateTime<chrono::Utc>,
+) -> anyhow::Result<Vec<SurfaceOb>> {
+    let start = end - chrono::Duration::hours(3);
+    let url = format!(
+        "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?data=tmpc&data=dwpc&data=drct&data=sknt&data=gust&data=alti&data=mslp&data=metar&sts={}&ets={}&tz=Etc%2FUTC&format=onlycomma&latlon=yes&elev=yes&missing=M&report_type=3&report_type=4",
+        start.format("%Y-%m-%dT%H%%3A%MZ"),
+        end.format("%Y-%m-%dT%H%%3A%MZ")
+    );
+    let body = client
+        .get(crate::net::fetch_url(&url))
+        .header("User-Agent", USER_AGENT)
+        .timeout(crate::net::FEED_TIMEOUT)
         .send()
         .await?
         .error_for_status()?
         .text()
         .await?;
-    let mut obs = parse(&body);
-    obs.truncate(200);
-    Ok(obs)
+    parse_archive(&body, start.timestamp(), end.timestamp())
+}
+
+fn parse_archive(body: &str, start: i64, end: i64) -> anyhow::Result<Vec<SurfaceOb>> {
+    let mut lines = body.lines();
+    anyhow::ensure!(
+        lines.next()
+            == Some("station,valid,lon,lat,elevation,tmpc,dwpc,drct,sknt,gust,alti,mslp,metar"),
+        "Invalid IEM station archive"
+    );
+    let rows = lines
+        .filter_map(|line| {
+            // The last column is the original report and may itself contain commas.
+            let mut cols = line.splitn(13, ',');
+            let station = cols.next()?;
+            let valid = cols.next()?;
+            let lon = cols.next()?.parse::<f64>().ok()?;
+            let lat = cols.next()?.parse::<f64>().ok()?;
+            // Keep the application's North American extent, including the Aleutians.
+            if !(-180.0..=-10.0).contains(&lon) && !(170.0..=180.0).contains(&lon)
+                || !(5.0..=85.0).contains(&lat)
+            {
+                return None;
+            }
+            let obs_time = chrono::NaiveDateTime::parse_from_str(valid, "%Y-%m-%d %H:%M")
+                .ok()?
+                .and_utc()
+                .timestamp();
+            if !(start..end).contains(&obs_time) {
+                return None;
+            }
+            let mut number = || cols.next()?.parse::<f32>().ok().filter(|v| v.is_finite());
+            let elev_m = number();
+            let temp_c = number();
+            let dewp_c = number();
+            let dir = number();
+            let wspd_kt = number().filter(|v| (0.0..=300.0).contains(v));
+            let wgst_kt = number();
+            let altim_mb = number().map(|v| v * 33.86389);
+            let slp_mb = number();
+            let raw = cols.next()?.trim_matches('"');
+            let mut words = raw.split_ascii_whitespace();
+            // IEM's domestic IDs omit the initial K. Use the transmitted ICAO
+            // instead of guessing a prefix for Alaska, Hawaii or Canadian sites.
+            let icao = match words.next()? {
+                "METAR" | "SPECI" => words.next()?,
+                word => word,
+            };
+            if icao.len() != 4 || !icao.ends_with(station) || station.is_empty() {
+                return None;
+            }
+            let variable_wind = variable(raw);
+            Some(SurfaceOb {
+                icao: icao.to_owned(),
+                name: String::new(),
+                lon,
+                lat,
+                elev_m,
+                obs_time: Some(obs_time),
+                temp_c,
+                dewp_c,
+                variable_wind,
+                wdir_deg: dir.filter(|v| !variable_wind && (0.0..=360.0).contains(v)),
+                wspd_kt,
+                wgst_kt,
+                altim_mb,
+                slp_mb,
+                raw: raw.to_owned(),
+                flt_cat: String::new(),
+                wvht_ft: None,
+                dpd_s: None,
+            })
+        })
+        .collect();
+    Ok(rows)
+}
+
+/// The worldwide cache avoids truncating a national map to the first few
+/// hundred stations in the regional API. NOAA updates this file each minute.
+pub async fn fetch_latest(client: &reqwest::Client) -> anyhow::Result<Vec<SurfaceOb>> {
+    use std::io::Read;
+    let bytes = client
+        .get(crate::net::fetch_url(
+            "https://aviationweather.gov/data/cache/metars.cache.csv.gz",
+        ))
+        .timeout(crate::net::FEED_TIMEOUT)
+        .header("User-Agent", USER_AGENT)
+        .send()
+        .await?
+        .error_for_status()?
+        .bytes()
+        .await?;
+    let mut csv = String::new();
+    if bytes.starts_with(&[0x1f, 0x8b]) {
+        flate2::read::GzDecoder::new(&bytes[..])
+            .take(8 << 20)
+            .read_to_string(&mut csv)?;
+    } else {
+        csv = String::from_utf8(bytes.to_vec())?;
+    }
+    let reports: Vec<_> = csv.lines().filter_map(cache_row).collect();
+    anyhow::ensure!(!reports.is_empty(), "No usable reports in the METAR cache");
+    Ok(reports)
+}
+
+fn cache_row(row: &str) -> Option<SurfaceOb> {
+    // AWC quotes the raw report (which may include commas). Remaining fields
+    // are numbers or compact codes. Reject layout changes rather than shift columns.
+    let (raw, cols) = row.strip_prefix('"')?.split_once("\",")?;
+    let c: Vec<_> = cols.split(',').collect();
+    if c.len() != 43 || c[0].is_empty() {
+        return None;
+    }
+    let n = |i: usize| c[i].parse::<f32>().ok().filter(|v| v.is_finite());
+    let lat = c[2].parse::<f64>().ok()?;
+    let lon = c[3].parse::<f64>().ok()?;
+    if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
+        return None;
+    }
+    let variable_wind = variable(raw) || c[6] == "VRB";
+    Some(SurfaceOb {
+        icao: c[0].into(),
+        name: String::new(),
+        lat,
+        lon,
+        obs_time: Some(chrono::DateTime::parse_from_rfc3339(c[1]).ok()?.timestamp()),
+        temp_c: n(4),
+        dewp_c: n(5),
+        variable_wind,
+        wdir_deg: n(6).filter(|d| !variable_wind && (0.0..=360.0).contains(d)),
+        wspd_kt: n(7).filter(|s| (0.0..=300.0).contains(s)),
+        wgst_kt: n(8),
+        altim_mb: n(10).map(|inches| inches * 33.86389),
+        slp_mb: n(11),
+        flt_cat: c[29].into(),
+        elev_m: n(42),
+        raw: raw.into(),
+        wvht_ft: None,
+        dpd_s: None,
+    })
 }
 
 /// Fetch the current TAFs over the same bbox as [`fetch_bbox`], as `ICAO -> raw TAF text`.
@@ -144,7 +350,7 @@ pub async fn fetch_tafs(
     lat1: f64,
     lon1: f64,
 ) -> anyhow::Result<std::collections::HashMap<String, String>> {
-    let bbox = format!("{lat0},{lon0},{lat1},{lon1}");
+    let bbox = awc_bounds(lat0, lon0, lat1, lon1);
     let body = client
         .get(crate::net::fetch_url(TAF_URL))
         .timeout(crate::net::FEED_TIMEOUT)
@@ -228,6 +434,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn viewport_uses_a_short_awc_query() {
+        assert_eq!(
+            awc_bounds(
+                31.675612395732188,
+                -96.8348979565625,
+                34.44647005270522,
+                -95.3438335034375
+            ),
+            "31.6756,-96.8349,34.4465,-95.3438"
+        );
+    }
+
+    #[test]
     fn taf_parse_keeps_the_most_recent_bulletin() {
         let json = r#"[
             {"icaoId":"KOKC","rawTAF":"TAF KOKC 101120Z old","mostRecent":0},
@@ -257,6 +476,57 @@ mod tests {
         // VRB wind → no numeric direction; missing temp → None.
         assert_eq!(obs[1].wdir_deg, None);
         assert_eq!(obs[1].temp_c, None);
+    }
+
+    #[test]
+    fn distinguishes_missing_calm_variable_and_pressure_sources() {
+        let obs = parse(
+            r#"[
+            {"lat":35,"lon":-97,"altim":1003.4},
+            {"lat":35,"lon":-97,"wdir":0,"wspd":0,"slp":1002.2},
+            {"lat":35,"lon":-97,"wdir":"VRB","wspd":5}
+        ]"#,
+        );
+        assert_eq!(obs[0].wspd_kt, None);
+        assert!(!obs[0].variable_wind);
+        assert_eq!(obs[0].slp_mb, None);
+        assert_eq!(obs[0].altim_mb, Some(1003.4));
+        assert_eq!(obs[1].slp_mb, Some(1002.2));
+        assert_eq!(obs[1].wspd_kt, Some(0.0));
+        assert!(obs[2].variable_wind);
+        let row = r#""SPECI CYPH 151822Z AUTO VRB17G22KT 9SM -SN BKN020 OVC074 M03/M06 A2930 RMK SLP925",CYPH,2026-12-15T18:22:00.000Z,58.4700,-78.0800,-3,-6,0,17,22,9,29.30,992.5,,TRUE,,,,,,,-SN,BKN,2000,BKN,3000,OVC,7400,,,MVFR,,,,,,,,,,,,SPECI,24"#;
+        let o = cache_row(row).unwrap();
+        assert_eq!(o.flt_cat, "MVFR");
+        assert!(o.variable_wind);
+        assert_eq!(o.wdir_deg, None);
+        assert_eq!(o.wgst_kt, Some(22.0));
+        assert_eq!(o.slp_mb, Some(992.5));
+        assert!((o.altim_mb.unwrap() - 992.2).abs() < 0.1);
+    }
+
+    #[test]
+    fn iem_archive_uses_report_time_and_actual_icao() {
+        let text = "station,valid,lon,lat,elevation,tmpc,dwpc,drct,sknt,gust,alti,mslp,metar
+OKC,2024-05-25 22:52,-97.6006,35.3889,397.00,26.67,22.78,150.00,20.00,28.00,29.63,1002.20,KOKC 252252Z 15020G28KT 8SM SCT023 BKN180 OVC250 27/23 A2963 RMK AO2 PK WND 15028/2251 SLP022 OCNL LTGIC DSNT W CB DSNT SW AND W MOV NE T02670228
+OUN,2024-05-25 22:45,-97.4708,35.2435,337,27,23,M,3,M,29.66,M,KOUN 252245Z VRB03KT
+XXX,2024-05-25 22:50,-97.4,35.2,300,25,20,M,M,M,M,M,M";
+        let end = chrono::DateTime::parse_from_rfc3339("2024-05-25T23:00:00Z")
+            .unwrap()
+            .timestamp();
+        let rows = parse_archive(text, end - 3600, end).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].icao, "KOKC");
+        assert_eq!(rows[0].obs_time, Some(end - 8 * 60));
+        assert_eq!(rows[0].slp_mb, Some(1002.2));
+        assert_eq!(rows[0].wspd_kt, Some(20.));
+        assert_eq!(rows[0].wgst_kt, Some(28.));
+        assert!(rows[1].variable_wind);
+        assert_eq!(rows[1].slp_mb, None);
+        assert_eq!(
+            parse_archive(text, end - 3600, end - 8 * 60).unwrap().len(),
+            1
+        );
+        assert!(parse_archive("upstream failure", end - 3600, end).is_err());
     }
 
     #[test]

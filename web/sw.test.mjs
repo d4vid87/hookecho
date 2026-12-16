@@ -143,6 +143,72 @@ test('slow storage admits a bounded number of copies without delaying map respon
   assert.equal(w.stores.get('tiles-v3').size, 9);
 });
 
+test('tile metadata loads in bounded batches and eviction follows storage order', async () => {
+  const w = worker(async () => new Response('next'));
+  const cache = await w.caches.open('tiles-v3');
+  const url = i => `https://app.test/tiles/1/2/${i}.pbf`;
+  // The first 32 keys account for exactly 250 MiB without allocating that much memory.
+  for (let i = 0; i < 32; i++) {
+    await cache.put(url(i), new Response('tile', {
+      headers: {'x-hookecho-cache-bytes': String((i < 31 ? 8 : 2) * 1024 * 1024)},
+    }));
+  }
+  await cache.put(url(32), new Response('no metadata'));
+  let reading = 0, peak = 0;
+  w.caches.open = async () => ({
+    ...cache,
+    async match(key) {
+      peak = Math.max(peak, ++reading);
+      // Responses can arrive in reverse order.
+      if (key.url === url(0)) await new Promise(resolve => setImmediate(resolve));
+      const value = await cache.match(key);
+      reading--;
+      return value;
+    },
+  });
+  await (await w.tile(33)).text();
+  await finishWrites(w);
+  assert.ok(peak > 1 && peak <= 8, `concurrent cache reads: ${peak}`);
+  assert.deepEqual([...w.stores.get('tiles-v3').keys()],
+    [...Array.from({length: 31}, (_, i) => url(i + 1)), url(33)]);
+});
+
+test('failed tile scans and writes leave quota accounting retryable', async () => {
+  const w = worker(async () => new Response('next'));
+  const cache = await w.caches.open('tiles-v3');
+  const quota = 250 * 1024 * 1024;
+  // The mocked cache needs only the size headers for this test.
+  await cache.put('oldest', new Response('a', {headers: {'x-hookecho-cache-bytes': '4'}}));
+  await cache.put('next', new Response('b', {headers: {'x-hookecho-cache-bytes': String(quota - 4)}}));
+  let failRead = true, failWrite = true;
+  w.caches.open = async () => ({
+    ...cache,
+    async match(key) {
+      if (failRead && key.url === 'next') throw new Error('read failed');
+      return cache.match(key);
+    },
+    async put(...args) {
+      if (failWrite) throw new Error('write failed');
+      return cache.put(...args);
+    },
+  });
+  async function attempt() {
+    await (await w.tile(1)).text();
+    await finishWrites(w);
+    return [...w.stores.get('tiles-v3').keys()];
+  }
+  assert.deepEqual(await attempt(), ['oldest', 'next']);
+  failRead = false;
+  assert.deepEqual(await attempt(), ['next']);
+  failWrite = false;
+  const url = 'https://app.test/tiles/1/2/1.pbf';
+  assert.deepEqual(await attempt(), ['next', url]);
+  // The page may discard a corrupt tile outside the worker. A replacement
+  // of the same size must not count twice or evict the other tile.
+  await cache.delete(url);
+  assert.deepEqual(await attempt(), ['next', url]);
+});
+
 test('oversized bodies with and without content-length are displayed but not cached', async () => {
   const bytes = new Uint8Array(8 * 1024 * 1024 + 1);
   for (const headers of [{}, {'content-length': String(bytes.length)}]) {

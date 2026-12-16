@@ -17,6 +17,19 @@ order: 8
 For an old event, not every radar, product or time is available. CC and ZDR are
 not present in volumes recorded before that radar's dual-polarization upgrade.
 
+## Warnings or boundaries are missing
+
+1. Open **Warnings** and check the area selector and category filters. Choose **All** to include statements and search by event, area or topic.
+2. Check the feed status. **Loading…** can show alerts before county boundaries arrive. **Partial** means some boundaries are unavailable. **Delayed** means the latest update failed. The app retries automatically.
+3. If outlines are visible without shading, zoom out. The default fill fades away by zoom 7.35. **Map & colors → Alerts → Reset** restores the default style, fill and cutoff.
+4. If coverage is uncertain, check [National Weather Service alerts](https://www.weather.gov/) directly.
+
+## The national mosaic or a layer looks empty
+
+Local **Radar** starts with the selected station. Tap **MRMS** and watch the station card for **Loading MRMS**, the mosaic time or **Retry**. **National Overview** starts with MRMS on. Switch from **HRRR forecast** back to **Live radar** for observations.
+
+In **Analysis**, select the pane you want, then check **Layers**. Each view remembers its own switches. In **Storm environment**, compare valid times and pin a reading. A value of zero is different from **No data**.
+
 ## Samsung Family Hub radar and screen timeout
 
 Open [full radar for Family Hub](https://app.hookecho.io/?hub=1) in the
@@ -65,10 +78,10 @@ The map shows the scan's age and source. During live viewing HookEcho hides a sc
 
 ## Notifications are not arriving
 
-1. Confirm that the place is saved as a marker and that your alert rules cover it.
+1. In **Places**, check that the location is saved and its watch radius reaches the warning area. Watches and advisories stay silent.
 2. Check notification permissions and sound settings in your device.
 3. Keep the tab open for in-app alerts. When available, opt into Web Push for a saved place, or use the Android background alert service.
-4. For the in-app warning tone, check **Controls → Settings → Warning preferences → Mute warning tone**.
+4. Turn off **Controls → Settings → Warning preferences → Mute warning tone** and tap the map to allow browser audio. Existing warnings stay quiet when you first open the viewer.
 
 Delivery depends on the device, network and receiving service. Urgent priority
 does not guarantee that a phone will sound through every quiet-hours setting.

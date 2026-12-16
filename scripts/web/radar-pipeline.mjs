@@ -1,5 +1,7 @@
 // Real worker round-trips and fallback rendering, using the committed radar fixture.
-// HOOKECHO_MRMS_FIXTURE optionally supplies an actual gzip MRMS GRIB2 object.
+// HOOKECHO_MRMS_FIXTURE supplies a gzip MRMS GRIB2 object. For performance
+// tests HOOKECHO_LEVEL2_FIXTURE can replace the default sweep with a whole
+// modern Archive II file. Set HOOKECHO_BENCH=1 to collect draw timings.
 import puppeteer from 'puppeteer';
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
@@ -13,28 +15,50 @@ const browser = await puppeteer.launch({headless: true,
   executablePath: process.env.CHROME_BIN ?? puppeteer.executablePath(),
   args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader']});
 const report = {errors: [], checks: {}, jobs: [], limits: ['Fixture/protocol checks, not live-feed or physical-device speed claims.']};
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+// Compare the same KDMX display job on different builds. Avoid timing
+// assertions here: browsers, CPU throttling and worker scheduling all vary.
+async function renderedScan(page, site) {
+  await page.waitForFunction(async site => {
+    const glue = performance.getEntriesByType('resource').find(e => /\/dist\/hookecho-[a-f0-9]+\.js/.test(e.name)).name;
+    const wasm = await import(glue);
+    const events = JSON.parse(wasm.radar_trace());
+    const requested = events.find(e => e.stage === 'upload_requested' && e.details.site === site);
+    return requested && ['gpu_prepared', 'paint_recorded'].every(stage =>
+      events.some(e => e.stage === stage && e.details.token === requested.details.token));
+  }, {timeout: 15000}, site);
+}
 try {
   const page = await browser.newPage();
   await page.setViewport({width: 1200, height: 900});
   await page.setBypassServiceWorker(true);
-  await fixtureRadar(page, {vector: true, emptyOverlays: true, vectorResponse: async () => ({
+  // Keep the recorded scan inside the live viewer’s freshness window.
+  const scan = await fs.readFile(process.env.HOOKECHO_LEVEL2_FIXTURE ??
+    new URL('../../crates/wxdata/tests/data/kdmx-one-sweep.bin', import.meta.url));
+  const site = scan.toString('ascii', 20, 24);
+  assert.match(site, /^[A-Z0-9]{4}$/, 'expected an Archive II volume header');
+  report.level2Fixture = {site, inputBytes: scan.length, inputSha256: createHash('sha256').update(scan).digest('hex')};
+  const slot = new Date((scan.readUInt32BE(12) - 1) * 86400000 + scan.readUInt32BE(16));
+  const time = slot.toISOString().slice(11, 19).replaceAll(':', '');
+  await page.evaluateOnNewDocument(epoch => {
+    const OriginalDate = Date;
+    const offset = epoch - OriginalDate.now();
+    globalThis.Date = class extends OriginalDate {
+      static now() { return OriginalDate.now() + offset; }
+      constructor(...args) { super(...(args.length ? args : [OriginalDate.now() + offset])); }
+    };
+  }, slot.getTime() + 360000);
+  await fixtureRadar(page, {recordedVolumes: {[time]: scan}, recordedDates: {[time]: slot.toISOString().slice(0, 10)},
+    vector: true, emptyOverlays: true, vectorResponse: async () => ({
     status: 200, contentType: 'application/json', headers: {'Access-Control-Allow-Origin': '*'},
     body: JSON.stringify({tiles: [`${new URL(base).origin}/vector-fixture/{z}/{x}/{y}.pbf`]}),
   })});
   page.on('pageerror', error => report.errors.push(error.message));
-  await page.evaluateOnNewDocument(() => {
+  await page.evaluateOnNewDocument(site => {
     Object.defineProperty(navigator, 'gpu', {value: undefined});
     globalThis.__hookechoMapTraceEnabled = true;
     localStorage.clear();
     localStorage.setItem('hookecho-settings', JSON.stringify({setup_done: true,
-      seeded_workspaces: true, default_site: 'KDMX', radar_feed: 'ArchiveOnly', live_loop_frames: 1}));
-    globalThis.__pipelineReports = [];
-    const create = URL.createObjectURL.bind(URL);
-    URL.createObjectURL = blob => {
-      blob.text().then(text => {try {const value = JSON.parse(text); if (value.schema === 'hookecho.diagnostics/v2') globalThis.__pipelineReports.push(value);} catch {}});
-      return create(blob);
-    };
+      seeded_workspaces: true, default_site: site, radar_data_level: 'LevelII', radar_feed: 'ArchiveOnly', live_loop_frames: 1}));
     let bridge;
     Object.defineProperty(globalThis, '__decodeVolume', {
       configurable: true, get: () => bridge,
@@ -50,18 +74,44 @@ try {
         bridge.timings = value.timings;
       },
     });
-  });
+  }, site);
   await page.goto(base, {waitUntil: 'domcontentloaded'});
   await page.waitForFunction(() => globalThis.__binResult && globalThis.__hookechoMapTrace?.frames.length > 0, {timeout: 90000});
+  await renderedScan(page, site);
   const bin = await page.evaluate(async () => {
     const glue = performance.getEntriesByType('resource').find(e => /\/dist\/hookecho-[a-f0-9]+\.js/.test(e.name)).name;
     const wasm = await import(glue);
     const direct = wasm.bin_radar_display(globalThis.__binInput.slice());
     const worker = globalThis.__binResult;
-    return {equal: direct.length === worker.length && direct.every((v, i) => v === worker[i]), bytes: worker.length};
+    const outputSha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', worker))]
+      .map(byte => byte.toString(16).padStart(2, '0')).join('');
+    return {equal: direct.length === worker.length && direct.every((v, i) => v === worker[i]),
+      inputBytes: globalThis.__binInput.length, bytes: worker.length, outputSha256};
   });
   assert(bin.equal, 'worker binning must exactly match the inline fallback');
   report.checks.binRoundTrip = bin;
+
+  if (process.env.HOOKECHO_BENCH === '1') {
+    report.benchmark = await page.evaluate(async () => {
+      const glue = performance.getEntriesByType('resource').find(e => /\/dist\/hookecho-[a-f0-9]+\.js/.test(e.name)).name;
+      const wasm = await import(glue);
+      const events = JSON.parse(wasm.radar_trace());
+      const at = (stage, op) => events.find(e => e.stage === stage && (!op || e.details.op === op)).monotonic_ms;
+      const samples = [];
+      for (let i = 0; i < 18; i++) {
+        const start = performance.now();
+        wasm.bin_radar_display(globalThis.__binInput);
+        if (i >= 3) samples.push(performance.now() - start);
+      }
+      return {
+        firstMapFrameMs: globalThis.__hookechoMapTrace.frames[0][0],
+        decodeJobMs: at('worker_received', 'decode') - at('worker_queued', 'decode'),
+        downloadToDrawMs: at('paint_recorded') - at('download_complete'),
+        binJobMs: at('worker_received', 'bin') - at('bin_queued'),
+        medianWasmBinMs: samples.sort((a, b) => a - b)[7],
+      };
+    });
+  }
 
   // Exercise malformed jobs without retiring the worker, then prove the next job succeeds.
   assert(await page.evaluate(async () => {
@@ -113,19 +163,12 @@ try {
   await page.evaluateOnNewDocument(() => {globalThis.__pipelineNoBinWorker = true;});
   await page.reload({waitUntil: 'domcontentloaded'});
   await page.waitForFunction(() => globalThis.__binInput && !document.getElementById('boot'), {timeout: 90000});
-  await wait(500);
-  await page.mouse.click(600, 300);
-  await page.keyboard.down('Control'); await page.keyboard.press('K'); await page.keyboard.up('Control');
-  await wait(500); await page.keyboard.type('Save diagnostics', {delay: 30});
-  await wait(500); await page.keyboard.press('Enter');
-  await page.waitForFunction(() => globalThis.__pipelineReports.length > 0, {timeout: 15000});
-  report.checks.inlineFallbackUploads = await page.evaluate(() => {
-    const panes = globalThis.__pipelineReports.at(-1).render_metrics.panes;
-    return panes.length > 0 && panes.every(p => p.radar_upload_requested > 0 && p.radar_upload_requested === p.radar_upload_prepared);
-  });
-  assert(report.checks.inlineFallbackUploads, 'unavailable workers must still produce uploaded radar');
+  // Check the same upload token all the way to the draw call. This also
+  // works in the lightweight UI, which has no diagnostics command palette.
+  await renderedScan(page, site);
+  assert(await page.evaluate(() => !globalThis.__binResult), 'forced fallback unexpectedly used worker');
+  report.checks.inlineFallbackUploads = true;
   assert.deepEqual(report.errors, []);
-  await wait(100);
   await page.screenshot({path: `${output}/radar.png`});
 } finally {
   await fs.writeFile(`${output}/report.json`, JSON.stringify(report, null, 2));

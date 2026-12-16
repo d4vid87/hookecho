@@ -5,7 +5,7 @@ use crate::ui::marker_window::{ForecastKey, PlaceBriefing};
 fn forecast_key(lat: f64, lon: f64) -> Option<ForecastKey> {
     (lat.is_finite() && lon.is_finite() && (-90.0..=90.0).contains(&lat)
         && (-180.0..=180.0).contains(&lon))
-        .then(|| ((lat * 20.0).round() as i32, (lon * 20.0).round() as i32))
+        .then(|| wxdata::forecast::point_key(lat, lon))
 }
 
 fn place_alerts(features: &[GeoFeature], lon: f64, lat: f64, now: chrono::DateTime<Utc>) -> Vec<String> {
@@ -20,23 +20,83 @@ fn place_alerts(features: &[GeoFeature], lon: f64, lat: f64, now: chrono::DateTi
         .map(|alert| alert.event.clone()).collect()
 }
 
-fn forecast_summary(forecast: &wxdata::forecast::PointForecast, now: chrono::DateTime<Utc>, unit: crate::settings::TempUnit) -> (String, String) {
+fn forecast_summary(forecast: &wxdata::forecast::PointForecast, now: chrono::DateTime<Utc>, unit: crate::settings::TempUnit, utc: bool) -> (String, String) {
     let current = forecast.hourly.iter().filter(|period| period.start <= now
-        && period.start > now - chrono::Duration::hours(1)).max_by_key(|period| period.start)
+        && period.end.unwrap_or(period.start + chrono::Duration::hours(1)) > now).max_by_key(|period| period.start)
         .or_else(|| forecast.hourly.iter().filter(|period| period.start > now).min_by_key(|period| period.start))
         .or_else(|| forecast.daily.iter().filter(|period| period.start <= now
-            && period.start > now - chrono::Duration::hours(12)).max_by_key(|period| period.start))
+            && period.end.unwrap_or(period.start + chrono::Duration::hours(12)) > now).max_by_key(|period| period.start))
         .or_else(|| forecast.daily.iter().filter(|period| period.start > now).min_by_key(|period| period.start));
     let Some(period) = current else { return ("Forecast unavailable for the current period".into(), forecast.office.clone()); };
     let temp = unit.from_c((period.temp_f - 32.0) * 5.0 / 9.0);
-    let rain = period.precip_pct.map_or_else(String::new, |chance| format!(" · {chance}% precipitation"));
+    let label = if period.name.is_empty() { "Forecast".to_owned() } else { format!("{} {}",period.name, if period.is_day {"high"}else{"low"}) };
+    let qualifier = if forecast.office == "Open-Meteo" && !period.name.is_empty() { "peak hourly " } else { "" };
+    let rain = period.precip_pct.map_or_else(String::new, |chance| format!(" · {chance}% {qualifier}precipitation"));
     let condition = if period.short.trim().is_empty() { String::new() } else { format!("{} · ", period.short) };
     let temperature = if temp.is_finite() { format!("{temp:.0}{}", unit.label()) } else { "temperature unavailable".into() };
-    (format!("Forecast: {condition}{temperature}{rain}"),
-        format!("{} · valid {} UTC", forecast.office, period.start.format("%b %-d %H:%M")))
+    (format!("{label} · {condition}{temperature}{rain}"),
+        format!("{} · valid {}", forecast.office, forecast.timezone.filter(|_| !utc).map_or_else(
+            || period.start.format("%b %-d %H:%M UTC").to_string(),
+            |tz| period.start.with_timezone(&tz).format("%a %-I:%M %p %Z").to_string())))
+}
+
+fn point_warning(features: &[GeoFeature], at: (f64,f64), radius_mi: f64, now: DateTime<Utc>) -> Option<(u8,String)> {
+    let (lon,lat) = at;
+    features.iter().filter(|f| f.kind == wxdata::overlay::FeatureKind::Warning)
+        .filter_map(|feature| {
+            let alert = feature.alert.as_ref()?;
+            if alert.expires.is_none_or(|t| t <= now) { return None; }
+            if !crate::app::warning_tones::within_radius(feature, feature.bbox()?, at, radius_mi) { return None; }
+            let inside = feature.contains(lon,lat);
+            let rank = ui::alert_panel::severity_rank(&alert.event);
+            Some((inside,rank,&alert.event))
+        }).max_by_key(|(inside,rank,_)| (*inside,*rank))
+        .map(|(inside,_,event)| if inside { (2, format!("At this place · {event}")) }
+            else { (1, format!("Within watch radius · {event}")) })
 }
 
 impl HookEchoApp {
+    pub(in crate::app) fn forecast_warning_status(&mut self, at: (f64,f64), radius_mi: f64) -> (u8,String) {
+        let key = wxdata::forecast::point_key(at.1,at.0);
+        if let Some((last,when,status))=&self.lean_warnings.point_status {
+            if key == *last && when.elapsed().as_secs() < 1 { return status.clone(); }
+        }
+        let result = self.place_warning_status(at, radius_mi);
+        self.lean_warnings.point_status = Some((key,Instant::now(),result.clone()));
+        result
+    }
+
+    pub(in crate::app) fn place_warning_status(&self, at:(f64,f64), radius_mi:f64) -> (u8,String) {
+        let health = self.request_health(RequestLane::Feed("Weather alerts"));
+        if health.last_update_failed() || health.last_success.is_none_or(|age| age > health.freshness_window) {
+            return (0,"Live warning feed unavailable".into());
+        }
+        if let Some(status) = point_warning(&self.alert_features, at, radius_mi, Utc::now()) { return status; }
+        if self.alert_coverage.covers((at.0,at.1,at.0,at.1)) {
+            (0,"No warning at this point in loaded feed".into())
+        } else {
+            (0,"Warning coverage incomplete here".into())
+        }
+    }
+
+    fn check_forecast_reminders(&mut self) {
+        let now = Utc::now();
+        let mut messages = Vec::new();
+        let mut changed = false;
+        for m in &self.settings.markers {
+            let Some(rule) = self.settings.forecast_reminders.get_mut(&m.id) else { continue };
+            let Some((age,f)) = self.forecast_cache.get(&wxdata::forecast::point_key(m.lat,m.lon)) else {continue};
+            if age.elapsed().as_secs() >= 900 {continue}
+            let previous = rule.clone();
+            if let Some(description) = rule.check(f,now) {
+                messages.push(format!("Forecast reminder · {} · {description}",m.name));
+            }
+            changed |= *rule != previous;
+        }
+        if changed { self.request_settings_save(); }
+        for message in messages { self.toast(ToastKind::Info,message); }
+    }
+
     pub(in crate::app) fn refresh_place_briefings(&mut self, ctx: &egui::Context) {
         let result = self.marker_window.forecast_pending.as_ref().and_then(|(key, rx)| {
             match rx.try_recv() {
@@ -50,39 +110,54 @@ impl HookEchoApp {
             self.marker_window.briefings_at = None;
             match result {
                 Ok(forecast) => {
-                    self.forecast_cache.insert(key, (Instant::now(), forecast));
+                    // A foreground request may have finished with extra grid data in the meantime.
+                    if self.forecast_cache.get(&key).is_none_or(|(when,old)|
+                        when.elapsed().as_secs() >= 900 || (old.models.is_empty() && old.retrieved < forecast.retrieved)) {
+                        self.forecast_cache.insert(key, (Instant::now(), forecast));
+                    }
                     self.marker_window.forecast_errors.remove(&key);
                 }
                 Err(error) => { self.marker_window.forecast_errors.insert(key, (Instant::now(), error)); }
             }
         }
-        if !self.marker_window.open { return; }
-        ctx.request_repaint_after(std::time::Duration::from_secs(1));
-        if self.marker_window.briefings_at.is_some_and(|at| at.elapsed().as_secs() < 1) { return; }
+        let visible = if LIGHTWEIGHT_VIEWER { self.lean_warnings.location_open } else { self.marker_window.open };
+        if !visible && self.settings.forecast_reminders.is_empty() { return; }
+        let seconds = if visible { 1 } else { 30 };
+        ctx.request_repaint_after(std::time::Duration::from_secs(seconds));
+        if self.marker_window.briefings_at.is_some_and(|at| at.elapsed().as_secs() < seconds) { return; }
         self.marker_window.briefings_at = Some(Instant::now());
         let keys: std::collections::HashSet<_> = self.settings.markers.iter()
             .filter_map(|marker| forecast_key(marker.lat, marker.lon)).collect();
         self.marker_window.forecast_errors.retain(|key, _| keys.contains(key));
+        // Saved points remain available across views. Release expired, unsaved searches.
+        self.forecast_cache.retain(|key,(at,_)| keys.contains(key) || at.elapsed().as_secs() < 900);
         if self.marker_window.forecast_pending.is_none() {
             let next = self.settings.markers.iter().find_map(|marker| {
+                let rule = self.settings.forecast_reminders.get(&marker.id);
+                if !visible && rule.is_none() { return None; }
                 let key = forecast_key(marker.lat, marker.lon)?;
+                if self.forecast_rx.as_ref().is_some_and(|(k,_)| k == &key) { return None; }
                 let fresh = self.forecast_cache.get(&key).is_some_and(|(at, _)| at.elapsed().as_secs() < 900);
                 let backed_off = self.marker_window.forecast_errors.get(&key).is_some_and(|(at, _)| at.elapsed().as_secs() < 300);
-                (!fresh && !backed_off).then_some((key, marker.lat, marker.lon))
+                (!fresh && !backed_off).then_some((key, marker.lat, marker.lon, rule.is_some_and(|r| r.needs_grid())))
             });
-            if let Some((key, lat, lon)) = next {
+            if let Some((key, lat, lon, gusts)) = next {
                 let (tx, rx) = std::sync::mpsc::channel();
                 self.marker_window.forecast_pending = Some((key, rx));
                 let http = self.http.clone();
                 let repaint = ctx.clone();
                 self.spawner.spawn(async move {
-                    let result = wxdata::forecast::fetch_basic(&http, lat, lon).await.map_err(|e| e.to_string());
+                    let mut result = wxdata::forecast::fetch_basic(&http, lat, lon).await.map_err(|e| e.to_string());
+                    if let (true, Ok(f)) = (gusts, &mut result) { wxdata::forecast::fetch_grid(&http,f).await; }
                     let _ = tx.send(result);
                     repaint.request_repaint();
                 });
             }
         }
+        self.check_forecast_reminders();
+        if !visible { return; }
         let now = Utc::now();
+        let utc = self.settings.time_display == crate::settings::TimeDisplay::Utc;
         let health = self.request_health(RequestLane::Feed("Weather alerts"));
         let feed_status = match health.last_success {
             Some(age) => format!("Loaded alert feed checked {} ago{}", humanize(age.as_secs() as i64),
@@ -92,11 +167,11 @@ impl HookEchoApp {
         let mut briefings = std::collections::HashMap::new();
         for marker in &self.settings.markers {
             let Some(key) = forecast_key(marker.lat, marker.lon) else { continue; };
-            let alerts = place_alerts(&self.alert_features, marker.lon, marker.lat, now);
+            let alerts = if LIGHTWEIGHT_VIEWER { vec![] } else { place_alerts(&self.alert_features, marker.lon, marker.lat, now) };
             let alerts_status = if alerts.is_empty() {
                 format!("No matching alerts in loaded feed · {feed_status}")
             } else { feed_status.clone() };
-            let radar = self.views.iter().filter_map(|view| {
+            let radar = if LIGHTWEIGHT_VIEWER { String::new() } else { self.views.iter().filter_map(|view| {
                 let site_id = view.displayed_station()?;
                 let site = wxdata::sites::site_by_id(site_id)?;
                 let time = view.displayed_time()?;
@@ -104,10 +179,10 @@ impl HookEchoApp {
                 (distance <= 460.0).then_some((distance, site_id, time, view.timeline.following))
             }).min_by(|a, b| a.0.total_cmp(&b.0)).map_or_else(|| "No nearby radar loaded · open this place on the map".into(),
                 |(distance, site, time, following)| format!("{site} · {}scan {} · {:.0} km from place", if following { "" } else { "historical " },
-                    if time > now { "time is ahead of clock".into() } else { format!("{} ago", humanize((now - time).num_seconds())) }, distance));
+                    if time > now { "time is ahead of clock".into() } else { format!("{} ago", humanize((now - time).num_seconds())) }, distance)) };
             let (forecast, forecast_source) = match self.forecast_cache.get(&key) {
                 Some((fetched, forecast)) => {
-                    let (summary, source) = forecast_summary(forecast, now, self.settings.temp_unit);
+                    let (summary, source) = forecast_summary(forecast, now, self.settings.temp_unit, utc);
                     let age = fetched.elapsed().as_secs();
                     let update = if age < 900 { "" } else if self.marker_window.forecast_errors.contains_key(&key) { " · update unavailable" } else { " · refresh queued" };
                     (summary, format!("{source} · retrieved {} ago{update}", humanize(age as i64)))
@@ -115,7 +190,12 @@ impl HookEchoApp {
                 None if self.marker_window.forecast_errors.contains_key(&key) => ("Forecast temporarily unavailable".into(), "Automatic retry in a few minutes · Forecast details to retry now".into()),
                 None => ("Loading forecast…".into(), "Forecasts load one place at a time".into()),
             };
-            briefings.insert(marker.id.clone(), PlaceBriefing { alerts, alerts_status, radar, forecast, forecast_source });
+            let (alerts,alerts_status,next_change) = if LIGHTWEIGHT_VIEWER {
+                let (level,status) = self.place_warning_status((marker.lon,marker.lat), marker.alert_radius_mi);
+                let next = self.forecast_cache.get(&key).and_then(|(_,f)| ui::forecast_window::next_change(f, now, f.timezone.filter(|_| !utc)));
+                (if level > 0 {vec![status.clone()]} else {vec![]},status, next)
+            } else {(alerts,alerts_status,None)};
+            briefings.insert(marker.id.clone(), PlaceBriefing { alerts, alerts_status, radar, next_change, forecast, forecast_source });
         }
         self.marker_window.briefings = briefings;
     }
@@ -128,27 +208,27 @@ mod tests {
     fn invalid_places_and_expired_forecasts_do_not_look_current() {
         assert_eq!(forecast_key(f64::NAN, 1.0), None);
         assert_eq!(forecast_key(91.0, 1.0), None);
-        assert_eq!(forecast_key(32.0, -97.0), Some((640, -1940)));
+        assert_eq!(forecast_key(32.0, -97.0), Some((320000, -970000)));
         let now = Utc::now();
         let mut forecast = wxdata::forecast::PointForecast::default();
-        assert!(forecast_summary(&forecast, now, crate::settings::TempUnit::Fahrenheit).0.contains("unavailable"));
+        assert!(forecast_summary(&forecast, now, crate::settings::TempUnit::Fahrenheit, false).0.contains("unavailable"));
         let period = wxdata::forecast::Period {
             start: now - chrono::Duration::hours(2), name: String::new(), temp_f: 68.,
             precip_pct: Some(20), short: "Sunny".into(), wind: String::new(),
-            wind_mph: None, wind_deg: None, is_day: true,
+            wind_mph: None, wind_deg: None, is_day: true, ..Default::default()
         };
         forecast.hourly.push(period);
-        assert!(forecast_summary(&forecast, now, crate::settings::TempUnit::Fahrenheit).0.contains("unavailable"));
+        assert!(forecast_summary(&forecast, now, crate::settings::TempUnit::Fahrenheit, false).0.contains("unavailable"));
         forecast.hourly[0].start = now - chrono::Duration::minutes(30);
-        let (summary, _) = forecast_summary(&forecast, now, crate::settings::TempUnit::Celsius);
+        let (summary, _) = forecast_summary(&forecast, now, crate::settings::TempUnit::Celsius, false);
         assert!(summary.contains("20°C") && summary.contains("20% precipitation"));
         forecast.hourly[0].temp_f = f32::NAN;
         forecast.hourly[0].short.clear();
-        let summary = forecast_summary(&forecast, now, crate::settings::TempUnit::Fahrenheit).0;
-        assert!(summary.starts_with("Forecast: temperature unavailable"));
+        let summary = forecast_summary(&forecast, now, crate::settings::TempUnit::Fahrenheit, false).0;
+        assert!(summary.starts_with("Forecast · temperature unavailable"));
         assert!(!summary.contains("NaN"));
         forecast.hourly[0].start = now + chrono::Duration::hours(1);
-        assert!(forecast_summary(&forecast, now, crate::settings::TempUnit::Fahrenheit).1.contains(&forecast.hourly[0].start.format("%b %-d %H:%M").to_string()));
+        assert!(forecast_summary(&forecast, now, crate::settings::TempUnit::Fahrenheit, false).1.contains(&forecast.hourly[0].start.format("%b %-d %H:%M").to_string()));
     }
 
     #[test]
@@ -161,10 +241,14 @@ mod tests {
             alert: Some(wxdata::overlay::AlertInfo {
                 id: "test".into(), event: "Tornado Warning".into(), headline: String::new(), area: String::new(),
                 description: String::new(), instruction: String::new(), provenance: None,
-                sent_at: None, expires: Some(now + chrono::Duration::minutes(5)),
+                sent_at: None, timing: None, expires: Some(now + chrono::Duration::minutes(5)),
+                statement_headline: None,
                 max_hail_in: None, max_wind: None, tornado_detection: None, damage_threat: None, source: None, motion: None, vtec: None, references: Vec::new(), county_codes: Vec::new(), nws_inline: false,
             }),
         };
+        assert_eq!(point_warning(std::slice::from_ref(&feature),(-97.,32.),20.,now).unwrap().0,2);
+        assert_eq!(point_warning(std::slice::from_ref(&feature),(-95.9,32.),20.,now).unwrap().0,1);
+        assert!(point_warning(std::slice::from_ref(&feature),(-95.9,32.),0.,now).is_none());
         assert_eq!(place_alerts(&[feature.clone(), feature.clone()], -97., 32., now), ["Tornado Warning"]);
         assert!(place_alerts(std::slice::from_ref(&feature), -90., 32., now).is_empty());
         assert!(place_alerts(&[feature], -97., 32., now + chrono::Duration::minutes(5)).is_empty());

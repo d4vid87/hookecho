@@ -1,5 +1,5 @@
 name: Feature request
-description: A product, layer, or piece of behaviour the app should have.
+description: Suggest a weather product, a layer or an improvement to the viewer.
 labels: ["enhancement"]
 body:
   - type: textarea
@@ -7,8 +7,8 @@ body:
     attributes:
       label: What you're trying to do
       description: >
-        The situation, not the solution — "I can't tell whether the storm will
-        reach me before dark" says more than "add a countdown widget".
+        Describe a time when this would help. For example, how would you check
+        whether a storm might reach your destination before dark?
     validations:
       required: true
   - type: textarea
@@ -35,4 +35,4 @@ body:
     attributes:
       label: Checked the roadmap
       options:
-        - label: I've read ROADMAP.md, including "Not planned".
+        - label: I've read ROADMAP.md, including "Project boundaries".

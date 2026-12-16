@@ -1,0 +1,1 @@
+Practice with eight lessons from the Moore storm. Follow cells, blend satellite with radar and check surface stations in Layers. Compare forecasts and linked radar readings. Save a separate watch radius for each place. Adjust alert shading and the zoom where it fades. Special Weather Statements show their subject first.

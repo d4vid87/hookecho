@@ -75,9 +75,11 @@ pub fn parse(text: &str) -> Vec<SurfaceOb> {
             dewp_c: num(&f, COL_DEWP),
             wdir_deg: num(&f, COL_WDIR),
             // The file is metric; the station plot is in knots like the METARs beside it.
-            wspd_kt: wspd_ms.map_or(0.0, |v| v * 1.943_844),
+            variable_wind: false,
+            wspd_kt: wspd_ms.map(|v| v * 1.943_844),
             wgst_kt: num(&f, COL_GST).map(|v| v * 1.943_844),
-            altim_mb: num(&f, COL_PRES),
+            altim_mb: None,
+            slp_mb: num(&f, COL_PRES),
             elev_m: Some(0.0),
             obs_time,
             flt_cat: String::new(),
@@ -157,11 +159,11 @@ mod tests {
         assert!((lake.wvht_ft.unwrap() - 4.921_26).abs() < 1e-3);
         assert_eq!(lake.dpd_s, Some(4.0));
         // 10 m/s is 19.4 kt — the station plot is in knots.
-        assert!((lake.wspd_kt - 19.438_44).abs() < 1e-3);
+        assert!((lake.wspd_kt.unwrap() - 19.438_44).abs() < 1e-3);
         assert!((lake.wgst_kt.unwrap() - 23.326_13).abs() < 1e-3);
         assert_eq!(lake.temp_c, Some(-3.0));
         assert_eq!(lake.dewp_c, Some(-8.0));
-        assert_eq!(lake.altim_mb, Some(1013.2));
+        assert_eq!(lake.slp_mb, Some(1013.2));
         assert_eq!(
             lake.obs_time,
             Some(

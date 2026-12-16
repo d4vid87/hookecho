@@ -9,6 +9,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   # A skipped CI completion must not evict an eligible deployment from the queue.
   group: >-
@@ -30,13 +33,14 @@ jobs:
       )
     name: Require successful CI for this commit
     runs-on: ubuntu-latest
+    timeout-minutes: 65
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 65
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: { node-version: "24" }
       - name: Wait for CI
         env:
@@ -47,31 +51,43 @@ jobs:
     needs: verify
     name: Cloudflare Pages
     runs-on: ubuntu-latest
+    timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: {node-version: "24"}
 
       # The proxy allowlist exists twice — in the native server and in the Pages Worker — and a
       # feed added to one and not the other is a demo that silently stops drawing something.
       - name: Check the proxy allowlist has not drifted
         run: |
           hosts() { awk '/^(export )?const ALLOWED_HOSTS/,/^\];?$/' "$1" | grep -oE '"[a-z0-9.-]+\.[a-z]+"' | sort; }
-          diff <(hosts crates/hookecho/src/serve.rs) <(hosts web/_worker.js/proxy-core.js) || {
+          hosts crates/hookecho/src/serve.rs > "$RUNNER_TEMP/native-hosts"
+          hosts web/_worker.js/proxy-core.js > "$RUNNER_TEMP/web-hosts"
+          test -s "$RUNNER_TEMP/native-hosts"
+          diff -u "$RUNNER_TEMP/native-hosts" "$RUNNER_TEMP/web-hosts" || {
             echo "::error::ALLOWED_HOSTS differs between serve.rs and web/_worker.js/proxy-core.js"
             exit 1
           }
 
       - name: Install Rust (+ wasm target)
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
+          toolchain: stable
           targets: wasm32-unknown-unknown
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Install wasm-bindgen-cli
         run: |
           version="$(sed -n '/^name = "wasm-bindgen"$/,/^$/s/^version = "\(.*\)"/\1/p' Cargo.lock)"
-          cargo install wasm-bindgen-cli --version "$version" --locked
+          test -n "$version"
+          if [[ "$(wasm-bindgen --version 2>/dev/null || true)" != "wasm-bindgen $version" ]]; then
+            cargo install wasm-bindgen-cli --version "=$version" --locked
+          fi
 
       # build.sh runs wasm-opt when it is on PATH and warns when it is not; the deployed bundle
       # should always be the optimized one.
@@ -93,6 +109,7 @@ jobs:
         # on 2026-09-03 a deploy went green while app.hookecho.io answered with the bundle from
         # two merges earlier, and nothing here noticed.
         run: |
+          set -o pipefail
           npx --yes wrangler@3 pages deploy web --project-name=hookecho --branch=verify-${{ github.sha }} \
             | tee /tmp/deploy.log
           url=$(grep -oE 'https://[0-9a-f]+\.hookecho\.pages\.dev' /tmp/deploy.log | tail -1)
@@ -100,12 +117,13 @@ jobs:
           echo "DEPLOY_URL=$url" >> "$GITHUB_ENV"
           echo "deployment: $url"
 
-      - uses: actions/setup-node@v4
+      - name: Cache Chrome for browser tests
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          node-version: "20"
-
-      - name: Install puppeteer
-        run: npm install --no-save puppeteer@23
+          path: ~/.cache/puppeteer
+          key: chrome-${{ runner.os }}-${{ runner.arch }}-puppeteer-23.11.1
+      - name: Install Puppeteer
+        run: npm install --no-save --no-audit --no-fund puppeteer@23.11.1
 
       # A fresh deployment answers 522 for the wasm for a few seconds before the asset is live,
       # which the smoke test would otherwise read as a broken build.
@@ -114,10 +132,12 @@ jobs:
       - name: Wait for the bundle to be served
         run: |
           asset=$(grep -o 'dist/hookecho_bg-[0-9a-f]*\.wasm' web/index.html | head -1)
+          test -n "$asset"
           echo "waiting for /$asset"
           for _ in $(seq 1 20); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "$DEPLOY_URL/$asset")
-            [ "$code" = 200 ] && exit 0
+            if code=$(curl --max-time 20 -sS -o /dev/null -w '%{http_code}' "$DEPLOY_URL/$asset") && [ "$code" = 200 ]; then
+              exit 0
+            fi
             sleep 10
           done
           echo "::error::wasm never became available (last status $code)"
@@ -126,7 +146,7 @@ jobs:
       # The same boot check CI runs against a local server, now against the deployed origin.
       - name: Wait for all startup assets
         run: |
-          for attempt in $(seq 1 12); do
+          for _ in $(seq 1 12); do
             node scripts/web/check-assets.mjs "$DEPLOY_URL/" && exit 0
             sleep 10
           done
@@ -136,28 +156,39 @@ jobs:
         run: |
           node scripts/web/smoke.mjs "$DEPLOY_URL/" --expect-loop --lightweight
           HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/lightweight-viewer.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/storm-tools.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/places.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/warning-sounds.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/forecast-tools.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/tropical-layers.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/radar-tour.mjs
 
       # The lite viewer is a separate page with its own wasm; it boots without WebGL, so a failure
       # here is its own decode or projection, not the GPU.
       - name: Smoke-test the lite viewer
         run: |
           asset=$(grep -o 'dist/lite-[0-9a-f]*\.js' web/lite/index.html | head -1)
-          test "$(curl -s -o /dev/null -w '%{http_code}' "$DEPLOY_URL/$asset")" = 200
+          test -n "$asset"
+          test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$DEPLOY_URL/$asset")" = 200
           node scripts/web/smoke-lite.mjs "$DEPLOY_URL/lite/"
 
       - name: Check the proxy answers and refuses
         run: |
-          curl -sf "$DEPLOY_URL/proxy/api.weather.gov/alerts/active/count" >/dev/null
-          test "$(curl -s -o /dev/null -w '%{http_code}' "$DEPLOY_URL/proxy/evil.example/x")" = 403
+          curl -fsS --retry 3 --max-time 20 "$DEPLOY_URL/proxy/api.weather.gov/alerts/active/count" >/dev/null
+          test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$DEPLOY_URL/proxy/evil.example/x")" = 403
 
+      # A proxied response has to be cacheable and revalidatable, or every repeat poll pays for
+      # the whole body again. The two calls land inside the 15 s edge TTL, so the second sees the
+      # same cached upstream response — which is the point: the 304 is answered at the edge.
       - name: Check the proxy caches and revalidates
         run: |
+          set -o pipefail
           url="$DEPLOY_URL/proxy/api.weather.gov/alerts/active/count"
-          curl -sD - -o /dev/null "$url" | tr -d '\r' > /tmp/h.txt
+          curl -fsSD - --max-time 20 -o /dev/null "$url" | tr -d '\r' > /tmp/h.txt
           grep -qi '^cache-control: public, max-age=15$' /tmp/h.txt
           etag=$(grep -i '^etag:' /tmp/h.txt | cut -d' ' -f2-)
           test -n "$etag"
-          code=$(curl -s -o /dev/null -w '%{http_code}' -H "If-None-Match: $etag" "$url")
+          code=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -H "If-None-Match: $etag" "$url")
           test "$code" = 304
 
       - name: Promote the tested bundle to production
@@ -166,12 +197,9 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/heads/main --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           npx --yes wrangler@3 pages deploy web --project-name=hookecho --branch=main
 
-      # A proxied response has to be cacheable and revalidatable, or every repeat poll pays for
-      # the whole body again. The two calls land inside the 15 s edge TTL, so the second sees the
-      # same cached upstream response — which is the point: the 304 is answered at the edge.
       # The Pages domain and the custom domain can propagate at different times. Require both
       # to advertise this build and serve all of its startup assets.
       - name: Wait for the deployment to become the live site

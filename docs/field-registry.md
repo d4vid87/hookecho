@@ -1,5 +1,7 @@
 # Field registry
 
+[Documentation](README.md) · [Source contracts](source-contracts.md)
+
 The registry gives gridded products stable identities and one metadata contract while existing
 renderers migrate incrementally. It lives in `wxdata::field`; UI and GPU types stay in `hookecho`.
 

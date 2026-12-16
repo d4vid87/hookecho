@@ -684,7 +684,7 @@ impl SettingsWindow {
                     let key = moment.short_name();
                     ui.label(key);
 
-                    let current = settings.palettes.get(key).cloned();
+                    let current = settings.palette_for(moment).cloned();
                     let default = crate::colormap::default_name(moment, settings.theme);
                     // A `builtin:` value names a compiled-in alternate, not a file, so it has no
                     // stem — show the alternate's own name.
@@ -708,14 +708,9 @@ impl SettingsWindow {
                             for name in crate::colormap::palette_names(moment, settings.theme) {
                                 let is_sel = current_stem.is_none() && builtin.as_deref().unwrap_or(default) == name;
                                 if ui.selectable_label(is_sel, name).clicked() {
-                                    if name == default {
-                                        settings.palettes.remove(key);
-                                    } else {
-                                        settings.palettes.insert(
-                                            key.to_string(),
-                                            format!("{}{name}", crate::colormap::BUILTIN_PREFIX),
-                                        );
-                                    }
+                                    let value = (name != default)
+                                        .then(|| format!("{}{name}", crate::colormap::BUILTIN_PREFIX));
+                                    settings.set_palette_for(moment, value);
                                 }
                             }
                             for stem in &self.pal_stems {
@@ -723,10 +718,7 @@ impl SettingsWindow {
                                 if ui.selectable_label(is_sel, stem).clicked() {
                                     if let Some(d) = &dir {
                                         let path = d.join(stem);
-                                        settings.palettes.insert(
-                                            key.to_string(),
-                                            path.to_string_lossy().into_owned(),
-                                        );
+                                        settings.set_palette_for(moment, Some(path.to_string_lossy().into_owned()));
                                     }
                                 }
                             }
@@ -736,7 +728,7 @@ impl SettingsWindow {
                             for name in &imported {
                                 let is_sel = current.as_deref() == Some(name.as_str());
                                 if ui.selectable_label(is_sel, name).clicked() {
-                                    settings.palettes.insert(key.to_string(), name.clone());
+                                    settings.set_palette_for(moment, Some(name.clone()));
                                 }
                             }
                         });
@@ -1463,6 +1455,7 @@ pub fn sound_picker(ui: &mut egui::Ui, settings: &mut Settings) {
     });
     ui.add_space(4.0);
 
+    ui.label("Warning tones play only within the watch radii you set in Places.");
     // One row per alert kind: sound combo (+ Custom… file picker) and a ▶ preview.
     type SoundRow = (&'static str, fn(&mut Settings) -> &mut AlertSound);
     let rows: [SoundRow; 7] = [
@@ -1486,6 +1479,9 @@ pub fn sound_picker(ui: &mut egui::Ui, settings: &mut Settings) {
                     .selected_text(sound.label())
                     .show_ui(ui, |ui| {
                         for b in AlertSound::BUILTINS {
+                            if b == AlertSound::Eas && !matches!(label, "Warning" | "Tornado / severe" | "Emergency") {
+                                continue;
+                            }
                             let sel = sound.label() == b.label();
                             if ui.selectable_label(sel, b.label()).clicked() {
                                 *sound = b;
@@ -1940,7 +1936,7 @@ pub(crate) fn speak_test(settings: &Settings) {
     );
     let tone = settings
         .alert_sound
-        .then(|| (settings.emergency_sound.clone(), settings.alert_volume));
+        .then(|| (settings.emergency_sound.non_warning().clone(), settings.alert_volume));
     crate::speech::announce(crate::speech::Priority::Emergency, tone, vec![script]);
 }
 

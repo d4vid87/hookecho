@@ -24,6 +24,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender};
 
 const TILEJSON_URL: &str = "https://tiles.openfreemap.org/planet";
+pub(crate) mod identify;
 const MAX_VECTOR_Z: u8 = 14;
 /// How many tessellated vector tiles to keep on the GPU. Vertex buffers are a few hundred KB
 /// each, so a phone gets a smaller resting set than a desktop.
@@ -130,10 +131,15 @@ fn srgb_to_linear(c: u8) -> f32 {
 }
 
 fn color(rgba: [u8; 4]) -> [f32; 4] {
+    // There are only 256 possible inputs. Compute the same transfer function
+    // once per worker, including the greys used on every building wall.
+    static LINEAR: std::sync::LazyLock<[f32; 256]> =
+        std::sync::LazyLock::new(|| std::array::from_fn(|i| srgb_to_linear(i as u8)));
+    let linear = &*LINEAR;
     [
-        srgb_to_linear(rgba[0]),
-        srgb_to_linear(rgba[1]),
-        srgb_to_linear(rgba[2]),
+        linear[rgba[0] as usize],
+        linear[rgba[1] as usize],
+        linear[rgba[2] as usize],
         rgba[3] as f32 / 255.0,
     ]
 }
@@ -256,14 +262,30 @@ fn add_ring(
     }
 }
 
-fn append(
-    verts: &mut Vec<OverlayVertex>,
-    indices: &mut Vec<u32>,
-    buf: VertexBuffers<OverlayVertex, u32>,
+// Limit tessellation of subpixel bends in regional linework. Keep both ends
+// of each run so adjoining tiles and intersections still meet. Bound the
+// simplifier's work even when a tile contains a long, jagged river.
+fn add_regional_line(
+    b: &mut lyon::path::path::Builder,
+    line: &geo_types::LineString<f32>,
+    extent: f64,
+    tolerance: f32,
 ) {
-    let base = verts.len() as u32;
-    verts.extend(buf.vertices);
-    indices.extend(buf.indices.into_iter().map(|i| i + base));
+    if line.0.len() < 4 {
+        add_ring(b, line, false, extent);
+        return;
+    }
+    let mut run = line.0.as_slice();
+    b.begin(tile_point(run[0].x, run[0].y, extent));
+    while run.len() > 1 {
+        let end = (run.len() - 1).min(128);
+        let points = run[..=end].iter().map(|p| egui::pos2(p.x, p.y)).collect();
+        for p in crate::geo::simplify_contour(points, tolerance).into_iter().skip(1) {
+            b.line_to(tile_point(p.x, p.y, extent));
+        }
+        run = &run[end..];
+    }
+    b.end(false);
 }
 
 /// Gunzip if the bytes are a gzip stream, else pass through (OpenFreeMap serves `.pbf` gzipped).
@@ -332,11 +354,11 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
     let n = (1u64 << z) as f64;
     let (txf, tyf) = (tx as f64, ty as f64);
 
-    let mut verts: Vec<OverlayVertex> = Vec::new();
-    let mut indices: Vec<u32> = Vec::new();
-    let mut foreground_verts = Vec::new();
-    let mut foreground_indices = Vec::new();
-    let mut buildings: VertexBuffers<OverlayVertex, u32> = VertexBuffers::new();
+    // Lyon offsets indices from the existing vertex count. Write each feature
+    // into its final mesh instead of allocating and copying a mesh per path.
+    let mut ground = VertexBuffers::<OverlayVertex, u32>::with_capacity(0, 0);
+    let mut foreground = VertexBuffers::<OverlayVertex, u32>::with_capacity(0, 0);
+    let mut buildings = VertexBuffers::<OverlayVertex, u32>::with_capacity(0, 0);
 
     // Background land quad covering the whole tile — skipped entirely by the overlay palette,
     // which draws on top of raster imagery and must not hide it.
@@ -344,14 +366,13 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
         let bg = color(bg);
         let (x0, y0) = (txf / n, tyf / n);
         let (x1, y1) = ((txf + 1.0) / n, (tyf + 1.0) / n);
-        let base = verts.len() as u32;
-        verts.extend_from_slice(&[
+        ground.vertices.extend_from_slice(&[
             OverlayVertex::new([x0, y0], bg, [0.0; 3]),
             OverlayVertex::new([x1, y0], bg, [0.0; 3]),
             OverlayVertex::new([x1, y1], bg, [0.0; 3]),
             OverlayVertex::new([x0, y1], bg, [0.0; 3]),
         ]);
-        indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+        ground.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
     }
 
     let reader = Reader::new(maybe_gunzip(bytes)?)?;
@@ -416,28 +437,27 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
             let path = b.build();
             let fill = color(c);
             let opts = FillOptions::default().with_fill_rule(FillRule::EvenOdd);
-            let mut buf: VertexBuffers<OverlayVertex, u32> = VertexBuffers::new();
+            let heights = if *layer == "building" && details.extrude_buildings {
+                building_heights(&f.properties)
+            } else {
+                None
+            };
+            let buf = if heights.is_some() { &mut buildings } else { &mut ground };
+            let start = buf.vertices.len();
             let _ = fill_t.tessellate_path(
                 &path,
                 &opts,
-                &mut BuffersBuilder::new(&mut buf, |v: FillVertex| {
+                &mut BuffersBuilder::new(buf, |v: FillVertex| {
                     let p = v.position();
                     OverlayVertex::new([(txf + p.x as f64) / n, (tyf + p.y as f64) / n], fill, [0.0; 3])
                 }),
             );
-            if *layer == "building" && details.extrude_buildings {
-                if let Some((base, top)) = building_heights(&f.properties) {
-                    for vertex in &mut buf.vertices {
-                        *vertex = building_vertex(vertex.precise_world(), top, [170, 170, 170, 153]);
-                    }
-                    append(&mut buildings.vertices, &mut buildings.indices, buf);
-                    append_building_walls(
-                        &mut buildings, &f.geometry, (txf, tyf, n, extent), base, top,
-                    );
-                    continue;
+            if let Some((base, top)) = heights {
+                for vertex in &mut buf.vertices[start..] {
+                    *vertex = building_vertex(vertex.precise_world(), top, [170, 170, 170, 153]);
                 }
+                append_building_walls(buf, &f.geometry, (txf, tyf, n, extent), base, top);
             }
-            append(&mut verts, &mut indices, buf);
         }
     }
 
@@ -445,7 +465,6 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
     // Omit geometry and route shields together, including on cached parent tiles.
     use basemap_style::Palette;
     let first_roads = match palette {
-        Palette::Obsidian => 8.0,
         Palette::Tidal | Palette::Nocturne => 7.0,
         _ if palette.radar_roads() => 6.0,
         _ => 0.0,
@@ -455,15 +474,24 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
     let mut stroke_features = Vec::new();
     let mut stroke_layer = None;
     for (layer, key, pass) in STROKE_LAYERS {
-        if *layer == "transportation" && !draw_roads { continue; }
+        if *layer == "transportation"
+            && (!draw_roads || (matches!(pass, StrokePass::Casing) && !palette.road_casings()))
+        {
+            continue;
+        }
         let Some(i) = names.iter().position(|nm| nm == layer) else {
             continue;
         };
         let extent = extent_of(i);
+        let obsidian_road = *layer == "transportation" && palette == Palette::Obsidian;
+        let regional_line = palette == Palette::Obsidian && tess_zoom < 12.0
+            && matches!(*layer, "transportation" | "waterway");
         if stroke_layer != Some(i) {
             stroke_features = reader.get_features(i)?;
             stroke_layer = Some(i);
         }
+        // Draw mainlines last at interchanges without another geometry or GPU pass.
+        let mut interstate_indices = Vec::new();
         for f in &stroke_features {
             if *layer == "boundary" && prop(&f.properties, "maritime") == "1" {
                 continue;
@@ -476,8 +504,6 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
             }
             if *layer == "transportation" {
                 let min_zoom = match (palette, cls.as_str()) {
-                    (Palette::Obsidian, "primary") => 10.0,
-                    (Palette::Obsidian, "secondary" | "tertiary") => 12.0,
                     (Palette::Nocturne | Palette::Tidal, "primary") => 9.0,
                     (Palette::Nocturne | Palette::Tidal, "secondary") => 10.0,
                     (p, "tertiary") if p.radar_roads() => 11.0,
@@ -493,13 +519,22 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
                 if tess_zoom < min_zoom {
                     continue;
                 }
+                if obsidian_road && cls == "service" && matches!(
+                    f.properties.as_ref().and_then(|p| p.get("service")),
+                    Some(Value::String(kind)) if matches!(kind.as_str(), "parking_aisle" | "driveway")
+                ) {
+                    continue;
+                }
             }
             // County lines only once they're readable; at CONUS zooms they're visual noise.
             if *layer == "boundary" && cls == "6" && z < 7 {
                 continue;
             }
+            let highway = if obsidian_road { obsidian_highway(&cls, &f.properties) } else { None };
+            let interstate = highway == Some(RoadShield::Interstate);
             let styled = match pass {
                 StrokePass::Casing => basemap_style::casing_with_details(palette, layer, &cls, details),
+                StrokePass::Road if interstate => Some(basemap_style::OBSIDIAN_INTERSTATE),
                 StrokePass::Road => basemap_style::stroke_with_details(palette, layer, &cls, details),
             };
             let Some((c, wpx)) = styled else {
@@ -507,35 +542,52 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
             };
             let w = (wpx as f64 * px_to_tile * theme_scale as f64) as f32;
             let mut b = Path::builder();
-            let mut any = false;
-            match &f.geometry {
-                geo_types::Geometry::LineString(ls) => {
+            let lines = match &f.geometry {
+                geo_types::Geometry::LineString(ls) => std::slice::from_ref(ls),
+                geo_types::Geometry::MultiLineString(mls) => mls.0.as_slice(),
+                _ => continue,
+            };
+            for ls in lines {
+                if regional_line {
+                    add_regional_line(&mut b, ls, extent, (0.35 * extent * px_to_tile) as f32);
+                } else {
                     add_ring(&mut b, ls, false, extent);
-                    any = true;
                 }
-                geo_types::Geometry::MultiLineString(mls) => {
-                    for ls in &mls.0 {
-                        add_ring(&mut b, ls, false, extent);
-                        any = true;
-                    }
-                }
-                _ => {}
-            }
-            if !any {
-                continue;
             }
             let path = b.build();
             let stroke = color(c);
+            // Square caps close joins between the many short road segments without
+            // tessellating two semicircles for each one.
+            let cap = if obsidian_road || regional_line {
+                lyon::path::LineCap::Square
+            } else {
+                lyon::path::LineCap::Round
+            };
             let opts = StrokeOptions::default()
                 .with_tolerance((px_to_tile * 0.25) as f32)
                 .with_line_width(w)
-                .with_line_cap(lyon::path::LineCap::Round)
+                .with_line_cap(cap)
                 .with_line_join(lyon::path::LineJoin::Round);
-            let mut buf: VertexBuffers<OverlayVertex, u32> = VertexBuffers::new();
+            // At regional scale the maps differ in which landmarks stay over the radar.
+            let over_radar = match (*layer, palette) {
+                ("boundary", Palette::Obsidian) => true,
+                ("transportation", Palette::Obsidian) => (tess_zoom >= 12.0 && cls != "service")
+                    || highway.is_some(),
+                ("transportation", Palette::Tidal | Palette::Nocturne) => tess_zoom >= 12.0,
+                ("transportation", Palette::Copper) if cls == "primary" => true,
+                ("transportation", p) => !p.radar_roads() || tess_zoom >= 12.0 || matches!(cls.as_str(), "motorway" | "trunk"),
+                _ => false,
+            };
+            let buf = if over_radar { &mut foreground } else { &mut ground };
+            // Interstate vertices keep feature order. Only their triangle draw
+            // order changes so the mainline remains on top at interchanges.
+            if interstate {
+                std::mem::swap(&mut buf.indices, &mut interstate_indices);
+            }
             let _ = stroke_t.tessellate_path(
                 &path,
                 &opts,
-                &mut BuffersBuilder::new(&mut buf, |v: StrokeVertex| {
+                &mut BuffersBuilder::new(buf, |v: StrokeVertex| {
                     // Keep the centerline geographic; expand its edges in screen pixels on the GPU.
                     let p = v.position_on_path();
                     let normal = v.normal();
@@ -545,32 +597,23 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
                             if *layer == "transportation" { 1.0 } else { 0.0 }])
                 }),
             );
-            // At regional scale the maps differ in which landmarks stay over the radar.
-            let over_radar = match (*layer, palette) {
-                ("boundary", Palette::Obsidian) => true,
-                ("transportation", Palette::Obsidian) => tess_zoom >= 12.0
-                    || obsidian_highway(&cls, &f.properties),
-                ("transportation", Palette::Tidal | Palette::Nocturne) => tess_zoom >= 12.0,
-                ("transportation", Palette::Copper) if cls == "primary" => true,
-                ("transportation", p) => !p.radar_roads() || tess_zoom >= 12.0 || matches!(cls.as_str(), "motorway" | "trunk"),
-                _ => false,
-            };
-            if over_radar {
-                append(&mut foreground_verts, &mut foreground_indices, buf);
-            } else {
-                append(&mut verts, &mut indices, buf);
+            if interstate {
+                std::mem::swap(&mut buf.indices, &mut interstate_indices);
             }
         }
+        foreground.indices.extend(interstate_indices);
     }
 
     // Buildings stand above the ground and radar. Keeping them in the foreground geometry also
     // avoids rebuilding a separate GPU pipeline; the shader culls them in flat/globe views.
-    append(&mut foreground_verts, &mut foreground_indices, buildings);
+    let base = foreground.vertices.len() as u32;
+    foreground.vertices.extend(buildings.vertices);
+    foreground.indices.extend(buildings.indices.into_iter().map(|i| i + base));
 
     let labels = if details.show_city_roads {
         extract_labels(&reader, &names, n, txf, tyf, simplified, draw_roads.then_some(palette))
     } else { Vec::new() };
-    Ok((verts, indices, foreground_verts, foreground_indices, labels))
+    Ok((ground.vertices, ground.indices, foreground.vertices, foreground.indices, labels))
 }
 
 /// Pull place, road, and selected POI labels from the vector tile.
@@ -696,11 +739,16 @@ fn place_visibility(cls: &str) -> Option<(bool, f32)> {
 
 // Both transportation layers carry the network, but only transportation_name
 // has the route number. Keep ramps and state routes behind the radar.
-fn obsidian_highway(class: &str, props: &Option<HashMap<String, Value>>) -> bool {
-    matches!(class, "motorway" | "trunk")
-        && matches!(props.as_ref().and_then(|p| p.get("network")),
-            Some(Value::String(network)) if matches!(network.as_str(), "us-interstate" | "us-highway"))
-        && number_prop(props, "ramp") != Some(1.0)
+fn obsidian_highway(class: &str, props: &Option<HashMap<String, Value>>) -> Option<RoadShield> {
+    if !matches!(class, "motorway" | "trunk") || number_prop(props, "ramp") == Some(1.0) {
+        return None;
+    }
+    let Value::String(network) = props.as_ref()?.get("network")? else { return None };
+    match network.as_str() {
+        "us-interstate" => Some(RoadShield::Interstate),
+        "us-highway" => Some(RoadShield::Us),
+        _ => None,
+    }
 }
 
 fn road_label(
@@ -741,13 +789,12 @@ fn road_label(
     (!label.is_empty()).then_some((label, min_zoom, rank, shield))
 }
 
-fn road_anchors(geometry: &geo_types::Geometry<f32>, shield: bool) -> Vec<(f32, f32)> {
+fn road_anchors(geometry: &geo_types::Geometry<f32>, alternate_min: f32) -> Vec<(f32, f32)> {
     let lines = match geometry {
         geo_types::Geometry::LineString(line) => std::slice::from_ref(line),
         geo_types::Geometry::MultiLineString(lines) => lines.0.as_slice(),
         _ => return Vec::new(),
     };
-    let fractions: &[f32] = if shield { &[0.5, 0.25, 0.75] } else { &[0.5] };
     let mut anchors = Vec::new();
     for line in lines {
         let length = |pair: &[geo_types::Coord<f32>]| {
@@ -757,6 +804,7 @@ fn road_anchors(geometry: &geo_types::Geometry<f32>, shield: bool) -> Vec<(f32, 
         if total <= 0.0 || !total.is_finite() {
             continue;
         }
+        let fractions: &[f32] = if total >= alternate_min { &[0.5, 0.25, 0.75] } else { &[0.5] };
         for fraction in fractions {
             let mut remaining = total * fraction;
             for pair in line.0.windows(2) {
@@ -794,8 +842,17 @@ fn extract_road_labels(
         .ok()
         .and_then(|m| m.get(i).map(|l| l.extent as f64))
         .unwrap_or(4096.0);
+    let obsidian = palette == basemap_style::Palette::Obsidian;
     let mut out = Vec::new();
     for f in reader.get_features(i).unwrap_or_default() {
+        // Exit numbers are points, not roads. Skip them before copying names and refs.
+        if !matches!(f.geometry, geo_types::Geometry::LineString(_) | geo_types::Geometry::MultiLineString(_)) {
+            continue;
+        }
+        let class = prop(&f.properties, "class");
+        if obsidian && basemap_style::stroke(palette, "transportation", &class).is_none() {
+            continue;
+        }
         let name = {
             let en = prop(&f.properties, "name:en");
             if en.is_empty() {
@@ -804,7 +861,6 @@ fn extract_road_labels(
                 en
             }
         };
-        let class = prop(&f.properties, "class");
         let Some((name, mut min_zoom, mut rank, shield)) = road_label(
             &class,
             &prop(&f.properties, "network"),
@@ -813,18 +869,27 @@ fn extract_road_labels(
         ) else {
             continue;
         };
-        if palette == basemap_style::Palette::Obsidian && shield != RoadShield::None {
-            if obsidian_highway(&class, &f.properties) {
+        if obsidian && shield != RoadShield::None {
+            if obsidian_highway(&class, &f.properties).is_some() {
                 // Through routes (including I-35E/W) get first choice over beltways.
                 if shield == RoadShield::Interstate && through_interstate(&name) {
                     rank = 90;
                 }
-            } else {
+            } else if !(class == "primary" && shield == RoadShield::Us) {
                 // A cached child tile can appear before the matching zoom level.
                 min_zoom = min_zoom.max(10.0);
             }
+        } else if obsidian && matches!(class.as_str(), "minor" | "street") {
+            min_zoom = 12.5;
         }
-        for (px, py) in road_anchors(&f.geometry, shield != RoadShield::None) {
+        // Quarter points on short segments would put all three candidates on top
+        // of each other. Keep alternatives at least 12 nominal pixels apart.
+        let alternate_min = match (shield, obsidian) {
+            (RoadShield::None, _) => f32::INFINITY,
+            (_, true) => extent as f32 * (48.0 / 256.0),
+            _ => 0.0,
+        };
+        for (px, py) in road_anchors(&f.geometry, alternate_min) {
             let p = tw(px, py, n, txf, tyf, extent);
             out.push(PlaceLabel {
                 world: p,
@@ -917,15 +982,19 @@ pub(crate) struct NamedHighway {
     pub points: Vec<[f64; 2]>,
 }
 
-/// Read the named centerlines on demand without tessellating or retaining another map tile.
-pub(crate) fn named_highways(bytes: &[u8], (z, x, y): TileId) -> anyhow::Result<Vec<NamedHighway>> {
+/// Read towns and named centerlines in one pass, without tessellating another map tile.
+pub(crate) fn track_geography(
+    bytes: &[u8], (z, x, y): TileId,
+) -> anyhow::Result<(Vec<NamedHighway>, Vec<PlaceLabel>)> {
     use geo_types::Geometry;
     let reader = Reader::new(maybe_gunzip(bytes)?)?;
     let metadata = reader.get_layer_metadata()?;
-    let Some(layer) = metadata.iter().position(|layer| layer.name == "transportation_name") else {
-        return Ok(Vec::new());
-    };
     let n = (1u32 << z) as f64;
+    let names: Vec<_> = metadata.iter().map(|layer| layer.name.clone()).collect();
+    let towns = extract_labels(&reader, &names, n, f64::from(x), f64::from(y), true, None);
+    let Some(layer) = metadata.iter().position(|layer| layer.name == "transportation_name") else {
+        return Ok((Vec::new(), towns));
+    };
     let extent = f64::from(metadata[layer].extent);
     anyhow::ensure!(extent > 0.0, "Invalid road tile extent");
     let mut highways = Vec::new();
@@ -935,7 +1004,18 @@ pub(crate) fn named_highways(bytes: &[u8], (z, x, y): TileId) -> anyhow::Result<
         if !matches!(class.as_str(), "motorway" | "trunk" | "primary" | "secondary") {
             continue;
         }
-        let name = if reference.is_empty() { prop(&feature.properties, "name") } else { reference };
+        let name = if reference.is_empty() {
+            prop(&feature.properties, "name")
+        } else if reference.as_bytes()[0].is_ascii_digit() {
+            match prop(&feature.properties, "network").as_str() {
+                "us-interstate" => format!("I-{reference}"),
+                "us-highway" => format!("US {reference}"),
+                "us-state" => format!("State {reference}"),
+                _ => reference,
+            }
+        } else {
+            reference
+        };
         if name.is_empty() { continue; }
         let lines = match &feature.geometry {
             Geometry::LineString(line) => std::slice::from_ref(line),
@@ -950,7 +1030,7 @@ pub(crate) fn named_highways(bytes: &[u8], (z, x, y): TileId) -> anyhow::Result<
             highways.push(NamedHighway { name: name.clone(), points });
         }
     }
-    Ok(highways)
+    Ok((highways, towns))
 }
 
 pub(crate) fn fill_template(template: &str, z: u8, x: u32, y: u32) -> String {
@@ -1063,8 +1143,11 @@ const RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(5);
 #[derive(serde::Serialize, serde::Deserialize)]
 struct FetchedVector {
     id: TileId,
+    // Keep indices compact as varints. Vertex data is already packed for the GPU.
+    #[serde(with = "wxdata::worker_array")]
     vertices: Vec<OverlayVertex>,
     indices: Vec<u32>,
+    #[serde(with = "wxdata::worker_array")]
     foreground_vertices: Vec<OverlayVertex>,
     foreground_indices: Vec<u32>,
     labels: Vec<PlaceLabel>,
@@ -1072,13 +1155,13 @@ struct FetchedVector {
 
 // Reuse the radar worker and its transferred buffers: no additional worker or WASM heap.
 #[cfg(any(target_arch = "wasm32", test))]
-type VectorJob = (Vec<u8>, TileId, basemap_style::Palette, f64, crate::settings::Theme, bool, basemap_style::MapDetailStyle);
+type VectorJob<'a> = (&'a [u8], TileId, basemap_style::Palette, f64, crate::settings::Theme, bool, basemap_style::MapDetailStyle);
 
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn build_worker_tile(payload: &[u8]) -> anyhow::Result<Vec<u8>> {
     let (bytes, id, palette, zoom, theme, simplified, details): VectorJob = postcard::from_bytes(payload)?;
     let (vertices, indices, foreground_vertices, foreground_indices, labels) =
-        build_tile_detail(&bytes, id, palette, zoom, theme, simplified, details)?;
+        build_tile_detail(bytes, id, palette, zoom, theme, simplified, details)?;
     Ok(postcard::to_allocvec(&FetchedVector {
         id, vertices, indices, foreground_vertices, foreground_indices, labels,
     })?)
@@ -1436,7 +1519,7 @@ impl VectorTileManager {
                         #[cfg(target_arch = "wasm32")]
                         {
                             let payload = postcard::to_allocvec(&(bytes, id, palette, tess_zoom, theme, simplified, details))?;
-                            let encoded = match wxdata::wasm_worker::tessellate_vector(payload.clone()).await {
+                            let encoded = match wxdata::wasm_worker::tessellate_vector(&payload).await {
                                 Ok(encoded) => encoded,
                                 Err(wxdata::wasm_worker::Error::Unavailable) => build_worker_tile(&payload)?,
                                 Err(e) => return Err(anyhow::anyhow!("vector tile worker: {e}")),
@@ -1899,6 +1982,19 @@ mod tests {
     }
 
     #[test]
+    fn track_geography_keeps_route_numbers_unambiguous() {
+        let bytes = map_fixture(&[
+            ("motorway", "us-interstate", "35E"),
+            ("trunk", "us-highway", "77"),
+            ("primary", "us-state", "TX 11"),
+        ]);
+        let (roads, towns) = track_geography(&bytes, (10, 240, 399)).unwrap();
+        assert!(towns.is_empty());
+        assert_eq!(roads.iter().map(|road| road.name.as_str()).collect::<Vec<_>>(),
+            ["I-35E", "US 77", "TX 11"]);
+    }
+
+    #[test]
     fn road_strokes_are_drawn_once_above_radar() {
         let bytes = detail_fixture();
         let id = (8, 65, 95);
@@ -1941,6 +2037,39 @@ mod tests {
     }
 
     #[test]
+    fn obsidian_emphasizes_interstate_mainlines_only() {
+        let p = basemap_style::Palette::Obsidian;
+        let network = ("network".to_owned(), Value::String("us-interstate".into()));
+        let ramp = Some(HashMap::from([network, ("ramp".to_owned(), Value::SInt(1))]));
+        assert_eq!(obsidian_highway("motorway", &ramp), None);
+        let bytes = map_fixture(&[
+            ("motorway", "us-interstate", "20"),
+            ("motorway", "us-interstate", "30"),
+            ("trunk", "us-highway", "67"),
+        ]);
+        let (ink, width) = basemap_style::OBSIDIAN_INTERSTATE;
+        let (ordinary, ordinary_width) = basemap_style::stroke(p, "transportation", "motorway").unwrap();
+        assert!(width > ordinary_width && ink[2] > ordinary[2]);
+        for z in [6, 8, 9, 10, 12, 14] {
+            let (_, _, front, indices, labels) = build_tile(&bytes, (z, 1, 1), p, f64::from(z)).unwrap();
+            assert_eq!(labels.iter().filter(|l| l.shield == RoadShield::Interstate
+                && l.visible_at(f64::from(z))).count(), 2);
+            assert!(front.iter().any(|v| v.color == color(ordinary)));
+            // The overlapping US highway gets drawn before either interstate.
+            let first = &front[indices[0] as usize];
+            assert_eq!(first.color, color(ordinary));
+            assert!(indices.iter().all(|&index| (index as usize) < front.len()));
+            let last = &front[*indices.last().unwrap() as usize];
+            assert_eq!(last.color, color(ink));
+            assert!((last.offset[1].abs() * 2.0 - width).abs() < 0.01);
+            let off = basemap_style::MapDetailStyle { show_city_roads: false, ..Default::default() };
+            let hidden = build_tile_detail(&bytes, (z, 1, 1), p, f64::from(z),
+                crate::settings::Theme::Dark, false, off).unwrap();
+            assert!(hidden.2.is_empty() && hidden.4.is_empty());
+        }
+    }
+
+    #[test]
     fn obsidian_keeps_major_routes_visible_at_dfw_scale() {
         let p = basemap_style::Palette::Obsidian;
         let bytes = map_fixture(&[
@@ -1951,23 +2080,69 @@ mod tests {
             ("primary", "us-highway", "77"),
         ]);
         let paint = |z| build_tile(&bytes, (z, 59, 103), p, f64::from(z)).unwrap();
-        let national = paint(7);
+        let national = paint(5);
         assert!(national.2.is_empty() && national.4.is_empty());
         let road = color(basemap_style::stroke(p, "transportation", "motorway").unwrap().0);
+        let interstate = color(basemap_style::OBSIDIAN_INTERSTATE.0);
+        for z in [6, 7] {
+            let (_, _, front, _, labels) = paint(z);
+            assert!(front.iter().any(|v| v.color == interstate));
+            let visible: Vec<_> = labels.iter().filter(|l| l.visible_stable(6.175, false))
+                .map(|l| l.name.as_str()).collect();
+            assert_eq!(visible, ["35E", "75"]);
+        }
         // At camera z8.675 the visible tile is z9, with z8 as a possible cached parent.
         for z in [8, 9] {
             let (base, _, front, _, labels) = paint(z);
-            assert!(front.iter().any(|v| v.color == road));
+            assert!(front.iter().any(|v| v.color == interstate));
+            assert!(!base.iter().any(|v| v.color == interstate));
             assert!(base.iter().any(|v| v.color == road), "state route remains under radar");
             let label = |name: &str| labels.iter().find(|label| label.name == name).unwrap();
             assert!(label("35E").rank < label("635").rank);
             assert!(label("635").priority() < label("75").priority());
-            for name in ["35E", "635", "75"] { assert!(label(name).visible_stable(8.675, false)); }
-            for name in ["114", "77"] { assert!(!label(name).visible_stable(8.675, true)); }
+            for name in ["35E", "635", "75", "77"] { assert!(label(name).visible_stable(8.675, false)); }
+            assert!(!label("114").visible_stable(8.675, true));
         }
         let close = paint(12);
         assert!(close.4.iter().all(|label| label.visible_stable(12.0, false)));
         assert!(!close.0.iter().any(|v| v.color == road));
+    }
+
+    #[test]
+    fn obsidian_roads_follow_tile_detail_and_respect_visibility() {
+        let p = basemap_style::Palette::Obsidian;
+        for (class, first) in [
+            ("motorway", 6), ("trunk", 6), ("primary", 7), ("secondary", 9),
+            ("tertiary", 11), ("minor", 12), ("street", 12), ("service", 14),
+        ] {
+            let bytes = map_fixture(&[(class, "us-highway", "77")]);
+            let c = color(basemap_style::stroke(p, "transportation", class).unwrap().0);
+            for (z, enabled) in [(first - 1, true), (first, true), (first, false)] {
+                let details = basemap_style::MapDetailStyle { show_city_roads: enabled, ..Default::default() };
+                let (base, _, front, _, labels) = build_tile_detail(&bytes, (z, 1, 1), p,
+                    f64::from(z), crate::settings::Theme::Dark, false, details).unwrap();
+                let shown = base.iter().chain(&front).any(|v| v.color == c);
+                assert_eq!(shown, enabled && z == first, "{class} at z{z}");
+                if !enabled { assert!(labels.is_empty()); }
+                if class == "service" { assert!(front.is_empty()); }
+            }
+        }
+    }
+
+    #[test]
+    fn regional_road_simplification_keeps_junctions_and_endpoints() {
+        let mut b = Path::builder();
+        let line = geo_types::LineString::from(vec![
+            (0.0, 0.0), (2.0, 0.25), (16.0, 0.0), (16.0, 16.0), (17.0, 16.0),
+        ]);
+        add_regional_line(&mut b, &line, 256.0, 0.5);
+        let points: Vec<_> = b.build().iter().filter_map(|event| match event {
+            lyon::path::Event::Begin { at } => Some(at),
+            lyon::path::Event::Line { to, .. } => Some(to),
+            _ => None,
+        }).collect();
+        assert_eq!(points, [(0.0, 0.0), (16.0, 0.0), (16.0, 16.0), (17.0, 16.0)]
+            .map(|(x, y)| tile_point(x, y, 256.0)));
     }
 
     #[test]
@@ -2681,13 +2856,14 @@ mod tests {
     fn road_shields_have_alternatives_on_each_component() {
         use geo_types::{Geometry, LineString, MultiLineString};
         let line = LineString::from(vec![(0.0, 0.0), (1.0, 0.0), (100.0, 0.0)]);
-        assert_eq!(road_anchors(&Geometry::LineString(line.clone()), true),
+        assert_eq!(road_anchors(&Geometry::LineString(line.clone()), 48.0),
             vec![(50.0, 0.0), (25.0, 0.0), (75.0, 0.0)]);
+        assert_eq!(road_anchors(&Geometry::LineString(line.clone()), 150.0), vec![(50.0, 0.0)]);
         let other = LineString::from(vec![(0.0, 10.0), (100.0, 10.0)]);
-        let anchors = road_anchors(&Geometry::MultiLineString(MultiLineString(vec![line, other])), true);
+        let anchors = road_anchors(&Geometry::MultiLineString(MultiLineString(vec![line, other])), 48.0);
         assert_eq!(anchors.len(), 6);
         assert!(anchors.contains(&(50.0, 10.0)));
-        assert!(road_anchors(&Geometry::LineString(LineString::from(vec![(0.0, 0.0), (0.0, 0.0)])), true).is_empty());
+        assert!(road_anchors(&Geometry::LineString(LineString::from(vec![(0.0, 0.0), (0.0, 0.0)])), 48.0).is_empty());
     }
 
     #[tokio::test]

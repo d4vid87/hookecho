@@ -4,8 +4,8 @@ set -euo pipefail
 if [[ ${1:-} == --regional ]]; then
   # Four ignored live tests use the same timestamp selection and decoders as the app. No keys.
   # Compile separately so the network run itself has a firm wall-clock bound.
-  cargo test -p hookecho --lib live_regional_contract --no-run
-  timeout 5m cargo test -p hookecho --lib live_regional_contract -- --ignored --nocapture
+  cargo test --locked -p hookecho --lib live_regional_contract --no-run
+  timeout 5m cargo test --locked -p hookecho --lib live_regional_contract -- --ignored --nocapture
   exit
 fi
 
@@ -57,19 +57,20 @@ check_recent_goes() {
 }
 
 check_recent_rrfs() {
-  local today yesterday body
-  today=$(date -u +%Y%m%d)
-  yesterday=$(date -u -d '1 day ago' +%Y%m%d)
-  body=$(curl --fail --silent --show-error --retry 3 \
-    "https://noaa-rrfs-ops-pds.s3.amazonaws.com/?list-type=2&max-keys=2&prefix=rrfs.${today}/")
-  if ! grep -Fq '.grib2.idx</Key>' <<<"$body"; then
-    body=$(curl --fail --silent --show-error --retry 3 \
-      "https://noaa-rrfs-ops-pds.s3.amazonaws.com/?list-type=2&max-keys=2&prefix=rrfs.${yesterday}/")
-    grep -Fq '.grib2.idx</Key>' <<<"$body" || {
-      echo "no recent RRFS index object" >&2
-      return 1
-    }
-  fi
+  # A day listing starts with thousands of BUFR soundings. Probe the CONUS
+  # field used by wxdata::hrrr, allowing for publication lag and UTC rollover.
+  local age day hour key body
+  for age in 2 3 4 5 6; do
+    read -r day hour < <(date -u -d "$age hour ago" '+%Y%m%d %H')
+    key="rrfs.${day}/${hour}/rrfs.t${hour}z.2dfld.3km.f000.conus.grib2.idx"
+    body=$(curl --fail --silent --show-error --retry 3 --max-time 20 \
+      "https://noaa-rrfs-ops-pds.s3.amazonaws.com/?list-type=2&max-keys=1&prefix=${key}")
+    if grep -Fq "<Key>${key}</Key>" <<<"$body"; then
+      return 0
+    fi
+  done
+  echo "no recent RRFS CONUS field index" >&2
+  return 1
 }
 
 check_recent_gefs() {

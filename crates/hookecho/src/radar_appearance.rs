@@ -7,6 +7,10 @@ use wxdata::level2::Moment;
 
 fn default_opacity() -> f32 { 1.0 }
 
+pub(crate) const NORMAL_RELIEF: f32 = 1.0;
+fn default_relief() -> f32 { NORMAL_RELIEF }
+fn standard_relief(value: &f32) -> bool { *value == default_relief() }
+
 fn default_blend_width() -> f32 {
     0.55
 }
@@ -15,6 +19,10 @@ fn default_blend_width() -> f32 {
 pub struct RadarAppearance {
     #[serde(default = "default_opacity")]
     pub opacity: f32,
+    /// Visual exaggeration of the tilted reflectivity sweep. Zero keeps it flat.
+    /// Camera-only, so changing this does not invalidate the uploaded radar data.
+    #[serde(default = "default_relief", skip_serializing_if = "standard_relief")]
+    pub radar_relief: f32,
     #[serde(default = "default_blend_width")]
     pub blend_width: f32,
     #[serde(default)]
@@ -97,6 +105,7 @@ impl Default for RadarAppearance {
     fn default() -> Self {
         Self {
             opacity: 1.0,
+            radar_relief: default_relief(),
             blend_width: default_blend_width(),
             precision: false,
             multipass: false,
@@ -110,6 +119,9 @@ impl Default for RadarAppearance {
 
 impl RadarAppearance {
     pub fn sanitize(&mut self) {
+        self.radar_relief = if self.radar_relief.is_finite() {
+            self.radar_relief.clamp(0.0, 2.0)
+        } else { default_relief() };
         self.opacity = if self.opacity.is_finite() { self.opacity.clamp(0.0, 1.0) } else { 1.0 };
         self.blend_width = if self.blend_width.is_finite() {
             self.blend_width.clamp(0.05, 1.0)
@@ -205,6 +217,22 @@ fn mask_above(lut: &mut [u8], (lo, hi): (f32, f32), ceiling: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn scene_relief_roundtrips_without_changing_the_sweep() {
+        let mut a: RadarAppearance = serde_json::from_str("{}").unwrap();
+        assert_eq!(RadarAppearance::default().radar_relief, a.radar_relief);
+        assert_eq!(a.radar_relief, 1.);
+        assert!(!serde_json::to_string(&a).unwrap().contains("radar_relief"));
+        let fingerprint = a.fingerprint(Moment::Reflectivity);
+        for (raw, expected) in [(f32::NAN, 1.), (-2., 0.), (0.5, 0.5), (10., 2.)] {
+            a.radar_relief = raw;
+            a.sanitize();
+            let restored: RadarAppearance = serde_json::from_str(&serde_json::to_string(&a).unwrap()).unwrap();
+            assert_eq!(restored.radar_relief, expected);
+            assert_eq!(restored.fingerprint(Moment::Reflectivity), fingerprint);
+        }
+    }
+
     #[test]
     fn display_opacity_preserves_colors_and_transparent_data() {
         let mut lut = [10, 20, 30, 255, 40, 50, 60, 0, 70, 80, 90, 100];

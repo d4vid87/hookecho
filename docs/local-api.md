@@ -1,5 +1,7 @@
 # Local HTTP API
 
+[Documentation](README.md) · [Service commands](technical-reference.md#as-a-service)
+
 Start `hookecho --serve 8080` to serve on `127.0.0.1`. The port is optional. Use
 `--bind ADDRESS` only when the server must be reachable from another machine.
 Set a bearer token in Settings or pass `--serve-token TOKEN`; then send

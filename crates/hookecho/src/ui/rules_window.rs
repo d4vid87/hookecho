@@ -457,6 +457,7 @@ fn extra_row(ui: &mut egui::Ui, i: usize, rule: &mut AlertRule, changed: &mut bo
                 .selected_text(sound.label())
                 .show_ui(ui, |ui| {
                     for s in crate::settings::AlertSound::BUILTINS {
+                        if s == crate::settings::AlertSound::Eas { continue; }
                         *changed |= ui.selectable_value(sound, s.clone(), s.label()).changed();
                     }
                 });

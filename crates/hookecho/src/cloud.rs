@@ -47,7 +47,9 @@ fn select_remote_file(files: Vec<RemoteFile>, radar_workspace: bool) -> Option<R
 
 /// Settings fields that belong to *this* machine and must survive a sync from another one.
 /// Everything else — markers, placefiles, palettes, theme, API keys — is shared.
-pub const DEVICE_LOCAL: [&str; 10] = [
+pub const DEVICE_LOCAL: [&str; 11] = [
+    // Every device has its own first visit, even after a settings sync.
+    "setup_done",
     // Permission to execute a command is granted separately on each machine.
     "plugins",
     "ui_scale",
@@ -976,6 +978,16 @@ mod tests {
         assert_eq!(merged["default_site"], "KTLX"); // shared field follows the remote
         assert_eq!(merged["ui_scale"], 1.5); // this machine's screen scale survives
         assert_eq!(merged["share_name"], "laptop");
+    }
+
+    #[test]
+    fn radar_tour_completion_stays_on_this_device() {
+        for done in [false, true] {
+            let local = json!({"setup_done": done});
+            let older_remote = json!({"setup_done": !done});
+            assert!(shareable(&local).get("setup_done").is_none());
+            assert_eq!(merge_in(&local, &older_remote.to_string()).unwrap()["setup_done"], done);
+        }
     }
 
     #[test]

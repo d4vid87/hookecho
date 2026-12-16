@@ -1,90 +1,45 @@
 ---
 title: Reading the radar
-description: What the colours actually mean — reflectivity, velocity and the dual-pol products, in plain language.
-order: 4
+description: Follow one echo through Rain, Velocity, Particle similarity and Drop shape. Learn what each pane measures and where readings can mislead.
+order: 1.5
 ---
 
-A radar sends out a pulse and listens for what comes back. Everything on the
-screen is some measurement of that echo. Start with reflectivity, then compare other products when you need more detail.
-Colours depend on the selected palette: always read the scale alongside the map.
+Open **Controls → Replay radar tour** to practice with the Moore, Oklahoma, storm. For a longer exercise, open a [historical storm](/storms/), pause on a scan, and choose **Analysis**. Pick one feature and tap it to pin the same point in all four panes. Inside an alert, choose **Pin readings** first.
 
-## Reflectivity (Z) — where the rain is
+## Start with Rain
 
-The one everybody knows. It measures how much is coming back, in dBZ. Bigger
-drops, and more of them, send back more.
+**Rain intensity** shows reflectivity in [dBZ](/glossary/dbz/). A radar sends a pulse and measures how much energy comes back. Larger dBZ values mean stronger echoes. The size, number and type of particles all affect the return.
 
-- **Blue and green, under about 30 dBZ** — light rain, or snow.
-- **Yellow, 35–45 dBZ** — proper rain. Enough to hear on the roof.
-- **Red and beyond, over 50 dBZ** — a downpour, and a candidate for hail.
+Read the scale above the map. You can change the colors in **Map & colors → Rain** without changing the numbers. Try following the edge of a band of echoes through several scans. Is it approaching your pin, moving past it or weakening?
 
-Reflectivity shows you a storm's *shape*. A neat blob is a shower. A long line
-is a squall. And a curl on the back edge of a supercell is the hook that gives
-this app its name — see [What's a hook echo?](/docs/faq/).
+## Compare motion in Velocity
 
-## Velocity (V) — what the storm is doing
+**Radial velocity** measures motion along the beam. Find the selected radar site first. Negative readings are toward that site and positive readings are away. Motion across the beam can produce very little radial velocity.
 
-Velocity measures whether the echo is moving toward the radar or away from it,
-along the beam. Green is toward, red is away. The radar site is the centre of
-that logic, so the same wind reads differently on either side of it.
+A neighboring pair of strong inbound and outbound readings can suggest rotation. Check the same area on adjacent scans and compare it with the structure in Rain. A pair of colors by itself cannot establish a tornado.
 
-A tight inbound/outbound pair can indicate rotation, but adjacent red and green
-alone do not establish a rotating storm or tornado. Velocity measures only
-motion along the radar beam; compare the pattern, location and neighbouring scans.
+## Look at the particles
 
-HookEcho dealiases velocity by default, so a fast couplet reads as red against
-green instead of folding back into nonsense.
+Two more panes use [dual polarization](/glossary/dual-pol/) to compare the signal returned in horizontal and vertical orientations.
 
-**Storm-relative velocity** subtracts the storm's own travel across the ground,
-which otherwise hides the rotation inside it. Turn it on in the panel's Layer
-options when a couplet looks marginal.
+| Pane | What it measures | How to read it |
+| --- | --- | --- |
+| **Particle similarity** (CC) | Correlation between the returned signals | Values near 1 indicate similar returns. Lower values can occur in a mixture of particles, including melting precipitation or debris. |
+| **Drop shape** (ZDR) | Difference between horizontal and vertical reflectivity in dB | Positive values can indicate wider, flatter drops. Near-zero values can occur with rounder or tumbling particles. |
 
-## Correlation coefficient (CC) — what the echo is made of
+For a strong echo, compare CC and ZDR at the pin. These measurements can help investigate hail, but neither gives hail size. For an estimate, use **Layers → Storm tracks** and select a tracked cell.
 
-CC asks whether everything in the beam looks alike. Rain is uniform, so CC is
-high — near 1.0. Anything mixed pulls it down: hail, melting snow, birds, and
-crucially **debris**. A tornado on the ground lofts fence posts and roof
-shingles, and low CC can support a debris signature when it coincides with a strong
-rotation signature and reflectivity. Low CC by itself does not identify debris.
+Low CC near strong reflectivity and rotation can support a debris signature. A low value alone cannot identify debris. Follow official warnings without waiting to see a radar signature. The [advanced analysis guide](/docs/storm-analysis/) walks through the checks.
 
-## Differential reflectivity (ZDR)
+## Change the height you sample
 
-Falling raindrops flatten out, so they're wider than they are tall, and ZDR is
-positive. Hailstones tumble, so they average round, and ZDR goes to zero even
-where the reflectivity is enormous. High Z with low ZDR is a hail signature.
+A station scans at a series of elevation angles, called **tilts**. The beam climbs with distance, so even a low tilt can sample high above a distant town.
 
-## Three questions, three answers
+For a live NEXRAD example, select **Level II** under **Source**, then choose an available **Tilt**. In **Rain → 3D → Storm profile**, move the crosshair over the feature to compare readings by estimated beam height. The peaks in the ordinary 3D map represent return strength. Use the profile for height information.
 
-**Is it rotating?** Velocity, 0.5° tilt: look for a tight inbound/outbound pair
-over a few gates. Compare storm-relative velocity and successive scans; neither view alone proves a tornado.
+## Check for missing observations
 
-**Is it hail?** Reflectivity over about 50 dBZ is the candidate; compare with CC
-and ZDR for supporting evidence. These are clues, not a direct hail-size measurement. The **storm attributes** table
-(**Overlays → Storm attributes**) lists every tracked cell with its hail
-size, tops and VIL, sorted — click a row to fly there.
-
-**Is it a tornado?** The debris signature is all three together at low tilt: a
-velocity couplet, high reflectivity, and a hole in CC. The app flags candidates,
-but interpretation needs context. Some tornadoes have no visible debris signature,
-especially when weak or far from the radar. Follow official warnings rather than
-waiting for a signature to appear.
-
-## Tilts, and why they matter
-
-A radar doesn't take one picture — it sweeps a full circle, steps its beam up,
-and sweeps again, until it has a stack. Each of those sweeps is a **tilt**. The
-beam also climbs as it travels, so far from the radar even 0.5° is well above
-your head.
-
-Climbing the tilts tells you how a storm leans. A rotating column that stands
-straight up through several tilts is a much bigger deal than one that falls
-apart at the second sweep. Choose **Controls → Analysis** to compare
-products or tilts side by side; use **Maps** and **Time** to link them.
-
-## A caveat about old storms
-
-Dual-polarization — CC and ZDR — arrived across the network around 2012. Replay
-a storm from before your site was upgraded and those products simply aren't
-there. That's the data, not a bug.
+A blank pane may mean the station never recorded that product. Older scans from before a site’s dual-polarization upgrade lack CC and ZDR. **Filtered** means a value fell outside the display limits. **No data** means there is no reading for that point. Check the [scan details](/docs/storm-analysis/#verify-the-scan) before drawing conclusions.
 
 ## Learn more from the National Weather Service
 

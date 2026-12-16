@@ -20,9 +20,12 @@ pub mod dualpol;
 pub mod dwd;
 pub mod eccc;
 pub mod efield;
+pub mod ensemble;
 pub mod ero;
 pub mod field;
 pub mod forecast;
+pub mod blend;
+pub mod model_point;
 pub mod fronts;
 pub mod geocode;
 pub mod glm;
@@ -94,6 +97,10 @@ pub mod vtec;
 #[cfg(target_arch = "wasm32")]
 pub mod wasm_worker;
 pub mod webcams;
+#[doc(hidden)]
+pub mod worker_array;
+#[cfg(any(target_arch = "wasm32", test))]
+pub mod worker_records;
 pub mod wfigs;
 pub mod wssi;
 pub mod xsection;

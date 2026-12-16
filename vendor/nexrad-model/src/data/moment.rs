@@ -118,7 +118,29 @@ pub(crate) struct MomentDataBlock {
     data_word_size: u8,
     scale: f32,
     offset: f32,
+    #[cfg_attr(feature = "serde", serde(with = "gate_bytes"))]
     values: BinaryData<Vec<u8>>,
+}
+
+// HookEcho patch: postcard encodes a byte slice identically to a Vec<u8>,
+// but processes an entire radial in one operation instead of visiting each gate.
+#[cfg(feature = "serde")]
+mod gate_bytes {
+    use super::*;
+
+    pub fn serialize<S: serde::Serializer>(v: &BinaryData<Vec<u8>>, s: S) -> Result<S::Ok, S::Error> {
+        if s.is_human_readable() {
+            return v.serialize(s);
+        }
+        s.serialize_bytes(&v.0)
+    }
+
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BinaryData<Vec<u8>>, D::Error> {
+        if d.is_human_readable() {
+            return BinaryData::deserialize(d);
+        }
+        <&[u8]>::deserialize(d).map(|bytes| BinaryData::new(bytes.to_vec()))
+    }
 }
 
 impl MomentDataBlock {

@@ -25,8 +25,10 @@ export const ALLOWED_HOSTS = [
   "noaa-rap-pds.s3.amazonaws.com",
   "noaa-nam-pds.s3.amazonaws.com",
   "noaa-nbm-grib2-pds.s3.amazonaws.com",
+  "noaa-rrfs-ops-pds.s3.amazonaws.com",
   "noaa-goes19.s3.amazonaws.com",
   "noaa-goes18.s3.amazonaws.com",
+  "noaa-goes16.s3.amazonaws.com",
   "noaa-gfs-bdp-pds.s3.amazonaws.com",
   "nomads.ncep.noaa.gov",
   "data.ecmwf.int",
@@ -87,6 +89,7 @@ export const ALLOWED_HOSTS = [
   "weathercams.faa.gov",
   "images.wcams-static.faa.gov",
   "cwwp2.dot.ca.gov",
+  "its.txdot.gov",
 ];
 
 export const UPSTREAM_TIMEOUT_MS = 60_000;
@@ -102,6 +105,7 @@ const RANGE_HOSTS = new Set([
   "noaa-rap-pds.s3.amazonaws.com",
   "noaa-nam-pds.s3.amazonaws.com",
   "noaa-nbm-grib2-pds.s3.amazonaws.com",
+  "noaa-rrfs-ops-pds.s3.amazonaws.com",
   "nomads.ncep.noaa.gov",
 ]);
 
@@ -141,7 +145,7 @@ export const cacheSeconds = (host, search = "", path = "") => {
   if (host === "www.jma.go.jp" || host === "cwaopendata.s3.ap-northeast-1.amazonaws.com") return 60;
   // Caltrans still URLs are stable while the JPEG changes. Keep the proxy's cached copy no older
   // than the open camera card's one-minute refresh interval.
-  if (host === "cwwp2.dot.ca.gov") return 60;
+  if (host === "cwwp2.dot.ca.gov" || host === "its.txdot.gov" || host === "www.spotternetwork.org") return 60;
   if (host === "tgftp.nws.noaa.gov" && path.endsWith("/sn.last")) return 15;
   // A bucket listing is how the app finds the newest volume — cache that like a live feed or the
   // loop stops advancing.
@@ -297,6 +301,11 @@ export async function handleProxy(request, { fetchInit = () => ({}), extraHeader
   }
   if (!upstream.ok) {
     upstream.body?.cancel().catch(() => {});
+    if (upstream.status === 404 && RANGE_HOSTS.has(host) && path.endsWith(".idx")) {
+      return new Response('{"error":"model inventory not published"}', {
+        status: 404, headers: { "content-type": "application/json", "cache-control": "no-store" },
+      });
+    }
     if (upstream.status === 429 || upstream.status === 503) {
       const retry = (upstream.headers.get("retry-after") || "").trim();
       const seconds = /^\d+$/.test(retry) ? Number(retry)

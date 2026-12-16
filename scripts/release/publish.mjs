@@ -12,7 +12,7 @@ export const requiredFiles = [
 
 export function releasePlan(ref, sha) {
   if (!/^[a-f0-9]{40}$/.test(sha ?? '')) throw new Error('Full commit SHA required');
-  if (ref === 'refs/heads/main') return {tag: `build-${sha}`, title: 'Hookecho', prerelease: false};
+  if (ref === 'refs/heads/main') return {tag: `build-${sha}`, title: 'HookEcho', prerelease: false};
   if (!/^refs\/tags\/v\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(ref ?? '')) throw new Error('Only main and version tags can publish');
   const tag = ref.slice('refs/tags/'.length);
   return {tag, title: tag, prerelease: tag.includes('-')};
@@ -34,6 +34,34 @@ export async function collectReleaseFiles(root) {
   await visit(root);
   for (const name of requiredFiles) if (!found.has(name)) throw new Error(`Missing release asset: ${name}`);
   return found;
+}
+
+export function releaseCopy(plan, manifest, changelog) {
+  const main = plan.tag.startsWith('build-');
+  const version = main
+    ? manifest.split(/^\[workspace\.package\]\s*$/m)[1]?.split(/^\[/m)[0].match(/^version\s*=\s*"(\d+\.\d+\.\d+)"/m)?.[1]
+    : plan.tag.slice(1);
+  if (!version) throw new Error('Missing stable workspace version');
+  const sections = changelog.split(/^## /m).slice(1);
+  const section = main ? sections[0] : sections.find(text => text.startsWith(version + ' '));
+  const notes = section?.split('\n').slice(1).join('\n').trim();
+  if (!notes) throw new Error(`Missing release notes for ${version}`);
+  const title = `HookEcho ${version}` + (main ? ` · ${plan.tag.slice(6, 14)}` : '');
+  const links = '[Open radar](https://app.hookecho.io/) · [Installation and checksums](https://hookecho.io/docs/install/) · [Field guide](https://hookecho.io/docs/getting-started/)';
+  return {title, notes: `${links}\n\n${notes}\n\nmacOS is experimental. Use the APK to install on Android.`};
+}
+
+// Only retire a previous immutable build after its complete replacement is public.
+export function supersededBuild(previous, current, tag, repo) {
+  if (!previous || previous.draft || previous.prerelease || !/^build-[a-f0-9]{40}$/.test(previous.tag_name)
+    || previous.tag_name === tag || previous.name?.startsWith('Deprecated ·') || current?.tag_name !== tag
+    || current.draft || current.prerelease || ![...requiredFiles, 'SHA256SUMS'].every(name =>
+      current.assets?.some(file => file.name === name && file.state === 'uploaded' && file.size > 0))) return null;
+  return {
+    name: `Deprecated · HookEcho ${previous.tag_name.slice(6, 14)}`,
+    body: `> [!WARNING]\n> This build is deprecated and kept for rollback. [Get the latest HookEcho release](https://github.com/${repo}/releases/latest).\n\n${previous.body ?? ''}`,
+    make_latest: 'false',
+  };
 }
 
 async function publish() {
@@ -72,21 +100,24 @@ async function publish() {
     await fs.copyFile(file, path.join(stage, name));
   }
   await fs.writeFile(path.join(stage, 'SHA256SUMS'), checksums.sort().join('\n') + '\n');
-  let notes = 'Tested Hookecho release. All platform packages come from the same commit. Older builds remain available for rollback.\n\nmacOS remains experimental.\n';
-  if (ref.startsWith('refs/tags/')) {
-    const changelog = await fs.readFile('CHANGELOG.md', 'utf8');
-    const heading = `## ${plan.tag.slice(1)} `;
-    const section = changelog.split('\n').findIndex(line => line.startsWith(heading));
-    if (section < 0) throw new Error(`No changelog section for ${plan.tag}`);
-    notes = changelog.split('\n').slice(section + 1).join('\n').split(/\n## /)[0].trim();
-    if (!notes) throw new Error('Empty release notes');
-  }
-  await fs.writeFile(path.join(stage, 'notes.md'), `${notes}\n\n${marker}\n`);
-  if (!existing) gh(['release', 'create', plan.tag, '--repo', repo, '--target', sha, '--draft', '--title', plan.title, '--notes-file', path.join(stage, 'notes.md')]);
+  const {title, notes} = releaseCopy(plan, await fs.readFile('Cargo.toml', 'utf8'), await fs.readFile('CHANGELOG.md', 'utf8'));
+  const latest = () => {
+    try { return JSON.parse(gh(['api', `repos/${repo}/releases/latest`])); }
+    catch (error) { if (!String(error.stderr).includes('404')) throw error; }
+  };
+  const previous = plan.prerelease ? null : latest();
+  const image = `ghcr.io/${repo.toLowerCase()}:sha-${sha}`;
+  await fs.writeFile(path.join(stage, 'notes.md'), `${notes}\n\n${marker}\n\nContainer: \`${image}\`\n`);
+  if (!existing) gh(['release', 'create', plan.tag, '--repo', repo, '--target', sha, '--draft', '--title', title, '--notes-file', path.join(stage, 'notes.md')]);
   gh(['release', 'upload', plan.tag, '--repo', repo, '--clobber', ...requiredFiles.map(name => path.join(stage, name)), path.join(stage, 'SHA256SUMS')]);
   // A rerun of an older main commit must not replace a newer release as Latest.
   const currentMain = ref !== 'refs/heads/main' || JSON.parse(gh(['api', `repos/${repo}/git/ref/heads/main`])).object.sha === sha;
-  gh(['release', 'edit', plan.tag, '--repo', repo, '--title', plan.title, '--draft=false', `--prerelease=${plan.prerelease}`, `--latest=${!plan.prerelease && currentMain}`]);
+  gh(['release', 'edit', plan.tag, '--repo', repo, '--title', title, '--draft=false', `--prerelease=${plan.prerelease}`, `--latest=${!plan.prerelease && currentMain}`]);
+  if (previous && currentMain) {
+    const patch = supersededBuild(previous, latest(), plan.tag, repo);
+    if (patch) execFileSync('gh', ['api', '--method', 'PATCH', `repos/${repo}/releases/${previous.id}`, '--input', '-'],
+      {input: JSON.stringify(patch)});
+  }
   // Retire the old mutable channel without removing its last downloadable packages.
   retireLegacy();
   console.log(`Published complete release: https://github.com/${repo}/releases/tag/${plan.tag}`);

@@ -10,10 +10,13 @@
 //!   and, for most of them, a live HLS playlist. That last part is the point: these are the public
 //!   cameras that actually stream video rather than posting a still every few minutes.
 //!
-//! Anything else is a camera the user adds by URL in Settings, which the player handles the same
-//! way. New open agencies drop in as another entry in [`SOURCES`].
+//! * **TxDOT** — public district catalogs and timestamped snapshots. No streaming URL is inferred.
 
 use crate::alerts::USER_AGENT;
+
+// Each catalog batch shares the app's 55 second deadline. A single hung district
+// must not consume it and discard the other districts' successfully loaded cameras.
+const DISTRICT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
 
 /// Refresh catalogs after fifteen minutes even when the view is stationary. Failed requests
 /// use the same cooldown, avoiding an every-frame retry against large agency catalogs.
@@ -48,7 +51,7 @@ pub struct Source {
     pub url: &'static str,
 }
 
-/// Every agency feed we can fetch without a key. Verified live 2026-07-29.
+/// Static Caltrans district feeds. Verified live 2026-07-29.
 pub const SOURCES: &[Source] = &[
     caltrans(1),
     caltrans(2),
@@ -142,7 +145,7 @@ pub fn parse_caltrans(json: &str, agency: &str) -> Vec<DotCam> {
         let img = c.get("imageData");
         let url = |v: Option<&serde_json::Value>, k: &str| {
             let s = text(v, k);
-            (s.starts_with("http")).then_some(s)
+            (s.starts_with("https://") || s.starts_with("http://")).then_some(s)
         };
         out.push(DotCam {
             id: format!("{agency}:{}", text(Some(c), "index")),
@@ -163,7 +166,7 @@ pub fn parse_caltrans(json: &str, agency: &str) -> Vec<DotCam> {
 pub async fn fetch_source(client: &reqwest::Client, s: &Source) -> anyhow::Result<Vec<DotCam>> {
     let body = client
         .get(crate::net::fetch_url(s.url))
-        .timeout(crate::net::FEED_TIMEOUT)
+        .timeout(DISTRICT_TIMEOUT)
         .header("User-Agent", USER_AGENT)
         .send()
         .await?
@@ -184,24 +187,151 @@ pub async fn fetch_bbox(
     max_lon: f64,
     max_lat: f64,
 ) -> anyhow::Result<Vec<DotCam>> {
-    // Every source we carry is Californian; skip the whole download for a view nowhere near it.
-    if !boxes_overlap(
-        (min_lon, min_lat, max_lon, max_lat),
-        (-125.0, 32.0, -113.5, 42.5),
-    ) {
-        return Ok(Vec::new());
-    }
+    use futures_util::StreamExt;
+    let bounds = (min_lon, min_lat, max_lon, max_lat);
     let mut out = Vec::new();
-    for s in SOURCES {
-        match fetch_source(client, s).await {
-            Ok(cams) => out.extend(cams.into_iter().filter(|c| {
-                c.lon >= min_lon && c.lon <= max_lon && c.lat >= min_lat && c.lat <= max_lat
-            })),
-            // One district being down must not blank out the other eleven.
-            Err(e) => log::warn!("{} cameras: {e}", s.agency),
+    let mut failed = false;
+    let mut succeeded = false;
+    let mut collect = |result: anyhow::Result<Vec<DotCam>>| match result {
+        Ok(cams) => {
+            succeeded = true;
+            out.extend(cams.into_iter().filter(|c| {
+                (min_lon..=max_lon).contains(&c.lon) && (min_lat..=max_lat).contains(&c.lat)
+            }));
+        }
+        Err(e) => {
+            failed = true;
+            log::warn!("Highway cameras unavailable: {e}");
+        }
+    };
+    if boxes_overlap(bounds, (-125.0, 32.0, -113.5, 42.5)) {
+        let mut results = futures_util::stream::iter(
+            SOURCES
+                .iter()
+                .map(|s| fetch_source(client, s))
+                .collect::<Vec<_>>(),
+        )
+        .buffer_unordered(3);
+        while let Some(result) = results.next().await {
+            collect(result);
         }
     }
+    let mut results = futures_util::stream::iter(
+        tx_districts(bounds)
+            .into_iter()
+            .map(|code| fetch_txdot(client, code))
+            .collect::<Vec<_>>(),
+    )
+    .buffer_unordered(3);
+    while let Some(result) = results.next().await {
+        collect(result);
+    }
+    anyhow::ensure!(succeeded || !failed, "Highway camera catalogs unavailable");
+    out.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+    out.dedup_by(|a, b| a.id == b.id);
     Ok(out)
+}
+
+// District offices only guide lightweight catalog selection. All map coordinates come from
+// the camera records. Bound the fan-out for statewide views and prioritize nearby districts.
+fn tx_districts(bounds: (f64, f64, f64, f64)) -> Vec<&'static str> {
+    const DISTRICTS: &[(&str, f64, f64)] = &[
+        ("ABL", -99.73, 32.45),
+        ("AMA", -101.83, 35.22),
+        ("ATL", -94.16, 33.11),
+        ("AUS", -97.74, 30.27),
+        ("BMT", -94.13, 30.08),
+        ("BWD", -98.98, 31.71),
+        ("BRY", -96.37, 30.67),
+        ("CHS", -100.21, 34.43),
+        ("CRP", -97.40, 27.80),
+        ("DAL", -96.80, 32.78),
+        ("ELP", -106.49, 31.76),
+        ("FTW", -97.33, 32.75),
+        ("HOU", -95.37, 29.76),
+        ("LRD", -99.48, 27.53),
+        ("LBB", -101.86, 33.58),
+        ("LFK", -94.73, 31.34),
+        ("ODA", -102.37, 31.85),
+        ("PAR", -95.55, 33.66),
+        ("PHR", -98.18, 26.19),
+        ("SJT", -100.44, 31.46),
+        ("SAT", -98.49, 29.42),
+        ("TYL", -95.30, 32.35),
+        ("WAC", -97.15, 31.55),
+        ("WFS", -98.49, 33.91),
+        ("YKM", -97.15, 29.29),
+    ];
+    let (lon, lat) = ((bounds.0 + bounds.2) * 0.5, (bounds.1 + bounds.3) * 0.5);
+    let mut nearby = DISTRICTS
+        .iter()
+        .copied()
+        .filter(|&(_, x, y)| boxes_overlap(bounds, (x - 1.8, y - 1.6, x + 1.8, y + 1.6)))
+        .collect::<Vec<_>>();
+    let distance = |&(_, x, y): &(&str, f64, f64)| (lon - x).powi(2) + (lat - y).powi(2);
+    nearby.sort_by(|a, b| distance(a).total_cmp(&distance(b)));
+    nearby.into_iter().take(6).map(|d| d.0).collect()
+}
+
+pub const TXDOT_SNAPSHOT: &str = "https://its.txdot.gov/its/DistrictIts/GetCctvSnapshotByIcdId";
+
+async fn fetch_txdot(client: &reqwest::Client, code: &str) -> anyhow::Result<Vec<DotCam>> {
+    let url = format!(
+        "https://its.txdot.gov/its/DistrictIts/GetCctvStatusListByDistrict?districtCode={code}"
+    );
+    let body = client
+        .get(crate::net::fetch_url(&url))
+        .timeout(DISTRICT_TIMEOUT)
+        .header("User-Agent", USER_AGENT)
+        .send()
+        .await?
+        .error_for_status()?
+        .text()
+        .await?;
+    parse_txdot(&body, code)
+}
+
+fn parse_txdot(body: &str, code: &str) -> anyhow::Result<Vec<DotCam>> {
+    let doc: serde_json::Value = serde_json::from_str(body)?;
+    let roads = doc["roadwayCctvStatuses"]
+        .as_object()
+        .ok_or_else(|| anyhow::anyhow!("Missing TxDOT camera records"))?;
+    let mut cams = Vec::new();
+    for (route, records) in roads {
+        for c in records.as_array().into_iter().flatten() {
+            let (Some(lat), Some(lon), Some(id)) = (
+                c["latitude"].as_f64(),
+                c["longitude"].as_f64(),
+                c["icd_Id"].as_str(),
+            ) else {
+                continue;
+            };
+            if id.trim().is_empty()
+                || c["hasSnapshot"] != true
+                || c["statusDescription"] != "Device Online"
+                || !(25.0..=37.0).contains(&lat)
+                || !(-107.0..=-93.0).contains(&lon)
+            {
+                continue;
+            }
+            let mut url = reqwest::Url::parse(TXDOT_SNAPSHOT)?;
+            url.query_pairs_mut()
+                .append_pair("icdId", id)
+                .append_pair("districtCode", code);
+            cams.push(DotCam {
+                id: format!("TxDOT:{code}:{id}"),
+                agency: format!("TxDOT {code}"),
+                name: c["name"].as_str().unwrap_or(id).to_owned(),
+                route: route.clone(),
+                place: c["dirDescription"].as_str().unwrap_or_default().to_owned(),
+                lat,
+                lon,
+                stream_url: None,
+                image_url: Some(url.into()),
+            });
+        }
+    }
+    Ok(cams)
 }
 
 fn boxes_overlap(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> bool {
@@ -211,6 +341,26 @@ fn boxes_overlap(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn txdot_only_offers_available_snapshots_and_encodes_identifiers() {
+        let cams=parse_txdot(r#"{"roadwayCctvStatuses":{"IH20":[
+          {"icd_Id":"IH20 @ Dallas & Tarrant","hasSnapshot":true,"latitude":32.67,"longitude":-97.03,"statusDescription":"Device Online"},
+          {"icd_Id":"X","hasSnapshot":false,"latitude":32.67,"longitude":-97.03,"statusDescription":"Device Online"},
+          {"icd_Id":"Y","hasSnapshot":true,"latitude":32.67,"longitude":-97.03,"statusDescription":"Device Offline"}
+        ]}}"#, "DAL").unwrap();
+        assert_eq!(cams.len(), 1);
+        assert!(cams[0].stream_url.is_none());
+        assert!(cams[0]
+            .image_url
+            .as_ref()
+            .unwrap()
+            .ends_with("icdId=IH20+%40+Dallas+%26+Tarrant&districtCode=DAL"));
+        assert!(parse_txdot("{}", "DAL").is_err());
+        assert_eq!(tx_districts((-97., 32., -96., 33.))[0], "DAL");
+        assert!(tx_districts((-125., 38., -121., 39.)).is_empty());
+        assert!(tx_districts((-107., 25., -93., 37.)).len() <= 6);
+    }
 
     /// Trimmed from a live district-3 file, plus one camera out of service and one with no fix.
     const D3: &str = r#"{"data":[

@@ -1,6 +1,6 @@
 # WxTools radar color tables
 
-These files are the first ten entries in the **Most loved** sort on the
+The reflectivity and velocity tables are the first ten entries in the **Most loved** sort on the
 [Base Reflectivity](https://www.wxtools.org/reflectivity) and
 [Velocity](https://www.wxtools.org/velocity) pages, as listed on December 9, 2026.
 The downloaded tables are unchanged and retain their original credits.
@@ -30,3 +30,34 @@ The downloaded tables are unchanged and retain their original credits.
 - [RadarOmega BV](https://www.wxtools.org/velocity/radaromega-bv)
 - [NWS BV](https://www.wxtools.org/velocity/nws-bv)
 - [NWS Birmingham](https://www.wxtools.org/velocity/nws-birmingham)
+
+The CC and ZDR lists below follow **Most loved** on December 14, 2026.
+The files retain the original color stops and credits. Only whitespace and
+line endings have been normalized. NWS St. Louis CC uses the identical table
+already bundled as [RHO.pal](../RHO.pal).
+
+## [Correlation coefficient](https://www.wxtools.org/correlation-coefficient)
+
+1. [Russian CC](https://www.wxtools.org/correlation-coefficient/russian-cc)
+2. [NWS St. Louis CC](https://www.wxtools.org/correlation-coefficient/nws-st-louis-cc)
+3. [AWIPS RHO CC](https://www.wxtools.org/correlation-coefficient/awips-rho-cc)
+4. [WKRN Nashville](https://www.wxtools.org/correlation-coefficient/wkrn-nashville)
+5. [tiv2guy](https://www.wxtools.org/correlation-coefficient/tiv2guy)
+6. [Thomas Kauzlarich](https://www.wxtools.org/correlation-coefficient/thomas-kauzlarich)
+7. [Stony Brook University](https://www.wxtools.org/correlation-coefficient/stony-brook-university)
+8. [Rose](https://www.wxtools.org/correlation-coefficient/rose)
+9. [RWB](https://www.wxtools.org/correlation-coefficient/rwb)
+10. [Pink](https://www.wxtools.org/correlation-coefficient/pink)
+
+## [Differential reflectivity](https://www.wxtools.org/zdr)
+
+1. [WDT CU ZDR](https://www.wxtools.org/zdr/wdt-cu-zdr)
+2. [ROC ZDR MOD](https://www.wxtools.org/zdr/roc-zdr-mod)
+3. [CustomZDR](https://www.wxtools.org/zdr/customzdr)
+4. [CMRmap](https://www.wxtools.org/zdr/cmrmap)
+5. [samZDR](https://www.wxtools.org/zdr/samzdr)
+6. [Russian](https://www.wxtools.org/zdr/russian)
+7. [GR2Analyst](https://www.wxtools.org/zdr/gr2analyst)
+8. [Stony Brook University](https://www.wxtools.org/zdr/stony-brook-university)
+9. [NWS Omaha](https://www.wxtools.org/zdr/nws-omaha)
+10. [NWS Grand Rapids](https://www.wxtools.org/zdr/nws-grand-rapids)

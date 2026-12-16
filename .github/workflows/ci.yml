@@ -5,38 +5,65 @@ on:
     branches: [main, master]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# Supersede older PR runs only. Each main SHA can be a release candidate.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
   RUST_BACKTRACE: 1
 
 jobs:
   promotion-test:
     name: Promotion logic
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: "24" }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: services/web-push/package-lock.json
       - run: node --test scripts/announce/*.test.mjs scripts/release/*.test.mjs
+      - name: Test the proxy core
+        run: node --test web/_worker.js/*.test.mjs
+
+      - name: Test the Web Push sender with synthetic alerts
+        working-directory: services/web-push
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
 
   build-and-test:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
+          toolchain: stable
           components: clippy
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       # eframe/rodio need ALSA + windowing dev headers on Linux; Windows uses native backends.
       - name: Install Linux deps
@@ -48,17 +75,17 @@ jobs:
 
       # Hard gates: the tree builds warning-free and the offline unit tests pass on both OSes.
       - name: Build
-        run: cargo build --workspace --all-targets
+        run: cargo build --locked --workspace --all-targets
 
       - name: Test
-        run: cargo test --workspace
+        run: cargo test --locked --workspace
 
       # The website ships a committed copy of the NEXRAD site table (its build has no Rust), so
       # check it still matches the registry.
       - name: Site table up to date
         if: matrix.os == 'ubuntu-latest'
         run: |
-          cargo run -q -p wxdata --example nexrad_sites > /tmp/nexrad-sites.json
+          cargo run --locked -q -p wxdata --example nexrad_sites > /tmp/nexrad-sites.json
           diff -u site/src/data/nexrad-sites.json /tmp/nexrad-sites.json
 
       # A hard gate. This was advisory, on the grounds that the tree is hand-formatted and some
@@ -70,29 +97,32 @@ jobs:
       # Deliberately not `cargo fmt --check`: the hand-format is real, and running rustfmt over
       # this tree rewrites files nobody touched.
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
   # Same idea for the browser build: catch a native-only dep (or an ungated std::thread/fs call)
   # leaking into the wasm target. Library only — the binary is desktop-only by design.
   wasm-check:
     name: Web (wasm32)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
 
       - name: Install Rust (+ wasm target)
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
+          toolchain: stable
           targets: wasm32-unknown-unknown
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       # getrandom 0.3 picks its browser backend from this cfg, not from a feature alone.
       - name: Check
         env:
           RUSTFLAGS: --cfg getrandom_backend="wasm_js"
-        run: cargo check --target wasm32-unknown-unknown -p hookecho --lib
+        run: cargo check --locked --target wasm32-unknown-unknown -p hookecho --lib
 
   # And the part `cargo check` structurally cannot see: whether the thing runs. A wasm build can
   # compile clean and panic on its first frame (0.6.0 shipped exactly that), so this builds the
@@ -100,21 +130,30 @@ jobs:
   web-smoke:
     name: Web smoke (headless Chrome)
     runs-on: ubuntu-latest
+    timeout-minutes: 55
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
 
       - name: Install Rust (+ wasm target)
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
+          toolchain: stable
           targets: wasm32-unknown-unknown
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: {node-version: "24"}
 
       - name: Install wasm-bindgen-cli
         run: |
           version="$(sed -n '/^name = "wasm-bindgen"$/,/^$/s/^version = "\(.*\)"/\1/p' Cargo.lock)"
-          cargo install wasm-bindgen-cli --version "$version" --locked
+          test -n "$version"
+          if [[ "$(wasm-bindgen --version 2>/dev/null || true)" != "wasm-bindgen $version" ]]; then
+            cargo install wasm-bindgen-cli --version "=$version" --locked
+          fi
 
       # Without this, build.sh skips wasm-opt with a warning and the size gate measures a bundle
       # nobody ships.
@@ -126,40 +165,27 @@ jobs:
           HOOKECHO_LIGHTWEIGHT: "0"
         run: scripts/web/build.sh
 
-      - uses: actions/setup-node@v4
+      # This includes an ONNX runtime test that needs the generated web assets.
+      - name: Test the web viewer and offline shell
+        run: node --test web/*.test.mjs scripts/web/shell-assets.test.mjs
+
+      - name: Cache Chrome for browser tests
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          node-version: "20"
-
-      # Pure logic, no browser: the allowlist, the TTL table, and when a conditional request
-      # is allowed to become a 304.
-      - name: Test the proxy core
-        run: node --test web/_worker.js/*.test.mjs
-
-      # Also pure logic: what the page does when the decode worker dies. A trap is not something
-      # the browser smoke test can ask for on demand, so the bridge takes its spawn as a callback
-      # and this drives it with a stub.
-      - name: Test the decode bridge
-        run: node --test web/lite-playback.test.mjs web/feed-fetch.test.mjs web/amy-bootstrap.test.mjs web/decode-bridge.test.mjs web/video-export.test.mjs web/offline-maps.test.mjs web/sw.test.mjs web/notifications.test.mjs web/web-push.test.mjs scripts/web/shell-assets.test.mjs
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-
-      - name: Test the Web Push sender with synthetic alerts
-        working-directory: services/web-push
-        run: |
-          npm ci --ignore-scripts
-          npm test
-
-      - name: Install puppeteer
-        run: npm install --no-save puppeteer@23
+          path: ~/.cache/puppeteer
+          key: chrome-${{ runner.os }}-${{ runner.arch }}-puppeteer-23.11.1
+      - name: Install Puppeteer
+        run: npm install --no-save --no-audit --no-fund puppeteer@23.11.1
 
       # `python3 -m http.server` serves .wasm as application/wasm, which is what the streaming
       # instantiate in the bundle needs.
       - name: Serve and open
         run: |
-          python3 -m http.server 8080 --directory web &
-          for _ in $(seq 1 30); do curl -sf http://127.0.0.1:8080/ >/dev/null && break; sleep 1; done
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory web &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 10 --retry-delay 1 --retry-connrefused --max-time 5 http://127.0.0.1:8080/ >/dev/null
+          kill -0 "$server"
           node scripts/web/smoke.mjs http://127.0.0.1:8080/
           node scripts/web/smoke.mjs http://127.0.0.1:8080/ --webgl
           node scripts/web/smoke.mjs http://127.0.0.1:8080/ --family-hub
@@ -181,9 +207,11 @@ jobs:
 
       - name: Upload reliability evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: browser-reliability
+          retention-days: 14
+          compression-level: 1
           path: |
             outputs/reliability
             outputs/usability
@@ -207,14 +235,18 @@ jobs:
   gpu-golden:
     name: GPU golden (lavapipe)
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Install deps
         run: |
@@ -226,11 +258,11 @@ jobs:
         env:
           HOOKECHO_GPU_FALLBACK: "1"
         # Upload benchmarks read process-wide counters; concurrent tests contaminate them.
-        run: cargo test -p hookecho -- --ignored gpu --nocapture --test-threads=1
+        run: cargo test --locked -p hookecho -- --ignored gpu --nocapture --test-threads=1
 
       - name: Upload actual render
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: gpu-golden-actual
           path: target/*.png
@@ -241,19 +273,22 @@ jobs:
   android-check:
     name: Android cdylib (arm64-v8a)
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
 
       - name: Install Rust (+ android target)
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
+          toolchain: stable
           targets: aarch64-linux-android
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Set up Android NDK
-        uses: nttld/setup-ndk@v1
+        uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1.6.0
         id: ndk
         with:
           ndk-version: r26d
@@ -264,7 +299,7 @@ jobs:
       - name: Build libhookecho.so
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-        run: cargo ndk -t arm64-v8a build --lib -p hookecho
+        run: cargo ndk -t arm64-v8a build --locked --lib -p hookecho
 
       # The Android linker defers unresolved symbols to dlopen — a missing C++ runtime links
       # "successfully" here and then crashes instantly on-device (UnsatisfiedLinkError:
@@ -272,7 +307,8 @@ jobs:
       - name: Verify no unresolved C++ runtime symbols
         run: |
           SO=target/aarch64-linux-android/debug/libhookecho.so
-          if nm -D --undefined-only "$SO" | grep -E '__cxa_(pure_virtual|throw|guard)|__gxx_personality|_ZNSt|_Znwm|_ZdlPv'; then
+          nm -D --undefined-only "$SO" > "$RUNNER_TEMP/undefined.txt"
+          if grep -E '__cxa_(pure_virtual|throw|guard)|__gxx_personality|_ZNSt|_Znwm|_ZdlPv' "$RUNNER_TEMP/undefined.txt"; then
             echo "::error::unresolved C++ runtime symbols in $SO — libc++ static link is broken"
             exit 1
           fi
@@ -280,23 +316,25 @@ jobs:
   android-tests:
     name: Android Kotlin and alert tests
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: "platform-tools platforms;android-35"
           log-accepted-android-sdk-licenses: false
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
       - name: Prepare native phonemizer and voice assets
         run: packaging/piper/fetch-android.sh
       - name: Test Kotlin app and background alert logic
         working-directory: android
         run: ./gradlew testDebugUnitTest assembleDebugAndroidTest --no-daemon
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: android-unit-tests

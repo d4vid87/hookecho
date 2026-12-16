@@ -55,8 +55,12 @@ impl CrossSection {
 
 /// 4/3-earth beam height (km) at slant range `slant_km` and elevation `elev_deg`.
 pub fn beam_height_km(slant_km: f64, elev_deg: f64) -> f64 {
-    let e = elev_deg.to_radians();
-    (slant_km * slant_km + R_EFF_KM * R_EFF_KM + 2.0 * slant_km * R_EFF_KM * e.sin()).sqrt()
+    beam_height_from_sin(slant_km, elev_deg.to_radians().sin())
+}
+
+/// Same beam geometry when the tilt is constant across an entire grid.
+pub(crate) fn beam_height_from_sin(slant_km: f64, sin_elev: f64) -> f64 {
+    (slant_km * slant_km + R_EFF_KM * R_EFF_KM + 2.0 * slant_km * R_EFF_KM * sin_elev).sqrt()
         - R_EFF_KM
 }
 
@@ -76,12 +80,20 @@ pub fn beam_height_km(slant_km: f64, elev_deg: f64) -> f64 {
 /// As `R_eff` grows the angle vanishes and this collapses back to `ground_km / cos(elev)`, which
 /// is why the old approximation was good close in and drifted with range.
 pub fn slant_from_ground_km(ground_km: f64, elev_deg: f64) -> f64 {
+    slant_at_range(ground_km)(elev_deg)
+}
+
+/// The ground arc and numerator are shared by every tilt in a column.
+fn slant_at_range(ground_km: f64) -> impl Fn(f64) -> f64 {
     let theta = ground_km / R_EFF_KM;
-    let denom = (elev_deg.to_radians() + theta).cos();
-    if denom.abs() < 1e-9 {
-        return ground_km;
+    let numerator = R_EFF_KM * theta.sin();
+    move |elev_deg| {
+        let denom = (elev_deg.to_radians() + theta).cos();
+        if denom.abs() < 1e-9 {
+            return ground_km;
+        }
+        numerator / denom
     }
-    R_EFF_KM * theta.sin() / denom
 }
 
 /// Ground range (km) under the beam at slant range `slant_km` — the inverse of
@@ -107,36 +119,47 @@ pub(crate) fn dist_bearing(lon0: f64, lat0: f64, lon: f64, lat: f64) -> (f64, f6
     (dist, brg)
 }
 
-/// Sample every tilt's beam passing over one ground point, as `(height_km, value)` sorted by
-/// height. `out` is cleared first so callers can reuse one buffer across a whole grid.
-///
-/// This is the vertical profile at a point: cross-sections walk it along a line, derived products
-/// ([`crate::derived`]) integrate it over a grid.
-pub(crate) fn column_samples(
-    sweeps: &[BinnedSweep],
-    ground_km: f64,
-    az: f64,
-    out: &mut Vec<(f64, f32)>,
-) {
-    out.clear();
-    for s in sweeps {
-        let e = s.elevation_deg as f64;
-        let slant = slant_from_ground_km(ground_km, e);
-        let gate = ((slant - s.first_gate_km as f64) / s.gate_interval_km.max(f32::EPSILON) as f64)
-            .round();
-        if gate < 0.0 || gate as usize >= s.gate_count {
-            continue;
-        }
-        let bin = ((az / 360.0 * s.az_bins as f64) as usize) % s.az_bins;
-        let idx = s.data[bin * s.gate_count + gate as usize];
-        if idx < 2 {
-            continue; // 0/1 = no data / below threshold
-        }
-        let h = beam_height_km(slant, e);
-        let v = s.value_min + (idx as f32 - 2.0) / 253.0 * (s.value_max - s.value_min);
-        out.push((h, v));
+/// A tilt's elevation sine is constant across every sampled ground point.
+pub(crate) struct ColumnSampler<'a> {
+    tilts: Vec<(&'a BinnedSweep, f64)>,
+}
+
+impl<'a> ColumnSampler<'a> {
+    pub(crate) fn new(sweeps: &'a [BinnedSweep]) -> Self {
+        let tilts = sweeps
+            .iter()
+            .map(|s| (s, (s.elevation_deg as f64).to_radians().sin()))
+            .collect();
+        Self { tilts }
     }
-    out.sort_by(|x, y| x.0.partial_cmp(&y.0).unwrap_or(std::cmp::Ordering::Equal));
+
+    /// Sample every tilt's beam passing over one ground point, as `(height_km, value)` sorted by
+    /// height. `out` is cleared first so callers can reuse one buffer across a whole grid.
+    ///
+    /// This is the vertical profile at a point: cross-sections walk it along a line, derived products
+    /// ([`crate::derived`]) integrate it over a grid.
+    pub(crate) fn sample(&self, ground_km: f64, az: f64, out: &mut Vec<(f64, f32)>) {
+        out.clear();
+        let slant_for = slant_at_range(ground_km);
+        for &(s, sin_elev) in &self.tilts {
+            let slant = slant_for(s.elevation_deg as f64);
+            let gate = ((slant - s.first_gate_km as f64)
+                / s.gate_interval_km.max(f32::EPSILON) as f64)
+                .round();
+            if gate < 0.0 || gate as usize >= s.gate_count {
+                continue;
+            }
+            let bin = ((az / 360.0 * s.az_bins as f64) as usize) % s.az_bins;
+            let idx = s.data[bin * s.gate_count + gate as usize];
+            if idx < 2 {
+                continue; // 0/1 = no data / below threshold
+            }
+            let h = beam_height_from_sin(slant, sin_elev);
+            let v = s.value_min + (idx as f32 - 2.0) / 253.0 * (s.value_max - s.value_min);
+            out.push((h, v));
+        }
+        out.sort_by(|x, y| x.0.partial_cmp(&y.0).unwrap_or(std::cmp::Ordering::Equal));
+    }
 }
 
 /// Build a cross-section along the ground line A→B (both `(lon, lat)`), sampling all `sweeps`.
@@ -158,6 +181,7 @@ pub fn build(
     let mut beam_paths_km = vec![Vec::with_capacity(cols); sweeps.len()];
     let mut samples: Vec<(f64, f32)> = Vec::with_capacity(sweeps.len());
 
+    let sampler = ColumnSampler::new(sweeps);
     for i in 0..cols {
         let t = i as f64 / (cols - 1) as f64;
         let plon = a.0 + (b.0 - a.0) * t;
@@ -174,7 +198,7 @@ pub fn build(
         }
 
         // One sample per tilt whose beam reaches this ground range and has data at (az, range).
-        column_samples(sweeps, ground_km, az, &mut samples);
+        sampler.sample(ground_km, az, &mut samples);
 
         for r in 0..rows {
             let hr = max_height_km as f64 * (1.0 - r as f64 / (rows - 1) as f64); // row 0 = top

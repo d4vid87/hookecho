@@ -14,6 +14,7 @@ use wxdata::level2::Moment;
 
 const BAR_W: f32 = 220.0;
 const BAR_H: f32 = 16.0;
+pub(crate) const HORIZONTAL_HEIGHT: f32 = 19.0;
 /// Gap between the map edge and the legend card. The card is laid out from this inset outwards,
 /// never from the bar inwards — deriving the panel by expanding the bar used to push its top edge
 /// off the map rect entirely, so the window's rounded corner sliced the title off every screenshot.
@@ -223,7 +224,7 @@ pub fn draw_horizontal(
         (Some(a), Some(b)) if b.value > a.value => (a.value, b.value),
         _ => moment.value_range(),
     };
-    let strip = Rect::from_min_size(rect.min, Vec2::new(rect.width(), 19.0));
+    let strip = Rect::from_min_size(rect.min, Vec2::new(rect.width(), HORIZONTAL_HEIGHT));
     painter.rect_filled(strip, 0.0, Color32::from_rgb(16, 23, 30));
     let font = FontId::proportional(12.0);
     let caption = format!("{} {disp_label}", moment.short_name());
@@ -383,10 +384,11 @@ pub(crate) fn draw_ramp_units(
 
     match r.scale {
         FieldScale::Ramp { lo, hi, stops, .. } => {
+            let width = BAR_W.min((map_rect.width() - 2. * (INSET + PAD_X)).max(1.));
             let panel =
-                Rect::from_min_size(origin, Vec2::new(BAR_W + PAD_X * 2.0, BAR_H + 16.0 + 14.0));
+                Rect::from_min_size(origin, Vec2::new(width + PAD_X * 2.0, BAR_H + 16.0 + 14.0));
             let bar =
-                Rect::from_min_size(panel.min + Vec2::new(PAD_X, 16.0), Vec2::new(BAR_W, BAR_H));
+                Rect::from_min_size(panel.min + Vec2::new(PAD_X, 16.0), Vec2::new(width, BAR_H));
             card(painter, panel);
 
             // One quad per stop segment, per-vertex colors — same idiom as the moment legend.
@@ -421,7 +423,7 @@ pub(crate) fn draw_ramp_units(
             // Sub-unit thresholds (VIL 0.1, QPE 0.25) need decimals; everything else reads
             // better whole.
             let num = |v: f32| {
-                if v >= 10.0 {
+                if v == 0. || v.abs() >= 10.0 {
                     format!("{v:.0}")
                 } else {
                     format!("{v:.2}")

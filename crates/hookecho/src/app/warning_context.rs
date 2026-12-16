@@ -4,6 +4,9 @@ use i_overlay::{core::{fill_rule::FillRule, overlay_rule::OverlayRule}, float::s
 use std::{collections::{BTreeMap, BTreeSet, VecDeque}, sync::mpsc};
 use wxdata::{archive_warnings, overlay::AlertInfo, spc::{ReportKind, StormReport}};
 
+mod watch;
+mod history;
+
 type Shape = Vec<Vec<[f64; 2]>>;
 
 #[derive(Default)]
@@ -12,6 +15,9 @@ pub(super) struct WarningContext {
     selected_point: Option<(String, [f64; 2])>,
     changes: Option<RevisionChanges>,
     counties: CountyLookup,
+    watch: Option<watch::Lookup>,
+    history: Option<history::History>,
+    detections: VecDeque<(String, DateTime<Utc>, String)>,
     report: Option<ReportDetail>,
     impact: Option<warning_impact::ImpactRequest>,
     impact_coverage: Option<ImpactCoverage>,
@@ -51,6 +57,12 @@ struct CountyNames {
 
 struct ReportDetail {
     report: StormReport,
+    replay: Replay,
+}
+
+#[derive(Default)]
+struct Replay {
+    at: Option<DateTime<Utc>>,
     status: String,
     pending: Option<ReportRequest>,
     paint: Option<(usize, String, i64)>,
@@ -271,7 +283,7 @@ impl HookEchoApp {
     }
 
     pub(super) fn open_report_detail(&mut self, report: StormReport) {
-        self.warning_context.report = Some(ReportDetail { report, status: String::new(), pending: None, paint: None });
+        self.warning_context.report = Some(ReportDetail { report, replay: Replay::default() });
     }
 
     pub(super) fn show_report_detail(&mut self, ctx: &egui::Context) {
@@ -280,7 +292,7 @@ impl HookEchoApp {
             return;
         }
         let Some(mut state) = self.warning_context.report.take() else { return; };
-        self.finish_report_search(&mut state);
+        self.finish_report_search(&mut state.replay);
         let tz = self.active_tz();
         let fmt = |time| crate::timefmt::fmt_date_clock(time, tz);
         let mut open = true;
@@ -299,24 +311,24 @@ impl HookEchoApp {
                 ui.weak("Event history at the reported occurrence time");
                 if let Some(source) = &report.source { ui.weak(format!("Source: {source}")); }
                 if !report.comments.is_empty() { ui.add(egui::Label::new(&report.comments).wrap()); }
-                if report.valid_time.is_some() && state.pending.is_none() && state.paint.is_none() {
+                if report.valid_time.is_some() && state.replay.pending.is_none() && state.replay.paint.is_none() {
                     start = ui.add(egui::Button::new("Replay at report time").min_size(egui::vec2(0.0, 44.0)))
                         .named("Replay at report time").clicked();
                 }
-                if !state.status.is_empty() { ui.weak(&state.status); }
+                if !state.replay.status.is_empty() { ui.weak(&state.replay.status); }
             });
-        if start { self.start_report_search(ctx, &mut state); }
+        if start { state.replay.at = report.valid_time; self.start_report_search(ctx, &mut state.replay); }
         if open { self.warning_context.report = Some(state); }
     }
 
-    fn start_report_search(&mut self, ctx: &egui::Context, state: &mut ReportDetail) {
-        let Some(at) = state.report.valid_time else { return; };
+    fn start_report_search(&mut self, ctx: &egui::Context, state: &mut Replay) {
+        let Some(at) = state.at else { return; };
         let pane = self.active;
         let view = &self.views[pane];
         let Some(site) = view.site.clone().filter(|site| view.show_radar && view.custom_product.is_none() && matches!(wxdata::sites::network(site),
             wxdata::sites::Network::Nexrad | wxdata::sites::Network::Tdwr))
         else {
-            state.status = "Choose a US radar station to replay this report.".into();
+            state.status = "Choose a US radar station for replay.".into();
             return;
         };
         let moment = view.moment;
@@ -338,7 +350,7 @@ impl HookEchoApp {
         state.status = "Finding the nearest usable radar scan…".into();
     }
 
-    fn finish_report_search(&mut self, state: &mut ReportDetail) {
+    fn finish_report_search(&mut self, state: &mut Replay) {
         if let Some((pane, name, cut_end_ms)) = &state.paint {
             let view = self.views.get(*pane);
             if view.is_none_or(|view| view.timeline.current().is_none_or(|frame| frame.name() != name)
@@ -351,7 +363,7 @@ impl HookEchoApp {
                     frame["object"].as_str() == Some(name.as_str())
                     && frame["selected_cut_end_ms"].as_i64() == Some(*cut_end_ms)))
             {
-                if let (Some(at), Some(scan)) = (state.report.valid_time, view.presented_time()) {
+                if let (Some(at), Some(scan)) = (state.at, view.presented_time()) {
                     let delta = (scan - at).num_seconds();
                     state.status = if delta.abs() <= 300 {
                         format!("Radar scan offset {delta:+} seconds")
@@ -415,7 +427,7 @@ impl HookEchoApp {
     }
 
     pub(super) fn warning_evidence_open(&self) -> bool {
-        self.selected_context_card().is_some_and(|(card, _, _)| card.selected_for_evidence())
+        self.history_open() || self.selected_context_card().is_some_and(|(card, _, _)| card.selected_for_evidence())
     }
 
     fn context_footprint(&self, card: &ui::warning_window::WarnCard, live: bool) -> Vec<GeoFeature> {
@@ -431,6 +443,7 @@ impl HookEchoApp {
     pub(super) fn warning_bulletin_context(&mut self, ctx: &egui::Context) -> ui::warning_window::BulletinContext {
         let Some((card, live, ended)) = self.selected_context_card() else {
             self.warning_context.changes = None;
+            self.warning_context.history = None;
             self.warning_context.impact = None;
             self.warning_context.impact_focus = None;
             return Default::default();
@@ -475,6 +488,10 @@ impl HookEchoApp {
         if card.selected_for_evidence() {
             self.collect_warning_evidence(&card, live, ended, &mut out);
         }
+        self.storm_history(ctx, &card, live, &mut out);
+        if live && card.is_watch() && !ended && card.info.expires.is_some_and(|end| end > Utc::now()) {
+            out.watch = self.watch_summary(&card.info, ctx);
+        }
         if live && card.is_watch() || !card.info.county_codes.is_empty() {
             self.bulletin_county_context(ctx, &card, live, &mut out);
         }
@@ -513,15 +530,21 @@ impl HookEchoApp {
         let info = &card.info;
         let tz = self.active_tz();
         let fmt = |time| crate::timefmt::fmt_date_clock(time, tz);
-        let at = if live { Some(Utc::now()) } else { self.views[self.active].presented_time() };
-        let issued = info.sent_at.map(fmt).unwrap_or_else(|| "Issuance time unavailable".into());
-        out.evidence.push(format!("Issued NWS detection · {} · {issued}",
-            info.tornado_detection.as_deref().filter(|tag| !tag.is_empty()).unwrap_or("Tag unavailable")));
+        let live = live && self.archive_warning_frame() == DisplayedOverlayFrame::Live;
+        let at = match self.archive_warning_frame() {
+            DisplayedOverlayFrame::Live if live => Some(Utc::now()),
+            DisplayedOverlayFrame::Live => card.archived_at(),
+            DisplayedOverlayFrame::Scan(seconds) => DateTime::from_timestamp(seconds, 0),
+            DisplayedOverlayFrame::WaitingForScan => None,
+        };
         let Some(at) = at else { return; };
-        let current = self.context_footprint(card, live);
-        if !current.is_empty() {
-            self.collect_debris_evidence(&current, at, &mut out.evidence);
+        let event = info.event_key();
+        if info.sent_at.is_some_and(|sent| sent <= at) {
+            let issued = info.sent_at.map(fmt).unwrap_or_default();
+            out.evidence.push(format!("Issued NWS detection · {} · {issued}",
+                info.tornado_detection.as_deref().filter(|tag| !tag.is_empty()).unwrap_or("Tag unavailable")));
         }
+        self.collect_debris_evidence(&event, live, at, &mut out.evidence);
         let reports = if live { &self.storm_reports[..] } else {
             self.arch_lsr.peek(&at.timestamp().div_euclid(1800)).map_or(&[][..], Vec::as_slice)
         };
@@ -530,22 +553,7 @@ impl HookEchoApp {
             if report.kind != ReportKind::Tornado || occurred > at || (!live && !report.known_at(at)) {
                 return false;
             }
-            if let Some(features) = self.arch_warning_windows.peek(&archive_warnings::window_start(occurred.timestamp()))
-                .and_then(|window| window.features_at(occurred))
-            {
-                return features.iter().any(|feature| feature.alert.as_ref().is_some_and(|record|
-                    record.event_key() == info.event_key()) && feature.contains(report.lon, report.lat));
-            }
-            // Live bulletins and retained live revisions provide exact intervals for their own footprints.
-            let generation = current.iter().chain(self.warning_context.previous.iter().flatten())
-                .filter(|feature| feature.alert.as_ref().is_some_and(|record| record.event_key() == info.event_key()
-                    && record.sent_at.is_some_and(|time| time <= occurred)
-                    && record.expires.is_some_and(|time| time > occurred)))
-                .filter_map(|feature| feature.alert.as_ref().and_then(|record| record.sent_at))
-                .max();
-            generation.is_some_and(|sent| current.iter().chain(self.warning_context.previous.iter().flatten())
-                .any(|feature| feature.alert.as_ref().is_some_and(|record| record.event_key() == info.event_key()
-                    && record.sent_at == Some(sent)) && feature.contains(report.lon, report.lat)))
+            self.warning_at_point(&event, occurred, report.lon, report.lat, live)
         }).collect::<Vec<_>>();
         related.sort_by_key(|report| std::cmp::Reverse(report.valid_time));
         let mut seen = BTreeSet::new();
@@ -563,7 +571,7 @@ impl HookEchoApp {
         }
     }
 
-    fn collect_debris_evidence(&mut self, footprint: &[GeoFeature], at: DateTime<Utc>, evidence: &mut Vec<String>) {
+    fn collect_debris_evidence(&mut self, event: &str, live: bool, at: DateTime<Utc>, evidence: &mut Vec<String>) {
         let idx = self.active;
         let pane = &self.views[idx];
         let Some(volume) = &pane.volume else { return; };
@@ -578,7 +586,14 @@ impl HookEchoApp {
         let Some(detected) = DateTime::from_timestamp_millis(last) else { return; };
         if last - first > 120_000 || detected > at || at - detected > chrono::Duration::minutes(10) { return; }
         let site = pane.site.clone().unwrap_or_default();
-        if self.compute_tds(idx, false).iter().any(|hit| footprint.iter().any(|f| f.contains(hit.lon, hit.lat))) {
+        let hits = self.compute_tds(idx, false);
+        if hits.iter().any(|hit| self.warning_at_point(event, detected, hit.lon, hit.lat, live)) {
+            let detection = (event.to_owned(), detected, site.clone());
+            let detections = &mut self.warning_context.detections;
+            if !detections.contains(&detection) {
+                detections.push_back(detection);
+                if detections.len() > 24 { detections.pop_front(); }
+            }
             let time = crate::timefmt::fmt_date_clock(detected, self.active_tz());
             evidence.push(format!("Radar debris signature · {site} · {time}"));
         }

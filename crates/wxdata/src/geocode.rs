@@ -48,11 +48,24 @@ pub async fn search_choices(client: &reqwest::Client, query: &str) -> Result<Sea
         return Ok(choices);
     }
     if q.starts_with('#') { return Err("Include a street number and street name.".into()); }
-    let lookup = PlaceQuery::new(q);
-    let nominatim = client.get(crate::net::fetch_url("https://nominatim.openstreetmap.org/search"))
-        .query(&lookup.params());
-    let matches = nominatim_results(&request_json(nominatim).await?, &lookup)?;
-    if matches.is_empty() { Err(format!("No match for \"{q}\"")) }
+    let normalized = q.replace(['’', '‘'], "'");
+    let lookup = PlaceQuery::new(&normalized);
+    let mut matches = lookup.search(client).await?;
+    // Nominatim distinguishes possessive business names from their unpunctuated
+    // spellings. Preserve exact matches and make at most one additional request.
+    if matches.is_empty() {
+        if let Some(alternate) = lookup.possessive_variant() {
+            let retry = PlaceQuery { text: &alternate, ..lookup };
+            let name = alternate.split(place_separator).next().unwrap_or_default();
+            matches = retry.search(client).await?;
+            matches.retain(|(_, address, _, _)| {
+                address.split(',').next().is_some_and(|title| {
+                    title.split_whitespace().any(|word| word.replace('’', "'").eq_ignore_ascii_case(name))
+                })
+            });
+        }
+    }
+    if matches.is_empty() { Err("No match. Try a business with its city and state, a street address or a ZIP code.".into()) }
     else { Ok(SearchChoices { results: matches, suggested: false }) }
 }
 
@@ -135,6 +148,10 @@ fn zip5(input: &str) -> Option<&str> {
     zip.bytes().all(|c| c.is_ascii_digit()).then_some(zip)
 }
 
+fn place_separator(c: char) -> bool {
+    c == ',' || c.is_whitespace()
+}
+
 struct PlaceQuery<'a> {
     text: &'a str,
     zip: Option<&'a str>,
@@ -144,7 +161,7 @@ struct PlaceQuery<'a> {
 
 impl<'a> PlaceQuery<'a> {
     fn new(text: &'a str) -> Self {
-        let separator = |c: char| c == ',' || c.is_whitespace();
+        let separator = place_separator;
         // A trailing country must not hide an explicit state ("Paris, TX, USA").
         let us_place = text.rsplit_once(',').and_then(|(place, country)| {
             ["us", "usa", "united states", "united states of america"].iter()
@@ -172,6 +189,42 @@ impl<'a> PlaceQuery<'a> {
         if self.us_only { params.push(("countrycodes", "us")); }
         params.push(if self.zip == Some(self.text) { ("postalcode", self.text) } else { ("q", self.text) });
         params
+    }
+
+    fn possessive_variant(&self) -> Option<String> {
+        let (name, rest) = self.text.split_once(place_separator)?;
+        let city_state = rest.strip_suffix(self.zip.unwrap_or_default())?.trim_matches(place_separator);
+        // A city followed only by its state (e.g. "Dallas TX") isn't a business query.
+        if (self.state.is_none() && self.zip.is_none()) || state_code(city_state).is_some()
+            || name.len() < 4 || !name.ends_with(['s', 'S']) || !name.chars().all(char::is_alphabetic)
+        {
+            return None;
+        }
+        let mut alternate = self.text.to_owned();
+        alternate.insert(name.len() - 1, '\'');
+        Some(alternate)
+    }
+
+    async fn search(&self, client: &reqwest::Client) -> Result<Vec<SearchResult>, String> {
+        // Space interactive requests, including retries, by at least one second.
+        use crate::clock::Instant;
+        use std::time::Duration;
+        static LAST: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+        loop {
+            let delay = {
+                let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+                let delay = last.map(|t| Duration::from_secs(1).saturating_sub(t.elapsed())).unwrap_or_default();
+                if delay.is_zero() {
+                    *last = Some(Instant::now());
+                    break;
+                }
+                delay
+            };
+            crate::task::sleep(delay.max(Duration::from_millis(1))).await;
+        }
+        let request = client.get(crate::net::fetch_url("https://nominatim.openstreetmap.org/search"))
+            .query(&self.params());
+        nominatim_results(&request_json(request).await?, self)
     }
 }
 
@@ -201,6 +254,18 @@ fn nominatim_results(body: &Value, query: &PlaceQuery<'_>) -> Result<Vec<SearchR
         }
         let town = ["city", "town", "village", "hamlet", "municipality"]
             .iter().find_map(|key| parts[*key].as_str().filter(|s| !s.trim().is_empty()));
+        if let (true, Some(city), Some(code), Some(name), Some(number), Some(road)) = (
+            us, town, state, result["name"].as_str().filter(|s| !s.trim().is_empty()),
+            parts["house_number"].as_str(), parts["road"].as_str(),
+        ) {
+            let label = format!("{name}, {city}, {code}");
+            let mut address = format!("{name}, {number} {road}, {city}, {code}");
+            if let Some(zip) = parts["postcode"].as_str().and_then(zip5) {
+                address.push(' ');
+                address.push_str(zip);
+            }
+            return Some((label, address, lat, lon));
+        }
         let label = match (us, town, state, query.zip) {
             (true, Some(city), Some(code), Some(zip)) => format!("{city}, {code} {zip}"),
             (true, Some(city), Some(code), None)
@@ -383,6 +448,40 @@ mod tests {
     }
 
     #[test]
+    fn possessive_retry_needs_a_name_and_location_and_preserves_location_filters() {
+        for (q, expected) in [
+            ("milos norman ok", "milo's norman ok"),
+            ("Nicks, Fort Worth, Texas", "Nick's, Fort Worth, Texas"),
+            ("TRADERS 73069-1234", "TRADER'S 73069"),
+            ("Daves Corner, Tulsa OK 74103", "Dave's Corner, Tulsa OK 74103"),
+        ] {
+            assert_eq!(PlaceQuery::new(q).possessive_variant().as_deref(), Some(expected));
+        }
+        for q in ["Milo's Norman OK", "Dallas TX", "Dallas, TX 75201", "Charleston, West Virginia",
+                  "Paris, IL, USA", "Las Vegas NV", "Queens", "73069", "US 75 TX", "School, Norman OK"] {
+            assert_eq!(PlaceQuery::new(q).possessive_variant(), None, "{q}");
+        }
+    }
+
+    #[test]
+    fn a_business_match_keeps_the_store_name_and_local_address() {
+        let body = serde_json::json!([{
+            "lat":"35.2156", "lon":"-97.4492", "name":"Milo's",
+            "display_name":"Milo's, 302, Example Road, Campus Corner, Norman, Cleveland County, Oklahoma, 73069, United States",
+            "address":{"shop":"Milo's", "house_number":"302", "road":"Example Road",
+                       "hamlet":"Campus Corner", "town":"Norman", "state":"Oklahoma", "postcode":"73069", "country_code":"us"}
+        }]);
+        for q in ["Milo's Norman OK", "Milo's 73069"] {
+            let hits = nominatim_results(&body, &PlaceQuery::new(q)).unwrap();
+            assert_eq!(hits, [("Milo's, Norman, OK".into(),
+                "Milo's, 302 Example Road, Norman, OK 73069".into(), 35.2156, -97.4492)]);
+        }
+        for q in ["Milo's Norman SC", "Milo's 73071"] {
+            assert!(nominatim_results(&body, &PlaceQuery::new(q)).unwrap().is_empty());
+        }
+    }
+
+    #[test]
     fn parses_nominatim_response() {
         // Shape of a real Nominatim `format=json` array (trimmed).
         let body = r#"[{"lat":"35.2225","lon":"-97.4394","display_name":"Norman, Cleveland County, Oklahoma, United States"}]"#;
@@ -515,6 +614,16 @@ mod tests {
     }
 
     // Live network check (Nominatim is public; be gentle).
+    #[tokio::test]
+    #[ignore = "network"]
+    async fn geocodes_business_without_apostrophe() {
+        let choices = search_choices(&reqwest::Client::new(), "macys new york ny").await.unwrap();
+        let (name, address, lat, lon) = &choices.results[0];
+        assert!(!choices.suggested);
+        assert!(name.contains("Macy") && address.contains("NY"));
+        assert!((lat - 40.75).abs() < 0.5 && (lon + 74.0).abs() < 0.5);
+    }
+
     #[tokio::test]
     #[ignore = "network"]
     async fn geocodes_a_real_place() {

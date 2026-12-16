@@ -3,10 +3,17 @@
 //! A bounded polar mesh reads the resident R8/R16 sweep; no network or CPU mesh
 //! rebuilding occurs when the camera moves. Depth resolves folds before the
 //! premultiplied image is composited into egui's depthless map pass.
-use super::{MapCallback, PaneGpu};
+use super::{CameraUniform, MapCallback, PaneGpu};
 
 pub fn radar_surface_supported(moment: wxdata::level2::Moment) -> bool {
     moment == wxdata::level2::Moment::Reflectivity
+}
+
+/// Preserve the regional scale, but keep even the tallest peaks below the
+/// camera on close inspection. The pane spans 2 / |scale_y| world units.
+pub(super) fn max_height(scale_y: f32, relief: f32) -> f32 {
+    let strength = if relief.is_finite() { relief.clamp(0., 2.) } else { 1. };
+    strength * (0.16 * 2. / scale_y.abs()).min(0.001)
 }
 
 fn cells(dims: (u32, u32)) -> u32 {
@@ -28,7 +35,7 @@ pub(super) struct Target {
     color: wgpu::Texture,
     depth: wgpu::Texture,
     group: wgpu::BindGroup,
-    camera_key: Vec<u64>,
+    camera_key: Option<CameraUniform>,
 }
 impl Target {
     pub fn memory_bytes(&self) -> u64 {
@@ -160,8 +167,10 @@ impl Renderer {
         queue: &wgpu::Queue,
         pane: &mut PaneGpu,
         cb: &MapCallback,
+        camera: CameraUniform,
     ) {
         if !cb.radar_surface
+            || camera.radar_height == 0.
             || !pane.frame_draw_radar
             || pane.radar.as_ref().is_none_or(|r| cells(r.dims) == 0)
         {
@@ -169,13 +178,6 @@ impl Renderer {
             return;
         }
         let size = target_size(cb);
-        let key: Vec<u64> = cb.camera_center.iter().map(|v| v.to_bits())
-            .chain(cb.camera_scale.iter()
-                .chain(&cb.globe)
-                .chain(&cb.planar)
-                .chain(std::iter::once(&cb.world_per_pixel))
-                .map(|v| u64::from(v.to_bits())))
-            .collect();
         if pane
             .surface
             .as_ref()
@@ -224,14 +226,16 @@ impl Renderer {
                 color,
                 depth,
                 group,
-                camera_key: Vec::new(),
+                camera_key: None,
             });
         }
         let target = pane.surface.as_mut().unwrap();
-        if target.camera_key == key && cb.radar_upload.is_none() {
+        // Key on the exact uniforms used for drawing, including relief changes
+        // made while paused. Reuse the resident sweep without a per-frame Vec.
+        if target.camera_key == Some(camera) && cb.radar_upload.is_none() {
             return;
         }
-        target.camera_key = key;
+        target.camera_key = Some(camera);
         let color = target.color.create_view(&Default::default());
         let depth = target.depth.create_view(&Default::default());
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -280,6 +284,17 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn relief_scales_with_strength_and_caps_at_close_zoom() {
+        assert_eq!(max_height(-100., 1.), 0.001);
+        assert_eq!(max_height(-100., 0.), 0.);
+        assert_eq!(max_height(-100., f32::NAN), 0.001);
+        for strength in [0.5, 1., 2., 3.] {
+            let scale = -80_000.;
+            let fraction = max_height(scale, strength) * scale.abs() / 2.;
+            assert!((fraction - 0.16 * strength.min(2.)).abs() < 1e-6);
+        }
+    }
     #[test]
     fn composite_shader_validates_for_webgl2() {
         use wgpu::naga;

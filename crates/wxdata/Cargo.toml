@@ -16,6 +16,7 @@ hdf5lite = { path = "../hdf5lite" }
 nexrad-data = { version = "1.0.0-rc.7" }
 nexrad-model = "1.0.0-rc.2"
 anyhow.workspace = true
+bytemuck = { workspace = true, features = ["extern_crate_alloc"] }
 thiserror.workspace = true
 reqwest = { workspace = true, features = ["stream"] }
 flate2.workspace = true

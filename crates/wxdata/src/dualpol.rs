@@ -18,7 +18,7 @@
 
 use crate::level2::{BinnedSweep, Moment};
 use crate::tds::{decode, dest};
-use crate::xsection::column_samples;
+use crate::xsection::ColumnSampler;
 
 /// Geographic cluster cell, ~4 km — the same lattice [`crate::tds`] clusters on, so a signature
 /// reports as one hit rather than a few hundred gates.
@@ -200,7 +200,7 @@ pub fn tbss(
 /// Detect ZDR columns above `h0_km` (freezing level, above *radar* level).
 ///
 /// Samples a coarse polar lattice — every 4th azimuth, 2 km steps — through
-/// [`column_samples`], the same vertical-profile machinery the derived products use. A column
+/// [`ColumnSampler`], the same vertical-profile machinery the derived products use. A column
 /// qualifies when ZDR stays above `min_zdr_db` from at or below the freezing level up to at least
 /// `min_depth_km` above it, and there is real echo (`>= min_core_dbz`) there to carry it.
 ///
@@ -224,6 +224,8 @@ pub fn zdr_columns(
     use std::collections::HashMap;
     let mut cells: HashMap<(i64, i64), ZdrCell> = HashMap::new();
     let (rlon, rlat) = (first.radar_lon as f64, first.radar_lat as f64);
+    let zdr_sampler = ColumnSampler::new(zdr_tilts);
+    let z_sampler = ColumnSampler::new(z_tilts);
     let mut zdr_samples: Vec<(f64, f32)> = Vec::with_capacity(zdr_tilts.len());
     let mut z_samples: Vec<(f64, f32)> = Vec::with_capacity(z_tilts.len());
 
@@ -236,7 +238,7 @@ pub fn zdr_columns(
         while ground <= max_range_km {
             let g = ground;
             ground += 2.0;
-            column_samples(zdr_tilts, g, az, &mut zdr_samples);
+            zdr_sampler.sample(g, az, &mut zdr_samples);
             if zdr_samples.len() < 2 {
                 continue;
             }
@@ -268,7 +270,7 @@ pub fn zdr_columns(
                 continue;
             }
             // Real echo up there, so a noisy ZDR gate in clear air can't invent a column.
-            column_samples(z_tilts, g, az, &mut z_samples);
+            z_sampler.sample(g, az, &mut z_samples);
             if !z_samples
                 .iter()
                 .any(|(h, v)| *h >= h0_km && *v >= min_core_dbz)

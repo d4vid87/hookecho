@@ -1,5 +1,7 @@
 # Reliability follow-up
 
+> **Historical engineering record** · For the current viewer, see the [user guide](GUIDE.md) and [control reference](INTERFACE.md). [All documentation](README.md)
+
 All six recommendations are implemented and locally verified. Final PR checks are recorded separately against the pushed head.
 
 | Requirement | Implementation | Verification |

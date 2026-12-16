@@ -136,6 +136,14 @@ extern "C" { fn showHookEchoHls(title: &str, url: &str) -> bool; }
 #[wasm_bindgen::prelude::wasm_bindgen(inline_js = "export function hookEchoHlsIsLive(url){return globalThis.__hookechoCameraHealth?.(url)?.state === 'live'}")]
 extern "C" { pub(crate) fn hookEchoHlsIsLive(url: &str) -> bool; }
 
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen(inline_js = "export function closeCameraVideo(){globalThis.__hookechoCloseVideo?.()}")]
+extern "C" { pub(crate) fn closeCameraVideo(); }
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen(inline_js = "export function dockCameraVideo(){globalThis.__hookechoDockVideo?.()}")]
+extern "C" { pub(crate) fn dockCameraVideo(); }
+
 /// Open the on-demand browser HLS player supplied by the web shell.
 #[cfg(target_arch = "wasm32")]
 pub fn open_hls_player(title: &str, url: &str) -> Result<(), String> {

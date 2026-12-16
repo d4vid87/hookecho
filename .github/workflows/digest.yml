@@ -8,15 +8,21 @@ on:
     - cron: "0 14 * * 1"
   workflow_dispatch:
 
+concurrency:
+  group: digest
+  cancel-in-progress: false
+
 jobs:
   digest:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     permissions:
       actions: read
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "24"
       - name: Collect and post
@@ -46,7 +52,7 @@ jobs:
       - name: Write allocation marker
         if: steps.metrics.outputs.should_rebalance == 'true'
         run: echo "${{ steps.metrics.outputs.saturday_product }}" > promotion-control.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: steps.metrics.outputs.should_rebalance == 'true'
         with:
           name: "promotion-saturday-${{ steps.metrics.outputs.saturday_product }}-${{ github.run_id }}"
@@ -55,7 +61,7 @@ jobs:
       - name: Write pause marker
         if: steps.metrics.outputs.paused_channels != ''
         run: echo "${{ steps.metrics.outputs.paused_channels }}" > promotion-pause.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: steps.metrics.outputs.paused_channels != ''
         with:
           name: "promotion-pauses-${{ steps.metrics.outputs.paused_channels }}-${{ github.run_id }}"

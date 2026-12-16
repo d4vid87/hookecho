@@ -7,12 +7,13 @@
 //! the volume's own resolution, and with thresholds the user can move.
 //!
 //! Everything integrates the same vertical profile the cross-section panel samples
-//! ([`crate::xsection::column_samples`]) over a 0.01° lat/lon grid, matching the grid
+//! ([`crate::xsection::ColumnSampler`]) over a 0.01° lat/lon grid, matching the grid
 //! [`crate::level3::radial_to_field`] projects L3 radials onto.
 
 use crate::level2::BinnedSweep;
 use crate::mrms::MrmsField;
-use crate::xsection::{column_samples, dist_bearing};
+use crate::task::for_each_row;
+use crate::xsection::{dist_bearing, ColumnSampler};
 use chrono::{DateTime, Utc};
 
 /// Grid spacing of every derived product, in degrees — same as the L3 radial projection.
@@ -138,14 +139,21 @@ fn z_linear(dbz: f32) -> f64 {
 /// is no water up there to integrate.
 fn vil_of(samples: &[(f64, f32)]) -> f32 {
     let mut vil = 0.0;
+    // The upper beam is the next layer's lower beam. Reuse its exponential
+    // while consecutive layers contribute, including surface extrapolation.
+    let mut previous_z = None;
     for w in samples.windows(2) {
         let (h0, v0) = w[0];
         let (h1, v1) = w[1];
         let dh_m = (h1 - h0) * 1000.0;
         if dh_m <= 0.0 {
+            previous_z = None;
             continue;
         }
-        let z_mean = (z_linear(v0) + z_linear(v1)) / 2.0;
+        let z0 = previous_z.unwrap_or_else(|| z_linear(v0));
+        let z1 = z_linear(v1);
+        previous_z = Some(z1);
+        let z_mean = (z0 + z1) / 2.0;
         vil += 3.44e-6 * z_mean.powf(4.0 / 7.0) * dh_m;
     }
     vil as f32
@@ -174,13 +182,17 @@ pub fn derive(sweeps: &[BinnedSweep], opts: &DerivedOpts) -> Option<Derived> {
     let n = g.nx * g.ny;
     let (mut vil, mut vild, mut etop) = (vec![f32::NAN; n], vec![f32::NAN; n], vec![f32::NAN; n]);
     let mut composite = vec![f32::NAN; n];
-    let mut samples: Vec<(f64, f32)> = Vec::with_capacity(sweeps.len());
-
-    for gy in 0..g.ny {
+    let rows = vil
+        .chunks_exact_mut(g.nx)
+        .zip(vild.chunks_exact_mut(g.nx))
+        .zip(etop.chunks_exact_mut(g.nx))
+        .zip(composite.chunks_exact_mut(g.nx));
+    let sampler = ColumnSampler::new(sweeps);
+    for_each_row(rows, |(gy, (((vil, vild), etop), composite))| {
+        let mut samples = Vec::with_capacity(sweeps.len() + 1);
         for gx in 0..g.nx {
             let (ground_km, az) = g.ground_az(gx, gy);
-            column_samples(sweeps, ground_km, az, &mut samples);
-            let i = gy * g.nx + gx;
+            sampler.sample(ground_km, az, &mut samples);
             // Composite is a maximum, not an integral, so unlike VIL and echo tops it means
             // something from a single sample — it is taken before the two-sample guard.
             if let Some(max) = samples
@@ -190,7 +202,7 @@ pub fn derive(sweeps: &[BinnedSweep], opts: &DerivedOpts) -> Option<Derived> {
                     Some(acc.map_or(d, |a| a.max(d)))
                 })
             {
-                composite[i] = max;
+                composite[gx] = max;
             }
             if samples.len() < 2 {
                 continue;
@@ -209,16 +221,16 @@ pub fn derive(sweeps: &[BinnedSweep], opts: &DerivedOpts) -> Option<Derived> {
             }
             let v = vil_of(&samples);
             if v > 0.0 {
-                vil[i] = v;
+                vil[gx] = v;
             }
             if let Some(top_km) = etop_of(&samples, opts.etop_dbz) {
-                etop[i] = (top_km * 3.280_84) as f32; // kft
+                etop[gx] = (top_km * 3.280_84) as f32; // kft
                 if v > 0.0 && top_km > 0.1 {
-                    vild[i] = v / top_km as f32; // kg/m² over km = g/m³
+                    vild[gx] = v / top_km as f32; // kg/m² over km = g/m³
                 }
             }
         }
-    }
+    });
 
     Some(Derived {
         composite: g.field(composite, opts.time),
@@ -242,19 +254,25 @@ fn hail_energy(dbz: f32) -> f64 {
 fn shi_of(samples: &[(f64, f32)], h0_km: f64, hm20_km: f64) -> f64 {
     let span = (hm20_km - h0_km).max(0.1);
     let mut shi = 0.0;
+    let mut previous_energy = None;
     for w in samples.windows(2) {
         let (h0, v0) = w[0];
         let (h1, v1) = w[1];
         let dh_m = (h1 - h0) * 1000.0;
         if dh_m <= 0.0 {
+            previous_energy = None;
             continue;
         }
         let h_mid = (h0 + h1) / 2.0;
         let wt = ((h_mid - h0_km) / span).clamp(0.0, 1.0);
         if wt <= 0.0 {
+            previous_energy = None;
             continue;
         }
-        let e = (hail_energy(v0) + hail_energy(v1)) / 2.0;
+        let e0 = previous_energy.unwrap_or_else(|| hail_energy(v0));
+        let e1 = hail_energy(v1);
+        previous_energy = Some(e1);
+        let e = (e0 + e1) / 2.0;
         shi += 0.1 * wt * e * dh_m;
     }
     shi
@@ -280,12 +298,13 @@ pub fn hail(sweeps: &[BinnedSweep], h0_m: f64, hm20_m: f64, opts: &DerivedOpts) 
     let wt = (57.5 * h0_km - 121.0).max(1.0);
     let n = g.nx * g.ny;
     let (mut mehs, mut posh) = (vec![f32::NAN; n], vec![f32::NAN; n]);
-    let mut samples: Vec<(f64, f32)> = Vec::with_capacity(sweeps.len());
-
-    for gy in 0..g.ny {
+    let rows = mehs.chunks_exact_mut(g.nx).zip(posh.chunks_exact_mut(g.nx));
+    let sampler = ColumnSampler::new(sweeps);
+    for_each_row(rows, |(gy, (mehs, posh))| {
+        let mut samples = Vec::with_capacity(sweeps.len());
         for gx in 0..g.nx {
             let (ground_km, az) = g.ground_az(gx, gy);
-            column_samples(sweeps, ground_km, az, &mut samples);
+            sampler.sample(ground_km, az, &mut samples);
             if samples.len() < 2 {
                 continue;
             }
@@ -293,11 +312,10 @@ pub fn hail(sweeps: &[BinnedSweep], h0_m: f64, hm20_m: f64, opts: &DerivedOpts) 
             if shi <= 0.0 {
                 continue;
             }
-            let i = gy * g.nx + gx;
-            mehs[i] = (2.54 * shi.sqrt()) as f32;
-            posh[i] = ((29.0 * (shi / wt).ln() + 50.0).clamp(0.0, 100.0)) as f32;
+            mehs[gx] = (2.54 * shi.sqrt()) as f32;
+            posh[gx] = ((29.0 * (shi / wt).ln() + 50.0).clamp(0.0, 100.0)) as f32;
         }
-    }
+    });
 
     Some(Hail {
         mehs: g.field(mehs, opts.time),
@@ -334,7 +352,7 @@ mod tests {
 
     fn profile(sweeps: &[BinnedSweep], ground_km: f64) -> Vec<(f64, f32)> {
         let mut s = Vec::new();
-        column_samples(sweeps, ground_km, 0.0, &mut s);
+        ColumnSampler::new(sweeps).sample(ground_km, 0.0, &mut s);
         s
     }
 
@@ -441,6 +459,20 @@ mod tests {
         assert!(
             (v - 58.0).abs() < 0.6,
             "column max read {v}, wanted the 58 dBZ tilt"
+        );
+    }
+
+    #[test]
+    fn a_tied_height_starts_the_next_layer_with_its_own_beam() {
+        let samples = [(2.0, 42.0), (3.0, 45.0), (3.0, 55.0), (4.0, 51.0)];
+        let liquid = |a, b| 3.44e-6 * ((z_linear(a) + z_linear(b)) / 2.0).powf(4.0 / 7.0) * 1000.0;
+        assert_eq!(
+            vil_of(&samples),
+            (liquid(42.0, 45.0) + liquid(55.0, 51.0)) as f32
+        );
+        assert_eq!(
+            shi_of(&samples, 1.0, 5.0),
+            shi_of(&samples[..2], 1.0, 5.0) + shi_of(&samples[2..], 1.0, 5.0)
         );
     }
 

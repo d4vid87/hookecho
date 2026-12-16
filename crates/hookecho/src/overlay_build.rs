@@ -6,6 +6,8 @@
 
 use crate::render::mercator::lonlat_to_world;
 use crate::render::OverlayVertex;
+use crate::settings::AlertStyle;
+use chrono::{DateTime, Utc};
 use lyon::path::Path;
 use lyon::tessellation::{
     BuffersBuilder, FillOptions, FillTessellator, FillVertex, StrokeOptions, StrokeTessellator,
@@ -44,6 +46,10 @@ mod rainfall_border_tests {
     use super::*;
     use wxdata::overlay::FeatureKind;
 
+    fn build_map_with_theme(features: &[GeoFeature], zoom: f64, theme: crate::settings::Theme, border: f32) -> OverlayGeom {
+        build_map_with_alerts(features, zoom, theme, border, AlertStyle::default(), Utc::now())
+    }
+
     fn square(title: &str) -> GeoFeature {
         GeoFeature {
             rings: vec![vec![[-98.0, 38.0], [-97.0, 38.0], [-97.0, 39.0], [-98.0, 39.0], [-98.0, 38.0]]],
@@ -72,7 +78,7 @@ mod rainfall_border_tests {
     }
 
     #[test]
-    fn interactive_halo_alerts_leave_the_radar_clear_in_both_themes() {
+    fn interactive_veil_and_broadcast_alerts_only_tint_the_interior_in_both_themes() {
         use crate::settings::Theme;
         for (kind, event) in [
             (FeatureKind::Warning, "Tornado Warning"),
@@ -85,8 +91,18 @@ mod rainfall_border_tests {
             let mut alert = square(event);
             alert.kind = kind;
             for theme in [Theme::Dark, Theme::HighContrast] {
-                let mesh = build_map_with_theme(std::slice::from_ref(&alert), 9.0, theme, 0.0);
-                assert!(mesh.indices.is_empty(), "{event} has no GPU fill or stroke");
+                let (veil, broadcast) = match kind {
+                    FeatureKind::Warning => (69, 20),
+                    FeatureKind::Advisory => (46, 10),
+                    _ => (29, 8),
+                };
+                let multiplier = if theme == Theme::HighContrast { 2 } else { 1 };
+                for (style, alpha) in [(AlertStyle::Veil, veil), (AlertStyle::Broadcast, broadcast)] {
+                    let mesh = build_map_with_alerts(std::slice::from_ref(&alert), 9.0, theme, 0.0, style, Utc::now());
+                    assert!(!mesh.indices.is_empty(), "{event} needs a fill in {style:?}");
+                    assert!(mesh.vertices.iter().all(|v| v.color[3] == (alpha * multiplier) as f32 / 255.0),
+                        "{event} has only a fill in {style:?}, the map draws the outline");
+                }
             }
         }
     }
@@ -159,6 +175,32 @@ mod rainfall_border_tests {
     }
 
     #[test]
+    fn alert_fill_tags_cover_both_date_line_copies_and_leave_other_layers_untouched() {
+        let mut f = square("Pacific warning");
+        f.rings = vec![vec![[179., 50.], [-179., 50.], [-179., 52.], [179., 52.]]];
+        for kind in [FeatureKind::Warning, FeatureKind::Watch, FeatureKind::WatchBox,
+                     FeatureKind::Advisory, FeatureKind::Statement, FeatureKind::Outlook] {
+            f.kind = kind;
+            let alert = !matches!(kind, FeatureKind::Statement | FeatureKind::Outlook);
+            let mesh = |design| build_map_with_alerts(std::slice::from_ref(&f), 6.,
+                crate::settings::Theme::Dark, 1., design, Utc::now());
+            let veil = mesh(AlertStyle::Veil);
+            assert!(!veil.vertices.is_empty());
+            for v in &veil.vertices {
+                let copy = v.precise_world()[0] < 0.5;
+                let expected = match (alert, copy) {
+                    (true, true) => OverlayVertex::ALERT_COPY,
+                    (true, false) => OverlayVertex::ALERT_FILL,
+                    (false, true) => 2.,
+                    (false, false) => 0.,
+                };
+                assert_eq!(v.offset[2], expected, "{kind:?}");
+            }
+            assert_eq!(mesh(AlertStyle::Halo).indices.is_empty(), alert);
+        }
+    }
+
+    #[test]
     fn date_line_mesh_has_two_short_planar_copies_and_one_globe_copy() {
         let mut f = square("Pacific warning");
         f.rings = vec![vec![[179.0, 50.0], [-179.0, 50.0], [-179.0, 52.0], [179.0, 52.0]]];
@@ -216,17 +258,23 @@ pub fn build_with_theme(
     zoom: f64,
     theme: crate::settings::Theme,
 ) -> OverlayGeom {
-    build_polygons(features, zoom, theme, false, None)
+    build_polygons(features, zoom, theme, None, None)
 }
 
 /// Field Atlas paints interactive boundaries in screen space except for the discussion
 /// rim, which shares one clipped mesh with the headless renderer.
 /// Headless exports retain their existing complete GPU outlines.
-pub fn build_map_with_theme(features: &[GeoFeature], zoom: f64, theme: crate::settings::Theme, ero_border_px: f32) -> OverlayGeom {
-    build_polygons(features, zoom, theme, true, Some(ero_border_px))
+pub(crate) fn build_map_with_alerts(
+    features: &[GeoFeature], zoom: f64, theme: crate::settings::Theme, ero_border_px: f32,
+    design: AlertStyle, reference: DateTime<Utc>,
+) -> OverlayGeom {
+    build_polygons(features, zoom, theme, Some((design, reference)), Some(ero_border_px))
 }
 
-fn build_polygons(features: &[GeoFeature], zoom: f64, theme: crate::settings::Theme, atlas: bool, ero_border_px: Option<f32>) -> OverlayGeom {
+fn build_polygons(
+    features: &[GeoFeature], zoom: f64, theme: crate::settings::Theme,
+    atlas: Option<(AlertStyle, DateTime<Utc>)>, ero_border_px: Option<f32>,
+) -> OverlayGeom {
     let mut geom = OverlayGeom::default();
     let mut fill_tess = FillTessellator::new();
     let mut stroke_tess = StrokeTessellator::new();
@@ -240,7 +288,11 @@ fn build_polygons(features: &[GeoFeature], zoom: f64, theme: crate::settings::Th
         if f.kind == wxdata::overlay::FeatureKind::MesoDiscussion {
             discussion_rim(f, origin, zoom, theme, &mut fill_tess, &mut buf);
         } else {
-            let atlas_style = atlas.then(|| crate::field_atlas::style(f)).flatten();
+            let atlas_style = atlas.and_then(|(design, reference)| crate::field_atlas::map_style(f, design, reference));
+            // Tag only interactive alert fills. Moving the slider needs just a camera
+            // uniform change, even when the shared mesh also includes outlooks.
+            let alert_fill = atlas.is_some() && crate::field_atlas::is_alert_polygon(f.kind);
+            let offset = [0.0, 0.0, if alert_fill { OverlayVertex::ALERT_FILL } else { 0.0 }];
             if atlas_style.is_some_and(|style| style.fill == 0) {
                 // Field Atlas draws the outline. Transparent fills need no GPU geometry.
                 continue;
@@ -254,7 +306,7 @@ fn build_polygons(features: &[GeoFeature], zoom: f64, theme: crate::settings::Th
             let _ = fill_tess.tessellate_path(
                 &path,
                 &fill_opts,
-                &mut BuffersBuilder::new(&mut buf, |v: FillVertex| OverlayVertex::new([origin.0 + v.position().x as f64, origin.1 + v.position().y as f64], fill, [0.0; 3])),
+                &mut BuffersBuilder::new(&mut buf, |v: FillVertex| OverlayVertex::new([origin.0 + v.position().x as f64, origin.1 + v.position().y as f64], fill, offset)),
             );
             if atlas_style.is_none() {
                 let ero = f.kind == wxdata::overlay::FeatureKind::Outlook && f.title.starts_with("ERO D");
@@ -279,7 +331,8 @@ fn build_polygons(features: &[GeoFeature], zoom: f64, theme: crate::settings::Th
             for i in 0..base as usize {
                 let vertex = buf.vertices[i];
                 let [x, y] = vertex.precise_world();
-                buf.vertices.push(OverlayVertex::new([x + copy, y], vertex.color, [0.0, 0.0, 2.0]));
+                let copy_tag = if vertex.offset[2] == OverlayVertex::ALERT_FILL { OverlayVertex::ALERT_COPY } else { 2.0 };
+                buf.vertices.push(OverlayVertex::new([x + copy, y], vertex.color, [0.0, 0.0, copy_tag]));
             }
             let count = buf.indices.len();
             buf.indices.reserve(count);

@@ -439,7 +439,7 @@ impl HookEchoApp {
                 );
                 ui.close();
             }
-            let default = if moment == Moment::Reflectivity { crate::colormap::CLASSIC_GRLEVELX } else { "Built-in default" };
+            let default = crate::colormap::named_default(moment).unwrap_or("Built-in default");
             if ui.button(default).clicked() {
                 pane.appearance
                     .palettes
@@ -448,7 +448,7 @@ impl HookEchoApp {
             }
             for name in crate::colormap::alt_names(moment) {
                 if ui.button(name).clicked() {
-                    if let Some(table) = crate::colormap::builtin_alt(name) {
+                    if let Some(table) = crate::colormap::builtin_alt(moment, name) {
                         pane.appearance.palettes.insert(key.clone(), table);
                     }
                     ui.close();

@@ -9,7 +9,8 @@ const html = `<link href="./dist/hookecho-12345678.js?boot=2">
 <link href="./dist/hookecho_bg-abcdef01.wasm">
 <script src="./dist/video-player-11111111.js"></script>
 <script>import('./dist/decode-bridge-22222222.js'); new Worker(new URL('./dist/decode-worker-33333333.js?v=radar-fields', import.meta.url));
-navigator.serviceWorker.register('/sw.js'); globalThis.__fontUrls={face:'/dist/font-Face-44444444.ttf'};</script>`;
+navigator.serviceWorker.register('/sw.js'); globalThis.__fontUrls={face:'/dist/font-Face-44444444.ttf'};
+globalThis.__stormChimeUrl="/dist/severe-warning-chime-55555555.mp3";</script>`;
 const glue = `import { offlineRead } from './snippets/hookecho/inline0-1234abcd.js';
 import * as import1 from "./snippets/hookecho/inline1-abcd5678.js"
 import { other } from './snippets/hookecho/inline0-1234abcd.js';`;
@@ -22,10 +23,11 @@ test('the CDN cannot turn a static engine preload into an unconditional Link hea
   }
 });
 
-test('the shell includes actual module imports, helper versions, and fonts exactly once', async () => {
+test('the shell includes actual module imports, helper versions, fonts and the deep chime exactly once', async () => {
   const assets = await shellAssets(html, async () => glue);
   for (const asset of ['/dist/snippets/hookecho/inline0-1234abcd.js', '/dist/snippets/hookecho/inline1-abcd5678.js',
-    '/dist/decode-worker-33333333.js?v=radar-fields', '/dist/decode-bridge-22222222.js', '/dist/font-Face-44444444.ttf']) {
+    '/dist/decode-worker-33333333.js?v=radar-fields', '/dist/decode-bridge-22222222.js', '/dist/font-Face-44444444.ttf',
+    '/dist/severe-warning-chime-55555555.mp3']) {
     assert.equal(assets.filter(value => value === asset).length, 1, asset);
   }
   assert(!assets.includes('/sw.js'));

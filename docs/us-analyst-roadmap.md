@@ -1,5 +1,7 @@
 # HookEcho — U.S. Analyst-Grade Roadmap
 
+> **Design proposal** · For the current viewer, see the [user guide](GUIDE.md) and [control reference](INTERFACE.md). [All documentation](README.md)
+
 > **Purpose:** implementation roadmap for Claude Code, Codex, and human contributors.
 >
 > **Scope:** United States weather analysis only. Do **not** spend roadmap effort on international radar, international model coverage, or international warning products. Existing international code may remain working, but it is outside this roadmap.

@@ -90,6 +90,7 @@ pub(crate) struct PlaceBriefing {
     pub alerts: Vec<String>,
     pub alerts_status: String,
     pub radar: String,
+    pub next_change: Option<String>,
     pub forecast: String,
     pub forecast_source: String,
 }

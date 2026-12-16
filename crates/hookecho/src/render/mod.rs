@@ -187,9 +187,9 @@ pub enum FieldLayer {
     GlobalTemp2m,
     /// Global model 2 m dewpoint.
     GlobalDewpoint2m,
-    /// Global model 10 m wind speed.
+    /// Signed global 10 m eastward wind component.
     GlobalWind10m,
-    /// Global model precipitable water / total precipitation.
+    /// Global model column water vapor.
     GlobalPrecip,
     /// NOAA real-time surface analyses.
     RtmaTemp2m,
@@ -214,6 +214,8 @@ pub enum FieldLayer {
     ModelDiff,
     CompareHrrr,
     CompareMrms,
+    /// Transient Layers underlay, separate from each pane's primary weather product.
+    SatelliteBlend,
 }
 
 impl FieldLayer {
@@ -234,6 +236,7 @@ impl FieldLayer {
                 | FieldLayer::Hrrr
                 | FieldLayer::CompareHrrr
                 | FieldLayer::CompareMrms
+                | FieldLayer::SatelliteBlend
                 | FieldLayer::Cape
                 | FieldLayer::Srh
                 | FieldLayer::PrecipType
@@ -439,6 +442,7 @@ impl FieldLayer {
             FieldLayer::ModelDiff => "model-diff",
             FieldLayer::CompareHrrr => "compare-hrrr",
             FieldLayer::CompareMrms => "compare-mrms",
+            FieldLayer::SatelliteBlend => "satellite-blend",
             FieldLayer::GlmFed => "glm-fed",
         }
     }
@@ -636,8 +640,9 @@ pub struct MrmsUpload {
     /// World-space quad (mercator bbox of the grid).
     pub world_min: [f32; 2],
     pub world_max: [f32; 2],
-    /// [lon_west, lat_north, lon_east, lat_south, nx, ny, opacity, direct_rgba, origin x/y hi/lo].
-    /// `build_field_layer` fills the split origin; opacity is rewritten from `field_draws`.
+    /// [lon_west, lat_north, lon_east, lat_south, nx, ny, opacity, sampling, origin x/y hi/lo].
+    /// Sampling is 0 for indexed grids and 1 for RGBA. Upload sets 2 for the GOES blend
+    /// and fills the split origin. Opacity is rewritten from `field_draws`.
     pub uniform: [f32; 12],
     pub lut: Vec<u8>,
 }
@@ -648,13 +653,18 @@ pub struct MrmsUpload {
 pub struct OverlayVertex {
     pub world: [f32; 2],
     pub color: [f32; 4],
-    /// XY: screen-pixel stroke extrusion. Z: apply the road width scale (0 or 1).
+    /// XY: pixel extrusion. Z: regular (0), road (1), planar copy (2),
+    /// alert fill (3) or its planar copy (4). Negative values encode building heights.
     pub offset: [f32; 3],
     /// Residual after rounding `world`, subtracted with the camera residual in the shader.
     pub world_low: [f32; 2],
 }
 
 impl OverlayVertex {
+    // Keep these markers in sync with overlay.wgsl.
+    pub(crate) const ALERT_FILL: f32 = 3.0;
+    pub(crate) const ALERT_COPY: f32 = 4.0;
+
     pub fn new(world: [f64; 2], color: [f32; 4], offset: [f32; 3]) -> Self {
         let (world, world_low) = mercator::split_world(world);
         Self { world, world_low, color, offset }
@@ -706,11 +716,14 @@ pub struct MapCallback {
     pub draw_radar: bool,
     /// Raised reflectivity-value visualization; never a meteorological altitude.
     pub radar_surface: bool,
+    /// Intensity relief multiplier. Zero keeps the sweep on the ground.
+    pub radar_relief: f32,
     /// `Some` only when the overlay geometry changed (else the last upload is reused).
     pub overlay_upload: Option<OverlayUpload>,
     pub draw_overlay: bool,
     /// Pane-specific alerts. The shared overlay buffer holds the other map layers.
     pub warning_overlay: Option<std::sync::Arc<OverlayUpload>>,
+    pub alert_opacity: f32,
     /// Drop all cached GPU tiles before uploading (basemap style changed).
     pub clear_tiles: bool,
     /// Individual tiles the tile manager evicted; freed before this frame's uploads. Eviction is
@@ -753,16 +766,18 @@ struct RadarVertex {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 struct CameraUniform {
     center: [f32; 2],
     scale: [f32; 2],
     world_per_pixel: f32,
     road_scale: f32,
-    // Use the old alignment padding for the camera residual, retaining the 64-byte WebGL ABI.
     center_low: [f32; 2],
     globe: [f32; 4],
     planar: [f32; 4],
+    radar_height: f32,
+    alert_opacity: f32,
+    _pad: [f32; 2], // WGSL uniform structs round up to the next vec4.
 }
 
 struct TileGpu {
@@ -1751,7 +1766,7 @@ impl RenderResources {
         (tverts, visible)
     }
 
-    fn upload_frame(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, cb: &MapCallback) {
+    fn upload_frame(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, cb: &MapCallback) -> CameraUniform {
         // --- Shared caches ---
         if cb.clear_tiles {
             self.tiles.clear();
@@ -1790,7 +1805,7 @@ impl RenderResources {
         for (layer, up) in &cb.field_uploads {
             let key = (layer.is_pane_field().then_some(cb.pane), *layer);
             let existing = self.fields.remove(&key);
-            let gpu = self.upload_field_layer(device, queue, up, existing);
+            let gpu = self.upload_field_layer(device, queue, *layer, up, existing);
             self.fields.insert(key, gpu);
         }
         // Draw only the requested layers that actually have GPU data. Opacity rides in the grid
@@ -1887,21 +1902,21 @@ impl RenderResources {
                 .filter_map(|(id, tile)| (*id == cb.pane).then_some(*tile))),
         );
         let (center, center_low) = mercator::split_world(cb.camera_center);
-        queue.write_buffer(
-            &pane.camera_buf,
-            0,
-            bytemuck::bytes_of(&CameraUniform {
-                center,
-                scale: cb.camera_scale,
-                world_per_pixel: cb.world_per_pixel,
-                road_scale: crate::basemap_style::road_scale(
-                    -(256.0 * cb.world_per_pixel as f64).log2(),
-                ) as f32,
-                center_low,
-                globe: cb.globe,
-                planar: cb.planar,
-            }),
-        );
+        let camera = CameraUniform {
+            center,
+            scale: cb.camera_scale,
+            world_per_pixel: cb.world_per_pixel,
+            road_scale: crate::basemap_style::road_scale(
+                -(256.0 * cb.world_per_pixel as f64).log2(),
+            ) as f32,
+            center_low,
+            globe: cb.globe,
+            planar: cb.planar,
+            radar_height: radar_surface::max_height(cb.camera_scale[1], cb.radar_relief),
+            alert_opacity: cb.alert_opacity,
+            _pad: [0.; 2],
+        };
+        queue.write_buffer(&pane.camera_buf, 0, bytemuck::bytes_of(&camera));
         if let Some(r) = &cb.radar_upload {
             let [x0, y0] = r.world_min;
             let [x1, y1] = r.world_max;
@@ -1954,6 +1969,7 @@ impl RenderResources {
         pane.frame_draw_radar = cb.draw_radar && pane.radar.is_some();
         pane.frame_draw_overlay = cb.draw_overlay && overlay_present;
         pane.field_draws = field_draws;
+        camera
     }
 
     fn upload_overlay(&mut self, device: &wgpu::Device, o: &OverlayUpload) {
@@ -1986,6 +2002,7 @@ impl RenderResources {
         &self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
+        layer: FieldLayer,
         m: &MrmsUpload,
         existing: Option<MrmsGpu>,
     ) -> MrmsGpu {
@@ -1998,7 +2015,7 @@ impl RenderResources {
         let bounds = [m.world_min, m.world_max];
         let mut gpu = existing.filter(|gpu| gpu._tex.size() == size && gpu._tex.format() == format
             && gpu.world_bounds == bounds)
-            .unwrap_or_else(|| self.build_field_layer(device, size, format, bounds));
+            .unwrap_or_else(|| self.build_field_layer(device, layer, size, format, bounds));
         let data = std::sync::Arc::downgrade(&m.data);
         if !gpu.data.ptr_eq(&data) {
             queue.write_texture(
@@ -2027,13 +2044,16 @@ impl RenderResources {
             gpu.lut_bytes.clone_from(&m.lut);
         }
         let mut uniform = m.uniform;
+        if layer == FieldLayer::SatelliteBlend && !m.rgba {
+            uniform[7] = 2.0;
+        }
         uniform[8..12].copy_from_slice(&geographic_origin(m.uniform[0], m.uniform[1]));
         queue.write_buffer(&gpu.uni, 0, bytemuck::cast_slice(&uniform));
         gpu
     }
 
     fn build_field_layer(
-        &self, device: &wgpu::Device, size: wgpu::Extent3d, format: wgpu::TextureFormat,
+        &self, device: &wgpu::Device, layer: FieldLayer, size: wgpu::Extent3d, format: wgpu::TextureFormat,
         world_bounds: [[f32; 2]; 2],
     ) -> MrmsGpu {
         let texture = |label, size, format| {
@@ -2049,9 +2069,19 @@ impl RenderResources {
             })
         };
         let tex = texture("mrms_tex", size, format);
+        // On a gamma-space canvas these palettes must reach the framebuffer
+        // in the same space as their egui legends. Converting the dark end to
+        // linear without an sRGB target makes warm IR nearly black.
+        let lut_format = if !self.target_format.is_srgb()
+            && matches!(layer, FieldLayer::Cape | FieldLayer::GoesC13 | FieldLayer::SatelliteBlend)
+        {
+            wgpu::TextureFormat::Rgba8Unorm
+        } else {
+            wgpu::TextureFormat::Rgba8UnormSrgb
+        };
         let lut_tex = texture("mrms_lut",
             wgpu::Extent3d { width: 256, height: 1, depth_or_array_layers: 1 },
-            wgpu::TextureFormat::Rgba8UnormSrgb,
+            lut_format,
         );
         let uni = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("mrms_uniform"),
@@ -2143,7 +2173,10 @@ impl RenderResources {
     /// bottom-to-top order, using this pane's camera.
     fn draw_fields(&self, pane: &PaneGpu, pass: &mut wgpu::RenderPass<'_>, below: bool) {
         let cam = &pane.camera_bg;
-        for layer in FieldLayer::draw_order().chain([FieldLayer::CompareHrrr, FieldLayer::CompareMrms]) {
+        for layer in std::iter::once(FieldLayer::SatelliteBlend)
+            .chain(FieldLayer::draw_order())
+            .chain([FieldLayer::CompareHrrr, FieldLayer::CompareMrms])
+        {
             if layer.below_radar() != below || !pane.field_draws.contains(&layer) {
                 continue;
             }
@@ -2274,8 +2307,8 @@ impl RenderResources {
             self.wind.retain(|id, _| *id == visible);
             self.gpu_timers.retain(|id, _| *id == visible);
         }
-        self.upload_frame(device, queue, cb);
-        self.surface_renderer.prepare(device, queue, self.panes.get_mut(&cb.pane).unwrap(), cb);
+        let camera = self.upload_frame(device, queue, cb);
+        self.surface_renderer.prepare(device, queue, self.panes.get_mut(&cb.pane).unwrap(), cb, camera);
         if let std::collections::hash_map::Entry::Vacant(entry) = self.gpu_timers.entry(cb.pane) {
             if let Some(timer) = crate::gpu_metrics::Timer::new(device) { entry.insert(timer); }
         }
@@ -3084,6 +3117,7 @@ mod smoothing_tests {
             center: [x as f32, y as f32], scale: [1000.0, -1000.0],
             world_per_pixel: 0.002, road_scale: 1.0, center_low: [0.0; 2],
             globe: [0.0; 4], planar: [1.0, 0.0, 1.0, 0.0],
+            radar_height: 0.0, alert_opacity: 1.0, _pad: [0.; 2],
         };
         let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None, contents: bytemuck::bytes_of(&camera),

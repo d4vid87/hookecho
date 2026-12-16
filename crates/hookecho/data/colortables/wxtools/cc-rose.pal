@@ -1,0 +1,11 @@
+Product: CC
+Units: %
+Scale: 100
+Step: 5
+
+Color: 40 6 6 6
+Color: 80 9 30 255
+Color: 85 0 135 11
+Color: 90 219 200 0
+Color: 95 216 0 60
+Color: 100 120 0 60

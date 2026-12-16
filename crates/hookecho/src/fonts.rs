@@ -46,7 +46,15 @@ fn decorate(mut fonts: FontDefinitions) -> FontDefinitions {
     prop.insert(0, "Inter".to_owned());
     // `add_to_fonts` does `insert(1, …)`, which panics on a list shorter than that — on the web,
     // before Inter goes in, the list is empty. Ordering the two this way is not cosmetic.
+    #[cfg(not(target_arch = "wasm32"))]
     egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
+    // Regenerate with `uv run scripts/web/subset-icons.py` after adding icons.
+    #[cfg(target_arch = "wasm32")]
+    {
+        let icons = include_bytes!("../data/fonts/Phosphor-subset.ttf");
+        fonts.font_data.insert("phosphor".into(), Arc::new(FontData::from_static(icons)));
+        prop.insert(1, "phosphor".into());
+    }
     // Monospace is empty on the web until the fetched Hack arrives; Inter is a readable stand-in
     // and an empty family is a panic in egui, not a fallback.
     let mono = fonts.families.entry(FontFamily::Monospace).or_default();

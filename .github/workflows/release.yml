@@ -9,9 +9,9 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
-# softprops/action-gh-release needs write access; the default GITHUB_TOKEN is read-only.
+# Only the final publisher can write GitHub releases.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   # A skipped CI completion must not evict an eligible release from the queue.
@@ -34,13 +34,14 @@ jobs:
       )
     name: Require successful CI for this commit
     runs-on: ubuntu-latest
+    timeout-minutes: 65
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 65
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: { node-version: "24" }
       - name: Wait for CI
         env:
@@ -51,15 +52,19 @@ jobs:
     name: Linux AppImage
     # 22.04 sets the glibc floor (2.35); an AppImage built on newer won't run on older distros.
     runs-on: ubuntu-22.04
+    timeout-minutes: 60
     needs: verify
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       # Same build deps as CI; plus FUSE isn't needed (the script uses extract-and-run).
       - name: Install Linux deps
@@ -102,14 +107,18 @@ jobs:
           dpkg -c dist/*.deb
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
+          if-no-files-found: error
+          compression-level: 0
           name: HookEcho-x86_64.AppImage
           path: dist/HookEcho-x86_64.AppImage
 
       - name: Upload .deb artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
+          if-no-files-found: error
+          compression-level: 0
           name: hookecho-deb
           path: dist/rolling/HookEcho-amd64.deb
 
@@ -117,18 +126,22 @@ jobs:
   windows:
     name: Windows zip
     runs-on: windows-latest
+    timeout-minutes: 60
     needs: verify
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Build
-        run: cargo build --release -p hookecho
+        run: cargo build --locked --release -p hookecho
 
       - name: Smoke-test
         shell: bash
@@ -217,14 +230,17 @@ jobs:
 
       - name: Upload the store manifests
         if: startsWith(github.ref, 'refs/tags/')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
+          if-no-files-found: error
           name: store-manifests
           path: packaging/
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
+          if-no-files-found: error
+          compression-level: 0
           name: hookecho-windows-x86_64
           path: |
             dist/hookecho-windows-x86_64.zip
@@ -237,18 +253,22 @@ jobs:
     # Piper's archived arm64 download is mislabeled x86_64; build one internally consistent Intel
     # app (runs under Rosetta on Apple Silicon) rather than shipping a bundle that cannot launch.
     runs-on: macos-15-intel
+    timeout-minutes: 70
     needs: verify
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Build
-        run: cargo build --release -p hookecho
+        run: cargo build --locked --release -p hookecho
 
       # An app bundle by hand rather than cargo-bundle: it is a directory, a plist and an icon,
       # and a build-time dependency to write three files is not a trade worth making.
@@ -260,7 +280,9 @@ jobs:
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
           cp target/release/hookecho "$APP/Contents/MacOS/hookecho"
           packaging/piper/fetch.sh macos-x86_64 "$APP/Contents/Resources/piper"
-          file "$APP/Contents/MacOS/hookecho" "$APP/Contents/Resources/piper/piper" | grep -q 'x86_64'
+          for binary in "$APP/Contents/MacOS/hookecho" "$APP/Contents/Resources/piper/piper"; do
+            lipo "$binary" -verify_arch x86_64
+          done
 
           # Icons at every size the iconset wants, each drawn rather than resampled.
           ICONSET=dist/hookecho.iconset
@@ -306,7 +328,7 @@ jobs:
         run: |
           set -euo pipefail
           codesign --force --deep --sign - dist/HookEcho.app
-          codesign -dv dist/HookEcho.app
+          codesign --verify --deep --strict --verbose dist/HookEcho.app
           ditto -c -k --keepParent dist/HookEcho.app dist/HookEcho-macos.zip
 
       - name: Smoke-test
@@ -327,6 +349,7 @@ jobs:
       # of nothing. continue-on-error until it has been seen green: a red step nobody can debug
       # locally would block every release instead of reporting on one.
       - name: Render smoke
+        timeout-minutes: 5
         continue-on-error: true
         run: |
           set -euo pipefail
@@ -335,8 +358,10 @@ jobs:
           test "$(stat -f%z /tmp/smoke.png)" -ge 5000
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
+          if-no-files-found: error
+          compression-level: 0
           name: HookEcho-macos
           path: dist/HookEcho-macos.zip
 
@@ -344,26 +369,30 @@ jobs:
   android:
     name: Android APK (arm64-v8a)
     runs-on: ubuntu-latest
+    timeout-minutes: 65
     needs: verify
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
 
       - name: Install Rust (+ android target)
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
+          toolchain: stable
           targets: aarch64-linux-android
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: "17"
 
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
       - name: Set up Android NDK
-        uses: nttld/setup-ndk@v1
+        uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1.6.0
         id: ndk
         with:
           ndk-version: r26d
@@ -376,18 +405,22 @@ jobs:
       - name: Build libhookecho.so
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-        run: cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --release --lib -p hookecho
+        run: cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --locked --release --lib -p hookecho
 
       - name: Bundle Amy voice and phonemizer
         run: packaging/piper/fetch-android.sh
 
-      # Stable signature across runs (phones reject updates whose signature changes). Absent
-      # secrets (e.g. forks) fall back to a per-run debug key — still installable, not updatable.
+      # Only forks without a key may build unsigned packages.
       - name: Materialize signing keystore
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
+          if [ -z "$KS_B64" ] && [ "$GITHUB_REPOSITORY" = d4vid87/hookecho ]; then
+            echo "::error::Missing Android release keystore."
+            exit 1
+          fi
           if [ -n "$KS_B64" ]; then
+            umask 077
             echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/hookecho.p12"
             echo "HOOKECHO_KEYSTORE=$RUNNER_TEMP/hookecho.p12" >> "$GITHUB_ENV"
           fi
@@ -397,25 +430,37 @@ jobs:
         working-directory: android
         env:
           HOOKECHO_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-        run: ./gradlew assembleRelease bundleRelease --no-daemon
+        run: |
+          if [ -n "${HOOKECHO_KEYSTORE:-}" ] && [ -z "$HOOKECHO_KEYSTORE_PASS" ]; then
+            echo "::error::Missing Android keystore password."
+            exit 1
+          fi
+          ./gradlew assembleRelease bundleRelease --no-daemon
+      - name: Remove temporary signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/hookecho.p12"
 
       - name: Rename APK
         run: |
           # Without the keystore secrets (forks) AGP emits app-release-unsigned.apk instead.
           apk=android/app/build/outputs/apk/release/app-release.apk
-          [ -f "$apk" ] || apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if [ -z "${HOOKECHO_KEYSTORE:-}" ]; then apk=android/app/build/outputs/apk/release/app-release-unsigned.apk; fi
           cp "$apk" HookEcho-arm64-v8a.apk
           cp android/app/build/outputs/bundle/release/app-release.aab HookEcho-arm64-v8a.aab
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
+          if-no-files-found: error
+          compression-level: 0
           name: HookEcho-arm64-v8a.apk
           path: HookEcho-arm64-v8a.apk
 
       - name: Upload AAB artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
+          if-no-files-found: error
+          compression-level: 0
           name: HookEcho-arm64-v8a.aab
           path: HookEcho-arm64-v8a.aab
 
@@ -425,14 +470,16 @@ jobs:
     needs: verify
     name: Container image (ghcr.io)
     runs-on: ubuntu-latest
+    timeout-minutes: 65
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
 
       - name: Log in to ghcr.io
-        uses: docker/login-action@v3
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -443,7 +490,7 @@ jobs:
       - name: Build
         id: build
         run: |
-          image="ghcr.io/$(echo '${{ github.repository }}' | tr 'A-Z' 'a-z')"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           if [[ "$GITHUB_REF" == refs/heads/main && "$version" == *-* ]]; then
             echo "Main releases require a stable package version." >&2
@@ -484,13 +531,17 @@ jobs:
 
   publish:
     name: Publish complete release
+    permissions:
+      contents: write
     needs: [verify, appimage, windows, macos, android, docker]
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: { node-version: "24" }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           path: dist/artifacts
       - name: Publish tested packages together

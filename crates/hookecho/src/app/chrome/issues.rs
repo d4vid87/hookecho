@@ -130,16 +130,7 @@ impl HookEchoApp {
         self.mobile_occlusion.push(response.response.rect);
         if let Some(idx) = retry {
             self.active = idx;
-            let view = &mut self.views[idx];
-            view.head_request.cancel();
-            view.frame_request.cancel();
-            view.list_request.cancel();
-            view.timeline.listing = false;
-            view.last_list_failure = None;
-            view.loading = false;
-            view.last_poll = None;
-            self.trigger_reload(ctx);
-            ctx.request_repaint();
+            self.retry_radar(ctx);
         }
         if let Some(idx) = choose_site {
             self.active = idx;

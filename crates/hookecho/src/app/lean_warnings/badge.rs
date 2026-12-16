@@ -17,7 +17,7 @@ struct Warning {
     parts: Vec<Bounds>,
 }
 
-// Match the directory's ID, saved-point and map rules. A pan only needs
+// Match the directory's ID, saved-radius and map rules. A pan only needs
 // rectangle comparisons, even for warnings spanning many county polygons.
 impl Index {
     fn new(features: &[GeoFeature], markers: &[Marker], marker_key: u64) -> Self {
@@ -26,7 +26,7 @@ impl Index {
             let Some(alert) = &feature.alert else {
                 continue;
             };
-            let Some(bounds @ (w, s, e, n)) = feature.bbox() else {
+            let Some(bounds) = feature.bbox() else {
                 continue;
             };
             let warning = by_id.entry(&alert.id).or_insert_with(|| Warning {
@@ -35,13 +35,9 @@ impl Index {
                 parts: Vec::new(),
             });
             warning.parts.push(bounds);
-            warning.at_place = warning.at_place
-                || markers.iter().any(|m| {
-                    m.lat >= s
-                        && m.lat <= n
-                        && overlay::longitude_ranges_overlap(w, e, m.lon, m.lon)
-                        && feature.contains(m.lon, m.lat)
-                });
+            warning.at_place = warning.at_place || markers.iter().any(|m| {
+                crate::app::warning_tones::warning_in_bounds(feature, bounds, m)
+            });
         }
         Self {
             marker_key,
@@ -106,7 +102,49 @@ impl HookEchoApp {
         compact: bool,
     ) -> egui::Response {
         let count = self.lean_warning_count();
+        let narrow = self.analysis_grid() && ui.max_rect().width() < 310.;
         if count == 0 {
+            if self.archive_warning_frame() == DisplayedOverlayFrame::Live {
+                let feed = self.request_health(RequestLane::Feed("Weather alerts"));
+                let pending = feed.fetching && (feed.last_success.is_none() || feed.last_update_failed());
+                let limited = feed.last_success.is_some() && !self.alert_coverage.nws_zones;
+                let status = if pending {
+                    Some(("Loading…", "Checking for warnings, watches and advisories"))
+                } else if feed.last_update_failed() {
+                    Some(("Delayed", "Alert update failed. Retrying automatically."))
+                } else if limited {
+                    Some(("Partial", "Some alert boundaries are unavailable. Retrying automatically."))
+                } else {
+                    None
+                };
+                if let Some((status, hint)) = status {
+                    let color = if pending { Color32::from_rgb(158, 207, 255) } else { Color32::from_rgb(255, 200, 122) };
+                    let label = egui::RichText::new(format!("Warnings\n{status}")).size(12.).color(color);
+                    return ui.add_sized([if narrow { 80. } else { 88. }, 44.], egui::Button::new(label))
+                        .named_hint("Open weather alerts", hint);
+                }
+            }
+            if self.analysis_grid() {
+                let ink = Color32::from_rgb(223, 235, 250);
+                let label = egui::RichText::new("Warnings")
+                    .size(if compact { 12. } else { 14. })
+                    .color(ink);
+                let (width, button) = if narrow {
+                    (80., egui::Button::new(label))
+                } else {
+                    let icon = egui::RichText::new(ph::BELL).size(17.).color(ink);
+                    (
+                        if compact { 88. } else { 108. },
+                        egui::Button::new((icon, label)),
+                    )
+                };
+                return ui
+                    .add_sized(
+                        [width, 44.],
+                        button.frame_when_inactive(false).corner_radius(9),
+                    )
+                    .named("Open weather alerts");
+            }
             return ui
                 .add(egui::Button::new((ph::BELL, "Warnings")).min_size(vec2(88.0, 44.0)))
                 .named("Open weather alerts");
@@ -117,7 +155,16 @@ impl HookEchoApp {
             .fill(fill)
             .stroke(egui::Stroke::new(1.0, coral))
             .corner_radius(8)
-            .min_size(vec2(if compact { 88.0 } else { 136.0 }, 44.0));
+            .min_size(vec2(
+                if narrow {
+                    80.
+                } else if compact {
+                    88.
+                } else {
+                    136.
+                },
+                44.,
+            ));
         let response = ui.add(button).named("Open weather alerts");
         let label = if count == 1 {
             "1 active warning".into()
@@ -204,7 +251,8 @@ mod tests {
             "id":"home", "name":"Home", "lon":6.5, "lat":0.5, "home":true,
         }))
         .unwrap();
-        let index = Index::new(&features, &[home], 0);
+        let mut markers = [home];
+        let index = Index::new(&features, &markers, 0);
         assert_eq!(index.count((-1., -1., 8., 2.), now), 2);
         assert_eq!(index.count((0., 0., 0.5, 0.5), now), 2);
         assert_eq!(index.count((10., 0., 11., 1.), now), 1);
@@ -212,5 +260,15 @@ mod tests {
             Index::new(&features, &[], 0).count((10., 0., 11., 1.), now),
             0
         );
+
+        // A saved place seven miles from the second part counts even off screen.
+        markers[0].lon = 7.1;
+        markers[0].alert_radius_mi = 10.;
+        let key = local_alerts::marker_key(&markers);
+        assert_eq!(Index::new(&features, &markers, key).count((10., 0., 11., 1.), now), 1);
+        markers[0].alert_radius_mi = 5.;
+        let smaller = local_alerts::marker_key(&markers);
+        assert_ne!(key, smaller);
+        assert_eq!(Index::new(&features, &markers, smaller).count((10., 0., 11., 1.), now), 0);
     }
 }

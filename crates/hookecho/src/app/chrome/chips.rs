@@ -163,8 +163,14 @@ impl HookEchoApp {
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
         let accent = crate::theme::accent(self.settings.theme);
         let mut dismiss = None;
+        // On short landscape screens even a single dismissible message
+        // could intercept taps on the rightmost toolbar buttons.
+        let mut bounds = self.chrome_rect;
+        if let Some(bottom) = crate::ui::drawer::footer_limit(ctx) {
+            bounds.max.y = bottom.clamp(bounds.top(), bounds.bottom());
+        }
         egui::Area::new(egui::Id::new("toasts"))
-            .constrain_to(self.chrome_rect)
+            .constrain_to(bounds)
             .anchor(
                 egui::Align2::RIGHT_TOP,
                 egui::vec2(

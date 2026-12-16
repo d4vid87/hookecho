@@ -9,8 +9,9 @@
 //! bottom of this file.
 
 use crate::settings::AlertSound;
+#[cfg(not(target_arch = "wasm32"))]
 const STORM_CHIME_MP3: &[u8] = include_bytes!("../assets/severe-warning-chime.mp3");
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", test))]
 const STORM_CHIME_MS: u32 = 2136;
 #[cfg(not(target_arch = "wasm32"))]
 use rodio::source::{SineWave, Source};
@@ -20,6 +21,23 @@ use rodio::Sink;
 use std::io::BufReader;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
+
+const TONE_RATE: u32 = 16_000;
+const EAS_MS: u32 = 8_000;
+
+/// Local attention sound only. Both players use the approved preview's equal
+/// 853/960 Hz mix, -12 dBFS peak and 8 ms raised-cosine fades.
+fn attention_signal() -> impl Iterator<Item = i16> {
+    let len = TONE_RATE * EAS_MS / 1000;
+    let fade = TONE_RATE * 8 / 1000;
+    (0..len).map(move |i| {
+        let edge = i.min(len - 1 - i).min(fade);
+        let envelope = 0.5 - 0.5 * (std::f64::consts::PI * edge as f64 / fade as f64).cos();
+        let phase = std::f64::consts::TAU * i as f64 / TONE_RATE as f64;
+        let mix = ((853.0 * phase).sin() + (960.0 * phase).sin()) * 0.5;
+        (mix * envelope * 0.251_188_643 * i16::MAX as f64).round() as i16
+    })
+}
 
 #[cfg(not(target_arch = "wasm32"))]
 static TONE_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -198,18 +216,11 @@ fn append_builtin(sink: &Sink, sound: &AlertSound) {
                 sink.append(tone(950.0, 90).amplify(0.0));
             }
         }
-        // The EAS/NWS Attention Signal: 853 Hz and 960 Hz sounded together. Eight seconds is the
-        // broadcast length; two is plenty on a desktop, and unmistakable. Amplitudes are halved
-        // so summing the pair doesn't clip.
-        AlertSound::Eas => {
-            let a = SineWave::new(853.0).amplify(0.5);
-            let b = SineWave::new(960.0).amplify(0.5);
-            sink.append(
-                a.mix(b)
-                    .take_duration(Duration::from_millis(2000))
-                    .fade_in(Duration::from_millis(30)),
-            );
-        }
+        AlertSound::Eas => sink.append(rodio::buffer::SamplesBuffer::new(
+            1,
+            TONE_RATE,
+            attention_signal().collect::<Vec<_>>(),
+        )),
         // Four rapid low ticks.
         AlertSound::Pulse => {
             for _ in 0..4 {
@@ -224,15 +235,25 @@ fn append_builtin(sink: &Sink, sound: &AlertSound) {
 // Web
 // ---------------------------------------------------------------------------------------------
 
-/// Sample rate of the generated WAVs. 16 kHz is plenty for tones under ~1.1 kHz and keeps the
-/// longest cue (the two-second EAS signal) at ~32 KB before base64.
-#[cfg(any(target_arch = "wasm32", test))]
-const WEB_RATE: u32 = 16_000;
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    // Independent cues can overlap. Keep handles so mute can interrupt all of them.
+    static WEB_TONES: std::cell::RefCell<Vec<web_sys::HtmlAudioElement>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn stop_tones() {
+    WEB_TONES.with_borrow_mut(|tones| {
+        for el in tones.drain(..) {
+            let _ = el.pause();
+        }
+    });
+}
 
 /// Play an alert sound once at `volume` (0.0..=1.0) through a throwaway `<audio>` element.
 ///
-/// Built-in tones are synthesized to 8-bit WAV; the severe chime uses the bundled MP3. Both
-/// are handed over as `data:` URLs. `Custom` has no meaning here — there is no filesystem
+/// Synthesized tones use WAV data URLs. The deep chime is a hashed offline shell asset.
+/// `Custom` has no meaning here — there is no filesystem
 /// to read a user's file from — so it falls back to the chime, exactly as a failed open does
 /// natively.
 ///
@@ -242,20 +263,25 @@ const WEB_RATE: u32 = 16_000;
 #[cfg(target_arch = "wasm32")]
 pub fn play(sound: &AlertSound, volume: f32) {
     use base64::Engine as _;
-    let (mime, bytes) = if matches!(sound, AlertSound::StormChime) {
-        ("audio/mpeg", STORM_CHIME_MP3.to_vec())
-    } else {
-        ("audio/wav", wav(segments(sound)))
+    let synthesized = |cue: &AlertSound| {
+        format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(wav(cue)))
     };
-    let src = format!(
-        "data:{mime};base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    );
+    let src = match sound {
+        AlertSound::StormChime => js_sys::Reflect::get(&js_sys::global(), &"__stormChimeUrl".into())
+            .ok()
+            .and_then(|url| url.as_string())
+            .unwrap_or_else(|| synthesized(&AlertSound::Chime)),
+        _ => synthesized(sound),
+    };
     match web_sys::HtmlAudioElement::new_with_src(&src) {
         Ok(el) => {
             el.set_volume(volume.clamp(0.0, 1.0) as f64);
             // The promise is dropped: a rejection (autoplay blocked) is not worth a task to log.
             let _ = el.play();
+            WEB_TONES.with_borrow_mut(|tones| {
+                tones.retain(|tone| !tone.paused());
+                tones.push(el);
+            });
         }
         Err(e) => log::warn!("alert sound element failed: {e:?}"),
     }
@@ -265,64 +291,67 @@ pub fn play(sound: &AlertSound, volume: f32) {
 ///
 /// The browser gives no completion callback worth having on a throwaway `<audio>` element, so the
 /// web build waits out the tone by the clock before it starts speaking.
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", test))]
 pub fn duration_ms(sound: &AlertSound) -> u32 {
-    if matches!(sound, AlertSound::StormChime) {
-        STORM_CHIME_MS
-    } else {
-        segments(sound).iter().map(|(_, ms)| *ms as u32).sum()
+    match sound {
+        AlertSound::StormChime => STORM_CHIME_MS,
+        AlertSound::Eas => EAS_MS,
+        _ => segments(sound).iter().map(|(_, ms)| *ms as u32).sum(),
     }
 }
 
-/// The built-in cues as `(hz, ms)` runs, `0.0` meaning silence. Mirrors `append_builtin`'s
-/// shapes without its fades, and flattens the EAS two-tone mix to its lower note.
+/// The single-frequency cues as `(hz, ms)` runs, `0.0` meaning silence.
 #[cfg(any(target_arch = "wasm32", test))]
 fn segments(sound: &AlertSound) -> Vec<(f32, u64)> {
     match sound {
         AlertSound::Chime | AlertSound::Custom(_) => vec![(880.0, 280), (660.0, 320)],
-        AlertSound::StormChime => vec![], // Played from the bundled MP3, never synthesized.
+        AlertSound::StormChime | AlertSound::Eas => vec![], // Separate audio sources.
         AlertSound::Ding => vec![(1047.0, 220)],
         AlertSound::Siren => [(600.0, 200), (900.0, 200)].repeat(2),
         AlertSound::Alarm => [(950.0, 160), (0.0, 90)].repeat(3),
-        AlertSound::Eas => vec![(853.0, 2000)],
         AlertSound::Pulse => [(440.0, 70), (0.0, 50)].repeat(4),
     }
 }
 
-/// Render `segs` to a mono 8-bit PCM WAV. Each run is amplitude-ramped over its first and last
-/// ~5 ms so the joins don't click.
+/// Render a mono PCM WAV. Keep 16-bit precision for the quieter dual tone.
 #[cfg(any(target_arch = "wasm32", test))]
-fn wav(segs: Vec<(f32, u64)>) -> Vec<u8> {
-    let mut pcm: Vec<u8> = Vec::new();
-    for (hz, ms) in segs {
-        let n = (WEB_RATE as u64 * ms / 1000) as usize;
-        let ramp = (WEB_RATE as usize / 200).max(1); // ~5 ms
-        for i in 0..n {
-            let env = (i.min(n - i - 1) as f32 / ramp as f32).min(1.0);
-            let t = i as f32 / WEB_RATE as f32;
-            let s = if hz > 0.0 {
-                (t * hz * std::f32::consts::TAU).sin() * env
-            } else {
-                0.0
-            };
-            pcm.push((128.0 + s * 120.0) as u8);
-        }
-    }
-    let mut out = Vec::with_capacity(44 + pcm.len());
-    let data_len = pcm.len() as u32;
+fn wav(sound: &AlertSound) -> Vec<u8> {
+    let width: u16 = if matches!(sound, AlertSound::Eas) { 2 } else { 1 };
+    let byte_rate = TONE_RATE * u32::from(width);
+    let data_len = byte_rate * duration_ms(sound) / 1000;
+    let mut out = Vec::with_capacity(44 + data_len as usize);
     out.extend_from_slice(b"RIFF");
     out.extend_from_slice(&(36 + data_len).to_le_bytes());
     out.extend_from_slice(b"WAVEfmt ");
     out.extend_from_slice(&16u32.to_le_bytes()); // PCM fmt chunk size
     out.extend_from_slice(&1u16.to_le_bytes()); // PCM
     out.extend_from_slice(&1u16.to_le_bytes()); // mono
-    out.extend_from_slice(&WEB_RATE.to_le_bytes());
-    out.extend_from_slice(&WEB_RATE.to_le_bytes()); // byte rate = rate * 1 ch * 1 byte
-    out.extend_from_slice(&1u16.to_le_bytes()); // block align
-    out.extend_from_slice(&8u16.to_le_bytes()); // bits per sample
+    out.extend_from_slice(&TONE_RATE.to_le_bytes());
+    out.extend_from_slice(&byte_rate.to_le_bytes());
+    out.extend_from_slice(&width.to_le_bytes()); // block align
+    out.extend_from_slice(&(8 * width).to_le_bytes()); // bits per sample
     out.extend_from_slice(b"data");
     out.extend_from_slice(&data_len.to_le_bytes());
-    out.extend_from_slice(&pcm);
+    if matches!(sound, AlertSound::Eas) {
+        for sample in attention_signal() {
+            out.extend_from_slice(&sample.to_le_bytes());
+        }
+        return out;
+    }
+    for (hz, ms) in segments(sound) {
+        let n = (TONE_RATE as u64 * ms / 1000) as usize;
+        let ramp = (TONE_RATE as usize / 200).max(1); // ~5 ms
+        for i in 0..n {
+            let env = (i.min(n - i - 1) as f32 / ramp as f32).min(1.0);
+            let t = i as f32 / TONE_RATE as f32;
+            let s = if hz > 0.0 {
+                (t * hz * std::f32::consts::TAU).sin() * env
+            } else {
+                0.0
+            };
+            out.push((128.0 + s * 120.0) as u8);
+        }
+    }
     out
 }
 
@@ -336,9 +365,39 @@ mod tests {
     }
 
     #[test]
+    fn attention_signal_matches_on_native_and_web_without_playback() {
+        let bytes = wav(&AlertSound::Eas);
+        let decoded = rodio::Decoder::new(std::io::Cursor::new(bytes)).unwrap();
+        let rate = decoded.sample_rate() as usize;
+        assert_eq!(decoded.channels(), 1);
+        let pcm: Vec<_> = decoded.convert_samples::<f32>().collect();
+        assert_eq!(pcm.len(), 8 * rate);
+        assert_eq!(duration_ms(&AlertSound::Eas), 8000);
+        assert_eq!(pcm.first(), Some(&0.0));
+        assert_eq!(pcm.last(), Some(&0.0));
+        assert!(pcm.iter().all(|s| s.abs() < 0.252));
+
+        // Both frequencies must be present together throughout the tone.
+        for window in pcm.chunks_exact(rate) {
+            for hz in [853.0, 960.0] {
+                let step = std::f64::consts::TAU * hz / rate as f64;
+                let projection: f64 = window
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &s)| s as f64 * (i as f64 * step).sin())
+                    .sum();
+                assert!((0.124..0.127).contains(&(2.0 * projection / rate as f64)));
+            }
+        }
+        let (sink, output) = Sink::new_idle();
+        append_builtin(&sink, &AlertSound::Eas);
+        assert!(output.take(pcm.len()).eq(pcm));
+    }
+
+    #[test]
     fn wav_header_and_length_match_the_tone() {
         // 220 ms at 16 kHz mono 8-bit = 3520 sample bytes after a 44-byte header.
-        let bytes = wav(segments(&AlertSound::Ding));
+        let bytes = wav(&AlertSound::Ding);
         assert_eq!(&bytes[..4], b"RIFF");
         assert_eq!(&bytes[8..16], b"WAVEfmt ");
         assert_eq!(&bytes[36..40], b"data");

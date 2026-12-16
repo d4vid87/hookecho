@@ -79,12 +79,23 @@ impl AlertProvenance {
     }
 }
 
+/// CAP times retain their separate meanings even when the bulletin expires before the hazard ends.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct AlertTiming {
+    pub onset: Option<chrono::DateTime<chrono::Utc>>,
+    pub ends: Option<chrono::DateTime<chrono::Utc>>,
+    pub expires: Option<chrono::DateTime<chrono::Utc>>,
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AlertInfo {
     /// Stable alert id — used to dedupe the one-GeoFeature-per-MultiPolygon-part case.
     pub id: String,
     pub event: String,
     pub headline: String,
+    /// NWS subject for a Special Weather Statement, separate from its CAP issuance line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub statement_headline: Option<String>,
     pub area: String,
     pub description: String,
     pub instruction: String,
@@ -94,6 +105,9 @@ pub struct AlertInfo {
     /// Bulletin issuance time, when supplied by the provider.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent_at: Option<chrono::DateTime<chrono::Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timing: Option<AlertTiming>,
+    /// Effective cutoff for active alerts. For NWS this is the earlier of CAP expires and ends.
     pub expires: Option<chrono::DateTime<chrono::Utc>>,
     pub max_hail_in: Option<f32>,
     /// Raw wind string as issued, e.g. "60 MPH".
@@ -605,6 +619,7 @@ mod dedupe_tests {
             instruction: String::new(),
             provenance: None,
             sent_at: None,
+            timing: None,
             expires: None,
             max_hail_in: None,
             max_wind: None,
@@ -613,6 +628,7 @@ mod dedupe_tests {
             source: None,
             motion: None,
             references: Vec::new(),
+            statement_headline: None,
             county_codes: Vec::new(), nws_inline: false,
             vtec: Some(vtec.into()),
         }

@@ -219,6 +219,19 @@ pub fn decode_archive2(bytes: Vec<u8>) -> Result<Vec<u8>, wasm_bindgen::JsValue>
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
+pub fn inflate_radar_record(bytes: &[u8]) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+    wxdata::worker_records::inflate(bytes).map_err(|e| e.to_string().into())
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn finish_radar_records(prefix: Vec<u8>, bodies: js_sys::Array, live: bool) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+    let records = bodies.iter().map(|buffer| js_sys::Uint8Array::new(&buffer).to_vec()).collect();
+    wxdata::worker_records::finish(prefix, records, live).map_err(|e| e.to_string().into())
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
 pub fn prepare_import_document(bytes: Vec<u8>) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
     imports::worker_prepare(&bytes).map_err(Into::into)
 }
@@ -264,6 +277,12 @@ pub fn decode_mrms(payload: Vec<u8>) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn sample_mrms_precip_rate(payload: Vec<u8>) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
     wxdata::mrms::sample_precip_rate_worker(payload).map_err(|e| e.to_string().into())
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn sample_model_point(payload: Vec<u8>) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+    wxdata::model_point::worker(payload).map_err(|e| e.to_string().into())
 }
 
 #[cfg(target_arch = "wasm32")]

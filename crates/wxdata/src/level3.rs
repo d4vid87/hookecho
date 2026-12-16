@@ -18,6 +18,8 @@ use crate::field::{
     QualitySummary, SamplingPolicy, ValueKind,
 };
 use nexrad_level3::{decode, Level3Product};
+mod storms;
+pub use storms::{fetch_storm_scans, StormScan};
 
 pub static VIL_DESCRIPTOR: FieldDescriptor = FieldDescriptor {
     id: FieldId("radar.level3.vil"),
@@ -177,6 +179,9 @@ pub struct Cell {
     pub max_dbz: Option<f32>,
     pub max_dbz_hgt_kft: Option<f32>,
     pub top_kft: Option<f32>,
+    /// Enhanced echo top at the centroid in kft MSL, and the product's lower-bound flag.
+    /// This is distinct from the cell-structure top reported by product 62.
+    pub echo_top: Option<(f32, bool)>,
     pub base_kft: Option<f32>,
     /// The cell base is below the lowest tilt (`<` marker in the structure table).
     pub base_below: bool,
@@ -185,6 +190,7 @@ pub struct Cell {
     pub poh: Option<i32>,
     pub posh: Option<i32>,
     pub hail_in: Option<f32>,
+    pub hail_below: bool,
     // Features.
     pub tvs: Option<String>,
     pub meso: Option<String>,
@@ -213,12 +219,14 @@ impl Cell {
             max_dbz: None,
             max_dbz_hgt_kft: None,
             top_kft: None,
+            echo_top: None,
             base_kft: None,
             base_below: false,
             vil: None,
             poh: None,
             posh: None,
             hail_in: None,
+            hail_below: false,
             tvs: None,
             meso: None,
             fcst_err_nm: None,
@@ -270,7 +278,8 @@ impl Cell {
             ));
         }
         if let Some(h) = self.hail_in {
-            s.push_str(&format!("Max hail size: {h:.2} in\n"));
+            let bound = if self.hail_below { "<" } else { "" };
+            s.push_str(&format!("Max hail size: {bound}{h:.2} in\n"));
         }
         if let Some(t) = &self.tvs {
             s.push_str(&format!("TVS: {t}\n"));
@@ -304,8 +313,6 @@ const MERGE_KM: f64 = 10.0;
 /// them into one clickable marker per storm. Failed products are skipped (their fields stay `None`).
 pub async fn fetch_cells(http: &reqwest::Client, site: &str) -> Vec<Cell> {
     let s3 = l3_site(site);
-    let mut storms: Vec<Cell> = Vec::new();
-    let mut by_id: HashMap<String, usize> = HashMap::new();
 
     // All four products are independent S3 round trips; serially they were the bulk of the wait
     // after a site switch.
@@ -316,16 +323,45 @@ pub async fn fetch_cells(http: &reqwest::Client, site: &str) -> Vec<Cell> {
         fetch_latest(http, &s3, "NMD"),
     );
 
-    if let Some((p, time)) = nst {
+    let storms = nst.map_or_else(Vec::new, |(p, _)| {
+        tracking_cells(&p, ss_txt.as_ref(), hi_txt.as_ref(), None)
+    });
+    let mut meso = Vec::new();
+    if let Some((p, _)) = nmd {
         let (lat0, lon0) = (p.lat as f64, p.lon as f64);
-        let table = p.tabular.clone().unwrap_or_default();
-        let graphic = p.graphic.clone().unwrap_or_default();
-        let fcst = parse_position_forecast(&table);
-        let dbz = parse_graphic_attrs(&graphic);
+        for m in &p.meso {
+            let (lon, lat) = offset_lonlat(lon0, lat0, m.x_km, m.y_km);
+            meso.push(MesoFeat {
+                lon,
+                lat,
+                kind: m.kind.clone(),
+            });
+        }
+    }
+    merge_meso(storms, meso)
+}
+
+fn tracking_cells(
+    p: &Level3Product,
+    ss: Option<&Level3Product>,
+    hi: Option<&Level3Product>,
+    eet: Option<&Level3Product>,
+) -> Vec<Cell> {
+    let mut storms: Vec<Cell> = Vec::new();
+    let mut by_id: HashMap<String, usize> = HashMap::new();
+    let Some(time) = storms::volume_time(p) else { return storms };
+    let same = |other: &Level3Product, code| other.code == code
+        && other.lat == p.lat && other.lon == p.lon && storms::volume_time(other) == Some(time);
+    let eet = eet.filter(|e| same(e, 135));
+    {
+        let (lat0, lon0) = (p.lat as f64, p.lon as f64);
+        let fcst = parse_position_forecast(p.tabular.as_deref().unwrap_or_default());
+        let dbz = parse_graphic_attrs(p.graphic.as_deref().unwrap_or_default());
         for c in &p.cells {
             let (lon, lat) = offset_lonlat(lon0, lat0, c.x_km, c.y_km);
             let mut cell = Cell::new(CellKind::Storm, lon, lat, c.id.clone(), c.id.clone());
-            cell.time = time;
+            cell.time = Some(time);
+            cell.echo_top = eet.and_then(|e| storms::echo_top(e, c.x_km, c.y_km));
             if let Some(pf) = fcst.get(&c.id) {
                 cell.az_deg = Some(pf.az);
                 cell.range_nm = Some(pf.range);
@@ -353,23 +389,24 @@ pub async fn fetch_cells(http: &reqwest::Client, site: &str) -> Vec<Cell> {
             by_id.insert(c.id.clone(), storms.len());
             storms.push(cell);
         }
-        // Attach past-track polylines (packet 23) to the nearest cell by their current endpoint.
+        // Packet 23 starts at the current centroid, on the same quarter-km
+        // grid as packet 15. Reject ambiguous matches rather than borrowing
+        // another storm's path, and store history in chronological order.
         for poly in &p.past_tracks {
-            let ll: Vec<(f64, f64)> = poly
+            let Some(&centroid) = poly.first() else { continue };
+            let mut matches = p.cells.iter().enumerate().filter(|(_, c)| (c.x_km, c.y_km) == centroid);
+            let Some((index, _)) = matches.next() else { continue };
+            if matches.next().is_some() { continue; }
+            storms[index].past_track = poly
                 .iter()
+                .rev()
                 .map(|&(x, y)| offset_lonlat(lon0, lat0, x, y))
                 .collect();
-            let Some(&(elon, elat)) = ll.last() else {
-                continue;
-            };
-            if let Some(i) = nearest_storm(&storms, elon, elat) {
-                storms[i].past_track = ll;
-            }
         }
     }
 
-    if let Some(p) = ss_txt {
-        for (id, ss) in parse_storm_structure(&p.raw_text.unwrap_or_default()) {
+    if let Some(p) = ss.filter(|s| same(s, 62)) {
+        for (id, ss) in parse_storm_structure(p.raw_text.as_deref().unwrap_or_default()) {
             if let Some(&i) = by_id.get(&id) {
                 storms[i].base_kft = ss.base;
                 storms[i].base_below = ss.base_below;
@@ -382,29 +419,18 @@ pub async fn fetch_cells(http: &reqwest::Client, site: &str) -> Vec<Cell> {
         }
     }
 
-    if let Some(p) = hi_txt {
-        for (id, h) in parse_hail(&p.raw_text.unwrap_or_default()) {
+    if let Some(p) = hi.filter(|h| same(h, 59)) {
+        for (id, h) in parse_hail(p.raw_text.as_deref().unwrap_or_default()) {
             if let Some(&i) = by_id.get(&id) {
                 storms[i].poh = h.poh;
                 storms[i].posh = h.posh;
                 storms[i].hail_in = h.hail_in;
+                storms[i].hail_below = h.below;
             }
         }
     }
 
-    let mut meso = Vec::new();
-    if let Some((p, _)) = nmd {
-        let (lat0, lon0) = (p.lat as f64, p.lon as f64);
-        for m in &p.meso {
-            let (lon, lat) = offset_lonlat(lon0, lat0, m.x_km, m.y_km);
-            meso.push(MesoFeat {
-                lon,
-                lat,
-                kind: m.kind.clone(),
-            });
-        }
-    }
-    merge_meso(storms, meso)
+    storms
 }
 
 /// Great-circle-ish distance in km between two lon/lat points (flat-earth, fine at radar range).
@@ -684,6 +710,7 @@ struct HailAttr {
     posh: Option<i32>,
     poh: Option<i32>,
     hail_in: Option<f32>,
+    below: bool,
 }
 
 /// Parse the `HAIL` table: per-cell POSH (severe %), POH (%), max expected size (in). Rows read
@@ -700,12 +727,14 @@ fn parse_hail(tabular: &str) -> HashMap<String, HailAttr> {
         }
         let posh = toks[2].parse::<i32>().ok();
         let poh = toks[3].parse::<i32>().ok();
-        let hail_in = toks[4].trim_start_matches('<').parse::<f32>().ok();
+        let below = toks[4].starts_with('<');
+        let size = if toks[4] == "<" { toks.get(5).copied().unwrap_or("") } else { toks[4] };
+        let hail_in = size.trim_start_matches('<').parse::<f32>().ok().filter(|v| v.is_finite() && *v >= 0.);
         // Skip rows with nothing parsable (e.g. all-UNKNOWN).
         if posh.is_none() && poh.is_none() && hail_in.is_none() {
             continue;
         }
-        out.insert(toks[1].to_string(), HailAttr { posh, poh, hail_in });
+        out.insert(toks[1].to_string(), HailAttr { posh, poh, hail_in, below });
     }
     out
 }

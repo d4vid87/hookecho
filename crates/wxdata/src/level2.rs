@@ -195,6 +195,7 @@ pub struct BinnedSweep {
     pub moment: Moment,
     pub az_bins: usize,
     pub gate_count: usize,
+    #[cfg_attr(target_arch = "wasm32", serde(with = "crate::worker_array"))]
     pub data: Vec<u8>,
     /// Optional display encoding from native physical values: 0 missing, 1 folded.
     pub data16: Option<Vec<u16>>,
@@ -833,7 +834,7 @@ pub async fn scan_from_volume_bytes(name: &str, bytes: Vec<u8>) -> anyhow::Resul
     #[cfg(not(target_arch = "wasm32"))]
     let scan = decode_file_native(file, None, name.to_owned()).await?;
     #[cfg(target_arch = "wasm32")]
-    let scan = match crate::wasm_worker::decode_volume(file.data().to_vec(), name).await {
+    let scan = match crate::wasm_worker::decode_volume(file.data(), name).await {
         Ok(wire) => scan_from_wire(&wire)?,
         Err(crate::wasm_worker::Error::Unavailable) => decode_file(&file)?,
         Err(e) => anyhow::bail!("{e}"),
@@ -890,7 +891,7 @@ async fn load_scan(
     // first. ponytail: no worker (old browser, `file://`, a worker that already trapped) means
     // inline decode, jank and all — a frozen map still beats no radar.
     #[cfg(target_arch = "wasm32")]
-    let scan = match crate::wasm_worker::decode_volume(file.data().to_vec(), name).await {
+    let scan = match crate::wasm_worker::decode_volume(file.data(), name).await {
         Ok(wire) => scan_from_wire(&wire)?,
         Err(crate::wasm_worker::Error::Unavailable) => decode_file(&file)?,
         Err(e) => anyhow::bail!("{e}"),
@@ -979,6 +980,49 @@ pub fn cut_chronology(scan: &Scan) -> Vec<CutTime> {
     cuts
 }
 
+/// The Doppler half of a split cut can also contain REF, but its shorter unambiguous
+/// range can leave folded bands through valid echoes. Only suppress that duplicate
+/// when the corresponding surveillance cut is actually available in this scan.
+fn duplicate_split_ref(scan: &Scan, moment: Moment, number: u8, angle: f32, end_ms: i64) -> bool {
+    use nexrad_model::data::WaveformType::{CDW, CDWO, CS};
+
+    if moment != Moment::Reflectivity || number < 2 {
+        return false;
+    }
+    let cuts = scan.coverage_pattern().elevation_cuts();
+    let index = usize::from(number) - 1;
+    let Some(cut) = cuts.get(index) else {
+        return false;
+    };
+    // Some patterns follow one surveillance rotation with multiple Doppler rotations.
+    // Stop at the first different tilt or non-Doppler cut so revisits stay independent.
+    let mut first = index;
+    while first > 0
+        && matches!(cuts[first].waveform_type(), CDW | CDWO)
+        && (cuts[first - 1].elevation_angle_degrees() - cut.elevation_angle_degrees()).abs() < 0.15
+    {
+        first -= 1;
+    }
+    if first == index || cuts[first].waveform_type() != CS {
+        return false;
+    }
+
+    // Live scans may retain rays from a previous volume. Require the partner's own
+    // REF and allow up to a minute per intervening rotation, never a future cut.
+    let partner = (first + 1) as u8;
+    let max_age_ms = 60_000 * (index - first) as i64;
+    scan.sweeps().iter().any(|sweep| {
+        sweep.elevation_number() == partner
+            && sweep.elevation_angle_degrees().is_some_and(|a| (a - angle).abs() < 0.15)
+            && sweep.radials().iter()
+                .filter(|ray| ray.elevation_number() == partner && ray.reflectivity().is_some())
+                .map(|ray| ray.collection_timestamp())
+                .max()
+                .is_some_and(|time| (0..=max_age_ms).contains(&end_ms.saturating_sub(time)))
+    })
+}
+
+/// Whether this cut supplies an independent observation for display and playback.
 pub fn cut_has_moment(scan: &Scan, cut: CutTime, moment: Moment) -> bool {
     scan.sweeps().iter().any(|sweep| {
         sweep.elevation_number() == cut.elevation_number
@@ -993,6 +1037,7 @@ pub fn cut_has_moment(scan: &Scan, cut: CutTime, moment: Moment) -> bool {
                 radial.elevation_number() == cut.elevation_number
                     && moment.select(radial).is_some()
             })
+            && !duplicate_split_ref(scan, moment, cut.elevation_number, cut.elevation_deg, cut.ended_at_ms)
     })
 }
 
@@ -1051,6 +1096,7 @@ pub fn moment_cut_end(scan: &Scan, moment: Moment, angle: f32, require_end_radia
             }
             radials().any(|radial| moment.select(radial).is_some())
                 .then_some(end.collection_timestamp())
+                .filter(|&time| !duplicate_split_ref(scan, moment, sweep.elevation_number(), angle, time))
         })
         .max()
 }
@@ -1063,6 +1109,26 @@ pub fn sweep_nyquist_velocity(sweep: &Sweep) -> Option<f32> {
     (first.is_finite() && first > 0.0 && values.all(|r| r.nyquist_velocity_mps()
         .is_some_and(|value| value.is_finite() && (value - first).abs() < 0.005)))
         .then_some(first)
+}
+
+/// Require the selected velocity sweep itself to have ended. A streamed
+/// revisit may include rays carried over from an earlier elevation number.
+pub fn complete_velocity_cut(scan: &Scan, tilt: usize, cut_end_ms: Option<i64>) -> bool {
+    use nexrad_model::data::{Radial, RadialStatus};
+    let Some(sweep) = selected_sweep_at(scan, Moment::Velocity, tilt, cut_end_ms) else {
+        return false;
+    };
+    let mut last = None;
+    for ray in sweep.radials() {
+        if ray.elevation_number() != sweep.elevation_number() {
+            if ray.velocity().is_some() { return false; }
+            continue;
+        }
+        if last.is_none_or(|old: &Radial| ray.collection_timestamp() > old.collection_timestamp()) {
+            last = Some(ray);
+        }
+    }
+    last.is_some_and(|end| matches!(end.radial_status(), RadialStatus::ElevationEnd | RadialStatus::ScanEnd))
 }
 
 /// Instrument limit for the selected velocity cut, when correction is supported.
@@ -1102,6 +1168,7 @@ fn selected_sweep_at(
                 })
                 .map(|radial| radial.collection_timestamp())
                 .max()
+                .filter(|&time| !duplicate_split_ref(scan, moment, number, target, time))
                 .map(|time| (time, sweep))
         })
         .max_by_key(|(time, _)| *time)
@@ -1191,9 +1258,8 @@ pub fn available_moments(scan: &Scan) -> [bool; Moment::ALL.len()] {
 
 /// Bin the sweep at tilt index `tilt` (into [`elevation_angles`]) for `moment`.
 ///
-/// Split-cut aware: among the sweeps at that elevation it picks the first whose radials
-/// actually carry `moment` — the lowest tilt often has a reflectivity-only surveillance
-/// cut alongside a Doppler cut, so naively taking the first sweep can miss VEL/SW.
+/// Use the latest acquisition of this moment, preferring the surveillance pass
+/// for reflectivity when both halves of a split cut carry it.
 pub fn bin_scan(scan: &Scan, moment: Moment, tilt: usize) -> anyhow::Result<BinnedSweep> {
     bin_scan_opts(scan, moment, tilt, false)
 }
@@ -1250,6 +1316,34 @@ fn public_display_object(object: &str) -> bool {
     }
 }
 
+/// A cut can carry six products. Keep all rays (including empty ones) so the
+/// elevation, timestamps and velocity metadata stay identical for the worker.
+/// Only the selected product's gates need to cross the thread boundary.
+#[cfg(any(target_arch = "wasm32", test))]
+fn display_sweep(sweep: &Sweep, moment: Moment) -> Sweep {
+    let rays = sweep.radials().iter().map(|ray| {
+        let product = |m| (moment == m).then(|| m.select(ray).cloned()).flatten();
+        let phase = matches!(moment, Moment::DifferentialPhase | Moment::SpecificDifferentialPhase);
+        nexrad_model::data::Radial::new(
+            ray.collection_timestamp(),
+            ray.azimuth_number(),
+            ray.azimuth_angle_degrees(),
+            ray.azimuth_spacing_degrees(),
+            ray.radial_status(),
+            ray.elevation_number(),
+            ray.elevation_angle_degrees(),
+            product(Moment::Reflectivity),
+            product(Moment::Velocity),
+            product(Moment::SpectrumWidth),
+            product(Moment::DifferentialReflectivity),
+            phase.then(|| ray.differential_phase().cloned()).flatten(),
+            product(Moment::CorrelationCoefficient),
+            None,
+        ).with_nyquist_velocity_mps(ray.nyquist_velocity_mps())
+    }).collect();
+    Sweep::new(sweep.elevation_number(), rays)
+}
+
 /// Prepare the selected display field without occupying the thread drawing the map.
 pub async fn prepare_display(
     scan: std::sync::Arc<Scan>,
@@ -1277,8 +1371,7 @@ pub async fn prepare_display(
         let sweep = selected_sweep_at(&scan, moment, tilt, cut_end_ms)
             .ok_or_else(|| anyhow::anyhow!("no sweep carries requested moment at this tilt"))?;
         let site = scan.site().ok_or_else(|| anyhow::anyhow!("scan has no site metadata"))?;
-        // Send only the selected cut, not the other moments/tilts in the entire volume.
-        let payload = postcard::to_allocvec(&(sweep, moment, site.latitude(), site.longitude(), dealias, precision))?;
+        let payload = postcard::to_allocvec(&(display_sweep(sweep, moment), moment, site.latitude(), site.longitude(), dealias, precision))?;
         match crate::wasm_worker::bin_display(payload, &object).await {
             Ok(wire) => {
                 let binned = postcard::from_bytes(&wire)?;
@@ -2208,6 +2301,58 @@ mod tests {
     }
 
     #[test]
+    fn display_worker_retains_all_products_and_precision_without_unrelated_gates() {
+        let ray = |n| MomentData::from_fixed_point(256, 2125, 250, 8, 2.0, 66.0,
+            (0..=255u8).map(|b| b.wrapping_add(n)).collect());
+        let phase = MomentData::from_fixed_point(256, 2125, 250, 16, 2.0, 0.0,
+            (0..256u16).flat_map(u16::to_be_bytes).collect());
+        let combined = Radial::new(
+            10_000, 10, 5.0, 0.5, nexrad_model::data::RadialStatus::ScanStart, 1, 0.48,
+            Some(ray(0)), Some(ray(1)), Some(ray(2)), Some(ray(3)), Some(phase), Some(ray(4)), None,
+        ).with_nyquist_velocity_mps(Some(25.0));
+        let sweep = Sweep::new(1, vec![
+            combined,
+            radial_with_at(Moment::Reflectivity, 0.52, 9_000),
+        ]);
+        let original_len = postcard::to_allocvec(&sweep).unwrap().len();
+        for moment in Moment::ALL {
+            let wire = postcard::to_allocvec(&display_sweep(&sweep, moment)).unwrap();
+            assert!(wire.len() < original_len / 2);
+            let decoded: Sweep = postcard::from_bytes(&wire).unwrap();
+            assert_eq!(decoded.radials().len(), 2);
+            for (before, after) in sweep.radials().iter().zip(decoded.radials()) {
+                assert_eq!(before.collection_timestamp(), after.collection_timestamp());
+                assert_eq!(moment.select(before), moment.select(after));
+                assert_eq!(before.nyquist_velocity_mps(), after.nyquist_velocity_mps());
+            }
+            for precision in [false, true] {
+                let bin = |cut| bin_sweep_display(cut, moment, 41.0, -93.0, false, precision).unwrap();
+                let expected = bin(&sweep);
+                let actual = bin(&decoded);
+                assert_eq!(expected.elevation_deg, actual.elevation_deg);
+                assert!(expected.data == actual.data, "{moment:?} changed");
+                assert!(expected.data16 == actual.data16, "{moment:?} lost precision");
+            }
+        }
+    }
+
+    #[test]
+    fn rotation_requires_the_selected_velocity_cut_to_finish_without_retained_rays() {
+        let finished = |n, t| Radial::new(
+            t, 1, 0.25, 0.5, nexrad_model::data::RadialStatus::ElevationEnd, n, 0.5,
+            None, Some(MomentData::from_fixed_point(1, 2125, 250, 8, 2.0, 66.0, vec![106u8])),
+            None, None, None, None, None,
+        );
+        let old = Sweep::new(1, vec![finished(1, 1000)]);
+        let new = Sweep::new(2, vec![radial_with_at_az(Moment::Velocity, 0.5, 2000, 0, 2)]);
+        let scan = Scan::new(minimal_vcp(), vec![old, new]);
+        assert!(complete_velocity_cut(&scan, 0, Some(1000)));
+        assert!(!complete_velocity_cut(&scan, 0, None));
+        let mixed = Sweep::new(2, vec![finished(1, 1000), finished(2, 2000)]);
+        assert!(!complete_velocity_cut(&Scan::new(minimal_vcp(), vec![mixed]), 0, None));
+    }
+
+    #[test]
     fn sweep_nyquist_requires_consistent_metadata_only_on_velocity_radials() {
         let velocity = radial_with_at(Moment::Velocity, 0.5, 1_000);
         let known = velocity.clone().with_nyquist_velocity_mps(Some(25.0));
@@ -2322,6 +2467,55 @@ mod tests {
             bin_scan(&scan, Moment::Reflectivity, 0).is_ok(),
             "REF found on surveillance cut"
         );
+    }
+
+    #[test]
+    fn split_cut_reflectivity_uses_surveillance_even_when_doppler_also_sends_ref() {
+        // The KFWS fixture contains only the Doppler half of a real VCP 12 split.
+        // Its REF must still work by itself. Supply a matching surveillance pass
+        // and check that both display and sampling switch to that pass for REF.
+        let single = decode_volume(include_bytes!("../tests/data/kfws-velocity-sweep.bin").to_vec()).unwrap();
+        let doppler = &single.sweeps()[0];
+        let rain = Moment::Reflectivity;
+        let wind = Moment::Velocity;
+        let cut = cut_chronology(&single)[0];
+        assert_eq!(cut.elevation_number, 2);
+        assert!(cut_has_moment(&single, cut, rain));
+        assert_eq!(observation_time_at(&single, rain, 0, None).unwrap().elevation_number, 2);
+
+        let at = cut.started_at_ms - 500;
+        let pair = |time| {
+            let ray = Radial::new(
+                time, 1, 0.25, 0.5, nexrad_model::data::RadialStatus::ElevationEnd, 1, 0.48,
+                Some(MomentData::from_fixed_point(3, 2125, 250, 8, 2.0, 66.0, vec![123, 0, 1])),
+                None, None, None, None, None, None,
+            );
+            Scan::with_site(
+                nexrad_model::meta::Site::new(*b"KFWS", 32.573, -97.303, 212, 0),
+                single.coverage_pattern().clone(),
+                vec![doppler.clone(), Sweep::new(1, vec![ray])],
+            )
+        };
+        let scan = pair(at);
+        assert!(!cut_has_moment(&scan, cut, rain));
+        assert!(cut_has_moment(&scan, cut, wind));
+        assert_eq!(reflectivity_cut_end(&scan, 0.5, true), Some(at));
+        assert_eq!(moment_cut_end(&scan, wind, 0.5, false), Some(cut.ended_at_ms));
+        assert_eq!(observation_time_at(&scan, wind, 0, None).unwrap().elevation_number, 2);
+        for limit in [None, Some(at), Some(cut.ended_at_ms)] {
+            assert_eq!(observation_time_at(&scan, rain, 0, limit).unwrap().newest_radial_ms, at);
+            let grid = bin_scan_opts_at(&scan, rain, 0, false, limit).unwrap();
+            assert_eq!(&grid.data[..3], &[122, 0, 1], "retain actual gaps and folding");
+            let sample = sample_native_at(&scan, rain, 0, -97.3029, 32.593, limit).unwrap();
+            assert_eq!(sample.value, Some(28.5));
+            assert_eq!(sample.collected_at.timestamp_millis(), at);
+        }
+        // Retained rays from an older volume and future observations cannot mask this cut.
+        for time in [at - 300_000, cut.ended_at_ms + 10_000] {
+            let scan = pair(time);
+            assert!(cut_has_moment(&scan, cut, rain));
+            assert_eq!(observation_time_at(&scan, rain, 0, Some(cut.ended_at_ms)).unwrap().elevation_number, 2);
+        }
     }
 
     #[test]

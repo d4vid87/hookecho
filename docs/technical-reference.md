@@ -1,76 +1,50 @@
-<p align="center">
-  <img src="../assets/brand/hookecho-logo.png" alt="HookEcho" width="320">
-</p>
-
 # HookEcho technical reference
 
-[![CI](https://github.com/d4vid87/hookecho/actions/workflows/ci.yml/badge.svg)](https://github.com/d4vid87/hookecho/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/d4vid87/hookecho?sort=semver)](https://github.com/d4vid87/hookecho/releases)
-[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](#license)
-![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Android%20%7C%20Web%20%7C%20macOS%20(experimental)-lightgrey)
+[Documentation](README.md) · [Default viewer](GUIDE.md) · [Data sources](DATA.md) · [Release history](../CHANGELOG.md)
 
-This guide keeps HookEcho's detailed feature, data, integration, and development notes out of the
-main [README](../README.md). Start there if you only want to open or install the radar.
+This reference covers the 0.13.0 source tree. Start with the [interface guide](INTERFACE.md) for the controls included in a standard installation. The [optional full workbench](#optional-full-workbench) adds specialist tools and integrations.
 
-### **[hookecho.io](https://hookecho.io/)** · **[Try it in your browser →](https://app.hookecho.io/)** · **[Discord](https://discord.gg/VNMW2Gyg4V)**
-
-The browser runs the default viewer on live data. Shared replay links open archived scans.
+| Need | Go to |
+| --- | --- |
+| Choose a build | [Install](#install) · [Browser](#in-a-browser) · [Android](#native-android) |
+| Inspect a storm | [Walkthrough](#walkthrough) · [Radar products](#products-computed-from-the-volume-itself) · [Keyboard](#keyboard) |
+| Automate output | [Headless commands](#without-opening-the-app) · [Local service](#as-a-service) · [HTTP API](local-api.md) |
+| Integrate | [Home Assistant](#in-home-assistant) · [MQTT](#over-mqtt) · [Extensions](#extending-it) · [Deep links](#deep-links) |
+| Contribute | [Repository layout](#repository-layout) · [Verification](#verification) · [Device checks](device-release-checks.md) |
 
 <a id="screenshots"></a>
 
-![The current map controls over archived KTLX radar](../site/public/shots/hookecho-radar-controls.webp)
-
-![The current Analysis view with four linked KTLX radar products](../site/public/shots/hookecho-analysis.webp)
+See [annotated capture details and replay links](shots/showcase/README.md) to reproduce the examples.
 
 ## Install
 
-- **Linux**: download `HookEcho-x86_64.AppImage` from
-  [Releases](https://github.com/d4vid87/hookecho/releases), `chmod +x`, run. The AppImage requires
-  glibc 2.35 or newer (Ubuntu 22.04 or equivalent); it bundles the ALSA audio library and offline
-  English voice. `hookecho --version` reports its revision, channel and build date; `--help` works
-  without a display. Debian/Ubuntu users can install
-  `hookecho_<version>_amd64.deb` from the same place
-  (`sudo apt install ./hookecho_*.deb`) to get the menu entry and icon.
-- **Windows**: grab the installer from [Releases](https://github.com/d4vid87/hookecho/releases) —
-  `HookEcho-setup-x86_64.exe` (setup wizard) or `HookEcho-x86_64.msi`
-  (MSI, for scripted/enterprise installs). A portable
-  `hookecho-windows-x86_64.zip` is there too: unzip, run `hookecho.exe`.
-- **Android** (arm64, Android 10+): sideload `HookEcho-arm64-v8a.apk` from
-  [Releases](https://github.com/d4vid87/hookecho/releases) (`adb install -r …`, or open it on-device with
-  "install unknown apps" enabled). It shares the radar engine and map controls and adds native Android integrations. See [`android/README.md`](../android/README.md).
-- **macOS** (experimental): `HookEcho-macos.zip` from
-  [Releases](https://github.com/d4vid87/hookecho/releases). The build is made and smoke-tested in CI but has
-  never been run on real Apple hardware, and it is ad-hoc signed, so Gatekeeper
-  will ask before it opens. Homebrew users can build it instead:
-  `brew install --HEAD d4vid87/hookecho/hookecho` (formula in
-  [`packaging/homebrew`](../packaging/homebrew)). **macOS testers wanted** — there
-  is no Apple hardware behind this project, so an
-  [issue](https://github.com/d4vid87/hookecho/issues) saying what did or did not work is the only way this
-  build stops being experimental.
-- **Package managers**: manifests for
-  [Flatpak](../packaging/flatpak), [Snap](../snap/snapcraft.yaml),
-  [Homebrew](../packaging/homebrew), [winget](../packaging/winget) and the
-  [AUR](../packaging/aur) live in the repo. None are published to their stores
-  yet — building from these files works today; a `flatpak install hookecho` does not.
-- **From source**: `cargo run --release` (needs a Rust toolchain; on Linux also
-  ALSA/Wayland/GTK dev headers — see `.github/workflows/ci.yml`). Android builds
-  via `android/build.sh` (NDK + `cargo-ndk`).
+Use the [latest published release](https://github.com/d4vid87/hookecho/releases/latest). Match your download to `SHA256SUMS` from the same build. See the [installation guide](https://hookecho.io/docs/install/) for verification commands and update steps.
 
-Version 0.12.0 and tested main builds use the stable channel. Main-branch
-builds publish as the latest **Hookecho** release with an immutable `build-<commit>` tag after
-CI and every platform package succeeds. All packages and `SHA256SUMS` are published
-together; older releases stay public for rollback. The [releases page](https://github.com/d4vid87/hookecho/releases)
-includes earlier releases for rollback. Container `:latest` follows tested main
-builds and stable version tags; `:sha-<commit>` identifies an exact image.
+| Platform | Package | Notes |
+| --- | --- | --- |
+| Linux x86-64 | `HookEcho-x86_64.AppImage` | glibc 2.35 or newer. Run `chmod +x HookEcho-x86_64.AppImage` before launch. The package includes ALSA and the offline English voice. |
+| Debian / Ubuntu | `HookEcho-amd64.deb` | Run `sudo apt install ./HookEcho-amd64.deb` for a menu entry and icon. |
+| Windows x86-64 | `HookEcho-setup-x86_64.exe`, `HookEcho-x86_64.msi` or `hookecho-windows-x86_64.zip` | Use the setup wizard, deploy the MSI or extract the ZIP and run `hookecho.exe`. |
+| Android 10+ arm64 | `HookEcho-arm64-v8a.apk` | Install on device or use `adb install -r HookEcho-arm64-v8a.apk`. See the [Android build guide](../android/README.md). |
+| macOS (experimental) | `HookEcho-macos.zip` | Ad-hoc signed. For a source installation use `brew install --HEAD d4vid87/hookecho/hookecho`. |
+
+From a source checkout, run `cargo run --release -p hookecho`. Linux builds require development headers for ALSA, Wayland and GTK. Check the [CI workflow](../.github/workflows/ci.yml) for the package list. For a native binary, `hookecho --version` reports the revision, channel and build date. Both `--version` and `--help` work without a display.
+
+Packaging definitions live under [Flatpak](../packaging/flatpak), [Snap](../snap/snapcraft.yaml), [Homebrew](../packaging/homebrew), [winget](../packaging/winget) and the [AUR](../packaging/aur).
+
+Main builds use `build-<commit>` release tags. Publication depends on CI and successful platform packaging. Older builds are superseded. Use the release’s commit to identify the version you tested. Container tags include `:latest` and `:sha-<commit>`.
 
 ## The interface
 
 The default build starts in **Radar** at the latest available scan. Tap **Places**
 on the bottom toolbar to manage saved locations. The **Source** and **Tilt** button
-opens the radar source options and elevation grid. Open **Controls** to switch to
-**National Overview** or **Analysis**, or adjust the loop under **Settings → Playback**. **Map & colors** changes the basemap, selected station marker,
-and rain and velocity palettes. **Settings → Display** adjusts radar edges, opacity
-and motion preferences. See the
+opens the radar source options and elevation grid. Switch between **Radar**,
+**National Overview**, and **Analysis** on the bottom toolbar. Adjust loop length
+and speed in **Controls → Radar loop**. Set a timed window or change the pause
+on the newest scan in **Controls → Settings → Playback**.
+**Map & colors** changes the basemap, selected station marker, alert polygon style
+and fill opacity, fade-out zoom and radar palettes. **Layers** adds station plots, satellite imagery, tracks and tropical guidance. **Forecast tools** opens point forecasts, model comparisons and briefings. **Settings → Display** adjusts radar edges,
+opacity and motion preferences. See the
 [interface guide](INTERFACE.md) and [user guide](GUIDE.md) for the default workflow.
 
 On a live NEXRAD station, **Auto** uses Level III first and prepares Level II when
@@ -82,7 +56,7 @@ radar products by default. Additional Level III fields are available under **Pro
 
 Developers can run the full workbench with `cargo run --release -p hookecho --no-default-features`
 or build that interface for the browser with `HOOKECHO_LIGHTWEIGHT=0 scripts/web/build.sh`.
-The workbench guides and historical images below cover features outside the default
+The workbench guides below cover features outside the default
 viewer, including legacy layouts, environment overlays, chase tools, and their
 integrations. The [workbench interface reference](INTERFACE.md#optional-full-workbench)
 describes its menus.
@@ -100,7 +74,7 @@ can reveal rotation. Radar alone cannot confirm a tornado on the ground.
 
 Split the window into four panes and give each one its own product, cameras
 linked — reflectivity, velocity, correlation coefficient and differential
-reflectivity on the same storm at the same second. One action does the same
+reflectivity on the same storm. Check the acquisition offset in each pane. One action does the same
 trick with four tilts instead, so you can see how a storm leans with height.
 Cross-sections slice it vertically in any product — click two points and you get
 the storm in profile, core and overhang and all.
@@ -166,10 +140,17 @@ layer draws its own scale and units.
   expiration caps both the line and saved-place estimates. Missing, future,
   stationary or more than 15-minute-old reports produce no track. The workbench
   retains its separate 15/30/45/60-minute warning path.
-- **Home marker with a watch radius**: mark one saved location as home and set
-  how close a warning has to come (20 miles by default) — you're alerted when
-  the polygon's *edge* reaches that ring, not only when it swallows your house.
-  Every marker carries its own radius; home draws its ring on the map.
+- **Saved places** each have an independent radius, initially 20 miles. In the
+  default viewer, the EAS attention tone can sound for a new live warning
+  intersecting any saved radius. Watches and advisories stay silent. A zero-mile
+  radius limits coverage to the point itself. [Alert delivery](https://hookecho.io/docs/alerts-and-notifications/)
+  explains the difference between foreground audio and device notifications.
+- **Special Weather Statements** put the subject above the affected areas.
+  Selecting an alert opens one bulletin panel. Its **Read aloud** action
+  presents the weather topic before the list of areas.
+
+#### Additional notification options in the full workbench
+
 - Escalation tiers (CONSIDERABLE → DESTRUCTIVE/observed tornado → **Tornado
   Emergency / PDS**) drive a pulsing polygon outline, priority sorting with red
   threat chips, a dedicated emergency siren, and `urgent`-priority phone push.
@@ -663,43 +644,21 @@ status and nearest-cell snapshots.
 
 ### In a browser
 
-A hosted build of `main` runs at **<https://app.hookecho.io/>** if you only
-want to look at it.
-
-The app also builds for wasm and runs on a canvas — the same `HookEchoApp`, not
-a cut-down viewer. Build it and serve it:
+[Open the hosted viewer](https://app.hookecho.io/) or build the WebAssembly bundle from this checkout. Match the CLI version to the `wasm-bindgen` crate in `Cargo.lock`. The build uses Bash and GNU command-line utilities. Install Binaryen for the optimized bundle.
 
 ```sh
-cargo install wasm-bindgen-cli   # once
+rustup target add wasm32-unknown-unknown
+version="$(sed -n '/^name = "wasm-bindgen"$/,/^$/s/^version = "\(.*\)"/\1/p' Cargo.lock)"
+cargo install wasm-bindgen-cli --version "$version" --locked
 ./scripts/web/build.sh
-cargo run --release -- --serve 8080 --web-root web
+cargo run --release -p hookecho -- --serve 8080 --web-root web
 ```
 
-Then open <http://localhost:8080>. Radar, the vector basemap, alerts and point
-forecasts all work: the Level 2 buckets and `api.weather.gov` allow cross-origin
-requests. **Live chunk streaming works too**, so a browser tab updates sweep by
-sweep during a scan rather than waiting out the whole volume. Settings persist to
-`localStorage`, and alert sounds and spoken warnings play through the browser's
-own audio and `speechSynthesis`. "Use my location" and chase follow-me work too,
-off the browser's own Geolocation, and "Post alerts to the desktop" posts real
-browser notifications. Both permissions are asked for at the moment you turn the
-thing on and never before. It is also **installable**: a manifest and a
-service worker put it on the home screen or in its own window, and precache the
-app shell so a launch with no signal still opens the map instead of a browser
-error. Basemap tiles are cached too, so a second visit draws the map without
-re-downloading geography that has not moved. Radar, satellite and everything else
-through the proxy stay on the network, because a cached radar frame is a wrong
-radar frame.
+Open <http://127.0.0.1:8080/>. The local service provides the web files and an allowlisted proxy for weather feeds. For [guided practice](GUIDE.md#practice-with-bolt), append `?tour` to the local URL.
 
-This is a **core viewer**, though, not parity.
-Settings bundles, color tables and CSV/GPX exports import and export through the
-browser's own file picker and downloads — an imported `.pal` has no path to live
-at, so its content rides in the settings and survives a reload like everything
-else there. There is still no filesystem, though, so volume caches are
-memory-only and marker icons and custom alert sounds (both of which are files the
-app reopens later) stay off; there is no camera or plugin support; and any feed whose host refuses
-cross-origin requests simply doesn't load. Anything that needs those is on the
-desktop and Android builds.
+The web viewer uses browser storage for preferences, browser audio for alerts and speech synthesis for spoken bulletins. Location and notification access depend on browser permissions. See [notification delivery](https://hookecho.io/docs/alerts-and-notifications/#notification-delivery) for closed-tab requirements.
+
+The service worker caches the app shell and basemap tiles. Live radar and weather requests through the proxy still need network access. Browser file imports and downloads use the file picker. Executable plugins and persistent paths to custom sound files require a native environment.
 
 #### Hosting it yourself
 
@@ -845,22 +804,14 @@ vision).
   library the Android build can't take; checked against h5py on real granules.
 - `vendor/gribberish` — vendored GRIB2 decoder (PNG-packing and MRMS
   local-parameter fixes; grep `hookecho patch:`).
-- `scripts/shots` — the screenshot harness that produced everything above.
+- `scripts/shots` — capture tools for the scientific gallery.
+- `docs/shots/showcase` — current viewer examples and [replay links](shots/showcase/README.md).
 
-Also worth reading: [docs/GUIDE.md](GUIDE.md) — the task-by-task user
-guide, "how do I actually do this"; [docs/DATA.md](DATA.md) — every feed the
-app decodes, with its cadence, latency and whether it needs a key;
-[ROADMAP.md](../ROADMAP.md) — what's next and what isn't planned;
-[ARCHITECTURE.md](../ARCHITECTURE.md) — how the code is shaped;
-[CONTRIBUTING.md](../CONTRIBUTING.md) — how the
-workspace fits together and what a patch has to clear;
-[CHANGELOG.md](../CHANGELOG.md) — what changed per release;
-[docs/promotion.md](promotion.md) — how a release is cut and announced.
+See the [documentation index](README.md) for feature guides and the [architecture](../ARCHITECTURE.md), [contribution guide](../CONTRIBUTING.md) and [roadmap](../ROADMAP.md) for development.
 
 ## Verification
 
-Every data-backed feature has a headless CLI verifier (renders a PNG or prints a
-report without opening a window), e.g.:
+The following examples render a PNG or print a report without opening a window. Live feed checks require network access.
 
 ```sh
 cargo run --release -- --headless out.png KTLX --moment VEL --dealias
@@ -887,16 +838,11 @@ cargo run --release -- --headless-rules KTLX                # would your alert r
 cargo test
 ```
 
-The mode screenshots and clips above were recaptured on December 4, 2026
-from the current app over real archive and live data. The scientific gallery
-uses the same current code; capture commands and provenance are documented in [`scripts/shots/README.md`](../scripts/shots/README.md).
+See [capture instructions](../scripts/shots/README.md) for the scientific gallery and [device checks](device-release-checks.md) for physical hardware verification.
 
 ## Community
 
-Questions, chase reports and arguments about which product to look at:
-**[Discord](https://discord.gg/VNMW2Gyg4V)**. Bugs and feature requests belong in
-[issues](https://github.com/d4vid87/hookecho/issues); longer-form discussion in
-[GitHub Discussions](https://github.com/d4vid87/hookecho/discussions).
+[GitHub Discussions](https://github.com/d4vid87/hookecho/discussions) and [Discord](https://discord.gg/VNMW2Gyg4V) are open for questions. File reproducible bugs and feature requests in [Issues](https://github.com/d4vid87/hookecho/issues).
 
 ## License
 

@@ -233,12 +233,15 @@ static QPE_24H: FieldRamp = ramp!(
 static CAPE: FieldRamp = ramp!(
     "CAPE",
     "J/kg",
-    100.0,
+    0.0,
     5000.0,
     RampScale::Linear,
     150,
     &[
-        (0.0, [0, 200, 200]),
+        // Zero is a measured value. Keep it neutral and distinct from an
+        // uncovered pixel, and reach the original cyan at 100 J/kg.
+        (0.0, [48, 76, 105]),
+        (0.02, [0, 200, 200]),
         (0.25, [40, 200, 90]),
         (0.5, [240, 230, 60]),
         (0.75, [240, 150, 30]),
@@ -523,7 +526,26 @@ static GLOBAL_TEMP_2M: FieldRamp = FieldRamp {
     )
 };
 
-static GOES_C13: FieldRamp = FieldRamp {
+// Warm scenes often have very little contrast. Give the 260–300 K
+// interval more separation while keeping cold tops brightest.
+static GOES_C13: FieldRamp = ramp!(
+    "GOES IR brightness temp",
+    "K",
+    180.0,
+    330.0,
+    RampScale::Linear,
+    220,
+    &[
+        (0.0, [255, 255, 255]),
+        (0.30, [193, 228, 255]),
+        (0.53, [123, 172, 211]),
+        (0.65, [86, 128, 166]),
+        (0.80, [32, 51, 75]),
+        (1.0, [15, 23, 33]),
+    ]
+);
+
+static GOES_INFRARED: FieldRamp = FieldRamp {
     input_scale: 1.0,
     ..ramp!(
         "GOES clean infrared",
@@ -578,11 +600,10 @@ static GOES_VISIBLE: FieldRamp = FieldRamp {
     )
 };
 
-/// Global 10 m wind speed (the U component's magnitude band, which is what the layer draws).
-static GLOBAL_WIND_10M: FieldRamp = FieldRamp {
+static RTMA_GUST: FieldRamp = FieldRamp {
     input_scale: 1.943_844, // m/s → kt
     ..ramp!(
-        "10 m wind",
+        "10 m wind gust",
         "kt",
         5.0,
         80.0,
@@ -597,9 +618,9 @@ static GLOBAL_WIND_10M: FieldRamp = FieldRamp {
     )
 };
 
-static RTMA_GUST: FieldRamp = FieldRamp {
-    label: "10 m wind gust",
-    ..GLOBAL_WIND_10M
+static GLOBAL_WIND_10M: FieldRamp = FieldRamp {
+    label: "10 m east–west wind (U)",
+    ..RTMA_WIND_COMPONENT
 };
 
 static RTMA_VISIBILITY: FieldRamp = FieldRamp {
@@ -621,8 +642,7 @@ static RTMA_WIND_COMPONENT: FieldRamp = FieldRamp {
     )
 };
 
-/// Global moisture: GFS publishes precipitable water, ECMWF total precipitation. Both are
-/// millimetres of water and both answer "how wet is this air mass".
+/// GFS PWAT and ECMWF tcwv both measure water vapor in the atmospheric column.
 static GLOBAL_PRECIP: FieldRamp = ramp!(
     "Precipitable water",
     "mm",
@@ -831,7 +851,7 @@ pub fn ramp_for(layer: FieldLayer) -> Option<&'static FieldRamp> {
         return match wxdata::abi::CATALOG.get(index as usize)?.descriptor.palette_key {
             "visible" => Some(&GOES_VISIBLE),
             "water-vapor" => Some(&GOES_WATER_VAPOR),
-            "infrared" => Some(&GOES_C13),
+            "infrared" => Some(&GOES_INFRARED),
             _ => None,
         };
     }
@@ -854,7 +874,7 @@ pub fn ramp_for(layer: FieldLayer) -> Option<&'static FieldRamp> {
         FL::GoesC13 => &GOES_C13,
         FL::GoesWaterVapor => &GOES_WATER_VAPOR,
         FL::GoesMidWaterVapor => &GOES_WATER_VAPOR,
-        FL::GoesLongwaveIr => &GOES_C13,
+        FL::GoesLongwaveIr => &GOES_INFRARED,
         FL::GoesVisible => &GOES_VISIBLE,
         FL::Rotation | FL::AzShear | FL::AzShearMid => &ROTATION,
         FL::Mesh => &MESH,
@@ -912,6 +932,7 @@ pub fn ramp_for(layer: FieldLayer) -> Option<&'static FieldRamp> {
         | FL::Hrrr
         | FL::CompareHrrr
         | FL::CompareMrms
+        | FL::SatelliteBlend
         | FL::Lightning
         | FL::ModelDiff
         | FL::GoesTrueColor
@@ -1019,6 +1040,22 @@ mod tests {
         assert_eq!(m.index(10.0), 2, "threshold is the first visible index");
         assert_eq!(m.index(75.0), 255);
         assert_eq!(m.index(9999.0), 255, "clamps above the top");
+    }
+
+    #[test]
+    fn environment_ramps_distinguish_low_energy_and_warm_ir_from_missing_data() {
+        let cape = ramp_for(FieldLayer::Cape).unwrap();
+        assert_eq!(cape.index(-1.), 0);
+        assert_eq!(cape.index(f32::NAN), 0);
+        assert_eq!(cape.index(0.), 2);
+        assert!(cape.index(50.) > cape.index(0.));
+        assert!(cape.index(100.) > cape.index(50.));
+        let ir = ramp_for(FieldLayer::GoesC13).unwrap();
+        let FieldScale::Ramp { stops, .. } = ir.scale else { panic!() };
+        let lut = bake_ramp_lut(stops, ir.alpha);
+        let blue = |k| lut[usize::from(ir.index(k)) * 4 + 2];
+        assert!(blue(275.) > blue(285.) + 20);
+        assert!(blue(285.) > blue(295.) + 20);
     }
 
     #[test]

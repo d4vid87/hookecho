@@ -5,11 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {releasePlan, collectReleaseFiles, requiredFiles} from './publish.mjs';
+import {releaseCopy, supersededBuild, releasePlan, collectReleaseFiles, requiredFiles} from './publish.mjs';
 
 test('main releases are stable with immutable tags; explicit prerelease tags stay prereleases', () => {
   const sha = 'a'.repeat(40);
-  assert.deepEqual(releasePlan('refs/heads/main', sha), {tag: `build-${sha}`, title: 'Hookecho', prerelease: false});
+  assert.deepEqual(releasePlan('refs/heads/main', sha), {tag: `build-${sha}`, title: 'HookEcho', prerelease: false});
   assert.equal(releasePlan('refs/tags/v1.2.3', sha).prerelease, false);
   assert.equal(releasePlan('refs/tags/v1.2.3-beta.1', sha).prerelease, true);
   assert.throws(() => releasePlan('refs/heads/other', sha));
@@ -37,6 +37,8 @@ test('failed uploads remain drafts, retry finishes, and published packages are n
     const bin = path.join(root, 'bin');
     await fs.mkdir(artifacts); await fs.mkdir(bin);
     for (const name of requiredFiles) await fs.writeFile(path.join(artifacts, name), 'package');
+    await fs.writeFile(path.join(root, 'Cargo.toml'), '[workspace.package]\nversion = "0.13.0"\n');
+    await fs.writeFile(path.join(root, 'CHANGELOG.md'), '## 0.13.0 - 2026-12-16\n\n- New tools\n\n## Older\nold content');
     const state = path.join(root, 'state.json');
     const log = path.join(root, 'commands.jsonl');
     await fs.writeFile(path.join(bin, 'gh'), `#!/usr/bin/env node
@@ -71,7 +73,7 @@ if (args[0] === 'api') {
     const published = commands.find(args => args.includes('--draft=false'));
     assert(published.includes('--prerelease=false'));
     assert(published.includes('--latest=true'));
-    assert.equal(published[published.indexOf('--title') + 1], 'Hookecho');
+    assert.equal(published[published.indexOf('--title') + 1], 'HookEcho 0.13.0 · aaaaaaaa');
     assert(!JSON.parse(await fs.readFile(state)).body.includes('preview'));
     assert.equal(run({}).status, 0);
     const added = (await fs.readFile(log, 'utf8')).slice(before.length);
@@ -85,4 +87,27 @@ if (args[0] === 'api') {
     assert(oldPublish.includes('--prerelease=false'));
     assert(oldPublish.includes('--latest=false'));
   } finally { await fs.rm(root, {recursive: true, force: true}); }
+});
+
+test('rolling notes include only the first entry and tags select their own version', () => {
+  const log = '## 0.13.0 - 2026-12-16\n- Forecast tools\n## 0.12.0 - 2026-11-11\n- Old notes';
+  const manifest = '[workspace.package]\nversion = "0.13.0"\n';
+  const sha = 'a'.repeat(40);
+  const main = releaseCopy(releasePlan('refs/heads/main', sha), manifest, log);
+  assert.match(main.notes, /Forecast tools/);
+  assert.doesNotMatch(main.notes, /Old notes/);
+  assert.match(releaseCopy(releasePlan('refs/tags/v0.12.0', sha), manifest, log).notes, /Old notes/);
+  assert.throws(() => releaseCopy(releasePlan('refs/tags/v0.9.0', sha), manifest, log));
+});
+test('only a fully uploaded latest replacement deprecates the previous build and retains its notes', () => {
+  const previous = {tag_name: 'build-' + 'a'.repeat(40), body: 'Original commit'};
+  const tag = 'build-' + 'b'.repeat(40);
+  const assets = [...requiredFiles, 'SHA256SUMS'].map(name => ({name, state: 'uploaded', size: 100}));
+  const current = {tag_name: tag, assets};
+  const patch = supersededBuild(previous, current, tag, 'owner/repo');
+  assert.match(patch.body, /owner\/repo\/releases\/latest/);
+  assert.match(patch.body, /Original commit/);
+  for (const bad of [{draft:true}, {prerelease:true}, {tag_name:'unrelated'}, {assets:assets.slice(1)}])
+    assert.equal(supersededBuild(previous, {...current, ...bad}, tag, 'owner/repo'), null);
+  assert.equal(supersededBuild(current, current, tag, 'owner/repo'), null);
 });

@@ -1,10 +1,28 @@
 # HookEcho user guide
 
-[Open live radar](https://app.hookecho.io/) in a desktop or phone browser. The default HookEcho build also uses these controls on desktop and Android. The [interface guide](INTERFACE.md) explains where to find each control.
+[Open live radar](https://app.hookecho.io/) · [Control reference](INTERFACE.md) · [All documentation](README.md)
+
+**Radar** follows a single station. For a wider view, open **National Overview** to start with the MRMS mosaic. Choose **Analysis** to compare four measurements at the same point. The bottom toolbar switches between these views on desktop, Android and the web.
+
+| Everyday radar | In the field | Deeper analysis |
+| --- | --- | --- |
+| [Find a place](#watch-a-storm-near-a-place) | [Follow a cell](#follow-a-cell-and-check-its-surroundings) | [Compare four products](#compare-four-radar-products) |
+| [Check a warning](#read-warning-information) | [Draw and measure](#use-map-tools) | [Read a vertical profile](#check-how-a-storm-changes-with-height) |
+| [Plan ahead](#plan-with-forecast-tools) | [Change the map](#change-the-map-and-radar-colors) | [Replay an event](#open-archived-radar) |
+
+## Practice with Bolt
+
+On your first visit, choose **Start tour** for eight short lessons with Professor Bolt. You’ll follow three archived scans from Moore, Oklahoma, on May 20, 2013. Try a watch radius, switch radar products, play the scans and reveal the historical warning. Compare weather stations and pinned readings, try an example hourly forecast and preview different radar colors. The exercises work without a live feed and leave your own map and settings unchanged.
+
+Choose **Skip tour** at any time to go straight to the radar. Finishing or skipping is remembered separately in each browser profile and local installation. To revisit the lessons, choose **Controls → Replay radar tour**.
+
+[![Moore, Oklahoma, radar replay with a historical warning boundary](shots/showcase/radar.webp)](https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z)
+
+*Select the image to open the archived KTLX scan. [Replay the screenshots](shots/showcase/README.md) explains the other examples.*
 
 ## Watch a storm near a place
 
-1. Tap **Places** on the bottom toolbar. You can also choose **Controls → Find a location**. Search for a U.S. town, ZIP code, or street address. Include a city and state or ZIP code with a street address. Check the full match before selecting it.
+1. Tap **Places** on the bottom toolbar. You can also choose **Controls → Find a location**. Search for a business, U.S. town, ZIP code, or street address. Include a city and state or ZIP code with a business name or street address. Check the full match before selecting it.
 2. Use **Rain** for reflectivity or **Velocity** for motion toward or away from the radar. The mint Sweep marks the active station. Tap a nearby mast or open **Controls → Radar sites** to switch stations.
 3. The upper-left card shows the station and scan time. On NEXRAD, **Level II** or **Level III** beside the clock identifies the scan on screen, including while a new source loads.
 4. Tap a saved place to center the map. Reopen **Places** to see its warning coverage. Active warnings also appear on the map. Live local radar selects the nearest available NEXRAD site. During replay, the map moves while the station and scan time stay the same.
@@ -19,29 +37,90 @@ Tap **Play** (the blue triangle) on the bottom toolbar to start the loop. While 
 
 By default, live radar loops up to six frames at 10 frames per second, with a two-second hold on the newest scan.
 
-In **Controls**, tap **−** or **+** beside **Frames** to choose how many recent scans to loop. Adjust **Speed** in frames per second. You can also tap either number and type a value. The available scans and device memory can limit the loop. Under **Settings → Playback**, you can switch to a 15, 30 or 60 minute window or change the pause on the newest scan.
+Open **Controls** and use **Play** or **Pause** in **Radar loop**. Tap **−** or **+** beside **Loop length** to choose how many recent scans to replay. Adjust **Speed** in frames per second. You can also tap either number and type a value. The available scans and device memory can limit the loop.
+
+Under **Settings → Playback**, you can switch to a 15, 30 or 60 minute window or change the pause on the newest scan.
 
 ## Save and edit places
 
 1. Open **Places** and choose **Use my location** or **Save** beside a search result. To save a point on the map, center it first, then choose **Places → Pin map center**.
-2. Choose **Home**, **Work**, **Custom**, **Car**, or **Favorite**. Pick a watch radius preset or enter a value, then tap **Save place**.
+2. Choose **Home**, **Work**, **Custom**, **Car**, or **Favorite**. Keep the 20-mile watch radius, choose another preset or enter a distance, then tap **Save place**.
 3. To update a saved place, tap its **Edit** pencil. Open **Advanced** for coordinates and the video URL. Tap **Save changes** when you're done.
 
-The default **Tile** style frames your Home marker in orange and draws the radius ring in the same color. Open **Places → Map style** to switch to **Halo**, **Pin**, **Minimal**, or **Classic**.
+Tap a radius preset on any saved place’s card to change just that location. The default **Tile** style draws a matching ring around each marker with a radius above zero. Open **Places → Map style** to switch to **Halo**, **Pin**, **Minimal**, or **Classic**.
+
+## Follow a cell and check its surroundings
+
+In **Radar**, choose a station near the storm and open **Layers → Storm tracks**. Select a cell to check its direction and speed, peak reflectivity in dBZ, estimated hail size, echo top and vertically integrated liquid (VIL). **Follow cell** keeps it centered as new scans arrive.
+
+Open **Estimated arrivals** on a fresh track to check the time windows for saved places, towns and nearby highway crossings. Tap a stop to see where it falls. These estimates assume continued motion. Compare them with the [official bulletin](#read-warning-information).
+
+| In Layers | What to try |
+| --- | --- |
+| **Surface obs** | Choose **Station plots** to compare wind barbs across a boundary. Tap a station for temperature, dew point, pressure, wind, report time and the original METAR. |
+| **Satellite** | Blend GOES **Visible** imagery in daylight, **Infrared** for cloud-top temperatures or **Water vapor** for mid-level moisture. Adjust opacity or choose **Satellite only** to isolate the clouds. |
+| **Rotation signatures** | Use Level II scans. Select a letter to compare rotational velocity, sampling time and beam height. |
+| **Cameras** | Open a road or weather camera, chaser report or video link saved in Places. Check when the image was captured. |
+| **Tropical** | Select an active storm and choose **Show on map**. The cone shows uncertainty in the center’s path. Check the separate wind and surge layers for coverage. |
+
+Check the time on each layer. The three map views remember their own layer choices. In Analysis, select a pane before opening Layers.
+
+## Use Map tools
+
+Open **Map tools** at the far right of the bottom bar. Select the active tool again to return to panning.
+
+- Use **Pen**, **Circle** or **Arrow** to mark a feature. Choose **Fade 15s** for temporary drawings.
+- Choose **Measure** and tap two points to see the distance and direction between them.
+- Choose **Track**, select 30, 60 or 90 minutes, then tap the storm’s current center and where you expect it to be at that time. The track shows your estimate.
+- Choose **Identify** and tap the map for coordinates and nearby features.
 
 ## Switch between 2D and 3D
 
-Choose **3D** at the top of the map to tilt the view. In **Rain**, taller peaks represent stronger radar returns. They do not measure storm altitude. Velocity and other products stay flat on the tilted map. In 3D, use **Controls → Settings → Display** for map tilt and bearing. Choose **2D** to return to a flat, north-up view.
+New maps start in **2D**. Choose **3D** at the top of the map to tilt it 45° and open the camera controls. Drag with the right mouse button to tilt or turn the view. On a touchscreen, twist two fingers to turn. You can also use **Map tilt** and **Bearing** in the lower-left corner. Tap the compass to face north while keeping your tilt. Tap **3D** again to hide or show the controls. **2D** returns to a flat, north-up map.
+
+For a station's **Rain** sweep, peaks start at **Normal**. Choose **Flat** or **High** to adjust them. Switching to **2D** and back keeps your choice. **Reset 3D view** restores the 45° tilt, north-up bearing and Normal peaks on Rain.
+
+Taller peaks mean stronger radar returns in the selected sweep. They do not measure storm altitude. Other products such as Velocity stay flat on the tilted map.
+
+### Check how a storm changes with height
+
+Choose **Rain → 3D → Storm profile** at a NEXRAD station. If prompted, switch **Source** to **Level II**. Pan the map until the crosshair sits over the spot you want to sample. The peaks flatten while you inspect the point and return when you close the profile.
+
+The profile reads the tilts available in the displayed scan. Each row pairs the measured reflectivity in dBZ with the estimated height of the beam above the radar site. Different tilts may have been collected minutes apart. The strongest reading applies only to the sampled heights. Weak returns can appear here even when filtered out on the map. **Gap** means the beam did not sample that point, **Below** means the return was below the radar threshold, and **Folded** means the range was ambiguous.
 
 ## Change the map and radar colors
 
 Tap **Map & colors** on the bottom toolbar or choose **Controls → Map & colors**.
 
-1. Choose **Map** for the background, **Rain** for precipitation intensity, **Velocity** for motion toward or away from the radar, or **Site** for the selected station marker.
+1. Choose **Map** for the background, **Site** for the station marker, or **Alerts** for alert polygons. The other tabs control **Rain**, **Velocity**, **CC** (correlation coefficient), and **ZDR** (differential reflectivity).
 2. Tap a map thumbnail or color strip. A checkmark shows the saved choice. You can try several before tapping **Done**.
-3. To reset a single product, choose **Classic GRLevelX** under **Rain** or **Default** under **Velocity**.
+3. To reset one product, choose the first color strip in its tab. The defaults are **Ben's BR** for Rain, **SamBV** for Velocity, **Russian CC** for CC, and **WDT CU ZDR** for ZDR.
+
+The previous colors remain available as **Classic GRLevelX**, **ALPHA-Velo**, **NWS St. Louis CC**, and **Classic ZDR**.
+
+In **Analysis**, select **Particle similarity** or **Drop shape** before opening **Map & colors** to go straight to CC or ZDR. Each tab includes ten palettes in WxTools’ **Most loved** order. You can change one pane's colors while keeping the other products unchanged.
 
 Use **Rain** or **Velocity** on the toolbar to switch the product shown on the map. Its color scale updates with your selection.
+
+### Adjust alert polygons
+
+Open **Map & colors → Alerts**. The default style for warnings, watches and advisories is **Veil** with **Fill opacity** set to 100%. Tap any of the eleven previews to change the style across all panes.
+
+Use **Fade-out zoom** to choose where the shading disappears, from 4.00 to 16.00. The fade begins one zoom level earlier. By default, it starts at 6.35 and clears at 7.35. Move the slider right to keep shading as you zoom in closer, or left to clear it sooner.
+
+You can also zoom to the detail you want, then tap **Use map** to set the cutoff there.
+
+Outlines and any labels stay visible. Tap inside an outline to read the alert, or open **Warnings**. Zoom out to bring back your saved shading.
+
+While **Warnings** shows **Loading…**, some alerts may appear before their county boundaries finish loading. **Partial** means some boundaries are unavailable. **Delayed** means the latest update failed. HookEcho retries automatically.
+
+If you zoom in on an alert beyond your current station’s range, live Radar can suggest a closer station for the center of the map. Tap **Try** to switch stations without moving the map.
+
+Use **Fill opacity** to adjust the shading. Set it to 0% to keep the fill transparent at every zoom. Your notification settings stay the same.
+
+**Broadcast** shows local end times when available. To clear a crowded map, try **Corners** for compact symbols, **Index** for a numbered list, or **Halo** for glowing boundaries without labels. **Clock** shows time remaining at the displayed time. **Spotlight** dims the map outside visible warnings. Choose **Keyline**, **Inlay**, **Thread** or **Chalk** to change the borders and shading.
+
+Your choices are saved on this device. **Reset** restores **Veil**, 100% fill opacity and a fade-out zoom of 7.35 without changing your radar palette or basemap.
 
 ### Pick a map by landmark
 
@@ -49,7 +128,7 @@ The first six choices in **Map** use the same vector tiles. Switching among them
 
 | Map | What stands out |
 | --- | --- |
-| **Obsidian** (default) | County and state lines on charcoal, with Interstate and U.S. highway shields at regional zoom |
+| **Obsidian** (default) | Pale blue interstate lines and repeating route shields on charcoal. Zoom in for county lines, connecting roads and neighborhood streets. |
 | **Highway Spine** | Interstates and route shields on a dark blue background |
 | **Nocturne** | Larger city and town names with dots marking their locations |
 | **Copper** | Warm highway lines and major connecting roads |
@@ -62,11 +141,19 @@ Zoom in for local streets. Scroll down in **Map** for satellite imagery, topogra
 
 Current warning polygons stay steady while live radar loops. Tap **Warnings**, select a warning polygon, or tap the banner for your selected place. The local banner tells you whether the place is inside the warning and shows the reported motion when available. A nearby tornado warning may show a quieter banner when the polygon is within 25 miles and the reported motion is toward the place.
 
-**Warning details** shows the storm motion, speed, and local expiration. If a tornado warning and a severe thunderstorm warning both cover the location, the tornado warning appears first. With no motion in the bulletin, the status reads **Storm motion not reported** and the arrow is hidden. **Official bulletin** opens the full warning text in Map Margin. **Show on map** fits the affected area when geometry is available, and **Read aloud** speaks supported bulletins.
+**Warning details** shows the storm motion, speed, and local expiration. If a tornado warning and a severe thunderstorm warning both cover the location, the tornado warning appears first. With no motion in the bulletin, the status reads **Storm motion not reported** and the arrow is hidden. **Official bulletin** opens the complete text in the same panel. **Show on map** fits the affected area when geometry is available, and **Read aloud** speaks supported bulletins.
+
+For a **Special Weather Statement**, look above the affected areas for the weather topic. Search **Warnings → All** for a word such as “snow” to find relevant statements. When the office supplies no subject, HookEcho uses the hazard or opening sentence if available.
+
+**Within watch radius** means a warning overlaps your circle but misses the saved point. In the open live viewer, a new warning overlapping any saved radius can play the eight-second EAS attention tone once. Set a place’s radius to zero for point-only coverage. Watches and advisories stay silent. Use **Controls → Settings → Warning preferences → Mute warning tone** to turn off the sound. [Notification options](https://hookecho.io/docs/alerts-and-notifications/) vary by device.
 
 For a tornado or severe thunderstorm warning with recent motion data, a ring marks the reported storm position. The dashed line shows where the storm could move if its speed and direction hold. **+15**, **+30** and **+45** count minutes from the report. The line stops at the warning’s expiration if that comes first.
 
 Open **Controls → Settings → Warning preferences** to shorten the default 45-minute projection or switch storm tracks off. The warning outlines stay visible.
+
+### Leave radar on a second screen
+
+Choose **Controls → Monitor mode** in live Radar or National Overview. The card cycles through alerts in view every ten seconds. Tap a title for details, use **Follow** to center each alert, or pan to stop following. **Exit** restores the map controls.
 
 ## Choose a radar source or elevation
 
@@ -76,15 +163,45 @@ Under **Tilt**, tap an angle in the grid. The choices depend on the Level II pro
 
 ## See the country or check an outlook
 
-Open **Controls → National Overview** to see the MRMS mosaic, active tornado and severe thunderstorm warnings, and surface features including highs, lows, fronts, and troughs. Tap a warning to frame it on local radar or tap a radar site to open that station. Tap **MRMS** in the local toolbar to show the national mosaic there.
+Tap **National Overview** on the bottom toolbar to see the MRMS mosaic, active tornado and severe thunderstorm warnings, and surface features including highs, lows, fronts, and troughs. Tap a warning to frame it on local radar or tap a radar site to open that station. Tap **MRMS** in the local toolbar to show the national mosaic there.
+
+When you enter **National Overview** from Radar or Analysis, **Live radar** opens with **Jet stream** and **Fronts & pressure** on. Open **Weather legend** to identify each front, trough and pressure center. Arrows follow the GFS wind analysis at 250 hPa. The display starts at 70 knots, with brighter lines for faster winds. Each layer shows its own analysis time. Switch either layer off to simplify the map. HRRR hides both layers and returning to Live radar restores your choices.
+
+![National radar mosaic with surface features and upper winds](shots/showcase/national.webp)
+
+*December 16, 2026. The radar mosaic, surface analysis and wind field have separate timestamps.*
+
+In National Overview, switch from **Live radar** to **HRRR forecast** for simulated radar from the High-Resolution Rapid Refresh model. Choose **+3h**, **+6h**, **+9h**, **+12h**, or **+18h**. The hours count from the displayed model run. For example, **+3h** from a 9 AM run is valid at noon. Check **Valid** for the forecast date, time, and time zone.
+
+Tap **Play loop** to cycle through the available hours from one model run. Tap **Pause** to hold the current frame or select an hour to stop there. Warnings stay live. Switch back to **Live radar** to compare the latest observation without moving the map.
 
 Tap **SPC** to turn on the current SPC convective outlook. The day menu appears beside it. Choose **Day 1**, **Day 2**, or **Day 3**. The active day has a checkmark. Tap **SPC** to turn the overlay off. Turning it back on restores the last selected day in the session. Some outlooks contain an official message and no polygons.
 
+## Plan with Forecast tools
+
+Tap **Forecast tools** beside **Places** (**Forecast** on narrow screens). Choose the map center, a saved place or an Analysis pin and check the coordinates. The latest guidance runs independently of radar playback. A briefing labeled **Replay** uses the selected historical time.
+
+- **When can I head out?** Open **Local forecast → Hourly** to compare rain chances, wind and gusts. In **Plan**, set a duration and weather limits to find consecutive hours that meet them.
+- **What else could affect this location?** Check **Hazard outlooks** for flood, winter, fire and tropical guidance. In **Flood**, confirm the gauge is on the river you need.
+- **Is the storm changing?** Choose **Storm trends**, check the selected storm’s distance and tap **Center map**. The next-hour odds follow that storm. They cannot tell you whether it will reach a particular address.
+- **How consistent is the guidance?** Open **Forecast briefing** to compare SPC outlooks or HRRR runs. Choose **Ensembles & AI** to examine the spread of model forecasts.
+- **What is the environment around the storm?** Choose **Storm environment** for linked dew point, storm energy, helicity and infrared maps. Compare valid times, then **Restore radar panes**. **Atmospheric profile** opens a point sounding for the selected location.
+
+See the [forecast tools guide](https://hookecho.io/docs/forecast-tools/) for worked examples.
+
 ## Compare four radar products
 
-Open **Controls → Analysis**. Reflectivity, velocity, correlation coefficient, and differential reflectivity open at the same location and use linked scan times. Pan or zoom any pane to move them all. Tap **Play** to run the loop. Use **Previous** and **Next** to step through scans.
+Tap **Analysis** on the bottom toolbar. Reflectivity, velocity, correlation coefficient, and differential reflectivity open at the same location with linked scan times. Pan or zoom any pane to move all four maps. Tap a pane’s title to read short descriptions and choose another product. Tap the corner brackets to enlarge that pane, then tap them again to restore the grid.
 
-Tap a pane to select it, then open **Controls → Products** for a different Level II measurement or a Level III field. Choose an angle under **Tilt** on the toolbar to apply it across the four panes where available. **Controls → MRMS** offers estimated hail size and rotation tracks. Use **Controls → Radar tools** for cross-sections, radar values, measurements, and drawing. Open **Controls → Radar** to return to one map.
+![Rain intensity, radial velocity, particle similarity and drop shape over Moore](shots/showcase/analysis.webp)
+
+*Compare the pane clocks. The velocity sweep in this example came about 15 seconds after the reflectivity sweep.*
+
+Hover over a point to preview readings across the panes. Hold **Alt** while hovering for details from the original scan. Tap an empty spot on the map to pin that location. To sample inside a warning, choose **Pin readings** in the top bar (**Pin** on small screens), then tap the location. Use **Play**, **Previous**, or **Next** to see how the readings change there. Tap the amber **×** at the top to clear the pin.
+
+**Filtered** means a reading falls outside the display limits. **No data** means the product has no value at that point.
+
+Choose an angle under **Tilt** to apply it across the panes where available. Open **Controls → Products** for Level III fields or **Controls → MRMS** for estimated hail size and rotation tracks. **Controls → Radar tools** offers cross-sections, measurements, and drawing. Tap **Radar** to return to the local map.
 
 ## Open archived radar
 

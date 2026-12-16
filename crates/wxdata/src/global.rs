@@ -101,7 +101,11 @@ pub fn ensemble_distribution(
     if available == 0 {
         return None;
     }
-    let percentile = |p: f32| values[((available - 1) as f32 * p).round() as usize];
+    let percentile = |p: f32| {
+        let index = (available - 1) as f32 * p;
+        let low = values[index.floor() as usize];
+        low + index.fract() * (values[index.ceil() as usize] - low)
+    };
     Some(EnsembleDistribution {
         available,
         expected,
@@ -493,8 +497,8 @@ impl GlobalField {
             GlobalField::Height500 => "500 hPa height",
             GlobalField::Temp2m => "2 m temp",
             GlobalField::Dewpoint2m => "2 m dewpoint",
-            GlobalField::Wind10m => "10 m wind",
-            GlobalField::Precip => "Total precip",
+            GlobalField::Wind10m => "10 m east–west wind (U)",
+            GlobalField::Precip => "Precipitable water",
         }
     }
 
@@ -600,13 +604,8 @@ pub async fn fetch(
         "{} does not publish forecast hour {fh}",
         model.label()
     );
-    let now = Utc::now();
     let mut last_err = None;
-    for back in 0..5 {
-        let step = model.cycle_step() as i64;
-        let hours = (now.hour() as i64 / step) * step - back * step;
-        let run = (now.date_naive().and_hms_opt(0, 0, 0).unwrap().and_utc())
-            + chrono::Duration::hours(hours);
+    for run in recent_cycles(model, Utc::now()) {
         if !model.supports_forecast_hour(run.hour(), fh) {
             continue;
         }
@@ -616,6 +615,112 @@ pub async fn fetch(
         }
     }
     Err(last_err.unwrap_or_else(|| anyhow::anyhow!("no {} cycle found", model.label())))
+}
+
+fn recent_cycles(model: GlobalModel, now: DateTime<Utc>) -> impl Iterator<Item = DateTime<Utc>> {
+    let step = i64::from(model.cycle_step());
+    let midnight = now.date_naive().and_hms_opt(0, 0, 0).unwrap().and_utc();
+    let latest = i64::from(now.hour()) / step * step;
+    (0..5).map(move |back| midnight + chrono::Duration::hours(latest - back * step))
+}
+
+fn gfs_url(run: DateTime<Utc>, fh: u16) -> String {
+    let source = GlobalModel::Gfs.definition().base_url;
+    format!(
+        "{source}/gfs.{}/{:02}/atmos/gfs.t{:02}z.pgrb2.0p25.f{fh:03}",
+        run.format("%Y%m%d"),
+        run.hour(),
+        run.hour()
+    )
+}
+
+/// Latest complete GFS 250 hPa analysis, with eastward and northward winds in m/s.
+/// Always retry the entire pair together so the vectors share one analysis time.
+pub async fn fetch_jet_stream(
+    http: &reqwest::Client,
+) -> anyhow::Result<(DateTime<Utc>, MrmsField, MrmsField)> {
+    let mut last_err = None;
+    for run in recent_cycles(GlobalModel::Gfs, Utc::now()) {
+        match jet_stream_run(http, run).await {
+            Ok((u, v)) => return Ok((run, u, v)),
+            Err(e) => last_err = Some(e),
+        }
+    }
+    Err(last_err.unwrap_or_else(|| anyhow::anyhow!("no GFS wind analysis found")))
+}
+
+// GFS publishes the components consecutively. Request only that pair in one range.
+fn jet_range(index: &str) -> Option<(u64, u64, u64)> {
+    let (u, end_u) = crate::hrrr::field_byte_range(index, "UGRD", "250 mb")?;
+    let (v, end_v) = crate::hrrr::field_byte_range(index, "VGRD", "250 mb")?;
+    (end_u? == v).then_some((u, v, end_v?))
+}
+
+async fn jet_stream_run(
+    http: &reqwest::Client,
+    run: DateTime<Utc>,
+) -> anyhow::Result<(MrmsField, MrmsField)> {
+    let base = gfs_url(run, 0);
+    let index = get_text(http, &format!("{base}.idx")).await?;
+    let (start, split, end) =
+        jet_range(&index).ok_or_else(|| anyhow::anyhow!("missing GFS 250 mb wind pair"))?;
+    let raw = crate::object_cache::fetch_range(http, &base, start, Some(end))
+        .await?
+        .bytes;
+    crate::task::blocking(move || {
+        let (u, v) = raw.split_at((split - start) as usize);
+        Ok((decode_jet(u, run, 2)?, decode_jet(v, run, 3)?))
+    })
+    .await?
+}
+
+/// Keep the native quarter-degree samples. Max-pooling each component separately
+/// could combine winds from different points, changing both speed and direction.
+fn decode_jet(raw: &[u8], run: DateTime<Utc>, parameter: u8) -> anyhow::Result<MrmsField> {
+    use gribberish::data_message::DataMessage;
+    use gribberish::templates::product::tables::FixedSurfaceType;
+    let msg = gribberish::message::read_message(raw, 0)
+        .ok_or_else(|| anyhow::anyhow!("missing wind GRIB2 message"))?;
+    let dm = DataMessage::try_from(&msg).map_err(|e| anyhow::anyhow!("GFS wind decode: {e:?}"))?;
+    let meta = &dm.metadata;
+    anyhow::ensure!(
+        meta.reference_date == run
+            && meta.forecast_date == run
+            && meta.discipline_value == 0
+            && meta.category_value == 2
+            && meta.parameter_value == parameter
+            && meta.first_fixed_surface_type == FixedSurfaceType::IsobaricSurface
+            && meta.first_fixed_surface_value == Some(25_000.0),
+        "unexpected GFS wind component or cycle"
+    );
+    let (lat, lon) = meta.latlng();
+    let (nx, ny) = (1440, 721);
+    anyhow::ensure!(
+        lon.len() == nx
+            && lat.len() == ny
+            && dm.data.len() == nx * ny
+            && lon[0] == 0.0
+            && lon[nx - 1] == 359.75
+            && lat[0] == 90.0
+            && lat[ny - 1] == -90.0,
+        "unexpected GFS wind grid"
+    );
+    // Rotate 0..360 to -180..180. MrmsField stores cell edges, not sample centres.
+    let mut values = Vec::with_capacity(dm.data.len());
+    for row in dm.data.chunks_exact(nx) {
+        let (east, west) = row.split_at(nx / 2);
+        values.extend(west.iter().chain(east).map(|&value| value as f32));
+    }
+    Ok(MrmsField {
+        values,
+        nx,
+        ny,
+        lon_west: -180.125,
+        lon_east: 179.875,
+        lat_north: 90.125,
+        lat_south: -90.125,
+        time: run,
+    })
 }
 
 /// Native 2 m temperature at one station from a single GFS run.
@@ -666,12 +771,7 @@ async fn fetch_run(
     let date = format!("{:04}{:02}{:02}", run.year(), run.month(), run.day());
     let (base, range) = match model {
         GlobalModel::Gfs => {
-            let source = model.definition().base_url;
-            let base = format!(
-                "{source}/gfs.{date}/{:02}/atmos/gfs.t{:02}z.pgrb2.0p25.f{fh:03}",
-                run.hour(),
-                run.hour()
-            );
+            let base = gfs_url(run, fh);
             let idx = get_text(http, &format!("{base}.idx")).await?;
             let (var, level) = field.gfs_key();
             let r = crate::hrrr::field_byte_range(&idx, var, level)
@@ -828,6 +928,42 @@ fn decode(raw: &[u8]) -> anyhow::Result<MrmsField> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn jet_cycles_fall_back_across_midnight() {
+        let now = "2026-12-14T04:55:00Z".parse().unwrap();
+        let files: Vec<_> = recent_cycles(GlobalModel::Gfs, now)
+            .map(|run| gfs_url(run, 0))
+            .collect();
+        assert_eq!(files.len(), 5);
+        assert!(files[0].ends_with("gfs.20261214/00/atmos/gfs.t00z.pgrb2.0p25.f000"));
+        assert!(files[1].ends_with("gfs.20261213/18/atmos/gfs.t18z.pgrb2.0p25.f000"));
+    }
+
+    #[test]
+    fn jet_range_requires_a_complete_250_mb_pair() {
+        let idx = "1:0:d=2026121412:UGRD:200 mb:anl:\n\
+                   2:100:d=2026121412:UGRD:250 mb:anl:\n\
+                   3:200:d=2026121412:VGRD:250 mb:anl:\n\
+                   4:300:d=2026121412:ABSV:250 mb:anl:\n";
+        assert_eq!(jet_range(idx), Some((100, 200, 300)));
+        assert_eq!(jet_range(&idx.replace("VGRD:250", "VGRD:500")), None);
+        assert_eq!(jet_range(idx.split("4:300:").next().unwrap()), None);
+    }
+
+    #[tokio::test]
+    #[ignore = "network"]
+    async fn jet_stream_live() {
+        let (run, u, v) = fetch_jet_stream(&reqwest::Client::new()).await.unwrap();
+        assert_eq!((u.time, v.time), (run, run));
+        for field in [u, v] {
+            assert!(field.values.iter().any(|&n| n < 0.0));
+            assert!(field.values.iter().any(|&n| n > 0.0));
+            let sample = field.sample_bilinear(-98.0, 38.0).unwrap();
+            eprintln!("GFS 250 mb {run} at 38N, 98W: {sample} m/s");
+            assert!(sample.abs() < 200.0);
+        }
+    }
 
     #[test]
     fn ecmwf_index_lines_resolve_to_ranges() {

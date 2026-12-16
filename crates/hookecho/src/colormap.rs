@@ -6,7 +6,7 @@
 //! transparent (below floor / below threshold), 1 = range-folded (`RF` color), 2..=255 = the
 //! value band. The legend (`ui::legend`) samples the SAME table, so map and legend agree.
 //!
-//! The six built-in tables live as real `.pal` files in `data/colortables/` and go through
+//! The built-in tables live as real `.pal` files in `data/colortables/` and go through
 //! the exact same parser, so there is one color-table code path. User files replace them via
 //! the Palettes settings tab (U3).
 
@@ -153,8 +153,7 @@ fn lerp_rgba(a: [u8; 4], b: [u8; 4], t: f32) -> [u8; 4] {
 /// units. GRLevelX convention: the *data* value is mapped through `data * scale + offset`
 /// before lookup, so a file threshold converts to internal units via
 /// `internal = (file - offset) / scale` (e.g. a velocity table authored in knots carries
-/// `Scale: 1.9426` and its stops divide back to m/s). The built-in tables use the identity
-/// (`scale=1, offset=0`).
+/// `Scale: 1.9426` and its stops divide back to m/s).
 pub fn parse_pal(text: &str) -> anyhow::Result<ColorTable> {
     let mut product = None;
     let mut units = None;
@@ -268,23 +267,35 @@ pub fn parse_pal(text: &str) -> anyhow::Result<ColorTable> {
 // --- Built-in defaults: real .pal files parsed through the one code path above ---
 
 pub const CLASSIC_GRLEVELX: &str = "Classic GRLevelX";
+pub(crate) const CLASSIC_ZDR: &str = "Classic ZDR";
+
+/// Named defaults can also be selected explicitly in a pane, saved settings or snapshot URL.
+pub(crate) fn named_default(moment: Moment) -> Option<&'static str> {
+    match moment {
+        Moment::Reflectivity => Some("Ben's BR"),
+        Moment::Velocity => Some("SamBV"),
+        Moment::CorrelationCoefficient => Some("Russian CC"),
+        Moment::DifferentialReflectivity => Some("WDT CU ZDR"),
+        _ => None,
+    }
+}
 
 pub fn default_name(moment: Moment, theme: crate::settings::Theme) -> &'static str {
-    if moment == Moment::Reflectivity && !crate::theme::is_high_contrast(theme) {
-        CLASSIC_GRLEVELX
-    } else {
+    if crate::theme::is_high_contrast(theme) && crate::theme::high_contrast_alt_name(moment).is_some() {
         "Default"
+    } else {
+        named_default(moment).unwrap_or("Default")
     }
 }
 
 const BUILTIN_SRC: [(&str, &str); Moment::ALL.len()] = [
-    ("REF", include_str!("../data/colortables/wxtools/reflectivity-classic-grlevelx.pal")),
-    ("VEL", include_str!("../data/colortables/VEL.pal")),
+    ("REF", include_str!("../data/colortables/wxtools/reflectivity-bens-br.pal")),
+    ("VEL", include_str!("../data/colortables/wxtools/velocity-sambv.pal")),
     ("SW", include_str!("../data/colortables/SW.pal")),
-    ("ZDR", include_str!("../data/colortables/ZDR.pal")),
+    ("ZDR", include_str!("../data/colortables/wxtools/zdr-wdt-cu-zdr.pal")),
     ("PHI", include_str!("../data/colortables/PHI.pal")),
     ("KDP", include_str!("../data/colortables/KDP.pal")),
-    ("RHO", include_str!("../data/colortables/RHO.pal")),
+    ("CC", include_str!("../data/colortables/wxtools/cc-russian-cc.pal")),
 ];
 
 static BUILTINS: LazyLock<[ColorTable; Moment::ALL.len()]> = LazyLock::new(|| {
@@ -292,134 +303,83 @@ static BUILTINS: LazyLock<[ColorTable; Moment::ALL.len()]> = LazyLock::new(|| {
         .map(|(name, src)| parse_pal(src).unwrap_or_else(|e| panic!("built-in {name}.pal: {e}")))
 });
 
-/// Extra built-in tables a moment can be switched to without a file on disk, keyed by the name
-/// that appears after `builtin:` in `settings.palettes` (see [`resolve_builtin`]).
-///
-/// ponytail: the alternates are `.pal` text like every other table, so they cost one array entry
-/// and no new code path — no `enum PaletteSource`, no migration.
-const ALT_SRC: [(&str, usize, &str); 24] = [
-    (
-        "Colorblind-safe (viridis)",
-        0, // Moment::Reflectivity
-        include_str!("../data/colortables/REF-CVD.pal"),
-    ),
-    (
-        "High contrast (reflectivity)",
-        0, // Moment::Reflectivity
-        include_str!("../data/colortables/REF-HC.pal"),
-    ),
-    (
-        "Colorblind-safe (blue/orange)",
-        1, // Moment::Velocity
-        include_str!("../data/colortables/VEL-CVD.pal"),
-    ),
-    (
-        "High contrast (velocity)",
-        1, // Moment::Velocity
-        include_str!("../data/colortables/VEL-HC.pal"),
-    ),
-    // WxTools Most loved, in the order listed for each radar product.
-    (
-        "Ben's BR",
-        0,
-        include_str!("../data/colortables/wxtools/reflectivity-bens-br.pal"),
-    ),
-    (
-        "RadarScope",
-        0,
-        include_str!("../data/colortables/wxtools/reflectivity-radarscope.pal"),
-    ),
-    (
-        "SparkRadar",
-        0,
-        include_str!("../data/colortables/wxtools/reflectivity-sparkradar.pal"),
-    ),
-    (
-        "DOW",
-        0,
-        include_str!("../data/colortables/wxtools/reflectivity-dow.pal"),
-    ),
-    (
-        "Apoc's BR",
-        0,
-        include_str!("../data/colortables/wxtools/reflectivity-apocs-br.pal"),
-    ),
-    (
-        "GR2Analyst",
-        0,
-        include_str!("../data/colortables/wxtools/reflectivity-gr2analyst.pal"),
-    ),
-    (
-        "Viper HD",
-        0,
-        include_str!("../data/colortables/wxtools/reflectivity-viper-hd.pal"),
-    ),
-    (
-        "Custom Baron",
-        0,
-        include_str!("../data/colortables/wxtools/reflectivity-custom-baron.pal"),
-    ),
-    (
-        "RadarOmega",
-        0,
-        include_str!("../data/colortables/REF.pal"),
-    ),
-    (
-        "AgustBr",
-        0,
-        include_str!("../data/colortables/wxtools/reflectivity-agustbrv1.pal"),
-    ),
-    (
-        "SamBV",
-        1,
-        include_str!("../data/colortables/wxtools/velocity-sambv.pal"),
-    ),
-    (
-        "KWTV News 9",
-        1,
-        include_str!("../data/colortables/wxtools/velocity-kwtv-news-9-bv.pal"),
-    ),
-    (
-        "VORTEX",
-        1,
-        include_str!("../data/colortables/wxtools/velocity-vortex.pal"),
-    ),
-    (
-        "Baron Max Velocity",
-        1,
-        include_str!("../data/colortables/wxtools/velocity-baron-max-velocity.pal"),
-    ),
-    (
-        "SRRadarLoopsSRV",
-        1,
-        include_str!("../data/colortables/wxtools/velocity-srradarloopssrv.pal"),
-    ),
-    (
-        "SatSquatch",
-        1,
-        include_str!("../data/colortables/wxtools/velocity-satsquatch.pal"),
-    ),
-    (
-        "Russian Velocity",
-        1,
-        include_str!("../data/colortables/wxtools/velocity-russian-velocity.pal"),
-    ),
-    (
-        "RadarOmega BV",
-        1,
-        include_str!("../data/colortables/wxtools/velocity-radaromega-bv.pal"),
-    ),
-    (
-        "NWS BV",
-        1,
-        include_str!("../data/colortables/wxtools/velocity-nws-bv.pal"),
-    ),
-    (
-        "NWS Birmingham",
-        1,
-        include_str!("../data/colortables/wxtools/velocity-nws-birmingham.pal"),
-    ),
-];
+/// Names are scoped to the product: several WxTools authors use the same name
+/// for different tables. Dual-pol defaults lead the Most loved lists, so
+/// their alternatives start with the second-ranked table.
+fn presets(moment: Moment) -> &'static [(&'static str, &'static str)] {
+    match moment {
+        Moment::Reflectivity => &[
+            ("Colorblind-safe (viridis)", include_str!("../data/colortables/REF-CVD.pal")),
+            ("High contrast (reflectivity)", include_str!("../data/colortables/REF-HC.pal")),
+            (
+                CLASSIC_GRLEVELX,
+                include_str!("../data/colortables/wxtools/reflectivity-classic-grlevelx.pal"),
+            ),
+            ("RadarScope", include_str!("../data/colortables/wxtools/reflectivity-radarscope.pal")),
+            ("SparkRadar", include_str!("../data/colortables/wxtools/reflectivity-sparkradar.pal")),
+            ("DOW", include_str!("../data/colortables/wxtools/reflectivity-dow.pal")),
+            ("Apoc's BR", include_str!("../data/colortables/wxtools/reflectivity-apocs-br.pal")),
+            ("GR2Analyst", include_str!("../data/colortables/wxtools/reflectivity-gr2analyst.pal")),
+            ("Viper HD", include_str!("../data/colortables/wxtools/reflectivity-viper-hd.pal")),
+            ("Custom Baron", include_str!("../data/colortables/wxtools/reflectivity-custom-baron.pal")),
+            ("RadarOmega", include_str!("../data/colortables/REF.pal")),
+            ("AgustBr", include_str!("../data/colortables/wxtools/reflectivity-agustbrv1.pal")),
+        ],
+        Moment::Velocity => &[
+            ("Colorblind-safe (blue/orange)", include_str!("../data/colortables/VEL-CVD.pal")),
+            ("High contrast (velocity)", include_str!("../data/colortables/VEL-HC.pal")),
+            ("ALPHA-Velo", include_str!("../data/colortables/VEL.pal")),
+            ("KWTV News 9", include_str!("../data/colortables/wxtools/velocity-kwtv-news-9-bv.pal")),
+            ("VORTEX", include_str!("../data/colortables/wxtools/velocity-vortex.pal")),
+            (
+                "Baron Max Velocity",
+                include_str!("../data/colortables/wxtools/velocity-baron-max-velocity.pal"),
+            ),
+            (
+                "SRRadarLoopsSRV",
+                include_str!("../data/colortables/wxtools/velocity-srradarloopssrv.pal"),
+            ),
+            ("SatSquatch", include_str!("../data/colortables/wxtools/velocity-satsquatch.pal")),
+            (
+                "Russian Velocity",
+                include_str!("../data/colortables/wxtools/velocity-russian-velocity.pal"),
+            ),
+            ("RadarOmega BV", include_str!("../data/colortables/wxtools/velocity-radaromega-bv.pal")),
+            ("NWS BV", include_str!("../data/colortables/wxtools/velocity-nws-bv.pal")),
+            ("NWS Birmingham", include_str!("../data/colortables/wxtools/velocity-nws-birmingham.pal")),
+        ],
+        Moment::CorrelationCoefficient => &[
+            ("NWS St. Louis CC", include_str!("../data/colortables/RHO.pal")),
+            ("AWIPS RHO CC", include_str!("../data/colortables/wxtools/cc-awips-rho-cc.pal")),
+            ("WKRN Nashville", include_str!("../data/colortables/wxtools/cc-wkrn-nashville.pal")),
+            ("tiv2guy", include_str!("../data/colortables/wxtools/cc-tiv2guy.pal")),
+            ("Thomas Kauzlarich", include_str!("../data/colortables/wxtools/cc-thomas-kauzlarich.pal")),
+            (
+                "Stony Brook University",
+                include_str!("../data/colortables/wxtools/cc-stony-brook-university.pal"),
+            ),
+            ("Rose", include_str!("../data/colortables/wxtools/cc-rose.pal")),
+            ("RWB", include_str!("../data/colortables/wxtools/cc-rwb.pal")),
+            ("Pink", include_str!("../data/colortables/wxtools/cc-pink.pal")),
+        ],
+        Moment::DifferentialReflectivity => &[
+            ("ROC ZDR MOD", include_str!("../data/colortables/wxtools/zdr-roc-zdr-mod.pal")),
+            ("CustomZDR", include_str!("../data/colortables/wxtools/zdr-customzdr.pal")),
+            ("CMRmap", include_str!("../data/colortables/wxtools/zdr-cmrmap.pal")),
+            ("samZDR", include_str!("../data/colortables/wxtools/zdr-samzdr.pal")),
+            ("Russian", include_str!("../data/colortables/wxtools/zdr-russian.pal")),
+            ("GR2Analyst", include_str!("../data/colortables/wxtools/zdr-gr2analyst.pal")),
+            (
+                "Stony Brook University",
+                include_str!("../data/colortables/wxtools/zdr-stony-brook-university.pal"),
+            ),
+            ("NWS Omaha", include_str!("../data/colortables/wxtools/zdr-nws-omaha.pal")),
+            ("NWS Grand Rapids", include_str!("../data/colortables/wxtools/zdr-nws-grand-rapids.pal")),
+            (CLASSIC_ZDR, include_str!("../data/colortables/ZDR.pal")),
+        ],
+        _ => &[],
+    }
+}
 
 /// The `settings.palettes` value that selects built-in alternate `name`.
 pub const BUILTIN_PREFIX: &str = "builtin:";
@@ -431,32 +391,22 @@ pub const INLINE_PREFIX: &str = "inline:";
 
 /// Names of the built-in alternates offered for `moment`, in menu order.
 pub fn alt_names(moment: Moment) -> impl Iterator<Item = &'static str> {
-    ALT_SRC
-        .iter()
-        .filter(move |(_, idx, _)| *idx == moment.index())
-        .map(|(name, _, _)| *name)
+    presets(moment).iter().map(|&(name, _)| name)
 }
 
-/// The first entry follows the theme. Keep Classic selectable explicitly when
-/// high contrast supplies its own default rain colors.
+/// Show the theme default first. Keep the regular colors selectable in high contrast.
 pub fn palette_names(moment: Moment, theme: crate::settings::Theme) -> impl Iterator<Item = &'static str> {
     let default = default_name(moment, theme);
-    let classic = (moment == Moment::Reflectivity && default != CLASSIC_GRLEVELX).then_some(CLASSIC_GRLEVELX);
-    std::iter::once(default).chain(alt_names(moment)).chain(classic)
+    let regular = named_default(moment).filter(|&name| name != default);
+    std::iter::once(default).chain(alt_names(moment)).chain(regular)
 }
 
-/// Parse the built-in alternate `name`, or `None` if there is no such alternate.
-pub fn builtin_alt(name: &str) -> Option<ColorTable> {
-    resolve_builtin(name)
-}
-
-/// Parse the built-in alternate `name`, or `None` if there is no such alternate.
-fn resolve_builtin(name: &str) -> Option<ColorTable> {
-    // Existing preferences and snapshot URLs may explicitly name the new default.
-    if name == CLASSIC_GRLEVELX {
-        return Some(default_table(Moment::Reflectivity).clone());
+/// Resolve a named built-in table, including explicitly saved defaults.
+pub fn builtin_alt(moment: Moment, name: &str) -> Option<ColorTable> {
+    if named_default(moment) == Some(name) {
+        return Some(default_table(moment).clone());
     }
-    let (_, _, src) = ALT_SRC.iter().find(|(n, _, _)| *n == name)?;
+    let (_, src) = presets(moment).iter().find(|(n, _)| *n == name)?;
     parse_pal(src).ok()
 }
 
@@ -476,7 +426,7 @@ pub fn effective_table(
 ) -> ColorTable {
     if crate::theme::is_high_contrast(theme) && !palettes.explicit[moment.index()] {
         if let Some(name) = crate::theme::high_contrast_alt_name(moment) {
-            if let Some(hc) = builtin_alt(name) {
+            if let Some(hc) = builtin_alt(moment, name) {
                 return hc;
             }
         }
@@ -525,7 +475,7 @@ impl Palettes {
                 // unknown name falls through to the default with an error, same as a bad file.
                 Some(path) if path.to_string_lossy().starts_with(BUILTIN_PREFIX) => {
                     let name = path.to_string_lossy()[BUILTIN_PREFIX.len()..].to_string();
-                    match resolve_builtin(&name) {
+                    match builtin_alt(moment, &name) {
                         Some(t) => (t, None),
                         None => (
                             default_table(moment).clone(),
@@ -582,22 +532,100 @@ mod tests {
             assert!(!t.stops.is_empty(), "{name} has stops");
         }
         // And the LazyLock array builds without panicking.
-        assert_eq!(default_table(Moment::Reflectivity).stops.len(), 16);
+        assert_eq!(default_table(Moment::Reflectivity).stops.len(), 49);
+    }
+
+    #[test]
+    fn dual_pol_presets_follow_wxtools_order_and_use_radar_units() {
+        use crate::settings::Theme;
+        let cc = Moment::CorrelationCoefficient;
+        let zdr = Moment::DifferentialReflectivity;
+        let cc_names = [
+            "Russian CC", "NWS St. Louis CC", "AWIPS RHO CC", "WKRN Nashville", "tiv2guy",
+            "Thomas Kauzlarich", "Stony Brook University", "Rose", "RWB", "Pink",
+        ];
+        let zdr_names = [
+            "WDT CU ZDR", "ROC ZDR MOD", "CustomZDR", "CMRmap", "samZDR", "Russian",
+            "GR2Analyst", "Stony Brook University", "NWS Omaha", "NWS Grand Rapids",
+        ];
+        for theme in [crate::settings::Settings::default().theme, Theme::HighContrast] {
+            assert_eq!(default_name(cc, theme), "Russian CC");
+            assert_eq!(default_name(zdr, theme), "WDT CU ZDR");
+            assert!(palette_names(cc, theme).eq(cc_names));
+            assert!(palette_names(zdr, theme).eq(zdr_names.into_iter().chain(["Classic ZDR"])));
+        }
+        for (moment, names) in [(cc, cc_names), (zdr, zdr_names)] {
+            let mut ramps = std::collections::HashSet::new();
+            for name in names {
+                let table = builtin_alt(moment, name).unwrap();
+                assert_eq!(table.product.as_deref(), Some(moment.short_name()), "{name}");
+                let ramp = bake_lut(&table, moment.value_range(), None);
+                assert!(ramps.insert(ramp), "duplicate colors for {name}");
+            }
+        }
+        // CC files can express the same value as 90 percent or a 0.90 ratio.
+        assert_eq!(default_table(cc).sample(0.90), Some([0, 224, 234, 255]));
+        assert_eq!(builtin_alt(cc, "AWIPS RHO CC").unwrap().sample(0.90), Some([255, 255, 0, 255]));
+        assert_eq!(builtin_alt(cc, "NWS St. Louis CC").unwrap().sample(0.96), Some([255, 11, 0, 255]));
+        let wdt = default_table(zdr);
+        assert_eq!(wdt.sample(0.0), Some([185, 184, 214, 255]));
+        assert_eq!(wdt.sample(7.0), Some([117, 0, 117, 0]));
+        assert_eq!(wdt.rf, [117, 0, 117]);
+    }
+
+    #[test]
+    fn dual_pol_defaults_apply_on_first_use_and_after_reset() {
+        let mut settings = crate::settings::Settings::default();
+        let mut palettes = Palettes::default();
+        let cc = Moment::CorrelationCoefficient;
+        let zdr = Moment::DifferentialReflectivity;
+        for (moment, current, previous) in [
+            (cc, include_str!("../data/colortables/wxtools/cc-russian-cc.pal"), "NWS St. Louis CC"),
+            (zdr, include_str!("../data/colortables/wxtools/zdr-wdt-cu-zdr.pal"), "Classic ZDR"),
+        ] {
+            let expected = parse_pal(current).unwrap();
+            assert_eq!(palettes.table(moment), &expected);
+            settings.set_palette_for(moment, Some(format!("{BUILTIN_PREFIX}{previous}")));
+            palettes.reload(&settings.palette_paths());
+            assert_eq!(palettes.table(moment), &builtin_alt(moment, previous).unwrap());
+            assert_ne!(palettes.table(moment), &expected);
+            settings.set_palette_for(moment, None);
+            palettes.reload(&settings.palette_paths());
+            assert_eq!(palettes.table(moment), &expected);
+        }
+    }
+
+    #[test]
+    fn shared_palette_names_and_legacy_cc_settings_are_product_specific() {
+        let cc = Moment::CorrelationCoefficient;
+        let zdr = Moment::DifferentialReflectivity;
+        let mut settings = crate::settings::Settings::default();
+        let mut palettes = Palettes::default();
+        settings.palettes.insert("RHO".into(), "builtin:Stony Brook University".into());
+        settings.set_palette_for(zdr, Some("builtin:Stony Brook University".into()));
+        palettes.reload(&settings.palette_paths());
+        assert_eq!(palettes.table(cc).sample(0.96), Some([243, 10, 0, 255]));
+        assert_eq!(palettes.table(zdr).sample(0.0), Some([6, 8, 61, 255]));
+        settings.set_palette_for(cc, None);
+        palettes.reload(&settings.palette_paths());
+        assert_eq!(palettes.table(cc), default_table(cc));
+        assert_eq!(palettes.table(zdr).sample(0.0), Some([6, 8, 61, 255]));
+        assert!(builtin_alt(zdr, "Russian CC").is_none());
+        assert!(builtin_alt(cc, "WDT CU ZDR").is_none());
+        assert_eq!(builtin_alt(zdr, "GR2Analyst").unwrap().sample(0.0), Some([140, 120, 180, 255]));
+        assert_ne!(builtin_alt(Moment::Reflectivity, "GR2Analyst"), builtin_alt(zdr, "GR2Analyst"));
     }
 
     #[test]
     fn builtin_alternates_parse_and_load() {
-        // The hardcoded moment indices in ALT_SRC have to match Moment::index().
-        assert_eq!(Moment::Reflectivity.index(), 0);
-        assert_eq!(Moment::Velocity.index(), 1);
         assert_eq!(alt_names(Moment::Reflectivity).count(), 12);
         assert_eq!(alt_names(Moment::Velocity).count(), 12);
         assert_eq!(alt_names(Moment::SpectrumWidth).count(), 0);
-        let mut names = std::collections::HashSet::new();
-        for moment in [Moment::Reflectivity, Moment::Velocity] {
+        for moment in Moment::ALL {
+            let mut names = std::collections::HashSet::new();
             for name in alt_names(moment) {
                 assert!(names.insert(name), "duplicate palette name: {name}");
-                let table = builtin_alt(name).unwrap_or_else(|| panic!("{name} must parse"));
+                let table = builtin_alt(moment, name).unwrap_or_else(|| panic!("{name} must parse"));
                 assert!(table.stops.len() > 1 && table.stops.iter().all(|stop| stop.value.is_finite()));
                 assert!(bake_lut(&table, moment.value_range(), None)[8..]
                     .as_chunks::<4>().0.iter().any(|color| color[3] > 0), "{name} must color radar values");
@@ -679,7 +707,7 @@ SolidColorRange: 60 70 255 0 0
         assert_eq!(&lut[0..4], &[0, 0, 0, 0], "index 0 transparent");
         assert_eq!(
             &lut[4..8],
-            &[64, 64, 64, FOLD_ALPHA],
+            &[128, 128, 128, FOLD_ALPHA],
             "index 1 range-fold"
         );
         assert_eq!(lut[255 * 4 + 3], VALUE_ALPHA, "top opaque");
@@ -690,41 +718,59 @@ SolidColorRange: 60 70 255 0 0
     }
 
     #[test]
-    fn rain_uses_classic_on_first_run_and_reset_and_preserves_saved_colors() {
+    fn radar_defaults_follow_the_theme_and_preserve_explicit_colors() {
         use crate::settings::{Settings, Theme};
         let rain = Moment::Reflectivity;
+        let wind = Moment::Velocity;
         let pane = crate::radar_appearance::RadarAppearance::default();
         let mut settings = Settings::default();
         let mut palettes = Palettes::default();
+        let bens = parse_pal(include_str!("../data/colortables/wxtools/reflectivity-bens-br.pal")).unwrap();
+        let sam = parse_pal(include_str!("../data/colortables/wxtools/velocity-sambv.pal")).unwrap();
+        for (moment, name, expected, previous) in [
+            (rain, "Ben's BR", &bens, "Classic GRLevelX"),
+            (wind, "SamBV", &sam, "ALPHA-Velo"),
+        ] {
+            let choices: Vec<_> = palette_names(moment, settings.theme).collect();
+            assert_eq!(choices[0], name);
+            assert_eq!(choices.iter().filter(|&&n| n == name).count(), 1);
+            assert!(choices.contains(&previous));
+            assert_eq!(palettes.table(moment), expected);
+            assert!(palette_names(moment, Theme::HighContrast).any(|n| n == name));
+            settings.palettes.insert(moment.short_name().into(), format!("builtin:{name}"));
+        }
+        palettes.reload(&settings.palette_paths());
+        assert_eq!(pane.table(&palettes, rain, Theme::HighContrast), bens);
+        assert_eq!(pane.table(&palettes, wind, Theme::HighContrast), sam);
+
         let classic = parse_pal(include_str!("../data/colortables/wxtools/reflectivity-classic-grlevelx.pal")).unwrap();
-        let choices: Vec<_> = palette_names(rain, settings.theme).collect();
-        assert_eq!(choices[0], "Classic GRLevelX");
-        assert_eq!(choices.iter().filter(|&&name| name == CLASSIC_GRLEVELX).count(), 1);
-        assert!(choices.contains(&"RadarOmega"));
-        assert_eq!(palette_names(Moment::Velocity, settings.theme).next(), Some("Default"));
-        assert_eq!(palettes.table(rain), &classic);
         assert_eq!(classic.sample(20.0), Some([0, 255, 0, 255]));
         assert_eq!(classic.sample(54.9), Some([255, 0, 0, 255]));
         assert_eq!(classic.sample(55.0), Some([215, 0, 0, 255]));
 
         settings.palettes.insert("REF".into(), "builtin:Classic GRLevelX".into());
+        settings.palettes.insert("VEL".into(), "builtin:ALPHA-Velo".into());
         palettes.reload(&settings.palette_paths());
         assert!(palettes.errors[rain.index()].is_none());
         assert_eq!(pane.table(&palettes, rain, Theme::HighContrast), classic);
+        assert_eq!(palettes.table(wind), &parse_pal(include_str!("../data/colortables/VEL.pal")).unwrap());
         settings.palettes.insert("REF".into(), "builtin:RadarScope".into());
         settings.palettes.insert("VEL".into(), "builtin:VORTEX".into());
         palettes.reload(&settings.palette_paths());
-        assert_eq!(pane.table(&palettes, rain, settings.theme), builtin_alt("RadarScope").unwrap());
+        assert_eq!(pane.table(&palettes, rain, settings.theme), builtin_alt(rain, "RadarScope").unwrap());
         settings.palettes.remove("REF");
         palettes.reload(&settings.palette_paths());
-        assert_eq!(pane.table(&palettes, rain, settings.theme), classic);
-        assert_eq!(pane.table(&palettes, rain, Theme::HighContrast), builtin_alt("High contrast (reflectivity)").unwrap());
-        assert_eq!(palettes.table(Moment::Velocity), &builtin_alt("VORTEX").unwrap());
+        assert_eq!(pane.table(&palettes, rain, settings.theme), bens);
+        assert_eq!(pane.table(&palettes, rain, Theme::HighContrast), builtin_alt(rain, "High contrast (reflectivity)").unwrap());
+        assert_eq!(palettes.table(wind), &builtin_alt(wind, "VORTEX").unwrap());
+        settings.palettes.remove("VEL");
+        palettes.reload(&settings.palette_paths());
+        assert_eq!(pane.table(&palettes, wind, settings.theme), sam);
     }
 
     #[test]
     fn radaromega_alternate_preserves_user_stops_and_alpha() {
-        let table = builtin_alt("RadarOmega").unwrap();
+        let table = builtin_alt(Moment::Reflectivity, "RadarOmega").unwrap();
         assert_eq!(table.sample(-10.0), Some([7, 59, 71, 0]));
         assert_eq!(table.sample(0.0), Some([62, 69, 71, 255]));
         assert_eq!(table.sample(20.0), Some([135, 229, 125, 255]));

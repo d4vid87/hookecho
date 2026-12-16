@@ -30,6 +30,7 @@ impl LocationChoice {
     }
 }
 
+type PointStatus = ((i32, i32), Instant, (u8, String));
 type SearchResults = Result<wxdata::geocode::SearchChoices, String>;
 
 #[derive(Default)]
@@ -47,7 +48,10 @@ pub(super) struct LeanWarnings {
     locating: Option<Instant>,
     #[cfg(target_arch = "wasm32")]
     refresh_fix: Option<Receiver<(f64, f64)>>,
-    location_open: bool,
+    pub(in crate::app) location_open: bool,
+    // Snapshot the order when opening, keeping targets still while new data arrives.
+    saved_order: Vec<String>,
+    pub(in crate::app) point_status: Option<PointStatus>,
     focus_search: bool,
     draft: Option<location::PlaceDraft>,
     show_styles: bool,
@@ -59,7 +63,7 @@ pub(super) struct LeanWarnings {
     /// A polygon the user explicitly selected in National Overview.
     watched: Option<String>,
     selected: Option<String>,
-    details: bool,
+    pub(super) details: bool,
     covering: Vec<String>,
     nearby: Option<String>,
     heard: std::collections::HashSet<String>,
@@ -183,6 +187,14 @@ impl HookEchoApp {
     }
 
     pub(super) fn open_lean_location(&mut self, marker: Option<String>) {
+        if self.map_tools_active() {
+            self.finish_map_tools();
+        }
+        if !self.lean_warnings.location_open {
+            self.lean_warnings.saved_order.clear();
+            self.marker_window.briefings.clear();
+            self.marker_window.briefings_at = None;
+        }
         self.lean_warnings.location_open = true;
         self.lean_warnings.focus_search = marker.is_none();
         self.lean_warnings.show_styles = false;
@@ -200,6 +212,8 @@ impl HookEchoApp {
 
     pub(super) fn lean_warning_feed_changed(&mut self) {
         self.lean_warnings.badge = None;
+        self.lean_warnings.point_status = None;
+        self.marker_window.briefings_at = None;
         self.lean_warnings.last_check = None;
     }
 
@@ -365,12 +379,9 @@ impl HookEchoApp {
             // Reconnection establishes a fresh baseline where outage timing is unknown.
             self.lean_warnings.seen_feed = None;
         }
-        if !pulse.is_empty() {
-            self.play_alert_urgent(&crate::settings::AlertSound::Chime);
-            if !self.settings.reduce_motion && !ui::motion::reduced() {
-                for key in pulse {
-                    self.warning_pulse.pulse_event(key, Instant::now());
-                }
+        if !self.settings.reduce_motion && !ui::motion::reduced() {
+            for key in pulse {
+                self.warning_pulse.pulse_event(key, Instant::now());
             }
         }
         if let Some((place, feature)) = targets {
@@ -431,24 +442,12 @@ impl HookEchoApp {
         ctx.request_repaint();
     }
 
-    pub(in crate::app) fn lean_map_actions(&mut self, ui: &mut egui::Ui, national: bool) -> bool {
+    pub(in crate::app) fn lean_warning_shortcut(&mut self, ui: &mut egui::Ui) -> bool {
         use egui_phosphor::regular as ph;
-        let spacing = ui.spacing().item_spacing;
-        let width = ((ui.available_width() - spacing.x) / 2.0).max(1.0);
-        let action = |ui: &mut egui::Ui, enabled, icon, name| {
-            ui.add_enabled(enabled, egui::Button::new((icon, name))
-                .wrap().min_size(egui::vec2(width, 44.0))).named(name).clicked()
-        };
-        let opened = egui::Grid::new("lightweight_map_actions").num_columns(2).spacing(spacing)
-            .min_col_width(width).max_col_width(width).show(ui, |ui| {
-                let site = action(ui, !national, ph::BROADCAST, "Radar sites");
-                let location = action(ui, true, ph::MAP_PIN, "Find a location");
-                if site { self.site_dialog = Some(Default::default()); }
-                if location { self.open_lean_location(None); }
-                site || location
-            }).inner;
         if let Some(alert) = self.lean_primary_warning() {
-            let button = egui::Button::new((ph::WARNING, "Warning details"))
+            let button = egui::Button::new((egui::RichText::new(ph::WARNING).size(19.).color(crate::ui::forecast_style::GOLD),
+                egui::RichText::new(format!("{}  ·  Details", alert.event)).size(14.)))
+                .wrap().corner_radius(10)
                 .min_size(egui::vec2(ui.available_width(), 44.0));
             if ui.add(button).named("Warning details").clicked() {
                 self.lean_warnings.selected = Some(alert.event_key());
@@ -456,7 +455,7 @@ impl HookEchoApp {
                 return true;
             }
         }
-        opened
+        false
     }
 
     fn lean_local_live(&self) -> bool {

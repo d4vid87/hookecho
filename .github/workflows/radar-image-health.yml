@@ -8,12 +8,20 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: public-radar-images
+  cancel-in-progress: false
+
 jobs:
   decode:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/img-origin/check-public.sh
+          sparse-checkout-cone-mode: false
       - name: Ensure FFmpeg is available
         run: command -v ffmpeg >/dev/null || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - name: Decode public NEXRAD and TDWR snapshots

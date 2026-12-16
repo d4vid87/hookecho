@@ -21,21 +21,33 @@ pub trait Named {
 
     /// Same, for a control that is also on or off — a toggle in a control column, a tab.
     fn named_toggle(self, name: &str, on: bool) -> Response;
+
+    /// Keep a short accessible name while showing just one explanatory tooltip.
+    fn named_hint(self, name: &str, hint: &str) -> Response;
+    fn named_toggle_hint(self, name: &str, on: bool, hint: &str) -> Response;
 }
 
 impl Named for Response {
     fn named(self, name: &str) -> Response {
-        record_target(&self, name);
-        let enabled = self.enabled();
-        self.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, name));
-        self.on_hover_text(name.to_owned())
+        self.named_hint(name, name)
     }
 
     fn named_toggle(self, name: &str, on: bool) -> Response {
+        self.named_toggle_hint(name, on, name)
+    }
+
+    fn named_hint(self, name: &str, hint: &str) -> Response {
+        record_target(&self, name);
+        let enabled = self.enabled();
+        self.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, name));
+        self.on_hover_text(hint.to_owned())
+    }
+
+    fn named_toggle_hint(self, name: &str, on: bool, hint: &str) -> Response {
         record_target(&self, name);
         let enabled = self.enabled();
         self.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, on, name));
-        self.on_hover_text(name.to_owned())
+        self.on_hover_text(hint.to_owned())
     }
 }
 

@@ -1,0 +1,46 @@
+# HookEcho field guide
+
+[Open radar](https://app.hookecho.io/) · [Install](https://hookecho.io/docs/install/) · [Try the guided tour](https://app.hookecho.io/?tour) · [Troubleshoot](https://hookecho.io/docs/troubleshooting/)
+
+## Pick a starting point
+
+| I want to… | Start here | Then try |
+| --- | --- | --- |
+| See what’s near home | [Find a place and play recent scans](GUIDE.md#watch-a-storm-near-a-place) | [Set a watch radius](GUIDE.md#save-and-edit-places) |
+| Understand a warning | [Read the bulletin and timing](GUIDE.md#read-warning-information) | [Adjust the shading](GUIDE.md#adjust-alert-polygons) |
+| Learn to read radar | [Practice with Bolt](GUIDE.md#practice-with-bolt) | [Compare rain, wind and dual-pol measurements](https://hookecho.io/docs/reading-the-radar/) |
+| Track a cell in the field | [Turn on tracks and station plots](GUIDE.md#follow-a-cell-and-check-its-surroundings) | [Measure a distance or sketch a track](GUIDE.md#use-map-tools) |
+| Plan around rain | [Compare hourly forecasts](GUIDE.md#plan-with-forecast-tools) | [Check model spread and storm trends](https://hookecho.io/docs/forecast-tools/) |
+| Study a storm | [Pin readings in four panes](GUIDE.md#compare-four-radar-products) | [Compare sampled heights](GUIDE.md#check-how-a-storm-changes-with-height) |
+| Replay a case | [Open archived radar](GUIDE.md#open-archived-radar) | [Verify source, scan time, units and tilt](https://hookecho.io/docs/storm-analysis/#verify-the-scan) |
+
+## Viewer reference
+
+- [Replay the screenshots](shots/showcase/README.md) opens the archived Moore and Hurricane Ian examples.
+- [User guide](GUIDE.md) walks through the default viewer on the web, desktop and Android.
+- [Interface guide](INTERFACE.md) maps controls to tasks and explains the optional workbench separately.
+- [Data sources](DATA.md) lists providers, time stamps, coverage and credentials. [Worldwide radar](worldwide-radar.md) covers regional differences.
+- [Mobile controls](https://hookecho.io/docs/on-your-phone/), [browser options](https://hookecho.io/docs/in-your-browser/) and [notification delivery](https://hookecho.io/docs/alerts-and-notifications/) cover platform differences.
+- [Radar glossary](https://hookecho.io/glossary/) explains the abbreviations used on the maps.
+
+## Build and integrate
+
+Start with the [technical reference](technical-reference.md) for installation, build options, commands, keyboard shortcuts and the repository layout. Some integrations require the [optional full workbench](INTERFACE.md#optional-full-workbench).
+
+| Task | Reference |
+| --- | --- |
+| Host a local viewer or consume data | [HTTP API](local-api.md) · [Browser builds](technical-reference.md#in-a-browser) · [Deep links](technical-reference.md#deep-links) |
+| Connect a dashboard | [Home Assistant warning light and wall card](home-assistant/README.md) · [MQTT](technical-reference.md#over-mqtt) |
+| Extend a workstation | [Placefile plugins](plugins.md) · [Settings sync](sync.md) · [Camera replay](camera-replay.md) |
+| Add or inspect a field | [Field registry](field-registry.md) · [Source contracts](source-contracts.md) |
+| Test a change | [Verification](technical-reference.md#verification) · [Map motion](map-motion-refinements.md) · [Device release checks](device-release-checks.md) |
+| Maintain a release | [Changelog](../CHANGELOG.md) · [Promotion automation](promotion.md) |
+
+## Design and engineering records
+
+These documents capture proposals, measurements and earlier implementations. Use the guides above to check which controls ship today.
+
+- **Radar freshness** — [Investigation](radar-freshness-2026-11.md), [platform checks](radar-freshness-platforms-2026-11.md), [source review](radar-freshness-research-2026-11.md), [reliability progress](radar-reliability-progress.md).
+- **Workspace design** — [Analyst roadmap](us-analyst-roadmap.md), [implementation evidence](us-analyst-implementation.md), [interface audit](analyst-ui-audit.md), [Radar Zeta workspace](radar-workspace.md), [usability changes](ui-friendliness.md).
+- **Architecture comparisons** — [Public-data alternatives](public-data-alternatives.md), [integration](rea-integration.md), [follow-up](rea-followup.md), [performance](rea-performance-audit.md), [verification](rea-next-improvements.md), [reliability](rea-reliability-followup.md).
+- **Concepts** — [Website studies](website-design-studies.md), [Analyst mockups](analyst-ui-mockups.html), [mobile prototype](prototypes/mobile-product.html).

@@ -1,5 +1,7 @@
 # U.S. analyst roadmap implementation evidence
 
+> **Historical engineering record** · For the current viewer, see the [user guide](GUIDE.md) and [control reference](INTERFACE.md). [All documentation](README.md)
+
 Status is conservative: **existing** has repository evidence, **partial** has useful foundations
 but misses roadmap acceptance criteria, and **missing** has no accepted implementation. Update a
 roadmap checkbox only after its gate passes and link the test or capture here. The web gzip budget

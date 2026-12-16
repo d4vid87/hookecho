@@ -65,8 +65,7 @@ pub struct ChasePackUi {
     pub progress: Option<(u64, u64, u64, f64)>,
 }
 
-/// Can STP be computed from this source? It needs an LCL height, which only the HRRR surface
-/// file publishes — the RAP analysis and the NAM nest both leave it out.
+/// Only the HRRR path currently supplies the matched LCL height required by STP.
 fn stp_source(model: wxdata::hrrr::Model) -> bool {
     matches!(model, wxdata::hrrr::Model::Hrrr)
 }
@@ -971,21 +970,12 @@ pub(crate) fn show(
                 ui.selectable_value(env_model, wxdata::hrrr::Model::Hrrr, "HRRR 3 km")
                     .on_hover_text("HRRR forecast model, 3 km grid (analysis at F+0)");
                 ui.selectable_value(env_model, wxdata::hrrr::Model::Rap, "RAP analysis")
-            .on_hover_text(
-                "RAP f00 observed analysis, 13 km grid — coarser, but what is, not what's forecast",
-            );
-                ui.selectable_value(env_model, wxdata::hrrr::Model::Rrfs, "RRFS v1 parallel")
-                    .on_hover_text(
-                        "NOAA's 3 km RRFS pre-implementation parallel — experimental until the operational promotion",
-                    );
-                ui.selectable_value(env_model, wxdata::hrrr::Model::NamNest, "NAM 3 km nest")
-            .on_hover_text(
-                "The NAM's 3 km CONUS nest — a second convection-allowing opinion on its own \
-                 dynamical core, run every six hours",
-            );
+                    .on_hover_text("RAP analysis at hour zero, 13 km grid");
+                ui.selectable_value(env_model, wxdata::hrrr::Model::Rrfs, "RRFS 3 km")
+                    .on_hover_text("NOAA operational Rapid Refresh Forecast System, hourly CONUS runs");
             });
         if *env_model != env_before {
-            // Both sources feed CAPE/SRH and the contours; drop their clocks so the next frame refetches.
+            // Drop clocks for the shared layers so the next frame fetches the selected model.
             for l in [FL::Cape, FL::Srh] {
                 if let Some(s) = fields.get_mut(&l) {
                     s.last_fetch = None;
@@ -1175,8 +1165,23 @@ pub(crate) fn show(
             }
         });
         ui.weak(format!(
-            "Neighborhood probability of composite reflectivity above {refs_dbz_threshold} dBZ."
+            "Neighborhood probability of composite reflectivity above {refs_dbz_threshold} dBZ. Radius unavailable."
         ));
+        if let Some(frame) = fields.get(&FL::RefsReflectivityProb)
+            .and_then(|state| state.frame.as_ref())
+            .filter(|frame| Some(frame.descriptor.id) == wxdata::refs::reflectivity_descriptor(*refs_dbz_threshold).map(|d| d.id))
+            .filter(|frame| frame.stamp.run_time.is_some_and(|run| {
+                frame.stamp.valid_time - run == chrono::Duration::hours(i64::from(*refs_fcst_hour))
+            }))
+        {
+            if let (Some(run), Some(count)) = (frame.stamp.run_time, frame.stamp.available_members) {
+                ui.weak(format!(
+                    "{count} members · {} run · valid {}",
+                    run.format("%H:%MZ"),
+                    crate::timefmt::fmt_date_clock(frame.stamp.valid_time, tz)
+                ));
+            }
+        }
     }
 
     if section == "Environment" && on.contains(&FL::Cape) {

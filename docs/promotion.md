@@ -1,14 +1,18 @@
 # Releasing and promoting
 
+[Documentation](README.md) · [Release history](../CHANGELOG.md)
+
 HookEcho owns the promotion automation for both HookEcho and StormDesk. It uses GitHub Actions,
 the platform APIs and real product captures; there is no marketing service, paid media, LLM or
 audience database.
 
-The 90-day run starts on 2026-09-08. The recorded baseline is 98 combined GitHub stars (HookEcho
+The original 90-day measurement period began on September 8, 2026. The recorded baseline is 98 combined GitHub stars (HookEcho
 56, StormDesk 42), with checkpoints of 132 on day 30, 166 on day 60 and 200 on day 90. The
 machine-readable baseline is [`scripts/announce/baseline.json`](../scripts/announce/baseline.json).
 
 ## Schedule
+
+The [promotion workflow](../.github/workflows/promotion.yml) defines scheduled campaigns. The [announcement workflow](../.github/workflows/announce.yml) handles version tags and manual rehearsals. A normal push to `main` does not create a version tag. Use a dry run to inspect the proposed content before any manual publication.
 
 | UTC time | Campaign | Destinations |
 |---|---|---|

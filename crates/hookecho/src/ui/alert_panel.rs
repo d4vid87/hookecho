@@ -63,7 +63,7 @@ mod severity_tests {
             alert_radius_mi: 25., icon: None, video_url: String::new(),
         };
         let markers = [marker("Work", 1.5, false), marker("Home", 10.5, true)];
-        let (rows, map_count, _) = super::directory_rows(&feats, (0., 0., 1., 1.), &markers);
+        let (rows, map_count, _) = super::directory_feed(&feats, (0., 0., 1., 1.), &markers);
         assert_eq!(map_count, 1);
         assert_eq!(rows.into_iter().map(|(row, place)| (row.info.area.as_str(), place))
             .collect::<Vec<_>>(), [("Home", Some(1)), ("Work", Some(0)), ("Elsewhere", None)]);
@@ -93,6 +93,9 @@ pub struct Row<'a> {
     /// Escalation tier, computed once per row — `escalation()` uppercases the (multi-KB)
     /// bulletin text, too heavy to re-run inside a per-frame sort comparator.
     pub esc: u8,
+    /// The warning reaches the saved radius but does not cover the point itself.
+    pub(crate) radius_only: bool,
+    pub(crate) on_map: bool,
 }
 
 /// Collect alert features whose bbox overlaps the view bounds `(min_lon, min_lat, max_lon, max_lat)`,
@@ -128,6 +131,8 @@ fn rows_matching(
             color: f.stroke,
             center: ((x0 + x1) * 0.5, (y0 + y1) * 0.5),
             esc: wxdata::alerts::escalation(a),
+            radius_only: false,
+            on_map: true,
         });
     }
     rows.sort_by(|a, b| {
@@ -140,47 +145,52 @@ fn rows_matching(
     rows
 }
 
-/// The map count stays scoped to the view. The directory also includes polygon matches at
-/// saved places, even when the camera is pointed elsewhere. Every part must be considered.
-pub(crate) fn directory_rows<'a>(
+/// Keep a single directory cache for all scopes. Only in-view polygons count
+/// toward the map badge. A later polygon can match the map or a saved place
+/// even when the first one in the feed is thousands of miles away.
+pub(crate) fn directory_feed<'a>(
     feats: &'a [GeoFeature],
     bounds: (f64, f64, f64, f64),
     markers: &[crate::settings::Marker],
 ) -> (Vec<(Row<'a>, Option<usize>)>, usize, u8) {
-    let map = rows_in_view(feats, bounds);
-    let count = map.len();
-    let escalation = map.first().map_or(0, |row| row.esc);
-    if markers.is_empty() {
-        return (map.into_iter().map(|row| (row, None)).collect(), count, escalation);
-    }
-
-    let map_ids: std::collections::HashSet<_> = map.iter().map(|row| row.info.id.as_str()).collect();
+    let (vx0, vy0, vx1, vy1) = bounds;
+    let mut map_ids = std::collections::HashSet::new();
     let mut places = std::collections::HashMap::new();
     for feature in feats {
         let Some(alert) = feature.alert.as_ref() else { continue };
-        let Some((west, south, east, north)) = feature.bbox() else { continue };
+        let Some(bounds @ (west, south, east, north)) = feature.bbox() else { continue };
+        if north >= vy0 && south <= vy1 && wxdata::overlay::longitude_ranges_overlap(west, east, vx0, vx1) {
+            map_ids.insert(alert.id.as_str());
+        }
         for (index, marker) in markers.iter().enumerate() {
-            if marker.lat >= south && marker.lat <= north
+            let covers = marker.lat >= south && marker.lat <= north
                 && wxdata::overlay::longitude_ranges_overlap(west, east, marker.lon, marker.lon)
-                && feature.contains(marker.lon, marker.lat)
+                && feature.contains(marker.lon, marker.lat);
+            if covers || (feature.kind == wxdata::overlay::FeatureKind::Warning
+                && crate::app::warning_tones::warning_in_bounds(feature, bounds, marker))
             {
-                let previous = places.entry(alert.id.as_str()).or_insert(index);
-                if (!markers[*previous].home && marker.home)
-                    || (markers[*previous].home == marker.home && index < *previous)
-                {
-                    *previous = index;
-                }
+                // Prefer direct coverage across all parts, then Home and saved order.
+                let rank = (!covers, !marker.home, index);
+                let previous = places.entry(alert.id.as_str()).or_insert(rank);
+                *previous = (*previous).min(rank);
             }
         }
     }
-    let mut rows: Vec<_> = rows_matching(feats, |feature, _| feature.alert.as_ref()
-        .is_some_and(|a| map_ids.contains(a.id.as_str()) || places.contains_key(a.id.as_str())))
-        .into_iter().map(|row| {
-            let place = places.get(row.info.id.as_str()).copied();
+    let mut escalation = 0;
+    let mut rows: Vec<_> = rows_matching(feats, |_, _| true)
+        .into_iter().map(|mut row| {
+            row.on_map = map_ids.contains(row.info.id.as_str());
+            if row.on_map { escalation = escalation.max(row.esc); }
+            let place = places.get(row.info.id.as_str()).map(|&(radius_only, _, index)| {
+                row.radius_only = radius_only;
+                index
+            });
             (row, place)
         }).collect();
-    rows.sort_by_key(|(_, place)| place.map_or((true, usize::MAX), |i| (!markers[i].home, i)));
-    (rows, count, escalation)
+    rows.sort_by_key(|(row, place)| {
+        place.map_or((true, true, usize::MAX), |i| (row.radius_only, !markers[i].home, i))
+    });
+    (rows, map_ids.len(), escalation)
 }
 
 /// Sort key for expiry: soonest first; missing expiry sinks to the bottom.
@@ -269,6 +279,8 @@ fn matches_search(alert: &AlertInfo, query: &str) -> bool {
         || [&alert.event, &alert.headline, &alert.area]
             .iter()
             .any(|text| text.to_lowercase().contains(query))
+        || super::alert_facts::statement_subject(alert)
+            .is_some_and(|subject| subject.to_lowercase().contains(query))
 }
 
 fn near_saved_places(feature: &GeoFeature, places: &[crate::settings::Marker]) -> bool {
@@ -483,6 +495,9 @@ pub(crate) fn body(
                                     );
                                 }
                             });
+                            if let Some(subject) = super::alert_facts::statement_subject(a) {
+                                ui.add(egui::Label::new(subject).wrap());
+                            }
                             ui.add(
                                 egui::Label::new(egui::RichText::new(&a.area).weak().small())
                                     .truncate(),
@@ -551,6 +566,24 @@ mod tests {
         ] {
             assert!(AlertCategory::of(event) == expected, "{event}");
         }
+    }
+
+    #[test]
+    fn directory_distinguishes_nearby_warnings_from_direct_coverage() {
+        let mut watch = feature("watch", "Tornado Watch", 0.);
+        watch.kind = wxdata::overlay::FeatureKind::Watch;
+        let feats = [feature("near", "Flood Warning", 0.), watch,
+            feature("split", "Tornado Warning", 0.), feature("split", "Tornado Warning", 4.)];
+        let mut home = place(1.1, 0.5, 10.);
+        home.home = true;
+        let markers = [home, place(4.5, 0.5, 0.)];
+        let (rows, count, _) = directory_feed(&feats, (8., 0., 9., 1.), &markers);
+        assert_eq!(count, 0);
+        assert!(rows.iter().all(|(r, _)| !r.on_map));
+        assert_eq!(rows.len(), 3, "the nationwide filter includes the distant watch");
+        assert_eq!(rows.iter().filter(|(row, place)| row.on_map || place.is_some())
+            .map(|(row, place)| (row.info.id.as_str(), *place, row.radius_only))
+            .collect::<Vec<_>>(), [("split", Some(1), false), ("near", Some(0), true)]);
     }
 
     #[test]

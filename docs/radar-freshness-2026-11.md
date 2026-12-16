@@ -1,5 +1,7 @@
 # Radar freshness and recovery engineering report
 
+> **Historical engineering record** · For the current viewer, see the [user guide](GUIDE.md) and [control reference](INTERFACE.md). [All documentation](README.md)
+
 **Investigation date:** November 18, 2026. **Baseline:** stable `0.12.0`, commit
 `fb0221e39af3672ff468775c722df0e117837582`. **Candidate:** working tree on
 `fix/radar-freshness-20261118`; measurements were collected before publication. Controlled

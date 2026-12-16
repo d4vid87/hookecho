@@ -13,8 +13,9 @@
 //! scrolling body and the frame — the drawer only takes over the chrome and the ordering. If
 //! pages ever need transitions of their own, that's the seam to cut at.
 
-use crate::ui::a11y::Named as _;
+use crate::ui::{a11y::Named as _, forecast_style as fs};
 use egui::{pos2, vec2, Rect};
+use egui_phosphor::regular as ph;
 
 /// The drawer's geometry on a desktop-sized screen. On a phone it takes the whole content rect,
 /// which is Material 3's answer for the compact width class and what the old `phone_surface` did.
@@ -33,6 +34,23 @@ pub(crate) fn avoid_toolbar(ctx: &egui::Context, toolbar: Rect) {
         egui::Id::new("drawer_toolbar_bottom"),
         (pass, toolbar.bottom() + 8.0),
     ));
+}
+
+/// Reserve the actual Inline bar, including any extra rows on phones.
+pub(crate) fn avoid_footer(ctx: &egui::Context, toolbar: Rect) {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|data| data.insert_temp(
+        egui::Id::new("drawer_footer_top"),
+        (pass, toolbar.top() - 24.0),
+    ));
+}
+
+/// Bottom limit for drawers and messages in this pass. The toolbar may
+/// change height or disappear entirely when the view changes.
+pub(crate) fn footer_limit(ctx: &egui::Context) -> Option<f32> {
+    ctx.data(|data| data.get_temp::<(u64, f32)>(egui::Id::new("drawer_footer_top")))
+        .filter(|(pass, _)| *pass == ctx.cumulative_pass_nr())
+        .map(|(_, top)| top)
 }
 
 #[derive(Default)]
@@ -162,7 +180,17 @@ impl Drawer {
         if self.search_overlay { return None; }
 
         let (head, body) = rects(ctx, width, self.expanded);
-        let (head, body) = self.slide(ctx, head, body);
+        let (head, mut body) = self.slide(ctx, head, body);
+        let forecast_icon = match title {
+            "Forecast tools" => Some(ph::CLOUD_SUN),
+            "Point Sounding" => Some(ph::WIND),
+            "Ensembles & AI" => Some(ph::CHART_LINE),
+            "Forecast briefing" => Some(ph::NOTEBOOK),
+            _ => None,
+        };
+        if forecast_icon.is_some() {
+            body.min.y = head.bottom() - 1.;
+        }
         let depth = self.stack.len();
         let mut gear_on = self.gear;
         let mut expanded = self.expanded;
@@ -171,8 +199,17 @@ impl Drawer {
         egui::Area::new(egui::Id::new("drawer_header"))
             .fixed_pos(head.min)
             .show(ctx, |ui| {
-                crate::ui::style::glass(ui, 250).show(ui, |ui| {
-                    ui.set_width(head.width() - 24.0);
+                let header = if forecast_icon.is_some() {
+                    fs::apply(ui);
+                    egui::Frame::new().fill(fs::PANEL)
+                        .stroke(egui::Stroke::new(1., fs::EDGE))
+                        .inner_margin(egui::Margin::symmetric(12, 5))
+                        .corner_radius(egui::CornerRadius { nw: 14, ne: 14, sw: 0, se: 0 })
+                } else {
+                    crate::ui::style::glass(ui, 250)
+                };
+                header.show(ui, |ui| {
+                    ui.set_width(head.width() - if forecast_icon.is_some() { 26. } else { 24. });
                     ui.horizontal(|ui| {
                         // One button, two meanings: with a page underneath it goes back, without
                         // one it closes the drawer. Both leave this page, so both clear `open`.
@@ -196,15 +233,27 @@ impl Drawer {
                                 close = true;
                             }
                         };
-                        if !close_right {
+                        if let Some(icon) = forecast_icon {
+                            ui.label(egui::RichText::new(icon).size(22.).color(fs::ACCENT));
+                        } else if !close_right {
                             close_button(ui);
                         }
                         ui.label(
                             egui::RichText::new(title)
-                                .size(crate::ui::style::FONT_LG)
+                                .size(if forecast_icon.is_some() { 18. } else { crate::ui::style::FONT_LG })
                                 .strong(),
                         );
-                        if close_right {
+                        if forecast_icon.is_some() {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                close_button(ui);
+                                if can_expand && ui.add_sized([32., 32.], egui::Button::new(
+                                    if expanded { ph::ARROWS_IN } else { ph::ARROWS_OUT }
+                                ).frame_when_inactive(false))
+                                    .named_toggle("Expand analysis workspace", expanded).clicked() {
+                                    expanded = !expanded;
+                                }
+                            });
+                        } else if close_right {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 close_button(ui);
                             });
@@ -266,6 +315,14 @@ impl Drawer {
                 crate::ui::m3::SP_3 as i8,
                 crate::ui::m3::SP_2 as i8,
             ));
+        let frame = if forecast_icon.is_some() {
+            frame.fill(fs::BASE)
+                .stroke(egui::Stroke::new(1., fs::EDGE))
+                .corner_radius(egui::CornerRadius { nw: 0, ne: 0, sw: 14, se: 14 })
+                .inner_margin(egui::Margin::symmetric(12, 12))
+        } else {
+            frame
+        };
         Some(
             w.title_bar(false)
                 .fixed_rect(body)
@@ -302,14 +359,17 @@ fn rects(ctx: &egui::Context, width: f32, expanded: bool) -> (Rect, Rect) {
     let chrome_top = ctx.data(|data| data.get_temp::<(u64, f32)>(egui::Id::new("drawer_toolbar_bottom")))
         .filter(|(pass, _)| *pass == ctx.cumulative_pass_nr())
         .map_or(full.top() + TOP, |(_, bottom)| bottom.max(full.top() + TOP));
+    let inline_bottom = footer_limit(ctx)
+        .map(|top| top.max(chrome_top + HEADER_H + 80.0).min(full.bottom()));
     let (x, w, top, bottom) = if cfg!(target_os = "android") || expanded {
-        (full.left(), full.width(), if cfg!(target_os = "android") { full.top() } else { chrome_top }, full.bottom())
+        let top = if cfg!(target_os = "android") && inline_bottom.is_none() { full.top() } else { chrome_top };
+        (full.left(), full.width(), top, inline_bottom.unwrap_or(full.bottom()))
     } else {
         (
             full.left() + X,
             width.min(full.width() - 2.0 * X),
             chrome_top,
-            (full.bottom() - BOTTOM_CLEARANCE).max(chrome_top + 200.0),
+            inline_bottom.unwrap_or_else(|| (full.bottom() - BOTTOM_CLEARANCE).max(chrome_top + 200.0)),
         )
     };
     let head = Rect::from_min_size(pos2(x, top), vec2(w, HEADER_H));
@@ -375,6 +435,22 @@ mod tests {
                     assert!(body.top() > header.bottom());
                     assert!(body.bottom() <= size.y);
                 }
+            });
+        }
+    }
+
+    #[test]
+    fn drawer_clears_wrapped_inline_bar_only_on_the_reserved_pass() {
+        let ctx = egui::Context::default();
+        for reserved in [true, false] {
+            let screen = Rect::from_min_size(pos2(0., 0.), vec2(393., 852.));
+            let _ = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
+                if reserved {
+                    avoid_footer(ui.ctx(), Rect::from_min_max(pos2(4., 702.), pos2(389., 840.)));
+                }
+                assert_eq!(footer_limit(ui.ctx()), reserved.then_some(678.));
+                let (_, body) = rects(ui.ctx(), 448., false);
+                assert_eq!(body.bottom() < 702., reserved);
             });
         }
     }

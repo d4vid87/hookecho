@@ -1,5 +1,7 @@
 # Everyday radar workflows
 
+> **Historical engineering record** · For the current viewer, see the [user guide](GUIDE.md) and [control reference](INTERFACE.md). [All documentation](README.md)
+
 This follow-up implements the eight recommendations from the reference app interface comparison. It refines HookEcho's existing Radar and Analyst surfaces, action registry, glossary, favorites, recovery and optional tour.
 
 1. The browser installation suggestion has a separate dismissal control and 44-pixel buttons. On narrow screens it sits above playback and navigation, centered away from the color legend, rather than covering a navigation destination. It remains a temporary browser-install suggestion.
@@ -9,7 +11,7 @@ This follow-up implements the eight recommendations from the reference app inter
 5. Catalog rows have independent favorite and Details buttons. Details exposes descriptions, shortcuts, glossary explanations and source freshness without toggling the layer. Native radar moments, including storm-relative velocity, can also be favorited in the product selector. Favorites use stable keys in the existing persisted collection; the selector groups them before other available products.
 6. Pane selection shows product and station names. Editing controls identify the active pane and map/time linking. Products and elevations remain pane-local; station selection explicitly identifies its existing linked-quad scope.
 7. An unresolved radar error remains accessible until recovery. The issue panel identifies the requested station and pane, offers Retry and Change station, and retains eight recent events in session memory. Repeated unchanged errors do not fill the history. Resolved history can be cleared; old history entries cannot target a closed or replaced pane.
-8. Location-based first-run setup offers a small optional quick-guide prompt after selecting the nearest radar. Start quick guide uses the existing tour; Not now or closing the prompt dismisses it. The prompt does not force a tour or request additional location access.
+8. Bolt’s tour opens on the first visit in each browser profile or local installation, including visits from the homepage and shared radar links. The chosen map stays in place. Finishing or skipping dismisses the tour on that device, and **Controls → Replay radar tour** opens it again. Alert notifications, embedded maps, program output and Family Hub map bookmarks bypass the welcome. The separate analyst build retains its optional quick guide.
 
 ## Verification
 

@@ -11,22 +11,38 @@ on:
       - "docs/shots/**"
       - ".github/workflows/site.yml"
   workflow_dispatch:
+    inputs:
+      blog_sha:
+        description: Release blog commit created by the bot
+        required: false
+        type: string
+
+permissions:
+  contents: read
 
 concurrency:
   group: site-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  # A release blog commit made with GITHUB_TOKEN has no push CI to poll.
+  # Use the same tests for its exact SHA, without starting a release or demo.
+  blog-ci:
+    if: github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]' && github.ref == 'refs/heads/main' && inputs.blog_sha == github.sha
+    uses: ./.github/workflows/ci.yml
+
   verify:
+    if: github.event_name != 'workflow_dispatch' || !inputs.blog_sha
     name: Require successful CI for this commit
     runs-on: ubuntu-latest
+    timeout-minutes: 65
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 65
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: { node-version: "24" }
       - name: Wait for CI
         env:
@@ -34,18 +50,24 @@ jobs:
         run: node scripts/release/require-ci.mjs
 
   deploy:
-    needs: verify
+    needs: [verify, blog-ci]
+    if: >-
+      !cancelled() &&
+      ((needs.verify.result == 'success' && needs.blog-ci.result == 'skipped') ||
+       (needs.blog-ci.result == 'success' && needs.verify.result == 'skipped'))
     name: Cloudflare Pages
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     permissions:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: site/package-lock.json
 
@@ -55,7 +77,7 @@ jobs:
         env:
           PUBLIC_CF_ANALYTICS_TOKEN: ${{ secrets.CF_ANALYTICS_TOKEN }}
         run: |
-          npm ci
+          npm ci --no-audit --no-fund
           npm test
           npm run build
           npm run test:site
@@ -65,6 +87,7 @@ jobs:
       # Advisory only. These are mostly external links, and a weather agency having a bad morning
       # must not be able to stop a deploy of this site.
       - name: Link check
+        timeout-minutes: 5
         continue-on-error: true
         working-directory: site
         run: npm run linkcheck
@@ -74,7 +97,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          curl --silent --show-error --fail-with-body \
+          set -o pipefail
+          curl --silent --show-error --fail-with-body --max-time 30 \
             --request PATCH \
             --header "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
             --header "Content-Type: application/json" \
@@ -87,6 +111,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          set -o pipefail
           npx --yes wrangler@3 pages deploy site/dist --project-name=hookecho-site --branch=verify-${{ github.sha }} | tee /tmp/site-preview.log
           url=$(grep -oE 'https://[0-9a-f]+\.hookecho-site\.pages\.dev' /tmp/site-preview.log | tail -1)
           test -n "$url"
@@ -125,7 +150,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/heads/main --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           npx --yes wrangler@3 pages deploy site/dist --project-name=hookecho-site --branch=main
 
       - name: Notify IndexNow of changed canonical pages
@@ -141,7 +166,7 @@ jobs:
           python3 site/scripts/indexnow.py submission "$current" "$previous" "${args[@]}" > /tmp/hookecho-indexnow.json
           count=$(jq '.urlList | length' /tmp/hookecho-indexnow.json)
           if [[ "$count" == 0 ]]; then exit 0; fi
-          for attempt in {1..12}; do
+          for _ in {1..12}; do
             curl --fail --silent --show-error --max-time 10 "https://hookecho.io/indexnow-manifest.json?deploy=$GITHUB_SHA" -o /tmp/hookecho-indexnow-live.json && cmp -s "$current" /tmp/hookecho-indexnow-live.json && break
             sleep 5
           done
@@ -157,7 +182,7 @@ jobs:
 
       - name: Save accepted IndexNow baseline
         if: steps.indexnow.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: hookecho-indexnow-acknowledged
           path: site/dist/indexnow-manifest.json

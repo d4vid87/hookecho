@@ -1,6 +1,7 @@
 //! The lightweight map and radar color chooser. Browsing choices never switches radar products.
 use super::HookEchoApp;
 use crate::colormap::{self, BUILTIN_PREFIX};
+use crate::settings::AlertStyle;
 use crate::theme::glacier;
 use crate::tiles::BasemapStyle;
 use crate::ui::a11y::Named as _;
@@ -11,51 +12,60 @@ use wxdata::level2::Moment;
 const MUTED: Color32 = Color32::from_rgb(174, 195, 210);
 const INK: Color32 = Color32::from_rgb(235, 243, 250);
 
-pub(super) fn shortcut(ui: &mut Ui) -> bool {
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 62.0), egui::Sense::click());
-    let response = response.named("Choose map and radar colors").on_hover_cursor(egui::CursorIcon::PointingHand);
-    let painter = ui.painter_at(rect);
-    let active = response.hovered() || response.has_focus();
-    painter.rect(
-        rect,
-        10,
-        glacier::TINT,
-        Stroke::new(1.0, if active { glacier::ACCENT } else { glacier::EDGE }),
-        StrokeKind::Inside,
-    );
-    let icon = rect.left_center() + vec2(27.0, 0.0);
-    painter.circle_filled(icon, 18.0, glacier::SELECTED);
-    painter.text(icon, Align2::CENTER_CENTER, ph::PALETTE, FontId::proportional(23.0), glacier::ACCENT);
-    painter.text(
-        rect.left_center() + vec2(55.0, -10.0),
-        Align2::LEFT_CENTER,
-        "Map & colors",
-        FontId::proportional(16.0),
-        INK,
-    );
-    painter.text(
-        rect.left_center() + vec2(55.0, 10.0),
-        Align2::LEFT_CENTER,
-        "Base map, colors and site marker",
-        FontId::proportional(13.0),
-        MUTED,
-    );
-    painter.text(
-        rect.right_center() - vec2(18.0, 0.0),
-        Align2::CENTER_CENTER,
-        ph::CARET_RIGHT,
-        FontId::proportional(16.0),
-        glacier::ACCENT,
-    );
-    response.clicked()
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Tab {
     Map,
-    Rain,
-    Velocity,
+    Palette(Moment),
     Site,
+    Alerts,
+}
+
+const TABS: [(Tab, &str, &str, &str); 7] = [
+    (Tab::Map, ph::MAP_TRIFOLD, "Map", "Basemap"),
+    (Tab::Palette(Moment::Reflectivity), ph::CLOUD_RAIN, "Rain", "Rain intensity palette"),
+    (Tab::Palette(Moment::Velocity), ph::WIND, "Velocity", "Velocity palette"),
+    (Tab::Palette(Moment::CorrelationCoefficient), ph::CIRCLES_THREE, "CC", "Correlation coefficient palette"),
+    (Tab::Palette(Moment::DifferentialReflectivity), ph::DROP, "ZDR", "Differential reflectivity palette"),
+    (Tab::Site, ph::BROADCAST, "Site", "Radar site marker"),
+    (Tab::Alerts, ph::WARNING, "Alerts", "Alert polygons"),
+];
+
+fn initial_tab(national: bool, moment: Moment) -> Tab {
+    if national {
+        Tab::Map
+    } else if TABS.iter().any(|t| t.0 == Tab::Palette(moment)) {
+        Tab::Palette(moment)
+    } else {
+        Tab::Palette(Moment::Reflectivity)
+    }
+}
+
+fn tab_columns(width: f32) -> usize {
+    if width >= 7.0 * 44.0 + 6.0 * 4.0 { 7 } else { 4 }
+}
+
+fn color_tabs(ui: &mut Ui, tab: &mut Tab) {
+    let before = *tab;
+    let columns = tab_columns(ui.available_width());
+    for row in TABS.chunks(columns) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let width = (ui.available_width() + 4.0) / row.len() as f32 - 4.0;
+            let size = if width < 51.0 { 11.0 } else if width < 60.0 { 12.0 } else { 13.0 };
+            for &(item, icon, label, name) in row {
+                let selected = item == before;
+                let (rect, response) = choice(ui, vec2(width, 46.0), selected, name);
+                let painter = ui.painter_at(rect);
+                let center = rect.center();
+                let color = if selected { glacier::ACCENT } else { MUTED };
+                painter.text(center - vec2(0.0, 8.5), Align2::CENTER_CENTER, icon, FontId::proportional(18.0), color);
+                painter.text(center + vec2(0.0, 10.0), Align2::CENTER_CENTER, label, FontId::proportional(size), INK);
+                if response.clicked() {
+                    *tab = item;
+                }
+            }
+        });
+    }
 }
 
 fn map_name(style: BasemapStyle) -> &'static str {
@@ -68,7 +78,7 @@ fn map_name(style: BasemapStyle) -> &'static str {
 
 fn map_hint(style: BasemapStyle) -> &'static str {
     match style {
-        BasemapStyle::Obsidian => "Counties and major highways",
+        BasemapStyle::Obsidian => "Counties, highways and local streets",
         BasemapStyle::Nocturne => "Cities and towns",
         BasemapStyle::Copper => "Major routes",
         BasemapStyle::Tidal => "Rivers and lakes",
@@ -82,66 +92,65 @@ fn short_name(name: &str) -> &str {
 }
 
 impl HookEchoApp {
+    pub(super) fn map_colors_shortcut(&self, ui: &mut Ui) -> bool {
+        let view = &self.views[self.active];
+        let moment = if self.lean_national_active() { Moment::Reflectivity } else { view.moment };
+        let name = self.color_name(moment);
+        let detail = format!("{} · {}", map_name(view.basemap), short_name(name));
+        let preview = colormap::palette_names(moment, self.settings.theme)
+            .find(|&preset| preset == name)
+            .map(|preset| (moment, self.preview_palette(moment, preset)));
+        super::controls::destination(ui, ph::PALETTE, glacier::ACCENT, "Map & colors", &detail,
+            "Choose map and radar colors", preview)
+    }
+
+    fn preview_palette(&self, moment: Moment, name: &'static str) -> &'static str {
+        let theme = self.settings.theme;
+        if crate::theme::is_high_contrast(theme) && name == colormap::default_name(moment, theme) {
+            crate::theme::high_contrast_alt_name(moment).unwrap_or(name)
+        } else {
+            name
+        }
+    }
+
     fn color_name(&self, moment: Moment) -> &str {
         let key = moment.short_name();
         if self.views.iter().any(|v| v.appearance.palettes.contains_key(key)) {
             "Scene palette"
         } else {
             self.settings
-                .palettes
-                .get(key)
+                .palette_for(moment)
                 .map_or(colormap::default_name(moment, self.settings.theme), |v| {
                     v.strip_prefix(BUILTIN_PREFIX).unwrap_or("Custom palette")
                 })
         }
     }
 
-    pub(super) fn lean_colors(&mut self, ui: &mut Ui, height: f32, entering: bool) {
+    /// Returns true if the user chose to identify features on the map.
+    pub(super) fn lean_colors(&mut self, ui: &mut Ui, height: f32, entering: bool) -> bool {
         let top = ui.cursor().top();
         let id = ui.make_persistent_id("color_tab");
-        let initial = if self.lean_national_active() {
-            Tab::Map
-        } else if self.views[self.active].moment == Moment::Velocity {
-            Tab::Velocity
-        } else {
-            Tab::Rain
-        };
+        let initial = initial_tab(self.lean_national_active(), self.views[self.active].moment);
         let mut tab = if entering { initial } else { ui.data(|d| d.get_temp::<Tab>(id)).unwrap_or(initial) };
         let before = tab;
-        ui.horizontal(|ui| {
-            let width = (ui.available_width() - 3.0 * ui.spacing().item_spacing.x) / 4.0;
-            for (item, icon, label, name) in [
-                (Tab::Map, ph::MAP_TRIFOLD, "Map", "Basemap"),
-                (Tab::Rain, ph::CLOUD_RAIN, "Rain", "Rain intensity palette"),
-                (Tab::Velocity, ph::WIND, "Velocity", "Velocity palette"),
-                (Tab::Site, ph::BROADCAST, "Site", "Radar site marker"),
-            ] {
-                let selected = item == before;
-                let color = if selected { glacier::ACCENT } else { INK };
-                let text = RichText::new(label).size(if width < 75.0 { 12.0 } else { 14.0 }).color(color);
-                let button = if width >= 98.0 {
-                    glacier::tab(selected, (RichText::new(icon).size(18.0).color(color), text))
-                } else {
-                    glacier::tab(selected, text)
-                };
-                if ui
-                    .add_sized([width, 44.0], button.frame_when_inactive(true).corner_radius(8))
-                    .named_toggle(name, selected)
-                    .clicked()
-                {
-                    tab = item;
-                }
-            }
-        });
+        color_tabs(ui, &mut tab);
         ui.data_mut(|d| d.insert_temp(id, tab));
         let (current, hint) = match tab {
             Tab::Map => {
                 let style = self.views[self.active].basemap;
                 (map_name(style), map_hint(style))
             },
-            Tab::Rain => (short_name(self.color_name(Moment::Reflectivity)), "Light → Heavy rain"),
-            Tab::Velocity => (short_name(self.color_name(Moment::Velocity)), "Toward radar → Away"),
+            Tab::Palette(moment) => {
+                let hint = match moment {
+                    Moment::Velocity => "Toward radar → Away",
+                    Moment::CorrelationCoefficient => "Correlation coefficient",
+                    Moment::DifferentialReflectivity => "Differential reflectivity",
+                    _ => "Light → Heavy rain",
+                };
+                (short_name(self.color_name(moment)), hint)
+            }
             Tab::Site => (self.settings.site_marker.label(), "Selected radar site"),
+            Tab::Alerts => (alert_description(self.settings.alert_style).0, "Warnings, watches & advisories"),
         };
         ui.spacing_mut().interact_size.y = 28.0;
         ui.horizontal(|ui| {
@@ -150,6 +159,9 @@ impl HookEchoApp {
                 ui.add(egui::Label::new(RichText::new(current).size(13.0).strong().color(glacier::ACCENT)).truncate());
             });
         });
+        if tab == Tab::Alerts {
+            self.alert_fill_controls(ui);
+        }
         let space = (height - (ui.cursor().top() - top)).clamp(52.0, 338.0);
         let mut scroll = egui::ScrollArea::vertical()
             .id_salt(tab)
@@ -159,12 +171,93 @@ impl HookEchoApp {
         if entering || before != tab {
             scroll = scroll.vertical_scroll_offset(0.0);
         }
+        let mut identify = false;
         scroll.show(ui, |ui| match tab {
-            Tab::Map => self.lean_map_choices(ui),
-            Tab::Rain => self.lean_palette_choices(ui, Moment::Reflectivity),
-            Tab::Velocity => self.lean_palette_choices(ui, Moment::Velocity),
+            Tab::Map => {
+                identify = ui.add_sized([ui.available_width(), 38.], egui::Button::new((ph::CROSSHAIR, "Identify roads & landmarks")))
+                    .named("Identify roads and landmarks").clicked();
+                self.lean_map_choices(ui);
+            }
+            Tab::Palette(moment) => self.lean_palette_choices(ui, moment),
             Tab::Site => self.lean_site_markers(ui),
+            Tab::Alerts => self.alert_choices(ui),
         });
+        identify
+    }
+
+    fn alert_fill_controls(&mut self, ui: &mut Ui) {
+        let zoom = self.views[self.active].camera.zoom;
+        ui.horizontal(|ui| {
+            let mut opacity = f64::from(self.settings.alert_opacity_pct.min(100));
+            if alert_slider(ui, "Fill opacity", "Alert polygon fill opacity", &mut opacity, 0.0..=100.0, true) {
+                self.settings.alert_opacity_pct = opacity as u8;
+                self.settings_checked = None;
+            }
+            if ui.add_sized([64., 34.], egui::Button::new("Reset"))
+                .named_hint("Reset alert appearance", "Restore Veil, 100% fill and fade-out at zoom 7.35").clicked()
+            {
+                self.settings.alert_style = AlertStyle::default();
+                self.settings.alert_opacity_pct = AlertStyle::DEFAULT_OPACITY_PCT;
+                self.settings.alert_fade_zoom = AlertStyle::DEFAULT_FADE_ZOOM;
+                self.settings_checked = None;
+            }
+        });
+        ui.horizontal(|ui| {
+            let mut end = self.settings.alert_fade_zoom();
+            if alert_slider(ui, "Fade-out zoom", "Alert polygon fade-out zoom", &mut end, AlertStyle::FADE_ZOOM_RANGE, false) {
+                self.settings.alert_fade_zoom = end;
+                self.settings_checked = None;
+            }
+            let in_range = AlertStyle::FADE_ZOOM_RANGE.contains(&zoom);
+            let set = ui.add_enabled(in_range, egui::Button::new("Use map").min_size(vec2(64., 34.)))
+                .named_hint("Use current map zoom", "Hide fills at the current zoom and closer");
+            if set.on_disabled_hover_text("Zoom the map between 4 and 16 first").clicked() {
+                // Round down so the fill is already clear at the chosen map scale.
+                self.settings.alert_fade_zoom = (zoom * 100.).floor() / 100.;
+                self.settings_checked = None;
+            }
+        });
+        let end = self.settings.alert_fade_zoom();
+        let hint = if self.settings.alert_opacity_pct == 0 {
+            "Fill off. Outlines stay visible.".to_owned()
+        } else if matches!(self.settings.alert_style, AlertStyle::Veil | AlertStyle::Keyline
+            | AlertStyle::Broadcast | AlertStyle::Index | AlertStyle::Clock)
+        {
+            if zoom >= end {
+                format!("Map {zoom:.2}  ·  Zoom out to see alert fills.")
+            } else {
+                format!("Map {zoom:.2}  ·  Fill fades from {:.2} to {end:.2}", end - 1.)
+            }
+        } else {
+            alert_description(self.settings.alert_style).1.to_owned()
+        };
+        ui.label(RichText::new(hint).size(13.).color(MUTED));
+    }
+
+    fn alert_choices(&mut self, ui: &mut Ui) {
+        let columns = if ui.available_width() >= 336. { 3 } else { 2 };
+        let gap = ui.spacing().item_spacing.x;
+        let width = (ui.available_width() + gap) / columns as f32 - gap;
+        let current = self.settings.alert_style;
+        for row in AlertStyle::ALL.chunks(columns) {
+            ui.horizontal(|ui| {
+                for &style in row {
+                    let (name, hint) = alert_description(style);
+                    let selected = current == style;
+                    let (rect, response) = choice_with_hint(ui, vec2(width, 78.), selected,
+                        &format!("Alert style: {name}"), hint);
+                    if response.clicked() {
+                        self.settings.alert_style = style;
+                        self.settings_checked = None;
+                    }
+                    if ui.is_rect_visible(rect) {
+                        let sample = Rect::from_min_max(rect.min + vec2(5., 5.), rect.max - vec2(5., 29.));
+                        crate::field_atlas::alert_preview(&ui.painter_at(sample), sample, style);
+                        choice_label(ui, rect, rect.bottom() - 15., name, selected);
+                    }
+                }
+            });
+        }
     }
 
     fn lean_site_markers(&mut self, ui: &mut Ui) {
@@ -231,14 +324,15 @@ impl HookEchoApp {
 
     fn lean_palette_choices(&mut self, ui: &mut Ui, moment: Moment) {
         let current = self.color_name(moment);
-        let (label, product) = if moment == Moment::Velocity {
-            ("Velocity palette", "Velocity")
-        } else {
-            ("Rain intensity palette", "Rain")
-        };
-        if self.lean_national_active() && moment == Moment::Velocity {
+        let default = colormap::default_name(moment, self.settings.theme);
+        let Some(&(_, _, product, label)) = TABS.iter().find(|t| t.0 == Tab::Palette(moment)) else { return };
+        let dual_pol = matches!(moment, Moment::CorrelationCoefficient | Moment::DifferentialReflectivity);
+        if dual_pol && !self.views.iter().any(|v| v.moment == moment && v.show_radar) {
+            let pane = if moment == Moment::CorrelationCoefficient { "Particle similarity" } else { "Drop shape" };
+            ui.label(RichText::new(format!("View in Analysis → {pane}.")).color(MUTED));
+        } else if self.lean_national_active() && moment == Moment::Velocity {
             ui.label(RichText::new("Velocity colors apply to local radar.").color(MUTED));
-        } else if !self.lean_national_active() && !self.analyst_open && self.views[self.active].moment != moment {
+        } else if !dual_pol && !self.lean_national_active() && !self.analyst_open && self.views[self.active].moment != moment {
             ui.label(RichText::new(format!("Select {product} on the toolbar to see these colors.")).color(MUTED));
         }
         if current == "Scene palette" || current == "Custom palette" {
@@ -246,7 +340,9 @@ impl HookEchoApp {
         }
         let mut picked = None;
         for (index, name) in colormap::palette_names(moment, self.settings.theme).enumerate() {
-            if index == 3 {
+            if dual_pol && index == 0 {
+                ui.label(RichText::new("WxTools · Most loved").size(13.0).color(MUTED));
+            } else if (!dual_pol && index == 3) || name == colormap::CLASSIC_ZDR {
                 ui.add_space(3.0);
                 ui.label(RichText::new("More colors").size(14.0).strong().color(MUTED));
             }
@@ -260,24 +356,72 @@ impl HookEchoApp {
                 continue;
             }
             choice_label(ui, rect, rect.top() + 18.0, short_name(name), selected);
+            if name == default && name != "Default" {
+                ui.painter_at(rect).text(
+                    pos2(rect.right() - 36.0, rect.top() + 18.0),
+                    Align2::RIGHT_CENTER,
+                    "Default",
+                    FontId::proportional(12.0),
+                    MUTED,
+                );
+            }
             let bar = Rect::from_min_max(rect.min + vec2(12.0, 33.0), rect.max - vec2(12.0, 11.0));
-            let preview = if index == 0 && crate::theme::is_high_contrast(self.settings.theme) {
-                crate::theme::high_contrast_alt_name(moment).unwrap_or(name)
-            } else {
-                name
-            };
-            color_strip(ui, bar, moment, preview);
+            color_strip(ui, bar, moment, self.preview_palette(moment, name));
         }
         if let Some(name) = picked {
-            let default = colormap::default_name(moment, self.settings.theme);
             self.set_lean_palette(moment, (name != default).then(|| format!("{BUILTIN_PREFIX}{name}")));
         }
     }
 }
 
+fn alert_slider(
+    ui: &mut Ui, caption: &str, name: &str, value: &mut f64,
+    range: std::ops::RangeInclusive<f64>, percent: bool,
+) -> bool {
+    let width = ui.available_width();
+    ui.spacing_mut().item_spacing.x = 5.;
+    ui.spacing_mut().interact_size.y = 34.;
+    ui.spacing_mut().slider_width = (width - 212.).max(54.);
+    ui.spacing_mut().slider_rail_height = 5.;
+    ui.visuals_mut().selection.bg_fill = glacier::ACCENT;
+    let (label, _) = ui.allocate_exact_size(vec2(93., 34.), egui::Sense::hover());
+    ui.painter().text(label.left_center(), Align2::LEFT_CENTER, caption, FontId::proportional(13.), INK);
+    let slider = ui.add(egui::Slider::new(value, range)
+        .fixed_decimals(if percent { 0 } else { 2 })
+        .smart_aim(false).show_value(false).trailing_fill(true)
+        .handle_shape(egui::style::HandleShape::Circle));
+    crate::ui::a11y::record_target(&slider, name);
+    slider.widget_info(|| egui::WidgetInfo::slider(true, *value, name));
+    let text = if percent { format!("{value:.0}%") } else { format!("{value:.2}") };
+    let (reading, _) = ui.allocate_exact_size(vec2(40., 34.), egui::Sense::hover());
+    ui.painter().text(reading.center(), Align2::CENTER_CENTER, text, FontId::proportional(14.), glacier::ACCENT);
+    slider.changed()
+}
+
+fn alert_description(style: AlertStyle) -> (&'static str, &'static str) {
+    use AlertStyle::*;
+    match style {
+        Keyline => ("Keyline", "Dark borders separate alerts from radar."),
+        Broadcast => ("Broadcast", "Color labels show local end times when available."),
+        Inlay => ("Inlay", "Double borders keep the radar clear inside."),
+        Index => ("Index", "Match numbered pins to a compact alert list."),
+        Thread => ("Thread", "Patterns distinguish overlapping alerts."),
+        Clock => ("Clock", "Countdowns highlight the final 15 minutes."),
+        Corners => ("Corners", "Compact icons and bold warning corners."),
+        Spotlight => ("Spotlight", "Dim the map outside visible warnings."),
+        Chalk => ("Chalk", "White borders with color in the labels."),
+        Veil => ("Veil", "Stronger fills show the full area of each alert."),
+        Halo => ("Halo", "Glowing edges with no map labels."),
+    }
+}
+
 pub(in crate::app) fn choice(ui: &mut Ui, size: egui::Vec2, selected: bool, name: &str) -> (Rect, egui::Response) {
+    choice_with_hint(ui, size, selected, name, name)
+}
+
+fn choice_with_hint(ui: &mut Ui, size: egui::Vec2, selected: bool, name: &str, hint: &str) -> (Rect, egui::Response) {
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-    let response = response.named_toggle(name, selected).on_hover_cursor(egui::CursorIcon::PointingHand);
+    let response = response.named_toggle_hint(name, selected, hint).on_hover_cursor(egui::CursorIcon::PointingHand);
     let (fill, edge) = if selected {
         (glacier::SELECTED, glacier::ACCENT)
     } else if response.hovered() {
@@ -319,10 +463,10 @@ pub(in crate::app) fn choice_label(ui: &Ui, rect: Rect, y: f32, text: &str, sele
 
 // Keep one tiny texture per visible palette in the context. Use the same stops and interpolation
 // as the product legend, without parsing a .pal file on each radar frame.
-fn color_strip(ui: &Ui, rect: Rect, moment: Moment, name: &'static str) {
+pub(super) fn color_strip(ui: &Ui, rect: Rect, moment: Moment, name: &'static str) {
     let key = egui::Id::new(("lean_color_preview", moment.index(), name));
     let texture = ui.data(|d| d.get_temp::<egui::TextureHandle>(key)).unwrap_or_else(|| {
-        let alt = colormap::builtin_alt(name);
+        let alt = colormap::builtin_alt(moment, name);
         let table = alt.as_ref().unwrap_or_else(|| colormap::default_table(moment));
         let (lo, hi) = match (table.stops.first(), table.stops.last()) {
             (Some(a), Some(b)) if b.value > a.value => (a.value, b.value),
@@ -341,4 +485,26 @@ fn color_strip(ui: &Ui, rect: Rect, moment: Moment, name: &'static str) {
     });
     egui::Image::new(&texture).corner_radius(5).paint_at(ui, rect);
     ui.painter().rect_stroke(rect, 5, Stroke::new(1.0, Color32::from_white_alpha(30)), StrokeKind::Inside);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colors_open_on_the_active_analysis_product() {
+        for moment in crate::app::STORM_ANALYSIS_MOMENTS {
+            assert_eq!(initial_tab(false, moment), Tab::Palette(moment));
+            assert_eq!(initial_tab(true, moment), Tab::Map);
+        }
+        assert_eq!(initial_tab(false, Moment::SpectrumWidth), Tab::Palette(Moment::Reflectivity));
+    }
+
+    #[test]
+    fn palette_tabs_wrap_on_narrow_phones() {
+        assert_eq!(tab_columns(260.0), 4);
+        assert_eq!(tab_columns(331.0), 4);
+        assert_eq!(tab_columns(332.0), TABS.len());
+        assert_eq!(tab_columns(440.0), TABS.len());
+    }
 }

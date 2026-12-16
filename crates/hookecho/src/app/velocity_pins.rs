@@ -451,7 +451,7 @@ impl HookEchoApp {
     }
 }
 
-fn velocity_motion(shown: &ShownKey) -> Option<(f32, f32)> {
+pub(super) fn velocity_motion(shown: &ShownKey) -> Option<(f32, f32)> {
     shown
         .5
         .map(|(east, north)| (f32::from_bits(east), f32::from_bits(north)))
@@ -461,7 +461,7 @@ fn sweep_pair(sweep: &BinnedSweep, points: [[f64; 2]; 2]) -> [Option<GateSample>
     points.map(|[lon, lat]| sweep.sample_at(lon, lat))
 }
 
-fn velocity_value(gate: Option<GateSample>, storm_motion: Option<(f32, f32)>) -> Option<f32> {
+pub(super) fn velocity_value(gate: Option<GateSample>, storm_motion: Option<(f32, f32)>) -> Option<f32> {
     let gate = gate.filter(|gate| !gate.folded)?;
     let value = gate.value?;
     let relative = if let Some((east, north)) = storm_motion {

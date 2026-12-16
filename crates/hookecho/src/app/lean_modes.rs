@@ -5,6 +5,7 @@ use crate::render::mercator::lonlat_to_world;
 use crate::ui::a11y::Named as _;
 
 const NATIONAL: &str = "National overview";
+pub(super) const FORECAST_HOURS: [u8; 5] = [3, 6, 9, 12, 18];
 const LOCAL_ANALYSIS: &str = "Analysis";
 
 pub(super) fn national_warning_priority(feature: &GeoFeature, now: DateTime<Utc>) -> Option<u8> {
@@ -30,8 +31,18 @@ pub(super) fn elevation_volume(view: &MapView) -> Option<&Volume> {
 
 // The Analysis picker can place a gridded product above the base sweep. Its
 // timestamp and source must describe that product, not the sweep underneath.
-fn analysis_field(view: &MapView) -> Option<(FieldLayer, &'static str, &'static str)> {
+pub(super) fn analysis_field(view: &MapView) -> Option<(FieldLayer, &'static str, &'static str)> {
     if view.fields_on.is_empty() { return None; }
+    if !view.show_radar {
+        for (layer, name, source) in [
+            (FieldLayer::RtmaDewpoint2m, "Dew point", "Surface analysis"),
+            (FieldLayer::Cape, "Storm energy", "CAPE"),
+            (FieldLayer::Srh, "Helicity", "SRH"),
+            (FieldLayer::GoesC13, "Cloud tops", "GOES IR"),
+        ] {
+            if view.fields_on.contains(&layer) { return Some((layer, name, source)); }
+        }
+    }
     let layer = FieldLayer::BASE_DRAW_ORDER.into_iter().rev().find(|&layer| {
         (layer.is_l3_grid() || matches!(layer, FieldLayer::Mesh | FieldLayer::Rotation))
             && view.fields_on.contains(&layer)
@@ -41,27 +52,125 @@ fn analysis_field(view: &MapView) -> Option<(FieldLayer, &'static str, &'static 
     Some((layer, name, source))
 }
 
+// A live, standalone analysis grid has no underlying radar clock. Limit the
+// age of the latest analysis by publication cadence, not the 1–15 minute
+// refresh timer. Historical, manually selected and linked scans still use
+// the normal alignment policy.
+pub(super) fn live_environment_limit(view: &MapView, layer: FieldLayer) -> Option<chrono::Duration> {
+    if view.show_radar || !view.timeline.following || !view.fields_on.contains(&layer) {
+        return None;
+    }
+    match layer {
+        FieldLayer::RtmaDewpoint2m | FieldLayer::Cape | FieldLayer::Srh =>
+            Some(chrono::Duration::hours(2)),
+        FieldLayer::GoesC13 if view.satellite.follow_radar => Some(chrono::Duration::minutes(15)),
+        _ => None,
+    }
+}
+
 fn national_camera(rect: egui::Rect) -> Camera {
     let (west, north) = lonlat_to_world(-125.0, 50.0);
     let (east, south) = lonlat_to_world(-66.0, 24.0);
     let fit = (f64::from(rect.width()) / (east - west))
         .min(f64::from(rect.height()) / (south - north));
+    // The regional camera stops at 5°N. Use the phone's full width to keep
+    // the Gulf Coast clear of the two-row toolbar when that limit is reached.
+    let fill = if rect.width() < 600.0 && rect.height() > rect.width() { 0.96 } else { 0.82 };
     Camera {
         center: ((east + west) * 0.5, (north + south) * 0.5),
-        zoom: (fit * 0.82 / 256.0).log2().clamp(0.0, 7.0),
+        zoom: (fit * fill / 256.0).log2().clamp(0.0, 7.0),
         ..Camera::at_lonlat(-97.0, 38.0, 4.0)
     }
+}
+
+// A public scene has a generic workspace name. Recognize the two single-source
+// national layouts without re-centering a shared map or adopting a local site.
+fn national_source(view: &MapView) -> Option<FieldLayer> {
+    if view.site.is_some() || view.show_radar || view.fields_on.len() != 1 { return None; }
+    view.fields_on.iter().copied().next()
+        .filter(|layer| matches!(layer, FieldLayer::Mrms | FieldLayer::Hrrr))
+}
+
+fn matches_forecast_hour(run: Option<DateTime<Utc>>, valid: DateTime<Utc>, hour: u8) -> bool {
+    run.is_some_and(|start| valid - start == chrono::Duration::hours(i64::from(hour)))
 }
 
 impl HookEchoApp {
     pub(in crate::app) fn lean_national_active(&self) -> bool {
         LIGHTWEIGHT_VIEWER && self.active_workspace.as_deref() == Some(NATIONAL)
-            && self.views.get(self.active).is_some_and(|view| {
-                !view.show_radar && view.fields_on.contains(&FieldLayer::Mrms)
-            })
+            && self.views.get(self.active).and_then(national_source).is_some()
+    }
+
+    pub(in crate::app) fn restore_lean_national(&mut self, workspace: &crate::workspace::Workspace) {
+        if !LIGHTWEIGHT_VIEWER || self.analyst_open || self.views.len() != 1 { return; }
+        let Some(layer) = national_source(&self.views[0]) else { return };
+        self.active_workspace = Some(NATIONAL.into());
+        self.show_fronts = workspace.overlays_on.contains(&OverlayToggle::Fronts.slug());
+        if !(national_timeline::FIRST_LEAD..=national_timeline::LAST_LEAD).contains(&self.hrrr_fcst_hour) {
+            self.hrrr_fcst_hour = FORECAST_HOURS[0];
+        }
+        self.set_national_source(layer == FieldLayer::Hrrr);
+    }
+
+    pub(in crate::app) fn national_forecast(&self) -> bool {
+        self.lean_national_active() && self.views[self.active].fields_on.contains(&FieldLayer::Hrrr)
+    }
+
+    pub(in crate::app) fn national_fronts_visible(&self) -> bool {
+        self.show_fronts && self.active_workspace.as_deref() == Some(NATIONAL)
+            && !self.national_forecast() && !self.national_timeline.previewing()
+    }
+
+    pub(in crate::app) fn national_jet_visible(&self) -> bool {
+        self.show_jet_stream && self.lean_national_active() && !self.national_forecast()
+            && !self.national_timeline.previewing()
+    }
+
+    pub(in crate::app) fn national_forecast_stamp(&self) -> Option<&wxdata::field::DataStamp> {
+        self.field_state(self.active, FieldLayer::Hrrr)
+            .and_then(|state| state.metadata.as_ref())
+            .map(|(_, stamp)| stamp)
+            .filter(|stamp| matches_forecast_hour(stamp.run_time, stamp.valid_time, self.hrrr_fcst_hour))
+            .filter(|stamp| self.national_timeline.pinned_run.is_none_or(|run| stamp.run_time == Some(run)))
+    }
+
+    pub(in crate::app) fn national_forecast_ready(&self) -> bool {
+        self.national_forecast_stamp().is_some_and(|stamp| stamp.valid_time > Utc::now())
+    }
+
+    pub(in crate::app) fn fit_lean_national(&mut self, map: egui::Rect) {
+        let view = &mut self.views[self.active];
+        view.camera = national_camera(map);
+        view.camera_placed = true;
+        view.camera_motion.cancel();
+        view.recenter_on_ready = false;
+    }
+
+    pub(in crate::app) fn set_national_source(&mut self, forecast: bool) {
+        use FieldLayer::{Hrrr, Mrms};
+        self.clear_national_loop();
+        self.national_timeline = Default::default();
+        // Only swap the reflectivity grid. Retain the user's camera, overlays
+        // and last chosen lead when comparing a forecast with observations.
+        let (on, off) = if forecast { (Hrrr, Mrms) } else { (Mrms, Hrrr) };
+        self.hrrr_by_timeline = false;
+        self.clear_environment_point();
+        self.set_field(off, false);
+        self.set_field(on, true);
+        self.fields.entry(on).or_default();
+        // A canceled request can leave the refresh timer ahead of the data.
+        if forecast && !self.national_forecast_ready() {
+            self.hrrr_fetched_hour = None;
+        }
     }
 
     pub(in crate::app) fn open_lean_radar(&mut self, ctx: &egui::Context) {
+        if self.comparing_forecast() { self.close_forecast_comparison(ctx, true); }
+        self.national_timeline = Default::default();
+        self.clear_national_loop();
+        self.analysis_focus = false;
+        self.analysis_pin = None;
+        self.analysis_pick = false;
         self.storm_inspector.clear_selection();
         if self.lean_national_active() {
             if let Some(session) = self.workspace_return_session.take() {
@@ -132,21 +241,62 @@ impl HookEchoApp {
         self.pane_shown.clear();
     }
 
+    // Keep the user's local radar session and the four-product default intact.
+    // The gridded layers have their own update clocks, so only link the cameras.
+    pub(super) fn lean_storm_environment(&mut self, ctx: &egui::Context, point: [f64; 2], enable: bool) {
+        self.open_lean_analysis(ctx);
+        let (moments, layers) = analyst_preset(if enable { 2 } else { 0 }).unwrap();
+        self.active = 0;
+        self.analysis_focus = false;
+        self.analysis_pick = false;
+        self.analysis_pin = None;
+        self.link_cameras = true;
+        self.link_times = !enable;
+        self.lock_source_frame = !enable;
+        let mut camera = self.views[0].camera;
+        camera.center = lonlat_to_world(point[0], point[1]);
+        if enable { camera.zoom = camera.zoom.clamp(5., 8.); }
+        for (i, view) in self.views.iter_mut().enumerate() {
+            view.camera_motion.cancel();
+            view.recenter_on_ready = false;
+            view.camera = camera;
+            view.fields_on.clear();
+            view.fields_on.extend(layers[i]);
+            view.moment = moments[i];
+            view.srv = false;
+            view.show_radar = !enable;
+            view.custom_product = None;
+            view.timeline.playing = false;
+        }
+        self.pane_shown.clear();
+        ctx.request_repaint();
+    }
+
     pub(in crate::app) fn open_lean_national(&mut self, ctx: &egui::Context) {
+        if self.comparing_forecast() { self.close_forecast_comparison(ctx, true); }
         if self.lean_national_active() { return; }
         self.open_lean_radar(ctx);
         self.workspace_return_session = Some(self.capture_mode_session());
+        self.fit_lean_national(ctx.content_rect());
+        Self::reset_national_panel(ctx);
         let view = &mut self.views[0];
         view.site = None;
         view.show_radar = false;
-        view.camera = national_camera(ctx.content_rect());
-        view.camera_placed = true;
-        view.camera_motion.cancel();
-        view.recenter_on_ready = false;
-        view.fields_on.insert(FieldLayer::Mrms);
+        view.show_legend = true;
         view.timeline.go_head();
         self.active_workspace = Some(NATIONAL.into());
+        self.hrrr_fcst_hour = FORECAST_HOURS[0];
+        self.set_national_source(false);
+        // Only a fresh visit resets both layers. Switching to HRRR and back
+        // preserves the user's choices and reuses the current analyses.
         self.show_fronts = true;
+        self.show_jet_stream = true;
+        if self.request_health(jet_stream::LANE).state() == HealthState::Failed {
+            self.jet_last_fetch = None;
+        }
+        if self.request_health(RequestLane::Feed("Surface analysis")).state() == HealthState::Failed {
+            self.fronts_last_fetch = None;
+        }
         self.filters.outlook_day = 0;
         self.filters.show_alerts = true;
         self.warning_popup = None;
@@ -172,18 +322,20 @@ impl HookEchoApp {
     pub(in crate::app) fn open_lean_warning_on_map(&mut self, ctx: &egui::Context, lon: f64, lat: f64) -> bool {
         if !self.lean_national_active() { return false; }
         let now = Utc::now();
-        let selected = self.alert_features.iter()
-            .filter_map(|feature| national_warning_priority(feature, now).map(|priority| (feature, priority)))
-            .filter(|(feature, _)| feature.contains(lon, lat))
-            .max_by_key(|(_, priority)| *priority)
-            .map(|(feature, _)| feature.clone());
-        let Some(feature) = selected else { return false };
+        let hits: Vec<_> = self.alert_features.iter()
+            .filter(|feature| national_warning_priority(feature, now).is_some() && feature.contains(lon, lat))
+            .collect();
+        let cards = ui::warning_window::cards_for_hits(&hits);
+        let Some(first) = cards.first() else { return false };
+        let Some(feature) = hits.into_iter().find(|feature|
+            feature.alert.as_ref().is_some_and(|alert| alert.id == first.info.id)
+        ).cloned() else { return false };
         self.open_lean_radar(ctx);
         self.views[self.active].timeline.go_head();
         self.fit_lean_warning(&feature, None, ctx);
-        if let Some(alert) = &feature.alert {
-            self.watch_lean_warning(&alert.id);
-        }
+        self.watch_lean_warning(&first.info.id);
+        self.warning_context.warning_point(&first.info, [lon, lat]);
+        self.open_bulletin_panel(ui::warning_window::WarningPopup::new(cards, true));
         ctx.request_repaint();
         true
     }
@@ -241,7 +393,7 @@ impl HookEchoApp {
     pub(in crate::app) fn lean_analysis_controls(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         ui.horizontal_wrapped(|ui| {
             let view = &self.views[self.active];
-            let selected = (view.moment, view.srv);
+            let selected = analysis_field(view).is_none().then_some((view.moment, view.moment == Moment::Velocity && view.srv));
             ui.menu_button("Products", |ui| {
                 ui.set_min_width(210.0);
                 ui.spacing_mut().interact_size.y = 34.0;
@@ -250,15 +402,13 @@ impl HookEchoApp {
                 ui.strong("Selected pane");
                 ui.label("NEXRAD Level II");
                 for product in crate::products::PRODUCTS {
-                    if ui.selectable_label(selected == (product.moment, false), product.name).clicked() {
-                        self.set_field(FieldLayer::StormRelativeVelocity, false);
-                        self.apply_palette(PaletteAction::SetMoment(product.moment, false), ctx);
+                    if ui.selectable_label(selected == Some((product.moment, false)), product.name).clicked() {
+                        self.select_analysis_product(product.moment, false, ctx);
                         ui.close();
                     }
                 }
-                if ui.selectable_label(selected == (Moment::Velocity, true), "Storm-relative velocity (derived)").clicked() {
-                    self.set_field(FieldLayer::StormRelativeVelocity, false);
-                    self.apply_palette(PaletteAction::SetMoment(Moment::Velocity, true), ctx);
+                if ui.selectable_label(selected == Some((Moment::Velocity, true)), "Storm-relative velocity (derived)").clicked() {
+                    self.select_analysis_product(Moment::Velocity, true, ctx);
                     ui.close();
                 }
                 ui.separator();
@@ -302,8 +452,20 @@ impl HookEchoApp {
         });
     }
 
+    pub(super) fn select_analysis_product(&mut self, moment: Moment, relative: bool, ctx: &egui::Context) {
+        if self.worldwide_view() { return; }
+        // A previous grid would obscure the newly selected sweep and its readings.
+        while let Some((layer, _, _)) = analysis_field(&self.views[self.active]) {
+            self.set_field(layer, false);
+        }
+        self.views[self.active].show_radar = true;
+        self.views[self.active].srv = relative;
+        self.apply_palette(PaletteAction::SetMoment(moment, relative), ctx);
+    }
+
+    // Older shared workspaces can open with fewer than four products.
     pub(super) fn paint_lean_analysis_caption(&self, ui: &egui::Ui, pane: usize, rect: egui::Rect) {
-        if !LIGHTWEIGHT_VIEWER || !self.analyst_open { return; }
+        if !LIGHTWEIGHT_VIEWER || !self.analyst_open || self.comparing_forecast() { return; }
         let view = &self.views[pane];
         let name = match (view.moment, view.srv) {
             (Moment::CorrelationCoefficient, _) => "Correlation coefficient",
@@ -340,6 +502,7 @@ impl HookEchoApp {
         if ui.selectable_label(active, label).named_toggle(label, active).clicked() {
             let layers: Vec<_> = self.views[self.active].fields_on.iter().copied().collect();
             for layer in layers { self.set_field(layer, false); }
+            self.views[self.active].show_radar = true;
             if !active { self.set_field(layer, true); }
             ui.close();
         }
@@ -353,6 +516,13 @@ mod tests {
     #[test]
     fn analysis_caption_identifies_the_selected_field_above_the_sweep() {
         let mut view = MapView::new(Some("KDMX".into()), Camera::at_lonlat(-93.7, 41.7, 7.0));
+        view.show_radar = false;
+        for layer in analyst_preset(2).unwrap().1.into_iter().flatten() {
+            view.fields_on.insert(layer);
+            assert_eq!(analysis_field(&view).unwrap().0, layer);
+            view.fields_on.clear();
+        }
+        view.show_radar = true;
         assert_eq!(analysis_field(&view), None);
         for (layer, name, source) in [
             (FieldLayer::StormRelativeVelocity, "N0S", "Level III"),
@@ -363,6 +533,25 @@ mod tests {
             assert_eq!(analysis_field(&view), Some((layer, name, source)));
             view.fields_on.remove(&layer);
         }
+    }
+
+    #[test]
+    fn only_standalone_live_environment_grids_use_their_own_clock() {
+        let mut view = MapView::new(Some("KDMX".into()), Camera::at_lonlat(-93.7, 41.7, 7.0));
+        view.timeline.go_head();
+        let layer = FieldLayer::Cape;
+        view.fields_on.insert(layer);
+        view.show_radar = true;
+        assert_eq!(live_environment_limit(&view, layer), None);
+        view.show_radar = false;
+        assert_eq!(live_environment_limit(&view, layer), Some(chrono::Duration::hours(2)));
+        view.fields_on.insert(FieldLayer::GoesC13);
+        view.satellite.follow_radar = true;
+        assert_eq!(live_environment_limit(&view, FieldLayer::GoesC13), Some(chrono::Duration::minutes(15)));
+        view.satellite.follow_radar = false;
+        assert_eq!(live_environment_limit(&view, FieldLayer::GoesC13), None);
+        view.timeline.following = false;
+        assert_eq!(live_environment_limit(&view, layer), None);
     }
 
     #[test]
@@ -386,12 +575,61 @@ mod tests {
     }
 
     #[test]
+    fn shared_national_view_requires_one_grid_and_no_station() {
+        let mut view = MapView::new(None, Camera::at_lonlat(-95.5, 38.0, 4.0));
+        view.show_radar = false;
+        for layer in [FieldLayer::Mrms, FieldLayer::Hrrr] {
+            view.fields_on.clear();
+            view.fields_on.insert(layer);
+            assert_eq!(national_source(&view), Some(layer));
+        }
+        view.fields_on.insert(FieldLayer::Mrms);
+        assert_eq!(national_source(&view), None);
+        view.fields_on.remove(&FieldLayer::Hrrr);
+        view.site = Some("KFWS".into());
+        assert_eq!(national_source(&view), None);
+        view.site = None;
+        view.show_radar = true;
+        assert_eq!(national_source(&view), None);
+    }
+
+    #[test]
+    fn only_a_matching_model_run_and_lead_can_be_displayed() {
+        let run = DateTime::parse_from_rfc3339("2026-12-13T23:00:00Z").unwrap().to_utc();
+        let valid = run + chrono::Duration::hours(6);
+        assert!(matches_forecast_hour(Some(run), valid, 6));
+        assert!(!matches_forecast_hour(Some(run), valid, 3));
+        assert!(!matches_forecast_hour(None, valid, 6));
+        assert!(!matches_forecast_hour(Some(run), valid + chrono::Duration::minutes(5), 6));
+    }
+
+    #[test]
+    fn national_view_keeps_its_center_and_zoom_when_tilted_and_rotated() {
+        for vp in [(393.0, 852.0), (1392.0, 1150.0)] {
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(vp.0, vp.1));
+            let mut camera = national_camera(rect);
+            camera.restrict_north_america(vp);
+            let original = camera;
+            for (pitch, bearing) in [(45., 0.), (60., 90.), (60., 180.), (60., 0.), (0., 0.)] {
+                camera.set_orientation(pitch, bearing);
+                camera.restrict_north_america(vp);
+                assert_eq!(camera.zoom, original.zoom);
+                assert!((camera.center.0 - original.center.0).abs() < 1e-12);
+                assert!((camera.center.1 - original.center.1).abs() < 1e-12);
+            }
+        }
+    }
+
+    #[test]
     fn national_camera_keeps_the_contiguous_us_inside_a_phone_view() {
-        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(360.0, 640.0));
-        let camera = national_camera(rect);
-        for point in [(-125.0, 50.0), (-66.0, 24.0)] {
-            let (x, y) = camera.world_to_screen(lonlat_to_world(point.0, point.1), (rect.width(), rect.height()));
-            assert!(rect.contains(egui::pos2(x, y)));
+        for vp in [(360.0, 640.0), (393.0, 852.0)] {
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(vp.0, vp.1));
+            let mut camera = national_camera(rect);
+            camera.restrict_north_america(vp);
+            for point in [(-125.0, 50.0), (-66.0, 24.0)] {
+                let (x, y) = camera.world_to_screen(lonlat_to_world(point.0, point.1), vp);
+                assert!(rect.contains(egui::pos2(x, y)) && y <= rect.bottom() - 112.0, "{x}, {y}");
+            }
         }
     }
 }

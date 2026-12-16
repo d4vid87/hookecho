@@ -32,6 +32,7 @@ fn stop_queued(include_tones: bool) {
     #[cfg(target_arch = "wasm32")]
     {
         WEB_QUEUE.with(|queue| discard_queued(&mut queue.borrow_mut().jobs, include_tones));
+        if include_tones { crate::audio::stop_tones(); }
         cancel_voice();
     }
 }

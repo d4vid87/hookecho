@@ -4,6 +4,33 @@ Release notes for the browser, desktop, and Android apps. See the
 [latest downloads](https://github.com/d4vid87/hookecho/releases/latest) or
 [browse the release history](https://hookecho.io/changelog/).
 
+## 0.13.0 - 2026-12-16
+
+- Learn radar with eight hands-on lessons from the 2013 Moore storm. Professor Bolt guides you through real scans in a practice space. Start, skip or replay the tour from Controls.
+- Track storms near Home, Work and custom places. Search for a business by name and town, verify the pin and set each watch radius separately. New places start at 20 miles.
+- Compare four linked radar products. Pin a location in Analysis to read each value and check the scan times. Russian CC and WDT CU ZDR are the new default dual-pol palettes.
+
+### Radar and storm tracking
+
+- **Radar** starts with a single station. Tap **MRMS** to add the national mosaic. **National Overview** starts with the mosaic and offers a front and pressure legend, jet stream winds and an HRRR forecast.
+- Open **Layers** to follow cells, inspect hail estimates, peak reflectivity, echo tops and VIL, or combine radar with surface observations and GOES imagery. Tropical tracks show forecast positions and intensity.
+- Explore the storm in **3D**. In the default rain peaks view, height represents reflectivity. Choose **Storm profile** on Level II to read reflectivity and estimated beam height across tilts.
+- The compact bottom bar keeps **Layers**, **Forecast tools**, **Places**, **Map & colors** and **Map tools** within reach. The six map tools preview measurements, drawings and projected tracks.
+
+### Warnings and forecasts
+
+- The warning tone plays for new warnings that reach a saved watch radius in the live viewer. Mute it in **Controls → Settings → Warning preferences**.
+- Special Weather Statements lead with the weather office’s subject in the list, bulletin and read-aloud view. Search for a topic like snow or fog. Selecting an alert opens its full bulletin directly.
+- **Map & colors → Alerts** includes eleven polygon styles. Veil starts at 100% of its fill strength and fades between zoom 6.35 and 7.35. Change the fade-out zoom from 4 to 16 or use your current zoom. Outlines, labels and tap targets remain available.
+- Alerts with polygons can appear while county boundaries load. Missing U.S. boundaries and failed requests retry after 30 seconds. Beyond station range, switching to a suggested radar keeps your view.
+- Use **Forecast tools** to find a planning window, check hazard outlooks and river gauges, or compare cities. Inspect storm trends, the storm environment, point soundings and ensemble spread.
+
+### Performance and distribution
+
+- Browser scripts and the radar engine load in parallel. Supported devices share large scans across workers. Lower-memory devices retain the smaller decoder.
+- Map labels and road shields take less work to place. Desktop and Android can use multiple CPU cores to prepare 3D volumes and radar products.
+- Windows packaging now extracts the verified speech runtime without depending on a separate unzip utility. Release notes identify the version and commit. Older downloads are retained for rollback.
+
 ## Map controls and saved places - 2026-12-09
 
 - Organize Controls into Radar view, map actions, and Settings. Playback, Display,

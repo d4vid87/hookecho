@@ -80,6 +80,16 @@ impl WarningWindow {
         })
     }
 
+    /// Test a report against the event's footprint at occurrence, including all
+    /// disjoint parts. Outside the window we do not know whether it matched.
+    pub fn event_contains_at(&self, event: &str, at: DateTime<Utc>, lon: f64, lat: f64) -> Option<bool> {
+        (self.start <= at && at < self.end).then(|| self.revisions.iter().any(|revision| {
+            revision.active_at(at)
+                && revision.feature.alert.as_ref().is_some_and(|alert| alert.id == event)
+                && revision.feature.contains(lon, lat)
+        }))
+    }
+
     /// One event can have multiple footprint parts. Spatial consumers filter first, then dedupe.
     pub fn events(&self) -> impl Iterator<Item = WarningEvent<'_>> {
         self.events.iter().map(|&(at, kind, index)| WarningEvent {
@@ -184,6 +194,7 @@ fn revisions(json: &str) -> anyhow::Result<Vec<Revision>> {
         );
         let alert = AlertInfo {
             references: Vec::new(),
+            statement_headline: None,
             county_codes: Vec::new(), nws_inline: false,
             vtec: None,
             id,
@@ -197,6 +208,7 @@ fn revisions(json: &str) -> anyhow::Result<Vec<Revision>> {
                 get("wfo"),
             )),
             sent_at: begin,
+            timing: None,
             expires,
             max_hail_in: None,
             max_wind: None,
@@ -548,6 +560,12 @@ mod tests {
             result
         };
         assert_eq!(west(active("20:12:25")), [-98]);
+        let event = active("20:12:25")[0].alert.as_ref().unwrap().event_key();
+        let inside = |time| window.event_contains_at(&event, at(time), -97.25, 35.25);
+        assert_eq!(inside("20:19:11"), Some(true));
+        assert_eq!(inside("20:19:12"), Some(false));
+        assert_eq!(inside("20:30:00"), None);
+        assert_eq!(window.event_contains_at(&event, at("20:24:00"), -95.25, 35.25), Some(false));
         assert_eq!(
             alerts::escalation(active("20:12:25")[0].alert.as_ref().unwrap()),
             0,

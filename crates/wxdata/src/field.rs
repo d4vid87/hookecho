@@ -113,7 +113,7 @@ impl FieldDescriptor {
             "NOAA HRRR" => "noaa.hrrr",
             "NOAA NBM" => "noaa.nbm",
             "NOAA regional models" => "noaa.regional-models",
-            "NOAA REFS v1 parallel" => "noaa.refs-v1",
+            "NOAA REFS v1" => "noaa.refs-v1",
             "NOAA RTMA" => "noaa.rtma",
             "NOAA URMA" => "noaa.urma",
             source => source,

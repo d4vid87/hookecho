@@ -1,4 +1,5 @@
 import { icon } from './icons.js'
+import { radarUrl } from '../data/radar-link.mjs'
 import {
   esc,
   ext,
@@ -9,7 +10,6 @@ import {
   periods,
   products,
   radarBody,
-  radarUrl,
   sky,
 } from './markup.js'
 import {

@@ -52,6 +52,8 @@ pub struct TropicalStorm {
 #[derive(Debug, Clone, Default)]
 pub struct TropicalData {
     pub cones: Vec<GeoFeature>,
+    /// Geometry spans and forecast hours by storm index, independently of naming collisions.
+    pub geometry: Vec<StormGeometry>,
     pub storms: Vec<TropicalStorm>,
     /// Forecast wind-field polygons at the requested threshold (34/50/64 kt), if one was asked
     /// for. Drawn beneath the cones: the cone is where the centre might go, this is how far out
@@ -59,6 +61,19 @@ pub struct TropicalData {
     pub wind_radii: Vec<GeoFeature>,
     /// Potential storm surge flooding polygons (NHC P-Surge), when requested.
     pub surge: Vec<GeoFeature>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct StormGeometry {
+    pub cones: std::ops::Range<usize>,
+    pub winds: std::ops::Range<usize>,
+    /// One forecast lead per polygon in `winds`, in the same order.
+    pub hours: Vec<Option<u16>>,
+}
+
+fn forecast_hour(value: Option<&serde_json::Value>) -> Option<u16> {
+    number(value).filter(|h| (0.0..=240.0).contains(h) && h.fract() == 0.0)
+        .map(|h| h as u16)
 }
 
 /// A JSON number that NHC sometimes ships as a string.
@@ -102,6 +117,14 @@ pub async fn fetch_active(client: &reqwest::Client) -> anyhow::Result<TropicalDa
     fetch_active_opts(client, None, false).await
 }
 
+// A provider error or schema change is not an all-clear. Only [] means no active storms.
+fn active_storms(feed: &serde_json::Value) -> anyhow::Result<&[serde_json::Value]> {
+    feed.get("activeStorms")
+        .and_then(|storms| storms.as_array())
+        .map(Vec::as_slice)
+        .ok_or_else(|| anyhow::anyhow!("NHC storm list unavailable"))
+}
+
 /// Fetch the tropical picture, optionally adding the forecast wind field at `wind_kt`
 /// (34/50/64) and the potential storm-surge flooding polygons.
 pub async fn fetch_active_opts(
@@ -119,18 +142,15 @@ pub async fn fetch_active_opts(
         .text()
         .await?;
     let storms_json: serde_json::Value = serde_json::from_str(&cs)?;
-    let active = storms_json
-        .get("activeStorms")
-        .and_then(|v| v.as_array())
-        .cloned()
-        .unwrap_or_default();
+    let active = active_storms(&storms_json)?;
     if active.is_empty() {
         return Ok(TropicalData::default());
     }
 
-    // Discover the per-bin layer ids by name prefix (ids drift; names are stable).
+    // The service root lists the same IDs and names as /layers without the full
+    // schema and drawing rules for hundreds of unused layers.
     let layers_json = client
-        .get(crate::net::fetch_url(&format!("{MAPSERVER}/layers?f=json")))
+        .get(crate::net::fetch_url(&format!("{MAPSERVER}?f=json")))
         .timeout(crate::net::FEED_TIMEOUT)
         .header("User-Agent", USER_AGENT)
         .send()
@@ -142,7 +162,7 @@ pub async fn fetch_active_opts(
     let layer_list = layers
         .get("layers")
         .and_then(|v| v.as_array())
-        .cloned()
+        .map(Vec::as_slice)
         .unwrap_or_default();
     let find_layer = |bin: &str, suffix: &str| -> Option<u64> {
         let want = format!("{bin} {suffix}");
@@ -154,10 +174,10 @@ pub async fn fetch_active_opts(
     };
 
     let mut data = TropicalData::default();
-    for s in &active {
+    for s in active {
         let get = |k: &str| s.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
         let bin = get("binNumber");
-        let intensity_kt = get("intensity").parse::<f32>().unwrap_or(0.0);
+        let intensity_kt = number(s.get("intensity")).unwrap_or(0.0) as f32;
         let name = get("name");
         let classification = get("classification");
         let lat = s
@@ -173,11 +193,14 @@ pub async fn fetch_active_opts(
             "{name} ({classification})\nBin: {bin}\nIntensity: {intensity_kt:.0} kt ({cat})\nNHC forecast cone",
         );
 
+        let first_cone = data.cones.len();
+        let first_wind = data.wind_radii.len();
+        let mut hours = Vec::new();
         // Forecast cone → an overlay polygon.
         if let Some(id) = find_layer(&bin, "Forecast Cone") {
-            if let Ok(gj) = query_layer(client, id).await {
-                for f in &features(&gj) {
-                    for poly in polygons_of(&f.0) {
+            if let Ok(gj) = query_layer(client, id, "objectid", None).await {
+                for (geom, _) in features(gj) {
+                    for poly in polygons_of(&geom) {
                         data.cones.push(GeoFeature {
                             rings: poly,
                             // The outline is drawn dashed by the painter (`tropical_draw`);
@@ -197,8 +220,8 @@ pub async fn fetch_active_opts(
         // Forecast points → track.
         let mut points = Vec::new();
         if let Some(id) = find_layer(&bin, "Forecast Points") {
-            if let Ok(gj) = query_layer(client, id).await {
-                for (geom, props) in features(&gj) {
+            if let Ok(gj) = query_layer(client, id, "maxwind,datelbl,mslp,tau", None).await {
+                for (geom, props) in features(gj) {
                     if let geojson::GeometryValue::Point { coordinates } = &geom {
                         let c = coordinates.as_slice();
                         if c.len() >= 2 {
@@ -223,15 +246,18 @@ pub async fn fetch_active_opts(
         // `tau` the forecast hour; the union over all hours is the swath people want to see.
         if let Some(kt) = wind_kt {
             if let Some(id) = find_layer(&bin, "Forecast Wind Radii") {
-                if let Ok(gj) = query_layer(client, id).await {
+                if let Ok(gj) = query_layer(client, id, "radii,tau", Some(kt)).await {
                     let rgb = wind_color(kt);
-                    for (geom, props) in features(&gj) {
+                    for (geom, props) in features(gj) {
                         let radii = number(props.get("radii")).unwrap_or(0.0);
                         if (radii - f64::from(kt)).abs() > 0.5 {
                             continue;
                         }
-                        let tau = props.get("tau").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                        let hour = forecast_hour(props.get("tau"));
+                        let tau = hour
+                            .map_or_else(|| "unavailable".to_string(), |h| format!("+{h} h"));
                         for poly in polygons_of(&geom) {
+                            hours.push(hour);
                             data.wind_radii.push(GeoFeature {
                                 rings: poly,
                                 fill: [rgb[0], rgb[1], rgb[2], 35],
@@ -239,7 +265,7 @@ pub async fn fetch_active_opts(
                                 kind: FeatureKind::TropicalCone,
                                 title: format!("{name} {kt} kt wind"),
                                 detail: format!(
-                                    "{name} \u{2014} forecast {kt} kt wind field\nForecast hour: +{tau:.0} h"
+                                    "{name} \u{2014} forecast {kt} kt wind field\nForecast hour: {tau}"
                                 ),
                                 alert: None,
                             });
@@ -256,6 +282,11 @@ pub async fn fetch_active_opts(
                 .and_then(|u| u.as_str())
                 .map(str::to_string)
         };
+        data.geometry.push(StormGeometry {
+            cones: first_cone..data.cones.len(),
+            winds: first_wind..data.wind_radii.len(),
+            hours,
+        });
         data.storms.push(TropicalStorm {
             id: get("id"),
             name,
@@ -313,7 +344,7 @@ pub async fn fetch_surge(client: &reqwest::Client) -> anyhow::Result<Vec<GeoFeat
 pub fn parse_surge(json: &str) -> anyhow::Result<Vec<GeoFeature>> {
     let gj: GeoJson = body_geojson(json)?;
     let mut out = Vec::new();
-    for (geom, props) in features(&gj) {
+    for (geom, props) in features(gj) {
         let label = props
             .get("name")
             .and_then(|v| v.as_str())
@@ -342,9 +373,16 @@ fn body_geojson(json: &str) -> anyhow::Result<GeoJson> {
         .map_err(|e| anyhow::anyhow!("tropical geojson: {e}"))
 }
 
-/// Query an ArcGIS MapServer layer for all features as GeoJSON.
-async fn query_layer(client: &reqwest::Client, id: u64) -> anyhow::Result<GeoJson> {
-    let url = format!("{MAPSERVER}/{id}/query?where=1%3D1&outFields=*&f=geojson");
+/// Ask for only the fields we draw. For wind swaths, skip the other two
+/// thresholds at the server while keeping the local check on returned features.
+async fn query_layer(
+    client: &reqwest::Client,
+    id: u64,
+    fields: &str,
+    wind_kt: Option<u8>,
+) -> anyhow::Result<GeoJson> {
+    let filter = wind_kt.map_or_else(|| "1%3D1".to_string(), |kt| format!("radii%3D{kt}"));
+    let url = format!("{MAPSERVER}/{id}/query?where={filter}&outFields={fields}&f=geojson");
     let body = client
         .get(crate::net::fetch_url(&url))
         .timeout(crate::net::FEED_TIMEOUT)
@@ -358,22 +396,16 @@ async fn query_layer(client: &reqwest::Client, id: u64) -> anyhow::Result<GeoJso
         .map_err(|e| anyhow::anyhow!("tropical geojson: {e}"))
 }
 
-/// Extract `(geometry, properties)` pairs from a parsed GeoJSON feature collection.
+/// Move the geometry and attributes out of the response as each feature is
+/// processed. Surge polygons in particular can be large.
 fn features(
-    gj: &GeoJson,
-) -> Vec<(
-    geojson::GeometryValue,
-    serde_json::Map<String, serde_json::Value>,
-)> {
-    let mut out = Vec::new();
-    if let GeoJson::FeatureCollection(fc) = gj {
-        for f in &fc.features {
-            if let Some(g) = &f.geometry {
-                out.push((g.value.clone(), f.properties.clone().unwrap_or_default()));
-            }
-        }
-    }
-    out
+    gj: GeoJson,
+) -> impl Iterator<Item = (geojson::GeometryValue, serde_json::Map<String, serde_json::Value>)> {
+    let list = match gj {
+        GeoJson::FeatureCollection(fc) => fc.features,
+        _ => Vec::new(),
+    };
+    list.into_iter().filter_map(|f| Some((f.geometry?.value, f.properties.unwrap_or_default())))
 }
 
 /// One fetched NHC text product.
@@ -434,6 +466,17 @@ pub async fn fetch_advisory(
 mod tests {
     use super::*;
 
+    #[test]
+    fn forecast_wind_hours_preserve_unknown_and_zero() {
+        use serde_json::json;
+        assert_eq!(forecast_hour(Some(&json!(" 24 "))), Some(24));
+        assert_eq!(forecast_hour(Some(&json!(0))), Some(0));
+        for v in [json!(null), json!(-999), json!("NaN"), json!(12.8)] {
+            assert_eq!(forecast_hour(Some(&v)), None);
+        }
+        assert_eq!(forecast_hour(None), None);
+    }
+
     const SURGE: &str = r#"{"type":"FeatureCollection","features":[
       {"type":"Feature","properties":{"name":"greater than 3 feet above ground"},
        "geometry":{"type":"Polygon","coordinates":[[[-90.0,29.0],[-89.5,29.0],[-89.5,29.5],[-90.0,29.0]]]}},
@@ -474,8 +517,10 @@ mod tests {
         // The off-season CurrentStorms.json has an empty activeStorms list.
         let json = r#"{"activeStorms":[]}"#;
         let v: serde_json::Value = serde_json::from_str(json).unwrap();
-        let active = v.get("activeStorms").and_then(|a| a.as_array()).unwrap();
+        let active = active_storms(&v).unwrap();
         assert!(active.is_empty(), "off-season → no storms");
+        assert!(active_storms(&serde_json::json!({"error": "unavailable"})).is_err());
+        assert!(active_storms(&serde_json::json!({"activeStorms":null})).is_err());
     }
 
     #[test]
@@ -521,9 +566,9 @@ mod tests {
              "properties":{"maxwind":25,"datelbl":"10:00 PM Sun"}}]}"#
             .parse()
             .unwrap();
-        let feats = features(&gj);
-        assert_eq!(feats.len(), 1);
-        let (geom, props) = &feats[0];
+        let mut feats = features(gj);
+        let (geom, props) = feats.next().unwrap();
+        assert!(feats.next().is_none());
         assert!(matches!(geom, geojson::GeometryValue::Point { .. }));
         assert_eq!(props.get("maxwind").and_then(|v| v.as_f64()), Some(25.0));
     }

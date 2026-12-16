@@ -14,8 +14,30 @@ static LAST: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 /// How often the URL may be rewritten. A pan is a hundred frames and one destination; the number
 /// is low enough that the address bar is never stale in any way a person would notice.
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", test))]
 const MIN_INTERVAL: std::time::Duration = std::time::Duration::from_millis(750);
+
+// Safari rate-limits replaceState. Apply the same limit to reading the fragment,
+// which copies the whole encoded workspace from JavaScript into WASM.
+#[cfg(any(target_arch = "wasm32", test))]
+fn permalink_due(
+    last: &mut Option<f64>,
+    now_ms: f64,
+    applied: Option<&str>,
+    read_hash: impl FnOnce() -> Option<String>,
+) -> bool {
+    if last.is_some_and(|t| now_ms - t < MIN_INTERVAL.as_millis() as f64) {
+        return false;
+    }
+    // A pasted destination must survive until the one-second deep-link poll sees it.
+    if read_hash().is_some_and(|hash| {
+        (hash.starts_with("#goto=") || hash.starts_with("#scene=")) && applied != Some(hash.as_str())
+    }) {
+        return false;
+    }
+    *last = Some(now_ms);
+    true
+}
 
 impl HookEchoApp {
     /// Point the address bar at what is on screen. No-op off the web, where there is no address
@@ -23,16 +45,17 @@ impl HookEchoApp {
     pub(crate) fn sync_permalink(&mut self) {
         #[cfg(target_arch = "wasm32")]
         {
+            static WHEN: std::sync::Mutex<Option<f64>> = std::sync::Mutex::new(None);
             let Some(win) = web_sys::window() else { return };
-            // A pasted fragment is an incoming navigation. The one-second deep-link poll has
-            // not necessarily seen it yet; rewriting the address bar from the old camera here
-            // would erase the destination before that poll can apply it.
-            if win.location().hash().ok().is_some_and(|hash|
-                (hash.starts_with("#goto=") || hash.starts_with("#scene=")) && self.last_goto_hash.as_deref() != Some(hash.as_str())) {
+            let Some(clock) = win.performance() else { return };
+            if !permalink_due(
+                &mut WHEN.lock().unwrap_or_else(|e| e.into_inner()),
+                clock.now(),
+                self.last_goto_hash.as_deref(),
+                || win.location().hash().ok(),
+            ) {
                 return;
             }
-            // Serialize at the URL refresh cadence, never on every rendered animation frame.
-            if !self.permalink_due() { return; }
             let Some(frag) = self.permalink_fragment() else {
                 return;
             };
@@ -56,35 +79,15 @@ impl HookEchoApp {
     /// The address bar shares the same public scene format as the Share controls.
     #[cfg(target_arch = "wasm32")]
     fn permalink_fragment(&mut self) -> Option<String> {
+        // Temporary mosaics are private textures and cannot be recreated by a scene link.
+        if self.comparing_forecast() || self.national_timeline.previewing() {
+            return None;
+        }
         let mode = self.current_scene_time_mode();
         self.shared_scene(mode).and_then(|scene| scene.encode()).ok()
             .map(|token| format!("#scene={token}"))
     }
 
-    /// Has enough time passed since the last rewrite? Safari throttles `replaceState` and starts
-    /// throwing past roughly a hundred calls a minute, so this is a correctness guard, not a
-    /// politeness one.
-    #[cfg(target_arch = "wasm32")]
-    fn permalink_due(&self) -> bool {
-        use std::sync::Mutex;
-        static WHEN: Mutex<Option<f64>> = Mutex::new(None);
-        let Some(now) = web_sys::window()
-            .and_then(|w| w.performance())
-            .map(|p| p.now())
-        else {
-            return false;
-        };
-        let mut when = WHEN.lock().unwrap_or_else(|e| e.into_inner());
-        if when.is_some_and(|t| now - t < MIN_INTERVAL.as_millis() as f64) {
-            return false;
-        }
-        *when = Some(now);
-        true
-    }
-}
-
-
-impl HookEchoApp {
     pub(crate) fn current_scene_time_mode(&self) -> crate::workspace::SceneTimeMode {
         if self.views.iter().all(|view| view.timeline.following && view.satellite.time.is_none()) {
             crate::workspace::SceneTimeMode::Live
@@ -199,7 +202,11 @@ impl HookEchoApp {
             }
         }
         self.firstrun.open = false;
-        self.settings.setup_done = true;
+        // Restoring a map (including an interrupted first visit) leaves
+        // the lightweight tour's device-local state alone.
+        if !LIGHTWEIGHT_VIEWER {
+            self.settings.setup_done = true;
+        }
         self.ndfd_probe_rx = None;
         self.detail = None;
         self.apply_workspace(&scene.workspace, ctx);
@@ -210,6 +217,13 @@ impl HookEchoApp {
             lock_source_frame: scene.lock_source_frame,
             link_satellite_times: scene.link_satellite_times,
         });
+        if scene.time_mode == crate::workspace::SceneTimeMode::Live {
+            if self.env_model == wxdata::hrrr::Model::NamNest {
+                self.env_model = wxdata::hrrr::Model::Rrfs;
+                self.toast(ToastKind::Info, "NAM has retired. Using RRFS for this live scene.");
+            }
+            self.restore_lean_national(&scene.workspace);
+        }
         self.fetch_overlays(ctx);
         #[cfg(target_arch = "wasm32")]
         if program_output().is_some() { self.program_scene_applied = true; }
@@ -247,8 +261,7 @@ impl HookEchoApp {
         self.rotation_minutes = products.rotation_minutes;
         self.wind_level = products.wind_level;
         self.diff_field = products.diff_field;
-        self.tropical_wind_kt = products.tropical_wind_kt;
-        self.tropical_surge = products.tropical_surge;
+        self.set_layer_tropical_options(products.tropical_wind_kt, products.tropical_surge);
         self.global_layer_key.clear();
         self.refs_key = None;
         self.diff_key = None;
@@ -296,6 +309,17 @@ fn scene_link_token(link: &str) -> Option<&str> {
 #[cfg(test)]
 mod scene_link_tests {
     use super::*;
+
+    #[test]
+    fn permalink_skips_frame_reads_and_preserves_incoming_navigation() {
+        let mut last = None;
+        assert!(permalink_due(&mut last, 0., None, || Some(String::new())));
+        assert!(!permalink_due(&mut last, 749., None, || panic!("early URL read")));
+        for hash in ["#scene=new", "#goto=KTLX"] {
+            assert!(!permalink_due(&mut last, 750., Some("#scene=old"), || Some(hash.into())));
+        }
+        assert!(permalink_due(&mut last, 750., Some("#goto=KTLX"), || Some("#goto=KTLX".into())));
+    }
 
     #[test]
     fn scene_links_accept_web_fragments_and_native_handoffs_without_capturing_goto() {

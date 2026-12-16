@@ -452,6 +452,7 @@ pub fn demo_alert() -> AlertInfo {
             .into(),
         provenance: None,
         sent_at: None,
+        timing: None,
         expires: None,
         max_hail_in: Some(1.75),
         max_wind: None,
@@ -465,6 +466,7 @@ pub fn demo_alert() -> AlertInfo {
             points: vec![],
         }),
         references: Vec::new(),
+        statement_headline: None,
         county_codes: Vec::new(), nws_inline: false,
         vtec: None,
     }

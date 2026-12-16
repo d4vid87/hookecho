@@ -12,8 +12,8 @@ pub(super) enum TrackTool {
     Offices,
 }
 
-#[derive(Clone)]
-pub(super) struct TrackPoint {
+#[derive(Clone, PartialEq)]
+pub(in crate::app) struct TrackPoint {
     pub point: [f64; 2],
     pub at: DateTime<Utc>,
 }
@@ -42,11 +42,11 @@ pub(super) fn projected_track(motion: Motion<'_>, scan: DateTime<Utc>, live: boo
     points
 }
 
-struct Crossing {
-    name: String,
-    junction: Option<String>,
-    at: DateTime<Utc>,
-    point: [f64; 2],
+pub(in crate::app) struct Crossing {
+    pub name: String,
+    pub junction: Option<String>,
+    pub at: DateTime<Utc>,
+    pub point: [f64; 2],
     segment: [[f64; 2]; 2],
 }
 
@@ -105,7 +105,8 @@ impl TrackDetails {
         let work = app.spawner.spawn_abortable(async move {
             let result = wxdata::task::timeout(std::time::Duration::from_secs(70), async move {
                 match tool {
-                    TrackTool::Roads => road_crossings(&http, template, &track).await,
+                    TrackTool::Roads => track_places(&http, template, &track, 0.0).await
+                        .map(|(crossings, _, complete)| TrackResult::Roads(crossings, complete)),
                     TrackTool::Coverage => {
                         let (site, mut elevations) = scope.ok_or_else(|| anyhow::anyhow!("WSR-88D elevation data is unavailable."))?;
                         elevations.retain(|elevation| elevation.is_finite());
@@ -256,9 +257,9 @@ async fn beam_at(http: &reqwest::Client, site: BeamSite, elevations: &[f32], tar
         .map_or(BeamReading::Blocked, |beam| BeamReading::Usable(beam.center_km_agl))
 }
 
-async fn road_crossings(
-    http: &reqwest::Client, template: Option<String>, track: &[TrackPoint],
-) -> anyhow::Result<TrackResult> {
+pub(in crate::app) async fn track_places(
+    http: &reqwest::Client, template: Option<String>, track: &[TrackPoint], radius_km: f64,
+) -> anyhow::Result<(Vec<Crossing>, Vec<crate::vector_tiles::PlaceLabel>, bool)> {
     let cache = crate::paths::cache_dir().map(|dir| dir.join("vector"));
     let template = if let Some(template) = template { template }
         else { crate::vector_tiles::fetch_tilejson(http, cache.as_deref()).await
@@ -267,20 +268,29 @@ async fn road_crossings(
     for pair in track.windows(2).filter(|pair| (pair[1].point[0] - pair[0].point[0]).abs() < 180.0) {
         let [lon1, lat1] = pair[0].point;
         let [lon2, lat2] = pair[1].point;
-        ids.extend(crate::tiles::pack_tile_ids(lon1.min(lon2) - 0.02, lat1.min(lat2) - 0.02,
-            lon1.max(lon2) + 0.02, lat1.max(lat2) + 0.02, 10, 10));
+        let dy = (radius_km / 110.).max(0.02);
+        let dx = (dy / lat1.abs().max(lat2.abs()).to_radians().cos().max(0.08)).max(0.02);
+        ids.extend(crate::tiles::pack_tile_ids(lon1.min(lon2) - dx, lat1.min(lat2) - dy,
+            lon1.max(lon2) + dx, lat1.max(lat2) + dy, 10, 10));
     }
     let mut complete = !ids.is_empty() && ids.len() <= 32;
     let mut roads = Vec::new();
+    let mut towns = Vec::new();
     for id @ (z, x, y) in ids.into_iter().take(32) {
         let url = crate::vector_tiles::fill_template(&template, z, x, y);
         let path = cache.as_ref().map(|root| root.join(format!("{z}/{x}/{y}.pbf")));
         let tile = crate::tiles::load_tile_decoded(http, &url, path.as_deref(), move |bytes| async move {
-            wxdata::task::blocking(move || crate::vector_tiles::named_highways(&bytes, id)).await?
+            wxdata::task::blocking(move || crate::vector_tiles::track_geography(&bytes, id)).await?
         }).await;
-        match tile { Ok(tile) => roads.extend(tile), Err(_) => complete = false }
+        match tile {
+            Ok((highways, places)) => {
+                roads.extend(highways);
+                towns.extend(places);
+            }
+            Err(_) => complete = false,
+        }
     }
-    Ok(TrackResult::Roads(find_crossings(track, &roads), complete))
+    Ok((find_crossings(track, &roads), towns, complete))
 }
 
 fn crossing_window(at: DateTime<Utc>) -> (DateTime<Utc>, DateTime<Utc>) {

@@ -8,6 +8,7 @@ use crate::ui::m3::Density;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use wxdata::level2::Moment;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum MapQuality {
@@ -242,6 +243,11 @@ impl AlertSound {
         AlertSound::Eas,
     ];
 
+    /// Older profiles could assign the attention signal to scans and custom rules.
+    pub(crate) fn non_warning(&self) -> &Self {
+        if matches!(self, Self::Eas) { &Self::Chime } else { self }
+    }
+
     pub fn label(&self) -> &'static str {
         match self {
             AlertSound::Chime => "Chime",
@@ -250,7 +256,7 @@ impl AlertSound {
             AlertSound::Siren => "Siren",
             AlertSound::Alarm => "Alarm",
             AlertSound::Pulse => "Pulse",
-            AlertSound::Eas => "Emergency (EAS tone)",
+            AlertSound::Eas => "EAS attention tone",
             AlertSound::Custom(_) => "Custom…",
         }
     }
@@ -307,6 +313,35 @@ pub enum SiteMarker {
     Diamond,
 }
 
+/// Appearance of warning, watch and advisory polygons across all radar panes.
+#[derive(Debug, Default, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AlertStyle {
+    Keyline,
+    Broadcast,
+    Inlay,
+    Index,
+    Thread,
+    Clock,
+    Corners,
+    Spotlight,
+    Chalk,
+    #[default]
+    Veil,
+    Halo,
+}
+
+impl AlertStyle {
+    pub const DEFAULT_OPACITY_PCT: u8 = 100;
+    pub const DEFAULT_FADE_ZOOM: f64 = 7.35;
+    pub const FADE_ZOOM_RANGE: std::ops::RangeInclusive<f64> = 4.0..=16.0;
+
+    pub const ALL: [Self; 11] = [
+        Self::Keyline, Self::Broadcast, Self::Inlay, Self::Index, Self::Thread, Self::Clock,
+        Self::Corners, Self::Spotlight, Self::Chalk, Self::Veil, Self::Halo,
+    ];
+}
+
 /// Shared across saved places. Changing the artwork never edits alert distances.
 #[derive(Debug, Default, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -317,6 +352,39 @@ pub enum PlaceStyle {
     #[default]
     Tile,
     Minimal,
+}
+
+/// Per-view preferences only. Data, timestamps and point selections stay transient.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WeatherLayerPrefs {
+    pub rotation: bool,
+    pub storm: bool,
+    pub obs: bool,
+    pub satellite: bool,
+    pub tropical: bool,
+    pub cameras: bool,
+    pub plots: bool,
+    pub obs_field: u8,
+    pub band: u8,
+    pub opacity: u8,
+}
+
+impl Default for WeatherLayerPrefs {
+    fn default() -> Self {
+        Self {
+            rotation: false,
+            storm: false,
+            obs: false,
+            satellite: false,
+            tropical: false,
+            cameras: false,
+            plots: false,
+            obs_field: 0,
+            band: 13,
+            opacity: 40,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -337,11 +405,18 @@ pub struct Settings {
     pub show_tdwr_sites: bool,
     /// Appearance of the selected station in the lightweight viewer.
     pub site_marker: SiteMarker,
+    pub alert_style: AlertStyle,
+    /// Polygon fill only. Outlines, labels, filters and saved-place notifications stay independent.
+    pub alert_opacity_pct: u8,
+    /// End of the one-level fade, in continuous map zoom units.
+    pub alert_fade_zoom: f64,
     pub place_style: PlaceStyle,
     /// Time marks on live severe warnings. Zero hides the projection.
     pub warning_track_minutes: u16,
     #[serde(default)]
     pub map_details: crate::basemap_style::MapDetailSettings,
+    /// Local radar, National Overview, Analysis.
+    pub weather_layers: [WeatherLayerPrefs; 3],
     /// Pause radar playback while the map is being dragged or zoomed.
     pub pause_while_panning: bool,
     /// Saved playback rates applied when the workspace changes source family.
@@ -394,6 +469,9 @@ pub struct Settings {
     pub placefiles: Vec<PlacefileConfig>,
     /// User-placed location markers.
     pub markers: Vec<Marker>,
+    /// Personal in-app forecast reminders, independent of official warnings.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub forecast_reminders: std::collections::BTreeMap<String, crate::ui::forecast_window::Reminder>,
     /// Recolour reflectivity by the MRMS surface precipitation type: blue where it is falling
     /// as snow, pink where it is freezing rain or sleet.
     #[serde(default)]
@@ -640,7 +718,7 @@ pub struct Settings {
     /// hint doesn't bring it back for everyone who already read it.
     #[serde(default)]
     pub hints_seen: Vec<String>,
-    /// First-run setup completed (or dismissed). `false` shows the first-run card at startup.
+    /// This browser profile or local installation completed or skipped the first-run guide.
     #[serde(default)]
     pub setup_done: bool,
     /// Post alerts to the platform's own notification centre, so they arrive with the window
@@ -711,11 +789,11 @@ pub struct Settings {
     /// on the shoulder, not a warning tone.
     #[serde(default = "default_scan_sound")]
     pub scan_sound: AlertSound,
-    /// Sound played when a new NWS warning appears (gated by `alert_sound`).
-    #[serde(default)]
+    /// Sound for a new warning within a saved place's watch radius.
+    #[serde(default = "default_warning_sound")]
     pub warn_sound: AlertSound,
     /// Sound for new tornado and severe thunderstorm warnings below the emergency tier.
-    #[serde(default = "default_storm_warning_sound")]
+    #[serde(default = "default_warning_sound")]
     pub storm_warn_sound: AlertSound,
     /// Sound played on tornado-debris-signature detection.
     #[serde(default)]
@@ -727,7 +805,7 @@ pub struct Settings {
     #[serde(default)]
     pub lightning_sound: AlertSound,
     /// Sound played when an escalated (Tornado Emergency / PDS / destructive) warning appears.
-    #[serde(default = "default_emergency_sound")]
+    #[serde(default = "default_warning_sound")]
     pub emergency_sound: AlertSound,
     /// Playback volume for all alert sounds (0.0..=1.0).
     #[serde(default = "default_volume")]
@@ -904,6 +982,14 @@ impl Default for DetectorTuning {
 }
 
 impl Settings {
+    pub(crate) fn alert_fade_zoom(&self) -> f64 {
+        if AlertStyle::FADE_ZOOM_RANGE.contains(&self.alert_fade_zoom) {
+            self.alert_fade_zoom
+        } else {
+            AlertStyle::DEFAULT_FADE_ZOOM
+        }
+    }
+
     pub(crate) fn warning_horizon(&self) -> u16 {
         match self.warning_track_minutes {
             value @ (0 | 15 | 30 | 45) => value,
@@ -976,10 +1062,6 @@ fn default_scan_sound() -> AlertSound {
     AlertSound::Ding
 }
 
-fn default_storm_warning_sound() -> AlertSound {
-    AlertSound::StormChime
-}
-
 fn default_true() -> bool {
     true
 }
@@ -996,7 +1078,7 @@ fn default_rotation_sound() -> AlertSound {
     AlertSound::Siren
 }
 
-fn default_emergency_sound() -> AlertSound {
+fn default_warning_sound() -> AlertSound {
     AlertSound::Eas
 }
 
@@ -1368,7 +1450,7 @@ pub struct Marker {
     /// plays in-app; anything else opens in the browser.
     #[serde(default)]
     pub video_url: String,
-    /// The one marker that is home: drawn with a ring, and the place alerts speak of by default.
+    /// The place alerts speak of by default. Each marker has its own watch radius.
     /// At most one marker has this set (the marker editor enforces it).
     #[serde(default)]
     pub home: bool,
@@ -1532,9 +1614,13 @@ impl Default for Settings {
             radar_workspace: true,
             show_tdwr_sites: true,
             site_marker: SiteMarker::default(),
+            alert_style: AlertStyle::default(),
+            alert_opacity_pct: AlertStyle::DEFAULT_OPACITY_PCT,
+            alert_fade_zoom: AlertStyle::DEFAULT_FADE_ZOOM,
             place_style: PlaceStyle::default(),
             warning_track_minutes: 45,
             map_details: crate::basemap_style::MapDetailSettings::default(),
+            weather_layers: Default::default(),
             pause_while_panning: false,
             source_animation_speeds: SourceAnimationSpeeds::default(),
             playback_hold_ms: DEFAULT_PLAYBACK_HOLD_MS,
@@ -1556,6 +1642,7 @@ impl Default for Settings {
             ui_scale: 1.0,
             placefiles: Vec::new(),
             markers: Vec::new(),
+            forecast_reminders: Default::default(),
             precip_tint: false,
             dealias_velocity: false,
             full_coverage_radar: true,
@@ -1637,12 +1724,12 @@ impl Default for Settings {
             alert_rollup_window_min: default_alert_rollup_window_min(),
             scan_chime: false,
             scan_sound: default_scan_sound(),
-            warn_sound: AlertSound::default(),
-            storm_warn_sound: default_storm_warning_sound(),
+            warn_sound: default_warning_sound(),
+            storm_warn_sound: default_warning_sound(),
             tds_sound: AlertSound::default(),
             rotation_sound: default_rotation_sound(),
             lightning_sound: AlertSound::default(),
-            emergency_sound: default_emergency_sound(),
+            emergency_sound: default_warning_sound(),
             alert_volume: default_volume(),
             live_loop_frames: DEFAULT_LIVE_LOOP_FRAMES,
             live_loop_minutes: None,
@@ -1701,18 +1788,32 @@ impl Settings {
         Some(dir)
     }
 
+    /// Read older CC preferences under their original key until the user changes them.
+    pub(crate) fn palette_for(&self, moment: Moment) -> Option<&String> {
+        self.palettes.get(moment.short_name()).or_else(|| match moment {
+            Moment::CorrelationCoefficient => self.palettes.get("RHO"),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn set_palette_for(&mut self, moment: Moment, value: Option<String>) {
+        if moment == Moment::CorrelationCoefficient {
+            self.palettes.remove("RHO");
+        }
+        if let Some(value) = value {
+            self.palettes.insert(moment.short_name().into(), value);
+        } else {
+            self.palettes.remove(moment.short_name());
+        }
+    }
+
     /// Resolve the per-moment `.pal` override paths (`None` = built-in default), indexed by
-    /// [`wxdata::level2::Moment::index`].
-    pub fn palette_paths(&self) -> [Option<PathBuf>; wxdata::level2::Moment::ALL.len()] {
-        use wxdata::level2::Moment;
+    /// [`Moment::index`].
+    pub fn palette_paths(&self) -> [Option<PathBuf>; Moment::ALL.len()] {
         Moment::ALL.map(|m| {
-            let mut p = self.palettes.get(m.short_name());
-            if p.is_none() && m == Moment::CorrelationCoefficient {
-                p = self.palettes.get("RHO"); // legacy key, pre-CC rename
-            }
             // A name that is in `web_files` names content, not a file. Resolved here rather than
             // in the loader so the loader keeps taking one kind of thing.
-            p.map(|v| match self.web_files.get(v) {
+            self.palette_for(m).map(|v| match self.web_files.get(v) {
                 Some(text) => PathBuf::from(format!("{}{text}", crate::colormap::INLINE_PREFIX)),
                 None => PathBuf::from(v),
             })
@@ -1796,7 +1897,20 @@ impl Settings {
     /// Apply launcher defaults only to a fresh profile. Saved choices always win.
     fn from_saved_profile(saved: Option<&str>, radar_workspace: bool) -> Self {
         match saved {
-            Some(text) => Self::from_json_lossy(text),
+            Some(text) => {
+                let mut saved = Self::from_json_lossy(text);
+                // The lightweight viewer persisted these old defaults even though it
+                // had no sound picker. Preserve profiles with customized warning sounds.
+                if cfg!(feature = "lightweight-viewer")
+                    && saved.warn_sound == AlertSound::Chime
+                    && saved.storm_warn_sound == AlertSound::StormChime
+                    && saved.emergency_sound == AlertSound::Eas
+                {
+                    saved.warn_sound = default_warning_sound();
+                    saved.storm_warn_sound = default_warning_sound();
+                }
+                saved
+            }
             None => {
                 let mut defaults = Self::default();
                 if radar_workspace {
@@ -2179,6 +2293,35 @@ mod tests {
     }
 
     #[test]
+    fn alert_appearance_is_backward_compatible_and_persistent() {
+        let fresh = Settings::default();
+        assert_eq!((fresh.alert_style, fresh.alert_opacity_pct), (AlertStyle::Veil, 100));
+        let old = Settings::from_json_lossy(r#"{"site_marker":"diamond"}"#);
+        assert_eq!((old.alert_style, old.alert_opacity_pct), (AlertStyle::Veil, 100));
+        assert_eq!(fresh.alert_fade_zoom(), 7.35);
+        assert_eq!(old.alert_fade_zoom(), 7.35);
+        assert_eq!(Settings::from_json_lossy(r#"{"alert_fade_zoom":99}"#).alert_fade_zoom(), 7.35);
+        let previous = Settings::from_json_lossy(r#"{"alert_style":"veil","alert_opacity_pct":25}"#);
+        assert_eq!((previous.alert_style, previous.alert_opacity_pct), (AlertStyle::Veil, 25));
+        let custom = Settings::from_json_lossy(r#"{"alert_style":"broadcast","alert_opacity_pct":100}"#);
+        assert_eq!((custom.alert_style, custom.alert_opacity_pct), (AlertStyle::Broadcast, 100));
+        let mut saved = old.clone();
+        for style in AlertStyle::ALL {
+            saved.alert_style = style;
+            saved.alert_opacity_pct = 0;
+            saved.alert_fade_zoom = 9.65;
+            let restored = Settings::from_json_lossy(&serde_json::to_string(&saved).unwrap());
+            assert_eq!(restored.alert_style, style);
+            assert_eq!(restored.alert_opacity_pct, 0);
+            assert_eq!(restored.alert_fade_zoom(), 9.65);
+            assert_eq!(restored.site_marker, old.site_marker);
+        }
+        let recovered = Settings::from_json_lossy(r#"{"alert_style":"unknown","alert_opacity_pct":57}"#);
+        assert_eq!(recovered.alert_style, AlertStyle::Veil);
+        assert_eq!(recovered.alert_opacity_pct, 57);
+    }
+
+    #[test]
     fn sweep_and_45_minute_time_marks_preserve_explicit_choices() {
         use super::{Settings, SiteMarker};
         for settings in [Settings::default(), Settings::from_json_lossy("{}")] {
@@ -2235,6 +2378,40 @@ mod tests {
         assert_eq!(settings.workspaces[0].panes[0].site.as_deref(), Some("TDJT"));
         assert!(!settings.canonicalize_renamed_radar_sites());
     }
+    #[test]
+    fn older_layer_settings_keep_their_choices_and_leave_tropical_off() {
+        let settings = Settings::from_json_lossy(r#"{
+            "weather_layers": [
+                {"storm": true, "opacity": 60},
+                {"satellite": true, "band": 9},
+                {"obs": true, "plots": true}
+            ]
+        }"#);
+        let [local, national, analysis] = settings.weather_layers;
+        assert!(local.storm && local.opacity == 60);
+        assert!(national.satellite && national.band == 9);
+        assert!(analysis.obs && analysis.plots);
+        assert!(settings.weather_layers.iter().all(|prefs| !prefs.tropical));
+    }
+
+    #[test]
+    fn weather_layers_are_opt_in_and_saved_per_view() {
+        let mut settings = Settings::from_json_lossy("{}");
+        for prefs in &settings.weather_layers {
+            assert!(!prefs.storm && !prefs.obs && !prefs.satellite && !prefs.tropical && !prefs.cameras && !prefs.plots);
+            assert_eq!((prefs.band, prefs.opacity), (13, 40));
+        }
+        settings.weather_layers[0].storm = true;
+        settings.weather_layers[0].cameras = true;
+        settings.weather_layers[1].satellite = true;
+        settings.weather_layers[1].tropical = true;
+        settings.weather_layers[1].band = 9;
+        settings.weather_layers[2].obs = true;
+        settings.weather_layers[2].plots = true;
+        let loaded = Settings::from_json_lossy(&serde_json::to_string(&settings).unwrap());
+        assert_eq!(loaded.weather_layers, settings.weather_layers);
+    }
+
     #[test]
     fn storm_track_controls_round_trip_and_older_settings_keep_defaults() {
         let older: super::PriorityRules = serde_json::from_str(r#"{"track_horizon_min":45}"#).unwrap();
@@ -2541,9 +2718,13 @@ mod tests {
             radar_workspace: true,
             show_tdwr_sites: true,
             site_marker: SiteMarker::Focus,
+            alert_style: AlertStyle::Thread,
+            alert_opacity_pct: 42,
+            alert_fade_zoom: 8.55,
             place_style: PlaceStyle::Classic,
             warning_track_minutes: 15,
             map_details: crate::basemap_style::MapDetailSettings::default(),
+            weather_layers: Default::default(),
             pause_while_panning: false,
             source_animation_speeds: SourceAnimationSpeeds::default(),
             playback_hold_ms: DEFAULT_PLAYBACK_HOLD_MS,
@@ -2645,6 +2826,7 @@ mod tests {
             piper_download_voice: String::new(),
             speak_position: false,
             rain_alerts: true,
+            forecast_reminders: Default::default(),
             rain_sound: AlertSound::Ding,
             setup_done: true,
             desktop_notify: false,
@@ -2702,7 +2884,7 @@ mod tests {
         let mut old = serde_json::to_value(&s).unwrap();
         old.as_object_mut().unwrap().remove("storm_warn_sound");
         let restored: Settings = serde_json::from_value(old).unwrap();
-        assert_eq!(restored.storm_warn_sound, AlertSound::StormChime);
+        assert_eq!(restored.storm_warn_sound, AlertSound::Eas);
         let mut old = serde_json::to_value(&s).unwrap();
         old.as_object_mut().unwrap().remove("full_coverage_radar");
         let restored: Settings = serde_json::from_value(old).unwrap();
@@ -3019,7 +3201,7 @@ mod spotter_timeframe_tests {
 
 #[cfg(test)]
 mod standalone_profile_tests {
-    use super::Settings;
+    use super::{AlertSound, Settings};
 
     #[test]
     fn mqtt_local_warnings_require_opt_in_even_when_mqtt_is_configured() {
@@ -3028,6 +3210,32 @@ mod standalone_profile_tests {
         let configured = Settings { mqtt_local_warnings: true, ..legacy };
         let text = serde_json::to_string(&configured).unwrap();
         assert!(Settings::from_json_lossy(&text).mqtt_local_warnings);
+    }
+
+    #[test]
+    fn only_warning_settings_default_to_the_attention_signal() {
+        for s in [Settings::default(), Settings::from_saved_profile(Some("{}"), false)] {
+            assert_eq!(s.warn_sound, AlertSound::Eas);
+            assert_eq!(s.storm_warn_sound, AlertSound::Eas);
+            assert_eq!(s.emergency_sound, AlertSound::Eas);
+            for other in [s.scan_sound, s.tds_sound, s.lightning_sound, s.rotation_sound, s.rain_sound] {
+                assert_ne!(other, AlertSound::Eas);
+            }
+        }
+        assert_eq!(AlertSound::Eas.non_warning(), &AlertSound::Chime);
+        let old = r#"{"warn_sound":"Chime","storm_warn_sound":"StormChime","emergency_sound":"Eas","mute_alerts":true}"#;
+        let loaded = Settings::from_saved_profile(Some(old), false);
+        assert!(loaded.mute_alerts);
+        if cfg!(feature = "lightweight-viewer") {
+            assert_eq!(loaded.warn_sound, AlertSound::Eas);
+            assert_eq!(loaded.storm_warn_sound, AlertSound::Eas);
+        } else {
+            assert_eq!(loaded.warn_sound, AlertSound::Chime);
+        }
+        let edited = old.replace(r#""Chime""#, r#""Alarm""#);
+        let loaded = Settings::from_saved_profile(Some(&edited), false);
+        assert_eq!(loaded.warn_sound, AlertSound::Alarm);
+        assert_eq!(loaded.storm_warn_sound, AlertSound::StormChime);
     }
 
     #[test]

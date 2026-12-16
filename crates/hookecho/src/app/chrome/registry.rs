@@ -484,8 +484,8 @@ impl HookEchoApp {
             (
                 FL::RefsReflectivityProb,
                 "Models",
-                "Chance of 40 dBZ storms (REFS)",
-                "Fourteen-member neighborhood probability of composite reflectivity above 40 dBZ",
+                "Storm reflectivity probability (REFS)",
+                "Neighborhood chance of exceeding a selected reflectivity threshold from 10 to 50 dBZ",
                 false,
             ),
             (
@@ -618,15 +618,15 @@ impl HookEchoApp {
             (
                 FL::GlobalWind10m,
                 "Models",
-                "Surface wind (10 m)",
-                "Surface wind worldwide",
+                "East–west wind (10 m)",
+                "Eastward wind component (U) in knots. Negative values point west.",
                 false,
             ),
             (
                 FL::GlobalPrecip,
                 "Models",
                 "Moisture in the air column",
-                "Precipitable water (GFS) or total precipitation (ECMWF)",
+                "Total water vapor in the air column, in millimeters",
                 false,
             ),
             (

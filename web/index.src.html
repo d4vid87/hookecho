@@ -36,6 +36,8 @@
         position: absolute; inset: 0; display: grid; place-content: center;
         color: #8a8a95; font: 14px system-ui, sans-serif; text-align: center;
       }
+      #radar-tour { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      #radar-tour:not(:empty) ~ #install-prompt { display: none !important; }
       /* Only ever visible when the browser has said the app is installable, and only for a few
          seconds — it floats over the map, and a permanent button there is a permanent dead zone. */
       #install-prompt {
@@ -69,6 +71,7 @@
   </head>
   <body>
     <canvas id="hookecho"></canvas>
+    <div id="radar-tour" role="status" aria-atomic="true"></div>
     <script>
       // eframe anchors the toolbar to the canvas bottom. Resize the CSS box so
       // the WebGL backing store and touch coordinates follow the same viewport.
@@ -137,6 +140,7 @@
          boot and hot-adds them; see crates/hookecho/src/fonts.rs. -->
     <script>
       globalThis.__fontUrls = __FONT_URLS__;
+      globalThis.__stormChimeUrl = "__STORM_CHIME_URL__";
     </script>
     <script>
       globalThis.__geo = fetch("/geo.json").then((r) => r.text()).catch(() => null);
@@ -184,11 +188,6 @@
       let stage = "loading scripts";
 
       try {
-        const { feedFetch } = await import("./feed-fetch.js");
-        globalThis.fetch = feedFetch(globalThis.fetch.bind(globalThis), location.origin);
-        // A previous Pages fallback cached HTML at an immutable JS URL. Use a fresh cache key.
-        const { default: init, start } = await import("./dist/hookecho.js?boot=2");
-        const { makeBridge } = await import("./decode-bridge.js");
         // Compile the wasm once and share the compiled module with the decode worker. A
         // `WebAssembly.Module` is structured-cloneable, so the worker gets a second *instance* —
         // its own heap, its own thread — without a second download or a second compile.
@@ -197,35 +196,49 @@
         // See web/decode-worker.js and crates/wxdata/src/wasm_worker.rs.
         const glueUrl = new URL("./dist/hookecho.js?boot=2", import.meta.url).href;
         const wasmUrl = new URL("./dist/hookecho_bg.wasm", import.meta.url).href;
-        stage = "loading radar engine";
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 60000);
-        let module;
-        try {
+        async function compileEngine() {
           const response = await fetch(wasmUrl, { signal: controller.signal });
           if (!response.ok) throw new Error(`Radar engine download: HTTP ${response.status}`);
           if (WebAssembly.compileStreaming) {
             try {
-              module = await WebAssembly.compileStreaming(response);
+              return await WebAssembly.compileStreaming(response);
             } catch (error) {
               // Some embedded browsers reject streaming compilation even when the wasm is valid.
               console.warn("Streaming compilation failed; retrying with buffered wasm", error);
               const retry = await fetch(wasmUrl, { signal: controller.signal });
               if (!retry.ok) throw new Error(`Radar engine download: HTTP ${retry.status}`);
-              module = await WebAssembly.compile(await retry.arrayBuffer());
+              return WebAssembly.compile(await retry.arrayBuffer());
             }
-          } else {
-            module = await WebAssembly.compile(await response.arrayBuffer());
           }
-        } finally {
-          clearTimeout(timeout);
+          return WebAssembly.compile(await response.arrayBuffer());
         }
+
+        // The engine is a static asset. Compile it while the scripts load and install
+        // provider cooldowns before any live feed request can start.
+        const timeout = setTimeout(() => controller.abort(), 60000);
+        let engineError;
+        const [{ feedFetch }, { default: init, start }, { makeBridge }, module] = await Promise.all([
+          import("./feed-fetch.js"),
+          // A previous Pages fallback cached HTML at the original immutable JS URL.
+          import("./dist/hookecho.js?boot=2"),
+          import("./decode-bridge.js"),
+          compileEngine().catch(error => {
+            engineError = error;
+            throw error;
+          }),
+        ]).catch(error => {
+          if (error === engineError) stage = "loading radar engine";
+          controller.abort();
+          throw error;
+        }).finally(() => clearTimeout(timeout));
+        globalThis.fetch = feedFetch(globalThis.fetch.bind(globalThis), location.origin);
 
         // Job ids, transfers and worker-death handling all live in decode-bridge.js, which takes
         // the spawn as a callback so its failure path can be tested without a browser.
         globalThis.__hookechoCreateExportWorker = () => {
           const worker = new Worker(new URL("./decode-worker.js?v=radar-fields", import.meta.url), { type: "module" });
-          worker.postMessage({ module, glue: glueUrl });
+          worker.postMessage({ module, glue: glueUrl, parallelRadar: !familyHub });
           return worker;
         };
         // Reclaim the decoder's second WASM heap between bursts on a fridge.

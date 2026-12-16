@@ -1,5 +1,7 @@
 # Radar freshness: platform and release evidence
 
+> **Historical engineering record** · For the current viewer, see the [user guide](GUIDE.md) and [control reference](INTERFACE.md). [All documentation](README.md)
+
 Checked 2026-11-18. Source baseline: `fb0221e39af3672ff468775c722df0e117837582`
 (`0.12.0`); candidate branch: `fix/radar-freshness-20261118`. This document separates
 source inspection, local checks, published artifacts, and physical-device evidence.

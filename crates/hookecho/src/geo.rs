@@ -139,18 +139,23 @@ pub fn nearest_nexrad_site_id(lon: f64, lat: f64) -> Option<String> {
     nearest_matching_site(lon, lat, wxdata::sites::is_nexrad)
 }
 
-fn nearest_matching_site(lon: f64, lat: f64, supported: impl Fn(&str) -> bool) -> Option<String> {
+/// Nominal range only. A specific sweep may have fewer gates.
+pub(crate) fn site_distance_in_range(site: &wxdata::sites::SiteEntry, lon: f64, lat: f64) -> Option<f64> {
     use wxdata::sites::Network;
+    let distance = great_circle([lon, lat], [site.longitude as f64, site.latitude as f64]).0;
+    let range = match wxdata::sites::network(site.id) {
+        Network::Nexrad => 460.0,
+        Network::Tdwr => 90.0,
+        Network::Dwd | Network::Opera => 250.0,
+    };
+    (distance <= range).then_some(distance)
+}
+
+fn nearest_matching_site(lon: f64, lat: f64, supported: impl Fn(&str) -> bool) -> Option<String> {
     if !lon.is_finite() || !lat.is_finite() || !(-180.0..=180.0).contains(&lon)
         || !(-90.0..=90.0).contains(&lat) { return None; }
     wxdata::sites::all().filter(|site| supported(site.id)).filter_map(|site| {
-        let distance = great_circle([lon, lat], [site.longitude as f64, site.latitude as f64]).0;
-        let range = match wxdata::sites::network(site.id) {
-            Network::Nexrad => 460.0,
-            Network::Tdwr => 90.0,
-            Network::Dwd | Network::Opera => 250.0,
-        };
-        (distance <= range).then_some((site.id, distance))
+        site_distance_in_range(site, lon, lat).map(|distance| (site.id, distance))
     }).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(id, _)| id.to_string())
 }
 
@@ -187,6 +192,38 @@ fn path_world_copies(
         date_line_copy(west, east)
     };
     [Some(0.0), copy].into_iter().flatten()
+}
+
+/// Douglas-Peucker simplification in the caller's coordinates. Keep both endpoints
+/// and fall back to the original ring if it would collapse below three corners.
+pub(crate) fn simplify_contour(points: Vec<egui::Pos2>, tolerance: f32) -> Vec<egui::Pos2> {
+    if tolerance <= 0.0 || points.len() < 4 {
+        return points;
+    }
+    let mut result = vec![points[0]];
+    let mut runs = vec![(0, points.len() - 1)];
+    let tolerance_sq = tolerance * tolerance;
+    while let Some((first, last)) = runs.pop() {
+        let start = points[first];
+        let delta = points[last] - start;
+        let length_sq = delta.length_sq();
+        let farthest = (first + 1..last).filter_map(|i| {
+            let t = if length_sq == 0.0 { 0.0 } else {
+                ((points[i] - start).dot(delta) / length_sq).clamp(0.0, 1.0)
+            };
+            let error = points[i].distance_sq(start + delta * t);
+            (error > tolerance_sq).then_some((i, error))
+        }).max_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((mid, _)) = farthest {
+            runs.extend([(mid, last), (first, mid)]);
+        } else {
+            result.push(points[last]);
+        }
+    }
+    if points.first() == points.last() && result.len() < 4 {
+        return points;
+    }
+    result
 }
 
 /// Paint geographic paths with hemisphere clipping in globe mode.

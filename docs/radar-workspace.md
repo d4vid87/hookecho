@@ -1,6 +1,8 @@
 # HookEcho Radar Workspace
 
-Radar Zeta is the default desktop layout for fresh HookEcho profiles and a separately launched HookEcho profile, built from observed reference app interactions and HookEcho's existing data/rendering systems. It is an independent partial implementation. It is **not a completed one-to-one clone**, and the standalone package does not add unavailable provider features.
+> **Historical engineering record** · For the current viewer, see the [user guide](GUIDE.md) and [control reference](INTERFACE.md). [All documentation](README.md)
+
+Radar Zeta was an earlier desktop workspace and a separately launched HookEcho profile, built from observed reference app interactions and HookEcho's existing data/rendering systems. It is an independent partial implementation. It is **not a completed one-to-one clone**, and the standalone package does not add unavailable provider features.
 
 ## Use it inside HookEcho
 

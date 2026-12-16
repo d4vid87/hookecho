@@ -1,4 +1,34 @@
 import fs from 'node:fs/promises';
+
+// Reuse the Lambert grid and forecast header, replacing JPEG2000 shear data
+// (unsupported on the web) with a tiny constant reflectivity field per lead.
+export async function fixtureHrrr(url) {
+ const [, day, cycle, hour] = url.pathname.match(/hrrr\.(\d{8})\/conus\/hrrr\.t(\d{2})z\.wrfsfcf(\d{2})\.grib2/);
+ if (url.pathname.endsWith('.idx')) {
+  return {status: 200, body: `1:0:d=${day}${cycle}:REFC:entire atmosphere:${hour} hour fcst:\n`};
+ }
+ const rap = await fs.readFile(new URL('../../../crates/wxdata/tests/data/rap-shear-pair.grib2', import.meta.url));
+ const grid = rap.subarray(37, 118);
+ const product = rap.subarray(118, 152);
+ rap.writeUInt16BE(Number(day.slice(0, 4)), 28);
+ rap.set([Number(day.slice(4, 6)), Number(day.slice(6)), Number(cycle)], 30);
+ grid.writeUInt32BE(16, 6);
+ grid.writeUInt32BE(4, 30);
+ grid.writeUInt32BE(4, 34);
+ product.set([16, 196], 9); // Composite reflectivity
+ product.writeUInt32BE(Number(hour), 18);
+ product.set([200, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0], 22); // Entire atmosphere
+ const packing = Buffer.alloc(21); // Section 5, simple packing, zero bits per sample
+ packing.writeUInt32BE(packing.length);
+ packing[4] = 5;
+ packing.writeUInt32BE(16, 5);
+ packing.writeFloatBE(25 + Number(hour), 11);
+ const body = Buffer.concat([rap.subarray(0, 152), packing,
+  Buffer.from([0, 0, 0, 6, 6, 255, 0, 0, 0, 5, 7]), Buffer.from('7777')]);
+ body.writeBigUInt64BE(BigInt(body.length), 8);
+ return {status: 200, contentType: 'application/octet-stream', body};
+}
+
 export async function fixtureRadar(page, options = {}) {
  const fixture = await fs.readFile(options.fixturePath ?? new URL('../../../crates/wxdata/tests/data/kdmx-one-sweep.bin',import.meta.url));
  const abi = options.abi ? await fs.readFile(new URL("../../../crates/wxdata/tests/data/g19-c13-meso.nc", import.meta.url)) : null;
@@ -11,6 +41,12 @@ export async function fixtureRadar(page, options = {}) {
   if(options.geocodeResponse && (url.href.includes('geocoding.geo.census.gov') || url.href.includes('nominatim.openstreetmap.org'))) {
    await request.respond(await options.geocodeResponse(url)); return;
   }
+  if(options.tropicalResponse && (url.href.includes('www.nhc.noaa.gov/') || url.href.includes('mapservices.weather.noaa.gov/tropical/'))) {
+   await request.respond(await options.tropicalResponse(url)); return;
+  }
+  if(options.alertZonesResponse && url.pathname.endsWith('/WWA/watch_warn_adv/MapServer/1/query')) {
+   await request.respond(await options.alertZonesResponse(url)); return;
+  }
   if(options.emptyOverlays && ((url.href.includes('api.weather.gov/alerts/') && !options.alertsResponse)
     || url.href.includes('api.weather.gov/radar/stations')
     || url.href.includes('mapservices.weather.noaa.gov/') || url.href.includes('www.nhc.noaa.gov/CurrentStorms.json')
@@ -22,6 +58,9 @@ export async function fixtureRadar(page, options = {}) {
    counts.alertsRequests.push(url.href);
    await request.respond(await options.alertsResponse(url)); return;
   }
+  if(options.watchResponse && url.pathname.includes('www.spc.noaa.gov/products/watch/')) {
+   await request.respond(await options.watchResponse(url)); return;
+  }
   if(options.warningArchiveResponse && /\/(?:geojson\/sbw\.py|vtec\/sbw_interval\.geojson)$/.test(url.pathname)) {
    counts.warningArchiveRequests.push(url.href);
    await request.respond(await options.warningArchiveResponse(url)); return;
@@ -32,6 +71,12 @@ export async function fixtureRadar(page, options = {}) {
   }
   if(options.forecastResponse && url.href.includes('api.open-meteo.com')) {
    await request.respond(await options.forecastResponse(url)); return;
+  }
+  if (options.emptyOverlays && url.href.includes('noaa-gfs-bdp-pds.s3.amazonaws.com')) {
+   await request.respond({status: 404, body: 'No GFS run available'}); return;
+  }
+  if (options.hrrrResponse && url.href.includes('noaa-hrrr-bdp-pds.s3.amazonaws.com')) {
+   await request.respond(await options.hrrrResponse(url)); return;
   }
   if (options.mrmsResponse && url.href.includes('noaa-mrms-pds.s3.amazonaws.com')) {
    await request.respond(await options.mrmsResponse(url)); return;

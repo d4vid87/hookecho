@@ -18,6 +18,7 @@ struct Camera {
     center_low: vec2<f32>,
     globe: vec4<f32>,
     planar: vec4<f32>,
+    radar_height: f32,
 };
 
 // Grid bounds + dimensions (48 bytes, matching mrms_bgl's min_binding_size).
@@ -30,8 +31,8 @@ struct Mrms {
     ny: f32,
     /// Layer opacity 0..1, rewritten per frame from the Layer Manager slider.
     opacity: f32,
-    /// 1 when grid_tex contains direct RGBA bytes instead of palette indices.
-    direct_rgba: f32,
+    /// 0 indexed, 1 direct RGBA, 2 indexed GOES blend.
+    sampling: f32,
     origin: vec4<f32>,
 };
 
@@ -137,6 +138,29 @@ fn vs_main(@builtin(vertex_index) index: u32) -> VsOut {
 }
 
 
+fn palette_at(cell: vec2<i32>) -> vec4<f32> {
+    let index = textureLoad(grid_tex, cell, 0).r;
+    return textureLoad(lut_tex, vec2<i32>(i32(index), 0), 0);
+}
+
+// GOES display-grid bounds describe the first and last sample centers.
+// Blend colors, never indices. At coverage edges retain the nearest sample
+// so missing pixels stay transparent and don't darken their neighbors.
+fn satellite_color(uv: vec2<f32>) -> vec4<f32> {
+    let p = uv * (vec2<f32>(mrms.nx, mrms.ny) - vec2<f32>(1.0));
+    let lo = vec2<i32>(floor(p));
+    let hi = vec2<i32>(ceil(p));
+    let a = palette_at(lo);
+    let b = palette_at(vec2<i32>(hi.x, lo.y));
+    let c = palette_at(vec2<i32>(lo.x, hi.y));
+    let d = palette_at(hi);
+    let t = fract(p);
+    if (min(min(a.a, b.a), min(c.a, d.a)) == 0.0) {
+        return select(select(a, b, t.x >= 0.5), select(c, d, t.x >= 0.5), t.y >= 0.5);
+    }
+    return mix(mix(a, b, t.x), mix(c, d, t.x), t.y);
+}
+
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     var delta: vec2<f32>;
@@ -161,11 +185,17 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         / (mrms.lat_north - mrms.lat_south);
     if (fu < 0.0 || fu >= 1.0 || fv < 0.0 || fv >= 1.0) { discard; }
 
+    if (mrms.sampling == 2.0) {
+        let sat = satellite_color(vec2<f32>(fu, fv));
+        if (sat.a == 0.0) { discard; }
+        return vec4<f32>(sat.rgb, sat.a * mrms.opacity);
+    }
+
     let gx = i32(fu * mrms.nx);
     let gy = i32(fv * mrms.ny);
     let raw = textureLoad(grid_tex, vec2<i32>(gx, gy), 0);
 
-    if (mrms.direct_rgba > 0.5) {
+    if (mrms.sampling > 0.5) {
         if (raw.a == 0u) { discard; }
         let srgb = vec3<f32>(raw.rgb) / 255.0;
         let linear = pow(srgb, vec3<f32>(2.2));

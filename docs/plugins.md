@@ -1,5 +1,7 @@
 # Plugins
 
+[Documentation](README.md) · [Optional workbench](technical-reference.md#optional-full-workbench) · [Data sources](DATA.md)
+
 A plugin is any program that prints a [placefile](https://www.grlevelx.com/manuals/gis/files_places.htm)
 on stdout. That's the whole interface: no library to link, no SDK, no build step, and no language
 requirement — the examples in `plugins/` are two Python scripts and twenty lines of shell.

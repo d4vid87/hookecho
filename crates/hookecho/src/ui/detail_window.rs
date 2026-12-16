@@ -5,6 +5,29 @@ mod photo_tests {
     use super::{DetailImage, PhotoSource};
 
     #[test]
+    fn chaser_details_fit_on_a_phone() {
+        let ctx = egui::Context::default();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(360., 740.));
+        let detail = super::Detail {
+            title: "An extremely long public chaser display name that wraps across rows".into(),
+            body: "SPOTTER NETWORK  ·  5 min ago\nSTATIONARY\nVideo: Live status unknown".into(),
+            stream: Some("https://www.youtube.com/@example/live".into()),
+            image: None, link: None, camera: None, outlook: None, color: [0;4],
+        };
+        let mut choice = None;
+        for _ in 0..3 {
+            let input = egui::RawInput { screen_rect: Some(rect), ..Default::default() };
+            let _ = ctx.run_ui(input, |_| {
+                assert!(super::camera_card(&ctx, &detail, &mut choice));
+            });
+        }
+        assert!(choice.is_none());
+        let frame = ctx.memory(|m| m.area_rect(egui::Id::new(Some("Camera details")))).unwrap();
+        assert!(rect.contains_rect(frame), "{frame:?}");
+        assert!(frame.top() >= 150., "clear stacked projection controls");
+    }
+
+    #[test]
     fn a_closed_or_reopened_photo_discards_the_previous_request_before_upload() {
         let ctx = egui::Context::default();
         let manager = ctx.tex_manager();
@@ -98,11 +121,12 @@ pub struct DetailImage {
     pub source: PhotoSource,
     pub texture: Option<egui::TextureHandle>,
     pub captured_at: Option<chrono::DateTime<chrono::Utc>>,
+    started: wxdata::clock::Instant,
 }
 
 impl DetailImage {
     pub fn new(request: u64, source: PhotoSource) -> Self {
-        Self { request, source, texture: None, captured_at: None }
+        Self { request, source, texture: None, captured_at: None, started: wxdata::clock::Instant::now() }
     }
 
     pub fn receive(&mut self, ctx: &egui::Context, request: u64, image: egui::ColorImage) {
@@ -125,7 +149,9 @@ pub fn show(
     let mut open = true;
     let mut close = false;
     let mesoscale = detail.title.starts_with("Mesoscale Discussion");
-    let spotter = detail.body.starts_with("SPOTTER NETWORK");
+    if detail.camera.is_some() || detail.body.starts_with("SPOTTER NETWORK") {
+        return camera_card(ctx, detail, play_stream);
+    }
     let max_height = (ctx.content_rect().height() - 154.0).max(220.0);
     popovers
         .card(ctx, "detail", egui::Window::new("Feature Details"))
@@ -134,9 +160,7 @@ pub fn show(
         .collapsible(false)
         .title_bar(false)
         // Preserve table width for non-outage products.
-        .default_size(if spotter {
-            [350.0, 210.0]
-        } else if outage_summary(&detail.body).is_some() {
+        .default_size(if outage_summary(&detail.body).is_some() {
             [420.0, 320.0]
         } else {
             [560.0, 420.0]
@@ -144,14 +168,6 @@ pub fn show(
         .max_size([560.0, max_height])
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
-                if spotter {
-                    ui.label(
-                        egui::RichText::new("SPOTTER NETWORK  /  SIGNAL BEACON")
-                            .size(10.0)
-                            .strong()
-                            .color(egui::Color32::from_rgb(119, 208, 255)),
-                    );
-                }
                 if mesoscale {
                     ui.weak("SPC MESOSCALE DISCUSSION");
                 }
@@ -201,11 +217,6 @@ pub fn show(
                 ui.heading(&detail.title);
             });
             ui.separator();
-            if let Some(camera) = &detail.camera {
-                ui.strong(&camera.site);
-                ui.weak(if camera.location.is_empty() { camera.provider.clone() }
-                    else { format!("{} · {}", camera.location, camera.provider) });
-            }
             if let Some(image) = &detail.image {
                 match image.texture.as_ref() {
                     Some(tex) => {
@@ -220,14 +231,6 @@ pub fn show(
                             0.0
                         };
                         ui.add(egui::Image::new(tex).fit_to_exact_size(egui::vec2(w, h)));
-                        if detail.camera.is_some() {
-                            ui.weak(image.captured_at.map_or_else(|| "Capture time unavailable".to_owned(), |at| {
-                                let time = crate::timefmt::fmt_date_clock(at, None);
-                                if (chrono::Utc::now() - at).num_minutes() >= 20 {
-                                    format!("Camera still is stale · last capture {time}")
-                                } else { format!("Captured {time}") }
-                            }));
-                        }
                     }
                     // Offline, or the camera posted nothing recently: the text below still stands.
                     None => {
@@ -303,4 +306,140 @@ mod tests {
         assert!(rest.contains("participating utilities only"));
         assert!(super::outage_summary("A different feature").is_none());
     }
+}
+
+// Keep the map interactive while viewing a still. A live player takes over from the card
+// instead of stacking two overlapping windows on narrow screens.
+fn camera_card(ctx: &egui::Context, detail: &Detail, play: &mut Option<String>) -> bool {
+    use crate::ui::{a11y::Named as _, forecast_style as fs};
+    use egui::{vec2, Align2, RichText, Stroke};
+    use egui_phosphor::regular as ph;
+    let screen = ctx.content_rect();
+    let width = (screen.width() - 52.).clamp(155., 360.);
+    // Narrow maps stack the 2D/3D switch below Warnings, over the usual close button.
+    let narrow = screen.width() < 890.;
+    let top = if narrow { 150. } else { 92. };
+    let footer = if narrow { 184. } else { 102. };
+    let height = (screen.height() - top - footer).max(125.);
+    let mut keep = true;
+    egui::Window::new("Camera details")
+        .order(egui::Order::Foreground)
+        .anchor(Align2::RIGHT_TOP, vec2(-12., top))
+        .title_bar(false)
+        .resizable(false)
+        .frame(
+            egui::Frame::new()
+                .fill(fs::BASE)
+                .stroke(Stroke::new(1., fs::EDGE))
+                .corner_radius(13)
+                .inner_margin(12),
+        )
+        .show(ctx, |ui| {
+            fs::apply(ui);
+            ui.set_width(width);
+            let (provider, title) = detail
+                .camera
+                .as_ref()
+                .map_or(("Spotter Network", detail.title.as_str()), |c| {
+                    (c.provider.as_str(), c.site.as_str())
+                });
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(format!("{}   {provider}", ph::VIDEO_CAMERA))
+                        .color(fs::ACCENT)
+                        .size(13.),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add_sized([36., 36.], egui::Button::new(ph::X))
+                        .named("Close camera")
+                        .clicked()
+                    {
+                        keep = false;
+                    }
+                });
+            });
+            egui::ScrollArea::vertical()
+                .max_height(height - 36.)
+                .show(ui, |ui| {
+                    ui.label(RichText::new(title).size(18.).strong());
+                    if let Some(camera) = &detail.camera {
+                        if !camera.location.is_empty() {
+                            fs::caption(ui, &camera.location);
+                        }
+                    }
+                    if let Some(image) = &detail.image {
+                        if let Some(tex) = &image.texture {
+                            let size = tex.size_vec2();
+                            ui.add(
+                                egui::Image::new(tex)
+                                    .fit_to_exact_size(
+                                        size * (ui.available_width() / size.x.max(1.)).min(1.),
+                                    )
+                                    .corner_radius(8),
+                            );
+                            if let Some(at) = image.captured_at {
+                                let time = crate::timefmt::fmt_date_clock(at, None);
+                                if (chrono::Utc::now() - at).num_minutes() >= 20 {
+                                    ui.colored_label(fs::GOLD, format!("Stale image · {time}"));
+                                } else {
+                                    let label = match image.source {
+                                        PhotoSource::Highway => "Provider update",
+                                        PhotoSource::Webcam(_) | PhotoSource::Survey => "Captured",
+                                    };
+                                    fs::caption(ui, format!("{label} {time}"));
+                                }
+                            } else {
+                                fs::caption(ui, "Capture time unavailable");
+                            }
+                        } else if image.started.elapsed().as_secs() < 20 {
+                            ui.horizontal(|ui| {
+                                ui.spinner();
+                                fs::caption(ui, "Requesting latest image…");
+                            });
+                        } else {
+                            ui.colored_label(fs::GOLD, "Image unavailable · Reopen to retry");
+                        }
+                    }
+                    let body = detail
+                        .body
+                        .strip_prefix("SPOTTER NETWORK  ·  ")
+                        .unwrap_or(&detail.body);
+                    fs::caption(ui, body.trim());
+                    if let Some(url) = &detail.stream {
+                        let youtube = wxdata::youtube::Target::parse(url);
+                        let label = if matches!(
+                            youtube,
+                            Some(
+                                wxdata::youtube::Target::Handle(_)
+                                    | wxdata::youtube::Target::Channel(_)
+                            )
+                        ) {
+                            "Open YouTube channel"
+                        } else {
+                            "Watch stream"
+                        };
+                        if fs::action(ui, ph::PLAY, label, true) {
+                            *play = Some(url.clone());
+                            keep = false;
+                        }
+                    }
+                    if let Some((name, url)) = &detail.link {
+                        let tx = url.starts_with(wxdata::dotcams::TXDOT_SNAPSHOT);
+                        if detail.stream.as_ref() != Some(url)
+                            && ui.button(if tx { "Open TxDOT" } else { name }).clicked()
+                        {
+                            let source = if tx {
+                                "https://its.txdot.gov/its/"
+                            } else {
+                                url
+                            };
+                            if let Err(e) = crate::platform::open_url(source) {
+                                log::warn!("Open camera provider failed: {e}");
+                            }
+                        }
+                    }
+                });
+        });
+    keep
 }

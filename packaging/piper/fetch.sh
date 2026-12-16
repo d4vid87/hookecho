@@ -24,8 +24,13 @@ archive=(); while IFS= read -r line; do archive+=("$line"); done < <(jq -r --arg
 case "$platform" in windows-*) ext=zip;; *) ext=tar.gz;; esac
 fetch "${archive[0]}" "${archive[1]}" "$out/piper.$ext"
 mkdir -p "$out/runtime"
-case "$ext" in zip) unzip -qo "$out/piper.zip" -d "$out/runtime";; tar.gz) tar -xzf "$out/piper.tar.gz" -C "$out/runtime";; esac
-if [ -d "$out/runtime/piper" ]; then cp -a "$out/runtime/piper/." "$out/"; fi
+case "$ext" in
+  # Git Bash on Windows runners no longer includes unzip.
+  zip) python -m zipfile -e "$out/piper.zip" "$out/runtime"; binary=piper.exe;;
+  tar.gz) tar -xzf "$out/piper.tar.gz" -C "$out/runtime"; binary=piper;;
+esac
+test -s "$out/runtime/piper/$binary" || { echo "Missing $binary in the Piper archive" >&2; exit 1; }
+cp -a "$out/runtime/piper/." "$out/"
 find "$out/runtime" -mindepth 1 -delete
 rmdir "$out/runtime"
 find "$out" -maxdepth 1 -type f \( -name 'piper.zip' -o -name 'piper.tar.gz' \) -delete

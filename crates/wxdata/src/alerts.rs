@@ -5,7 +5,7 @@
 //! see [`fetch_active`], which joins nationwide NOAA map geometry to the active NWS bulletins.
 
 use crate::overlay::{
-    for_each_feature, polygons_of, AlertInfo, FeatureKind, GeoFeature, StormMotion,
+    for_each_feature, polygons_of, AlertInfo, AlertTiming, FeatureKind, GeoFeature, StormMotion,
 };
 
 const ALERTS_URL: &str = "https://api.weather.gov/alerts/active";
@@ -97,9 +97,11 @@ fn references(props: &serde_json::Value) -> impl Iterator<Item = &str> {
 fn active_message(props: &serde_json::Value) -> bool {
     let terminated = props["parameters"]["VTEC"].as_array().is_some_and(|lines| {
         !lines.is_empty() && lines.iter().all(|line| {
-            line.as_str().and_then(crate::vtec::Vtec::parse).is_some_and(|vtec| {
-                matches!(vtec.action, crate::vtec::Action::Ended | crate::vtec::Action::Upgraded)
-            })
+            line.as_str().is_some_and(|text| !text.is_empty() && text.lines().all(|line| {
+                crate::vtec::Vtec::parse(line).is_some_and(|vtec| {
+                    matches!(vtec.action, crate::vtec::Action::Ended | crate::vtec::Action::Upgraded)
+                })
+            }))
         })
     });
     props["status"].as_str().is_none_or(|status| status == "Actual")
@@ -237,7 +239,7 @@ pub fn escalation(a: &AlertInfo) -> u8 {
     {
         return 3;
     }
-    if head.contains("TORNADO EMERGENCY") || head.contains("PARTICULARLY DANGEROUS SITUATION") {
+    if a.event == "Tornado Emergency" || head.contains("TORNADO EMERGENCY") || head.contains("PARTICULARLY DANGEROUS SITUATION") {
         return 3;
     }
     let threat = a
@@ -263,7 +265,7 @@ pub fn escalation(a: &AlertInfo) -> u8 {
 /// (FeatureKind, base RGB) for an event; fill is this at low alpha, stroke at full.
 pub(crate) fn event_style(event: &str) -> (FeatureKind, [u8; 3]) {
     let e = event.to_ascii_lowercase();
-    let kind = if e.contains("warning") || event == "Flash Flood Emergency" {
+    let kind = if e.contains("warning") || matches!(event, "Flash Flood Emergency" | "Tornado Emergency") {
         FeatureKind::Warning
     } else if e.contains("watch") {
         FeatureKind::Watch
@@ -273,7 +275,7 @@ pub(crate) fn event_style(event: &str) -> (FeatureKind, [u8; 3]) {
         FeatureKind::Statement
     };
     let rgb = match event {
-        "Tornado Warning" => [255, 0, 0],
+        "Tornado Warning" | "Tornado Emergency" => [255, 0, 0],
         "Severe Thunderstorm Warning" => [255, 165, 0],
         "Flash Flood Warning" | "Flash Flood Emergency" => [57, 255, 20],
         "Flood Warning" => [0, 160, 90],
@@ -335,21 +337,32 @@ fn build_alert(
         get("instruction"),
     );
     let max_hail_in = param(props, "maxHailSize").and_then(|s| s.trim().parse::<f32>().ok());
+    let timestamp = |key| {
+        chrono::DateTime::parse_from_rfc3339(get(key))
+            .ok()
+            .map(|time| time.with_timezone(&chrono::Utc))
+    };
+    let timing = AlertTiming {
+        onset: timestamp("onset"),
+        ends: timestamp("ends"),
+        expires: timestamp("expires"),
+    };
     let alert = AlertInfo {
         id: get("id").to_string(),
         event: event.to_string(),
         headline: get("headline").to_string(),
+        statement_headline: if event.eq_ignore_ascii_case("Special Weather Statement") {
+            param(props, "NWSheadline").filter(|s| !s.trim().is_empty())
+        } else {
+            None
+        },
         area: get("areaDesc").to_string(),
         description: get("description").to_string(),
         instruction: get("instruction").to_string(),
         provenance: Some(crate::overlay::AlertProvenance::new("NWS alert", get("senderName"))),
-        sent_at: chrono::DateTime::parse_from_rfc3339(get("sent"))
-            .ok()
-            .map(|d| d.with_timezone(&chrono::Utc)),
-        expires: ["expires", "ends"].into_iter()
-            .filter_map(|key| chrono::DateTime::parse_from_rfc3339(get(key)).ok())
-            .min()
-            .map(|time| time.with_timezone(&chrono::Utc)),
+        sent_at: timestamp("sent"),
+        expires: [timing.expires, timing.ends].into_iter().flatten().min(),
+        timing: (timing != AlertTiming::default()).then_some(timing),
         max_hail_in,
         max_wind: param(props, "maxWindGust"),
         tornado_detection: param(props, "tornadoDetection"),
@@ -359,7 +372,14 @@ fn build_alert(
             // A snow squall's tag rides in the same field: it is the same kind of statement about
             // the same kind of warning, and everything downstream already reads this one.
             .or_else(|| param(props, "snowSquallImpact")),
-        vtec: param(props, "VTEC"),
+        // A single CAP message can end a watch and issue its replacement warning.
+        // Keep the active warning identity for sound, speech and follow-up bulletins.
+        vtec: if kind == FeatureKind::Warning {
+            props.get("parameters").and_then(|p| p["VTEC"].as_array())
+                .into_iter().flatten().filter_map(|v| v.as_str()).flat_map(str::lines)
+                .find(|line| crate::vtec::Vtec::parse(line).is_some_and(|v| v.is_active_warning()))
+                .map(str::to_owned).or_else(|| param(props, "VTEC"))
+        } else { param(props, "VTEC") },
         references: props.get("references").and_then(|r| r.as_array()).into_iter().flatten()
             .filter_map(|r| r["identifier"].as_str().or_else(|| r["@id"].as_str()))
             .map(|id| cap_id(id).to_owned()).collect(),
@@ -522,14 +542,14 @@ async fn resolve_zone_alerts(
     body: &str,
     mut budget: usize,
     seen: &mut std::collections::HashSet<String>,
-) -> Vec<GeoFeature> {
+    out: &mut Vec<GeoFeature>,
+) {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(body) else {
-        return Vec::new();
+        return;
     };
     let Some(feats) = v.get("features").and_then(|f| f.as_array()) else {
-        return Vec::new();
+        return;
     };
-    let mut out = Vec::new();
     for feat in feats {
         // Only alerts lacking an inline geometry need zone resolution.
         if !feat.get("geometry").map(|g| g.is_null()).unwrap_or(true) {
@@ -567,7 +587,6 @@ async fn resolve_zone_alerts(
             }
         }
     }
-    out
 }
 
 /// GET an api.weather.gov alerts endpoint as a GeoJSON body.
@@ -610,7 +629,7 @@ fn parse_zone_map(body: &str, active: &serde_json::Value) -> anyhow::Result<Vec<
         .filter_map(|f| {
             let props = f["properties"].as_object()?;
             let alert = build_alert(props)?;
-            Some((alert.3.id.clone(), alert))
+            Some((cap_id(&alert.3.id).to_owned(), alert))
         })
         .collect();
     let mut out = Vec::new();
@@ -618,7 +637,7 @@ fn parse_zone_map(body: &str, active: &serde_json::Value) -> anyhow::Result<Vec<
         let Some((kind, rgb, detail, alert)) = props
             .get("cap_id")
             .and_then(serde_json::Value::as_str)
-            .and_then(|id| bulletins.get(id))
+            .and_then(|id| bulletins.get(cap_id(id)))
         else { return; };
         for poly in polygons_of(geom) {
             out.push(GeoFeature {
@@ -649,7 +668,12 @@ fn zone_map_url(excluded: &[&str]) -> anyhow::Result<reqwest::Url> {
 }
 
 async fn fetch_zone_map(client: &reqwest::Client, active: &str, excluded: &[&str]) -> anyhow::Result<Vec<GeoFeature>> {
-    let active = serde_json::from_str(active)?;
+    let active: serde_json::Value = serde_json::from_str(active)?;
+    if !active["features"].as_array().is_some_and(|features| features.iter()
+        .any(|f| f.get("geometry").is_none_or(serde_json::Value::is_null)))
+    {
+        return Ok(Vec::new());
+    }
     let url = zone_map_url(excluded)?;
     let mut out = Vec::new();
     let mut offset = 0;
@@ -666,6 +690,7 @@ async fn fetch_zone_map(client: &reqwest::Client, active: &str, excluded: &[&str
         anyhow::ensure!(count > 0, "nationwide alert geometry pagination made no progress");
         offset += count;
     }
+    anyhow::ensure!(!out.is_empty(), "no matching nationwide alert geometry");
     Ok(out)
 }
 
@@ -694,9 +719,27 @@ pub async fn fetch_active_with_coverage(
     points: &[(f64, f64)],
     excluded: &[&str],
 ) -> anyhow::Result<(Vec<GeoFeature>, bool)> {
+    fetch_active_with_progress(client, points, excluded, |_| {}).await
+}
+
+/// Publish storm polygons as soon as the active bulletin feed arrives. The callback is a
+/// provisional view only. A missing zone must never be interpreted as an all-clear.
+pub async fn fetch_active_with_progress(
+    client: &reqwest::Client,
+    points: &[(f64, f64)],
+    excluded: &[&str],
+    inline: impl FnOnce(&[GeoFeature]),
+) -> anyhow::Result<(Vec<GeoFeature>, bool)> {
+    use crate::task::timeout;
+    use std::time::Duration;
+
     let body = filter_events(&get_alerts(client, ALERTS_URL).await?, excluded)?;
     let mut feats = parse_alerts(&body)?;
-    match fetch_zone_map(client, &body, excluded).await {
+    inline(&feats);
+
+    // Leave room inside the overlay deadline for local recovery. Keep every polygon already
+    // resolved if the fallback is interrupted while fetching a later county.
+    match timeout(Duration::from_secs(25), fetch_zone_map(client, &body, excluded)).await.and_then(|r| r) {
         Ok(zones) => {
             feats.extend(zones);
             return Ok((feats, true));
@@ -707,23 +750,23 @@ pub async fn fetch_active_with_coverage(
         .iter()
         .filter_map(|f| f.alert.as_ref().map(|a| a.id.clone()))
         .collect();
-    if points.is_empty() {
-        feats.extend(resolve_zone_alerts(client, &body, MAX_ZONE_FETCHES, &mut seen).await);
-    }
-    for (lat, lon) in points.iter().take(MAX_POINTS) {
-        let url = format!("{ALERTS_URL}?point={lat:.4},{lon:.4}");
-        match get_alerts(client, &url).await {
-            Ok(point_body) => {
-                let point_body = filter_events(&point_body, excluded)?;
-                feats.extend(resolve_zone_alerts(client, &point_body, 400, &mut seen).await);
-            }
-            // A point query can 400 (e.g. a marine site just off the coast) — fall back so the
-            // user still gets the feed-top zone alerts rather than none.
-            Err(e) => {
-                log::warn!("scoped alert fetch failed ({e}); using nationwide zone pass");
-                feats.extend(resolve_zone_alerts(client, &body, MAX_ZONE_FETCHES, &mut seen).await);
+    let fallback = async {
+        if points.is_empty() {
+            resolve_zone_alerts(client, &body, MAX_ZONE_FETCHES, &mut seen, &mut feats).await;
+        }
+        for (lat, lon) in points.iter().take(MAX_POINTS) {
+            let url = format!("{ALERTS_URL}?point={lat:.4},{lon:.4}");
+            match get_alerts(client, &url).await.and_then(|b| filter_events(&b, excluded)) {
+                Ok(point) => resolve_zone_alerts(client, &point, 400, &mut seen, &mut feats).await,
+                Err(e) => {
+                    log::warn!("scoped alert fetch failed ({e}); using nationwide zone pass");
+                    resolve_zone_alerts(client, &body, MAX_ZONE_FETCHES, &mut seen, &mut feats).await;
+                }
             }
         }
+    };
+    if let Err(e) = timeout(Duration::from_secs(10), fallback).await {
+        log::warn!("local alert geometry incomplete ({e})");
     }
     Ok((feats, false))
 }
@@ -731,6 +774,18 @@ pub async fn fetch_active_with_coverage(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_watch_upgrade_uses_the_new_warning_identity() {
+        let watch = "/O.UPG.KFWD.WS.A.0001.261215T2012Z-261215T2045Z/";
+        let warning = "/O.NEW.KFWD.WS.W.0002.261215T2012Z-261215T2045Z/";
+        for lines in [vec![watch, warning], vec![warning, watch], vec![&format!("{watch}\n{warning}")]] {
+            let props = serde_json::json!({"event": "Winter Storm Warning", "parameters": {"VTEC": lines}});
+            assert!(active_message(&props));
+            let (_, _, _, alert) = build_alert(props.as_object().unwrap()).unwrap();
+            assert_eq!(alert.vtec.as_deref(), Some(warning));
+        }
+    }
 
     #[test]
     fn active_feed_uses_cap_references_and_ignores_test_cancellations() {
@@ -854,11 +909,12 @@ mod tests {
         for event in events {
             active.push(json!({"type":"Feature","geometry":null,"properties":{
                 "id":event,"event":event,"headline":"Official headline","description":"Official details",
+                "parameters":{"NWSheadline":["Light Accumulating Snowfall Tonight into Wednesday Morning"]},
                 "areaDesc":"Far from the selected radar","expires":"2026-09-28T00:00:00Z"
             }}));
             // Two county parts of the same bulletin must both survive the join.
-            for _ in 0..2 {
-                zones.push(json!({"type":"Feature","geometry":polygon,"properties":{"cap_id":event}}));
+            for id in [event.to_string(), format!("https://api.weather.gov/alerts/{event}")] {
+                zones.push(json!({"type":"Feature","geometry":polygon,"properties":{"cap_id":id}}));
             }
         }
         active.push(json!({"type":"Feature","geometry":polygon,"properties":{"id":"inline","event":"Tornado Warning"}}));
@@ -874,6 +930,8 @@ mod tests {
             assert_eq!(parts.len(), 2);
             let alert = parts[0].alert.as_ref().unwrap();
             assert_eq!(alert.headline, "Official headline");
+            assert_eq!(alert.statement_headline.as_deref(), (event == "Special Weather Statement")
+                .then_some("Light Accumulating Snowfall Tonight into Wednesday Morning"));
             assert_eq!(alert.description, "Official details");
             assert!(alert.expires.is_some());
         }
@@ -915,6 +973,46 @@ mod tests {
         let alert = parse_alert_info(json).unwrap();
         assert_eq!(alert.area, "Central Iowa");
         assert_eq!(alert.description, "A couple tornadoes possible.");
+    }
+
+    #[test]
+    fn cap_timing_preserves_bulletin_expiry_and_hazard_window() {
+        let alert = parse_alert_info(r#"{"type":"Feature","geometry":null,"properties":{
+            "event":"Winter Storm Warning","onset":"2026-12-13T21:00:00-06:00",
+            "expires":"2026-12-14T01:00:00-06:00","ends":"2026-12-14T18:00:00-06:00"
+        }}"#).unwrap();
+        let timing = alert.timing.as_ref().unwrap();
+        assert_eq!(timing.onset.unwrap().to_rfc3339(), "2026-12-14T03:00:00+00:00");
+        assert_eq!(timing.expires.unwrap().to_rfc3339(), "2026-12-14T07:00:00+00:00");
+        assert_eq!(timing.ends.unwrap().to_rfc3339(), "2026-12-15T00:00:00+00:00");
+        assert_eq!(alert.expires, timing.expires);
+        let cached = serde_json::to_value(&alert).unwrap();
+        assert_eq!(serde_json::from_value::<AlertInfo>(cached).unwrap(), alert);
+    }
+
+    #[test]
+    fn cap_expiry_still_uses_earliest_valid_cutoff() {
+        let alert = parse_alert_info(r#"{"type":"Feature","geometry":null,"properties":{
+            "event":"Wind Advisory","onset":"invalid","ends":"2026-12-14T11:00:00Z",
+            "expires":"2026-12-14T12:00:00Z"
+        }}"#).unwrap();
+        let timing = alert.timing.unwrap();
+        assert_eq!(timing.onset, None);
+        assert_eq!(alert.expires, timing.ends);
+        assert!(timing.expires > timing.ends);
+    }
+
+    #[test]
+    fn alert_without_cap_timing_keeps_legacy_cache_shape() {
+        let alert = parse_alert_info(r#"{"type":"Feature","geometry":null,"properties":{
+            "event":"Flood Warning","onset":null,"ends":null,"expires":"invalid"
+        }}"#).unwrap();
+        assert!(alert.timing.is_none());
+        assert!(alert.expires.is_none());
+        let cached = serde_json::to_value(&alert).unwrap();
+        assert!(cached.get("timing").is_none());
+        assert!(cached.get("statement_headline").is_none());
+        assert_eq!(serde_json::from_value::<AlertInfo>(cached).unwrap(), alert);
     }
 
     #[test]
@@ -998,6 +1096,7 @@ mod tests {
             instruction: String::new(),
             provenance: None,
             sent_at: None,
+            timing: None,
             expires: None,
             max_hail_in: None,
             max_wind: None,
@@ -1005,6 +1104,7 @@ mod tests {
             damage_threat: threat.map(str::to_string),
             source: None,
             references: Vec::new(),
+            statement_headline: None,
             county_codes: Vec::new(), nws_inline: false,
             vtec: None,
             motion: None,
@@ -1034,8 +1134,10 @@ mod tests {
         assert_eq!(tagged.damage_threat.as_deref(), Some("CATASTROPHIC"));
         assert_eq!(escalation(&tagged), 2);
         assert_eq!(escalation(&bulletin("Flash Flood Warning", "", serde_json::json!({}))), 0);
-        assert_eq!(escalation(&bulletin("Flash Flood Emergency", "", serde_json::json!({}))), 3);
-        assert_eq!(event_style("Flash Flood Emergency").0, FeatureKind::Warning);
+        for event in ["Flash Flood Emergency", "Tornado Emergency"] {
+            assert_eq!(escalation(&bulletin(event, "", serde_json::json!({}))), 3);
+            assert_eq!(event_style(event).0, FeatureKind::Warning);
+        }
     }
 
     // Live network check (nation-wide there are essentially always active alerts).
@@ -1066,6 +1168,7 @@ mod tests {
             instruction: String::new(),
             provenance: None,
             sent_at: None,
+            timing: None,
             expires: None,
             max_hail_in: None,
             max_wind: None,
@@ -1074,6 +1177,7 @@ mod tests {
             source: None,
             motion: None,
             references: Vec::new(),
+            statement_headline: None,
             county_codes: Vec::new(), nws_inline: false,
             vtec: None,
         };

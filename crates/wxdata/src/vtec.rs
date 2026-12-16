@@ -72,6 +72,11 @@ pub struct Vtec {
 }
 
 impl Vtec {
+    /// A watch being upgraded away can precede the active warning in one bulletin.
+    pub fn is_active_warning(&self) -> bool {
+        self.significance == "W" && !matches!(self.action, Action::Ended | Action::Upgraded)
+    }
+
     /// Identity of the *event*, stable across every message about it. This is what a seen-set
     /// should key on.
     pub fn event_key(&self) -> String {

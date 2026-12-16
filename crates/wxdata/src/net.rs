@@ -24,6 +24,7 @@
 // download is the next visitor's cache hit.
 pub const CORS_OK: &[&str] = &[
     "api.open-meteo.com",
+    "ensemble-api.open-meteo.com",
     "api.mapbox.com",
     "api.maptiler.com",
     // RainViewer publishes CORS for both its frame catalog and immutable PNG tiles; fetching

@@ -1,4 +1,5 @@
 import sites from '../data/nexrad-sites.json';
+import { radarUrl } from '../data/radar-link.mjs';
 import { milesBetween } from '../data/geo';
 import { temperature, percent, weatherSymbol, currentPeriods, validLocation, alertState } from './weather-data.js';
 
@@ -21,7 +22,6 @@ if (root) {
   const node = (tag, content, className = '') => { const n = document.createElement(tag); n.textContent = content; n.className = className; return n; };
   const when = (iso, options = {}) => Number.isFinite(Date.parse(iso)) ? new Date(iso).toLocaleString('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short', ...options }) : 'Time unavailable';
   const same = (a,b) => a.lat === b.lat && a.lon === b.lon;
-  const radarUrl = () => `https://app.hookecho.io/#goto=${place.site},${place.lon},${place.lat},8`;
   function renderSaved() {
     el('saved').replaceChildren(...saved.map(p => {
       const b = node('button', p.label); b.type = 'button'; b.setAttribute('aria-pressed', String(same(p,place)));
@@ -142,11 +142,11 @@ if (root) {
     place = next; timezone = areas.find(s => s.id === place.site)?.tz || 'America/Chicago';
     write('hookecho:weather-place',place); renderSaved();
     text('place',place.label); text('location-detail',`${place.site} · hourly forecast, not an observation`);
-    el('radar-link').href = radarUrl();
+    el('radar-link').href = radarUrl(place);
     const liveRadar = el('live-radar');
-    el('local-radar').href = liveRadar ? radarUrl() : `https://app.hookecho.io/lite/?site=${place.site}`;
+    el('local-radar').href = liveRadar ? radarUrl(place) : `https://app.hookecho.io/lite/?site=${place.site}`;
     if (liveRadar) {
-      const src = radarUrl().replace('/#', '/?embed#');
+      const src = radarUrl(place, true);
       if (liveRadar.getAttribute('src') !== src) liveRadar.src = src;
     }
     hourly = []; daily = []; issued = null; render();

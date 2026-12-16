@@ -15,7 +15,19 @@ const report = {errors: [], warnings: [], checks: []};
 try {
   await page.setViewport({width: 1280, height: 900});
   await page.setBypassServiceWorker(true);
-  const requests = await fixtureRadar(page, {
+  // Keep the recorded sweep inside the live freshness window on the lightweight viewer.
+  const scan = await fs.readFile(new URL('../../crates/wxdata/tests/data/kdmx-one-sweep.bin', import.meta.url));
+  const slot = new Date((scan.readUInt32BE(12) - 1) * 86400000 + scan.readUInt32BE(16));
+  const time = slot.toISOString().slice(11, 19).replaceAll(':', '');
+  await page.evaluateOnNewDocument(epoch => {
+    const OriginalDate = Date;
+    const offset = epoch - OriginalDate.now();
+    globalThis.Date = class extends OriginalDate {
+      static now() { return OriginalDate.now() + offset; }
+      constructor(...args) { super(...(args.length ? args : [OriginalDate.now() + offset])); }
+    };
+  }, slot.getTime() + 360000);
+  const requests = await fixtureRadar(page, {recordedVolumes: {[time]: scan}, recordedDates: {[time]: slot.toISOString().slice(0, 10)},
     alertsResponse: async () => ({status: 429, contentType: 'application/json',
       headers: {'retry-after': '60', 'cache-control': 'no-store'}, body: '{"error":"rate limited"}'}),
     vector: true, vectorResponse: async () => ({status: 200, contentType: 'application/json',
@@ -32,7 +44,7 @@ try {
     Object.defineProperty(navigator, 'gpu', {value: undefined});
     globalThis.__hookechoMapTraceEnabled = true;
     localStorage.setItem('hookecho-settings', JSON.stringify({setup_done: true,
-      seeded_workspaces: true, default_site: 'KDMX', radar_feed: 'ArchiveOnly',
+      seeded_workspaces: true, default_site: 'KDMX', radar_data_level: 'LevelII', radar_feed: 'ArchiveOnly',
       overlays_on: ['Alerts'], live_loop_frames: 1, reduce_motion: true}));
     globalThis.__feedResponses = [];
     // Observe the application's installed fetch wrapper. The test never issues a feed request.
@@ -42,7 +54,7 @@ try {
         const caller = new Error().stack;
         const response = await wrapper(input, init);
         const requested = input instanceof Request ? input.url : String(input);
-        if (requested.includes('/proxy/api.weather.gov/')) {
+        if (requested.includes('/proxy/api.weather.gov/alerts/')) {
           globalThis.__feedResponses.push({requested, url: response.url, status: response.status,
             retryAfter: response.headers.get('retry-after'), synthetic: Object.hasOwn(response, 'url'),
             requestObject: input instanceof Request, wasmCaller: /wasm-function|\.wasm/.test(caller)});

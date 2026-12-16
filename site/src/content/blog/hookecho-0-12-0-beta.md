@@ -1,12 +1,11 @@
 ---
 title: "Archive: HookEcho v0.12.0 beta interface announcement"
-description: "The August 2026 interface announcement, preserved for reference. HookEcho 0.12.0 is now the current stable release."
+description: "The August 2026 interface announcement, preserved for reference. This beta has been superseded."
 date: 2026-08-26
-image: /shots/hookecho-radar-controls.webp?v=20261209
+image: /shots/hookecho-radar-controls.webp?v=20261216
 ---
 
-> Historical announcement from August 26, 2026. HookEcho **0.12.0** is now the
-> current stable release. [Download the current build](/download/).
+> Historical announcement from August 26, 2026. This beta has been superseded. [Download the current build](/download/).
 
 The **v0.12.0 beta** is out, and it's the largest change HookEcho has had. The
 whole interface was rebuilt, the phone app along with it, and about a dozen data

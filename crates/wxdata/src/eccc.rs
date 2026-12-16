@@ -52,6 +52,11 @@ pub async fn fetch_in_view(
     if !in_view(bounds) {
         return Ok(Vec::new());
     }
+    fetch_active(client).await
+}
+
+/// Every Canadian alert in force, including those near off-screen saved places.
+pub async fn fetch_active(client: &reqwest::Client) -> anyhow::Result<Vec<GeoFeature>> {
     let body = client
         .get(crate::net::fetch_url(FEED))
         .timeout(crate::net::FEED_TIMEOUT)
@@ -158,6 +163,7 @@ fn parse(body: &str) -> anyhow::Result<Vec<GeoFeature>> {
                     provenance: Some(crate::overlay::AlertProvenance::new(
                         "Environment and Climate Change Canada", "Environment and Climate Change Canada")),
                     sent_at: None,
+                    timing: None,
                     expires,
                     max_hail_in: None,
                     max_wind: None,
@@ -168,6 +174,7 @@ fn parse(body: &str) -> anyhow::Result<Vec<GeoFeature>> {
                     // Canada issues no VTEC, so `dedupe_key` falls back to this id. ECCC keeps it
                     // stable across an alert's updates, so a continued alert does not re-announce.
                     references: Vec::new(),
+                    statement_headline: None,
                     county_codes: Vec::new(), nws_inline: false,
                     vtec: None,
                 }),

@@ -3,8 +3,15 @@ use crate::theme::glacier;
 use crate::ui::a11y::Named as _;
 
 pub(super) mod colors;
+mod controls;
 pub(super) mod detail;
+pub(super) mod analysis;
+mod national;
+pub(super) mod perspective;
+mod storm_profile;
 mod playback;
+mod recovery;
+pub(super) mod monitor;
 mod toolbar;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -32,11 +39,33 @@ impl ControlsPage {
     }
 }
 
+fn offer_radar_tour(setup_done: bool, query: &str, hub_bookmark: bool) -> bool {
+    let mut flags = query.trim_start_matches('?').split('&');
+    let requested = flags.clone().any(|p| p == "tour");
+    let bulletin = flags.any(|p| p.starts_with("bulletin="));
+    !bulletin && (requested || (!setup_done && !hub_bookmark))
+}
+
 impl HookEchoApp {
     pub(super) fn start_lightweight(&mut self, ctx: &egui::Context) {
         self.open_lean_radar(ctx);
         self.firstrun.open = false;
-        self.tour.open = false;
+        // Ordinary station and scene links can be someone's first visit. Leave
+        // bookmarked appliance feeds, alerts and program output unobstructed.
+        #[cfg(target_arch = "wasm32")]
+        let (query, hub_bookmark) = web_sys::window().map(|window| {
+            let location = window.location();
+            let bookmark = crate::family_hub() && location.hash().is_ok_and(|h| {
+                h.starts_with("#scene=") || (h.starts_with("#goto=") && !h.ends_with(",launch"))
+            });
+            (location.search().unwrap_or_default(), bookmark)
+        }).unwrap_or_default();
+        #[cfg(not(target_arch = "wasm32"))]
+        let (query, hub_bookmark) = (String::new(), false);
+        if !self.embed && program_output().is_none() &&
+            offer_radar_tour(self.settings.setup_done, &query, hub_bookmark) {
+            self.tour.start();
+        }
         self.quick_start_offer = false;
         self.station_inspector_due = None;
         self.panel_open = false;
@@ -72,18 +101,31 @@ impl HookEchoApp {
     }
 
     pub(super) fn uses_single_phone_pane(&self, ctx: &egui::Context) -> bool {
-        self.views.len() > 1 && !LIGHTWEIGHT_VIEWER && chrome::compact(ctx)
+        self.views.len() > 1 && (!LIGHTWEIGHT_VIEWER || self.comparing_forecast()) && chrome::compact(ctx)
     }
 
     pub(super) fn lean_chrome(&mut self, ctx: &egui::Context, root: &mut egui::Ui) {
         let map = root.available_rect_before_wrap();
         self.chrome_rect = map;
+        self.update_map_tools(ctx);
+        if self.monitor_mode(ctx, map) { return; }
         // The phone's warning sheet already owns the bottom edge and its footer.
         if self.map_margin_open() && ctx.content_rect().width() < 600.0 {
+            // Keep the model time visible above the live warning sheet.
+            if self.national_forecast() || (self.lean_national_active() && self.national_timeline.previewing()) {
+                let status = egui::Area::new("national_forecast_time".into())
+                    .order(egui::Order::Foreground)
+                    .constrain_to(map)
+                    .anchor(egui::Align2::LEFT_TOP, egui::vec2(12.0, 12.0))
+                    .show(ctx, |ui| national::surface().show(ui, |ui| {
+                        glacier::apply(ui);
+                        self.lean_national_panel(ui, map, map.width() - 24.0, true);
+                    }));
+                self.mobile_occlusion.push(status.response.rect);
+            }
             return;
         }
         let national = self.lean_national_active();
-        let analysis = self.analyst_open;
         let width = (map.width() - 36.0).clamp(1.0, 440.0);
         let id = egui::Id::new("lightweight_controls_drawer");
         let previous = ctx.data(|data| data.get_temp::<ControlsPage>(id));
@@ -99,12 +141,24 @@ impl HookEchoApp {
             page = None;
         }
 
+        // A touch can raise the bar in the same pass that reopens Places.
+        // Keep it below foreground dialogs even when their hit areas overlap.
         let toolbar = egui::Area::new(egui::Id::new("lightweight_toolbar"))
-            .order(egui::Order::Foreground)
+            .order(egui::Order::Middle)
             .constrain_to(map)
             .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -12.0))
             .show(ctx, |ui| self.lean_toolbar(ui, map.width(), &mut page, restore));
         self.mobile_occlusion.push(toolbar.response.rect);
+        crate::ui::drawer::avoid_footer(ctx, toolbar.response.rect);
+        if self.weather_layers.open {
+            page = None;
+            self.show_weather_layers(ctx, map, toolbar.response.rect);
+        } else if page.is_none() {
+            self.weather_layer_stamp(ctx, map, toolbar.response.rect);
+            if !self.tour.open && !self.drawer.is_open() && !self.map_margin_open() && !self.comparing_forecast() {
+                self.quick_tools(ctx, map, toolbar.response.rect);
+            }
+        }
         if let Some(current) = page {
             use egui_phosphor::regular as ph;
             let picker = matches!(current, ControlsPage::MapColors { .. });
@@ -118,9 +172,9 @@ impl HookEchoApp {
                 .anchor(egui::Align2::CENTER_BOTTOM,
                     egui::vec2(offset_x, toolbar.response.rect.top() - map.bottom() - 6.0))
                 .show(ctx, |ui| {
-                    lean_surface().inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+                    national::surface().inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
                         ui.set_width(width);
-                        glacier::apply(ui);
+                        crate::ui::forecast_style::apply(ui);
                         // The Area's last measured height can be shorter than the next page.
                         ui.set_max_height(height.max(70.0));
                         ui.spacing_mut().interact_size.y = 44.0;
@@ -139,13 +193,17 @@ impl HookEchoApp {
                                 if entering { back.request_focus(); }
                                 if back.clicked() { page = Some(parent); }
                             }
-                            ui.heading(egui::RichText::new(current.title()).size(18.0).strong());
+                            if current == ControlsPage::Home {
+                                ui.label(egui::RichText::new(ph::SLIDERS_HORIZONTAL).size(23.0).color(glacier::ACCENT));
+                            }
+                            ui.heading(egui::RichText::new(current.title()).size(19.0).strong());
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 let close = if picker || current == ControlsPage::RadarDetail {
                                     egui::Button::new(egui::RichText::new("Done").strong().color(glacier::ON_ACCENT))
                                         .fill(glacier::ACCENT).corner_radius(9).min_size(egui::vec2(66.0, 44.0))
                                 } else {
-                                    egui::Button::new(ph::X).min_size(egui::vec2(44.0, 44.0))
+                                    egui::Button::new(egui::RichText::new(ph::X).size(19.))
+                                        .frame_when_inactive(false).corner_radius(9).min_size(egui::vec2(44.0, 44.0))
                                 };
                                 let close = ui.add(close).named("Close controls");
                                 if entering && root_page { close.request_focus(); }
@@ -155,10 +213,13 @@ impl HookEchoApp {
                                 }
                             });
                         });
-                        ui.separator();
+                        if current != ControlsPage::Home { ui.separator(); }
                         if picker {
                             let remaining = height - (ui.cursor().top() - top);
-                            self.lean_colors(ui, remaining, entering);
+                            if self.lean_colors(ui, remaining, entering) {
+                                self.start_identifying();
+                                page = None;
+                            }
                             return;
                         }
                         let header = ui.cursor().top() - top;
@@ -182,27 +243,41 @@ impl HookEchoApp {
             ctx.request_repaint();
         }
 
+        // The toolbar can switch workspaces in this same frame.
+        if self.analysis_grid() {
+            self.analysis_top_bar(root, map, toolbar.response.rect);
+            if page.is_none() { self.lean_perspective(ctx, map, toolbar.response.rect); }
+            self.lean_warning_details(ctx);
+            return;
+        }
+        let national = self.lean_national_active();
+        let inset = if national { 12.0 } else { 28.0 };
         let alerts = egui::Area::new(egui::Id::new("lightweight_warning_button"))
             .order(egui::Order::Foreground)
             .constrain_to(map)
-            .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-12.0, 28.0))
+            .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-12.0, inset))
             .show(ctx, |ui| {
                 lean_surface().show(ui, |ui| {
                     glacier::apply(ui);
                     if self.lean_warning_button(ui, map.width() < 560.0).clicked() {
+                        self.weather_layers.open = false;
                         if self.map_margin_open() { self.close_map_margin(); }
                         else { self.open_station_alerts(); }
                         ctx.data_mut(|data| data.remove::<ControlsPage>(id));
                     }
                 });
             });
+        self.tour_anchors.alerts = Some(alerts.response.rect);
         self.mobile_occlusion.push(alerts.response.rect);
         // Keep the view switch under the legend. On phones the station card can
         // occupy the entire left side, so stack the switch below Warnings.
         let wide = map.width() >= 890.0;
+        let stacked = national && map.width() < 380.0;
         if page.is_none() || (wide && map.height() >= 720.0) {
             let (anchor, offset) = if wide {
-                (egui::Align2::CENTER_TOP, egui::vec2(0.0, 28.0))
+                (egui::Align2::CENTER_TOP, egui::vec2(0.0, inset))
+            } else if stacked {
+                (egui::Align2::LEFT_TOP, egui::vec2(12.0, inset))
             } else {
                 (egui::Align2::RIGHT_TOP, egui::vec2(-12.0, alerts.response.rect.bottom() - map.top() + 6.0))
             };
@@ -214,23 +289,32 @@ impl HookEchoApp {
                     lean_surface().show(ui, |ui| self.lean_projection(ui, wide));
                 });
             self.mobile_occlusion.push(projection.response.rect);
+            if !wide {
+                crate::ui::drawer::avoid_toolbar(ctx, projection.response.rect);
+            }
         }
-        if !analysis {
+        if !self.analyst_open {
+            let status_y = if stacked { alerts.response.rect.bottom() - map.top() + 6.0 } else { inset };
             let status = egui::Area::new(egui::Id::new("lightweight_status"))
                 .order(egui::Order::Foreground)
                 .constrain_to(map)
-                .anchor(egui::Align2::LEFT_TOP, egui::vec2(12.0, 28.0))
+                .anchor(egui::Align2::LEFT_TOP, egui::vec2(12.0, status_y))
                 .show(ctx, |ui| {
-                    lean_surface().show(ui, |ui| {
+                    let frame = if national { national::surface() } else { lean_surface() };
+                    frame.show(ui, |ui| {
                         glacier::apply(ui);
-                        ui.set_max_width((map.width() - 150.0).clamp(88.0, 330.0));
                         if national {
-                            let stamp = self.field_state(self.active, crate::render::FieldLayer::Mrms)
-                                .and_then(|state| state.metadata.as_ref())
-                                .map(|(_, stamp)| crate::timefmt::fmt_clock(stamp.valid_time, self.active_tz(), false));
-                            ui.small(stamp.map_or_else(|| "Loading national radar".into(), |time| format!("MRMS · {time}")));
+                            let available = if stacked { map.width() - 24.0 } else {
+                                alerts.response.rect.left() - map.left() - 20.0
+                            };
+                            let compact = self.drawer.is_open() || (page.is_some() && (map.width() < 1160.0 || map.height() < 710.0))
+                                || (page.is_none() && self.perspective_expanded(ctx) && map.height() < 800.);
+                            self.lean_national_panel(ui, map, available, compact);
                         } else {
+                            ui.set_max_width((map.width() - 150.0).clamp(88.0, 330.0));
                             self.lean_radar_status(ui);
+                            self.radar_recovery(ui);
+                            self.lean_mrms_status(ui);
                             if self.filters.show_alerts {
                                 if let Some(notice) = self.archive_warning_notice(self.archive_warning_frame()) {
                                     ui.small(notice);
@@ -251,12 +335,19 @@ impl HookEchoApp {
                 });
             self.mobile_occlusion.push(status.response.rect);
         }
+        if page.is_none() { self.lean_perspective(ctx, map, toolbar.response.rect); }
         self.lean_warning_details(ctx);
     }
 
     fn lean_projection(&mut self, ui: &mut egui::Ui, wide: bool) {
         use egui_phosphor::regular as ph;
         let tilted = self.views[self.active].camera.pitch_deg > 0.0;
+        let analysis = self.analysis_grid();
+        if analysis {
+            ui.painter().rect_filled(
+                ui.max_rect().shrink2(egui::vec2(0., 3.)), 10, glacier::TINT,
+            );
+        }
         ui.horizontal(|ui| {
             glacier::apply(ui);
             ui.spacing_mut().item_spacing.x = 3.0;
@@ -265,25 +356,33 @@ impl HookEchoApp {
                 (true, ph::CUBE, "3D", "3D map"),
             ] {
                 let active = raised == tilted;
-                let text = egui::RichText::new(label).strong().size(15.0);
-                let button = if wide {
-                    glacier::tab(active, (egui::RichText::new(icon).size(19.0), text))
+                let choice = if analysis {
+                    analysis::projection_segment(ui, wide, active, label)
                 } else {
-                    glacier::tab(active, text)
+                    let text = egui::RichText::new(label).strong().size(15.0);
+                    let button = if wide {
+                        glacier::tab(active, (egui::RichText::new(icon).size(19.0), text))
+                    } else {
+                        glacier::tab(active, text)
+                    };
+                    ui.add(button.corner_radius(7).min_size(egui::vec2(if wide { 68.0 } else { 44.0 }, 44.0)))
                 };
-                let choice = ui.add(button.corner_radius(7).min_size(egui::vec2(if wide { 68.0 } else { 44.0 }, 44.0)))
-                    .named_toggle(name, active);
-                let hint = if raised { "Tilt the map. Peaks show rain intensity, not altitude." }
+                let choice = choice.named_toggle(name, active);
+                let hint = if raised && tilted { "Show or hide 3D controls" }
+                    else if raised { "Tilt the map and explore radar intensity" }
                     else { "Return to a flat, north-up map" };
                 if choice.on_hover_text(hint).clicked() {
                     let view = &mut self.views[self.active];
                     view.camera_motion.cancel();
                     view.camera.set_globe(false);
                     if raised {
-                        if !tilted { view.camera.set_orientation(45.0, view.camera.bearing_deg); }
-                        self.hint("lean_map_3d", "3D peaks show rain intensity, not altitude. Adjust the angle in Settings → Display.");
+                        if !tilted {
+                            view.camera.set_orientation(perspective::DEFAULT_TILT_DEG, view.camera.bearing_deg);
+                        }
+                        perspective::toggle(ui.ctx(), tilted);
                     } else {
                         view.camera.reset_orientation();
+                        perspective::clear(ui.ctx());
                     }
                 }
             }
@@ -291,58 +390,13 @@ impl HookEchoApp {
     }
 
     fn lean_controls_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, current: ControlsPage, page: &mut Option<ControlsPage>) {
-        use egui_phosphor::regular as ph;
         match current {
-            ControlsPage::Home => {
-                let national = self.lean_national_active();
-                let analysis = self.analyst_open;
-                ui.strong("Radar view");
-                ui.horizontal_wrapped(|ui| {
-                    let local = !analysis && !national;
-                    if ui.add(glacier::tab(local, "Radar")).named_toggle("Local radar", local).clicked() {
-                        self.open_lean_radar(ctx);
-                        *page = None;
-                    }
-                    if ui.add(glacier::tab(national, "National Overview")).named_toggle("National Overview", national).clicked() {
-                        self.open_lean_national(ctx);
-                        *page = None;
-                    }
-                    if ui.add(glacier::tab(analysis, "Analysis")).named_toggle("Analysis mode", analysis).clicked() {
-                        self.open_lean_analysis(ctx);
-                        *page = None;
-                    }
-                });
-                if self.lean_map_actions(ui, national) { *page = None; }
-                if colors::shortcut(ui) {
-                    *page = Some(ControlsPage::MapColors { from_display: false });
-                }
-                if !national {
-                    ui.separator();
-                    self.lean_loop_controls(ui);
-                }
-                if analysis {
-                    ui.separator();
-                    ui.strong("Analysis tools");
-                    self.lean_analysis_controls(ui, ctx);
-                }
-                ui.separator();
-                if lean_controls_link(ui, ControlsPage::Settings, ph::GEAR) {
-                    *page = Some(ControlsPage::Settings);
-                }
-            }
-            ControlsPage::Settings => {
-                for (destination, icon) in [
-                    (ControlsPage::Playback, ph::PLAY),
-                    (ControlsPage::Display, ph::STACK),
-                    (ControlsPage::WarningPreferences, ph::BELL),
-                ] {
-                    if lean_controls_link(ui, destination, icon) { *page = Some(destination); }
-                }
-            }
+            ControlsPage::Home => self.controls_home(ui, ctx, page),
+            ControlsPage::Settings => controls::settings_index(ui, page),
             ControlsPage::Playback => self.lean_playback_settings(ui),
             ControlsPage::MapColors { .. } => unreachable!("Map & colors has a fixed tab bar"),
             ControlsPage::Display => {
-                if colors::shortcut(ui) {
+                if self.map_colors_shortcut(ui) {
                     *page = Some(ControlsPage::MapColors { from_display: true });
                 }
                 let camera = &mut self.views[self.active].camera;
@@ -351,7 +405,10 @@ impl HookEchoApp {
                     let (mut tilt, mut bearing) = (camera.pitch_deg, camera.bearing_deg);
                     let angle = ui.add(egui::Slider::new(&mut tilt, 2.0..=60.0).suffix("°").text("Map tilt"));
                     let rotation = ui.add(egui::Slider::new(&mut bearing, 0.0..=359.0).suffix("°").text("Bearing"));
-                    if angle.changed() || rotation.changed() { camera.set_orientation(tilt, bearing); }
+                    if angle.changed() || rotation.changed() {
+                        camera.set_orientation(tilt, bearing);
+                        self.views[self.active].camera_motion.cancel();
+                    }
                 }
                 if !self.lean_national_active() {
                     ui.strong("Radar edges");
@@ -396,6 +453,7 @@ impl HookEchoApp {
                     }
                 });
                 ui.separator();
+                ui.label("Only warnings within a saved place’s watch radius sound the tone. Edit each radius in Places.");
                 let mute = ui.checkbox(&mut self.settings.mute_alerts, "Mute warning tone");
                 crate::ui::a11y::record_target(&mute, "Mute warning tone");
                 if mute.changed() { self.request_settings_save(); }
@@ -405,11 +463,7 @@ impl HookEchoApp {
 
     fn set_lean_palette(&mut self, moment: Moment, value: Option<String>) {
         let key = moment.short_name();
-        if let Some(value) = value {
-            self.settings.palettes.insert(key.into(), value);
-        } else {
-            self.settings.palettes.remove(key);
-        }
+        self.settings.set_palette_for(moment, value);
         for view in &mut self.views {
             view.appearance.palettes.remove(key);
         }
@@ -435,6 +489,58 @@ impl HookEchoApp {
             self.settings.playback_hold_ms = (hold * 1000.0).round() as u32;
             self.request_settings_save();
         }
+    }
+
+    // The local scan and national mosaic arrive independently. Keep both clocks
+    // together and leave a usable mosaic visible during a background refresh.
+    fn lean_mrms_status(&mut self, ui: &mut egui::Ui) {
+        use crate::render::FieldLayer::Mrms;
+        let view = &self.views[self.active];
+        if !view.fields_on.contains(&Mrms) || self.radar_only_active() {
+            return;
+        }
+        let health = self.request_health(RequestLane::Field(Mrms)).state();
+        let stamp = self.field_state(self.active, Mrms)
+            .and_then(|s| s.metadata.as_ref()).map(|(_, stamp)| stamp.valid_time);
+        let failed = health == HealthState::Failed;
+        let (text, loading, retry) = if self.satellite_only(self.active) {
+            ("MRMS hidden · Satellite only".into(), false, false)
+        } else if let Some(time) = stamp.filter(|_| self.field_aligned(self.active, Mrms)) {
+            let clock = crate::timefmt::fmt_clock(time, self.settings.tz_for(view.site.as_deref()), false);
+            let age = (Utc::now() - time).num_minutes().max(0);
+            let text = if failed || !view.timeline.following {
+                format!("MRMS · {clock}")
+            } else {
+                format!("MRMS · {clock} · {age} min ago")
+            };
+            (text, false, failed)
+        } else if stamp.is_some() && !view.timeline.following {
+            ("No MRMS for this scan".into(), false, false)
+        } else if health == HealthState::Fetching || (stamp.is_none() && !failed) {
+            ("Loading MRMS…".into(), true, false)
+        } else if stamp.is_some() {
+            ("MRMS out of date".into(), false, true)
+        } else {
+            ("MRMS unavailable".into(), false, true)
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().interact_size.y = 18.0;
+            ui.spacing_mut().item_spacing.x = 5.0;
+            let color = if retry { egui::Color32::from_rgb(255, 211, 129) } else { glacier::ACCENT };
+            if loading {
+                ui.add(egui::Spinner::new().size(13.0).color(color));
+            } else {
+                ui.label(egui::RichText::new(egui_phosphor::regular::STACK_SIMPLE).color(color));
+            }
+            let label = ui.label(egui::RichText::new(text).size(12.0).color(color));
+            if loading {
+                crate::ui::a11y::record_target(&label, "Loading MRMS");
+            }
+            if retry && ui.button("Retry").named("Retry MRMS").clicked() {
+                self.fields.entry(Mrms).or_default().last_fetch = None;
+                ui.ctx().request_repaint();
+            }
+        });
     }
 
     fn lean_radar_status(&mut self, ui: &mut egui::Ui) {
@@ -500,17 +606,19 @@ impl HookEchoApp {
     }
 }
 
-fn lean_controls_link(ui: &mut egui::Ui, page: ControlsPage, icon: &str) -> bool {
-    let title = page.title();
-    let button = egui::Button::new((icon, title)).right_text(egui_phosphor::regular::CARET_RIGHT)
-        .min_size(egui::vec2(ui.available_width(), 44.0));
-    ui.add(button).named(title).clicked()
-}
-
 fn lean_surface() -> egui::Frame {
     egui::Frame::new()
         .fill(egui::Color32::from_rgb(21, 26, 32))
         .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(81, 97, 107)))
         .corner_radius(10)
         .inner_margin(egui::Margin::symmetric(6, 4))
+}
+
+#[test]
+fn radar_tour_starts_on_a_new_device_and_respects_direct_alerts() {
+    assert!(offer_radar_tour(false, "", false));
+    assert!(!offer_radar_tour(true, "", false));
+    assert!(!offer_radar_tour(false, "?hub=rf27", true));
+    assert!(offer_radar_tour(true, "?archive&tour", false));
+    assert!(!offer_radar_tour(false, "?tour&bulletin=alert", false));
 }

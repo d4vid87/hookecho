@@ -1,0 +1,20 @@
+Product: ZDR
+Units: DB
+Decimals: 1
+Step: 1
+
+Color: -6 0 0 0
+Color: -5.9 0 0 0 199 199 199
+Color: 0 185 184 214
+Color: 0.6 24 22 140 154 164 227
+Color: 1.4 118 209 102
+Color: 1.6 42 255 49
+Color: 1.8 247 243 0
+Color: 2.1 255 176 1
+Color: 2.3 255 0 0
+Color: 3.5 125 0 0
+Color: 4 165 26 103
+Color: 6 250 172 209 255 255 255
+Color4: 7 117 0 117 0
+
+RF: 117 0 117

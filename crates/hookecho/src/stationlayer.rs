@@ -288,14 +288,48 @@ fn km_between(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
 }
 
 pub(crate) async fn fetch_image(http: &reqwest::Client, url: &str, max_side: usize) -> anyhow::Result<ColorImage> {
+    Ok(fetch_camera(http, url, max_side).await?.0)
+}
+
+type Capture = Option<chrono::DateTime<chrono::Utc>>;
+
+pub(crate) async fn fetch_camera(
+    http: &reqwest::Client, url: &str, max_side: usize,
+) -> anyhow::Result<(ColorImage, Capture)> {
     let bytes = crate::image_load::fetch(http, &wxdata::net::fetch_url(url)).await?;
-    crate::image_load::color(crate::image_load::decode(&bytes)?, max_side, false)
+    let (bytes, at) = if url.starts_with(wxdata::dotcams::TXDOT_SNAPSHOT) {
+        txdot_photo(&bytes, url)?
+    } else { (bytes, None) };
+    Ok((crate::image_load::color(crate::image_load::decode(&bytes)?, max_side, false)?, at))
+}
+
+// TxDOT wraps a JPEG in JSON. Its time has minute precision and no UTC offset. Skip the
+// ambiguous El Paso district and the repeated hour at the end of daylight saving time.
+fn txdot_photo(bytes: &[u8], url: &str) -> anyhow::Result<(Vec<u8>, Capture)> {
+    use base64::Engine as _;
+    let doc: serde_json::Value = serde_json::from_slice(bytes)?;
+    let jpeg = doc["snippet"].as_str().ok_or_else(|| anyhow::anyhow!("No TxDOT image"))?;
+    let at = doc["timestampFormatted"].as_str().filter(|_| !url.contains("districtCode=ELP"))
+        .and_then(|s| chrono::NaiveDateTime::parse_from_str(s, "%m/%d/%Y %I:%M %p").ok())
+        .and_then(|t| t.and_local_timezone(wxdata::tz::Tz::America__Chicago).single())
+        .map(|t| t.to_utc());
+    Ok((base64::engine::general_purpose::STANDARD.decode(jpeg)?, at))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use wxdata::stations::Network;
+
+    #[test]
+    fn txdot_photo_keeps_real_capture_time_when_available() {
+        let body = br#"{"snippet":"/9j/", "timestampFormatted":"12/15/2026 6:13 PM"}"#;
+        let (data, at) = txdot_photo(body, "districtCode=DAL").unwrap();
+        assert_eq!(data, [0xff, 0xd8, 0xff]);
+        assert_eq!(at.unwrap().to_rfc3339(), "2026-12-16T00:13:00+00:00");
+        assert!(txdot_photo(body, "districtCode=ELP").unwrap().1.is_none());
+        assert!(txdot_photo(b"{}", "").is_err());
+    }
 
     fn cam(name: &str, lat: f64, lon: f64, stream: bool) -> DotCam {
         DotCam {

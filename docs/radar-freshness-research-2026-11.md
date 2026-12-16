@@ -1,5 +1,7 @@
 # Radar freshness: external evidence, November 2026
 
+> **Historical engineering record** · For the current viewer, see the [user guide](GUIDE.md) and [control reference](INTERFACE.md). [All documentation](README.md)
+
 Checked **2026-11-18**. This is a source review and a small endpoint-availability
 check, not a measured competitor race. No paid application, private feed, or
 competitor backend was exercised. Proposed benefits below are acceptance

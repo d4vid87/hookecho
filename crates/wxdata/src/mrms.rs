@@ -456,6 +456,7 @@ pub fn rotation_track(minutes: u16) -> &'static str {
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct MrmsField {
     /// Row-major `ny × nx` dBZ values; row 0 is the northernmost latitude.
+    #[cfg_attr(any(target_arch = "wasm32", test), serde(with = "crate::worker_array"))]
     pub values: Vec<f32>,
     pub nx: usize,
     pub ny: usize,
@@ -847,9 +848,9 @@ fn sample_point(product: &str, gz: &[u8], lon: f64, lat: f64) -> anyhow::Result<
 #[cfg(target_arch = "wasm32")]
 #[doc(hidden)]
 pub fn sample_precip_rate_worker(bytes: Vec<u8>) -> anyhow::Result<Vec<u8>> {
-    let (product, gz, lon, lat): (String, Vec<u8>, f64, f64) = postcard::from_bytes(&bytes)?;
-    anyhow::ensure!(matches!(product.as_str(), PRECIP_RATE | REFLECTIVITY), "unsupported MRMS point product");
-    Ok(postcard::to_allocvec(&sample_point(&product, &gz, lon, lat)?)?)
+    let (product, gz, lon, lat): (&str, &[u8], f64, f64) = postcard::from_bytes(&bytes)?;
+    anyhow::ensure!(matches!(product, PRECIP_RATE | REFLECTIVITY), "unsupported MRMS point product");
+    Ok(postcard::to_allocvec(&sample_point(product, gz, lon, lat)?)?)
 }
 
 /// Fetch one object selected from [`recent_keys`] through the same decoder and cache as live MRMS.
@@ -1049,8 +1050,8 @@ fn prepare_display(product: &str, field: &MrmsField, max_dim: Option<usize>) -> 
 #[cfg(target_arch = "wasm32")]
 #[doc(hidden)]
 pub fn decode_worker(bytes: Vec<u8>) -> anyhow::Result<Vec<u8>> {
-    let (product, gz, max_dim): (String, Vec<u8>, Option<usize>) = postcard::from_bytes(&bytes)?;
-    let decoded = decode_gz(&product, &gz, max_dim)?;
+    let (product, gz, max_dim): (&str, &[u8], Option<usize>) = postcard::from_bytes(&bytes)?;
+    let decoded = decode_gz(product, gz, max_dim)?;
     postcard::to_allocvec(&decoded).map_err(Into::into)
 }
 
@@ -1060,9 +1061,8 @@ static LAST_SEEN: std::sync::Mutex<Option<std::collections::HashMap<String, Stri
 
 /// Find the newest object key (list today's UTC folder, with a yesterday fallback).
 ///
-/// MRMS writes a file every couple of minutes, so a day folder holds hundreds of keys and the
-/// first listing of a product is a few hundred kilobytes of XML — once every refresh, per layer.
-/// After that first call we remember the newest key and pass it as `start-after`, which is
+/// A full day can hold hundreds of keys. For the live composite we first ask for only the
+/// last ten minutes. After the first call we remember the newest key and pass it as `start-after`, which is
 /// lexicographically ordered the same way the timestamps in the names are: the refresh listing
 /// then contains only the handful of files written since. An empty result means nothing new, and
 /// the remembered key is still the answer.
@@ -1071,8 +1071,7 @@ async fn latest_key(http: &reqwest::Client, product: &str) -> anyhow::Result<Str
         .lock()
         .ok()
         .and_then(|g| g.as_ref().and_then(|m| m.get(product).cloned()));
-    let today = chrono::Utc::now().date_naive();
-    let listed = latest_key_at(product, today, known, |url, current| async move {
+    let listed = latest_key_at(product, chrono::Utc::now(), known, |url, current| async move {
         fetch_listing(http, &url, current.as_deref()).await
     }).await;
     let Ok(mut seen) = LAST_SEEN.lock() else { return listed; };
@@ -1092,7 +1091,7 @@ async fn latest_key(http: &reqwest::Client, product: &str) -> anyhow::Result<Str
 
 async fn latest_key_at<F, Fut>(
     product: &str,
-    today: chrono::NaiveDate,
+    now: chrono::DateTime<chrono::Utc>,
     known: Option<String>,
     mut fetch: F,
 ) -> anyhow::Result<String>
@@ -1100,14 +1099,30 @@ where
     F: FnMut(String, Option<String>) -> Fut,
     Fut: std::future::Future<Output = anyhow::Result<Option<String>>>,
 {
+    let today = now.date_naive();
     for day in [today, today.pred_opt().unwrap_or(today)] {
         let prefix = format!("{product}/{}/", day.format("%Y%m%d"));
+        let listing = format!("{BUCKET}/?list-type=2&prefix={prefix}&max-keys=2000");
+        if known.is_none() && product == REFLECTIVITY && day == today {
+            // This is only a lexical lower bound, never a candidate for display. If the
+            // feed is delayed or the naming changes, retain the full listing below.
+            let cutoff = now - chrono::Duration::minutes(10);
+            if cutoff.date_naive() == today {
+                let name = product.trim_start_matches("CONUS/");
+                let url = format!("{listing}&start-after={prefix}MRMS_{name}_{}", cutoff.format("%Y%m%d-%H%M"));
+                if let Ok(Some(key)) = fetch(url, None).await {
+                    if key.starts_with(&prefix) && key_time(&key).is_some() {
+                        return Ok(key);
+                    }
+                }
+            }
+        }
         // `start-after` only helps within the folder the known key belongs to.
         let after = match &known {
             Some(k) if k.starts_with(&prefix) => format!("&start-after={k}"),
             _ => String::new(),
         };
-        let url = format!("{BUCKET}/?list-type=2&prefix={prefix}&max-keys=2000{after}");
+        let url = format!("{listing}{after}");
         let current = known.as_ref().filter(|key| key.starts_with(&prefix));
         let Ok(result) = fetch(url, current.cloned()).await else {
             continue;
@@ -1321,10 +1336,35 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn cold_mrms_uses_recent_objects_then_falls_back_to_the_same_day() {
+        let now = "2026-11-30T19:05:00Z".parse().unwrap();
+        let prefix = format!("{REFLECTIVITY}/20261130/");
+        let base = format!("{prefix}MRMS_MergedReflectivityQCComposite_00.50_20261130-");
+        for recent in [true, false] {
+            let time = if recent { "190236" } else { "175836" };
+            let key = format!("{base}{time}.grib2.gz");
+            let mut requests = Vec::new();
+            let result = latest_key_at(REFLECTIVITY, now, None, |url, current| {
+                assert!(current.is_none());
+                let limited = url.contains("start-after=");
+                requests.push(url);
+                std::future::ready(Ok((recent || !limited).then(|| key.clone())))
+            }).await.unwrap();
+            assert_eq!(result, key);
+            assert!(requests[0].ends_with(&format!("&start-after={base}1855")));
+            assert_eq!(requests.len(), if recent { 1 } else { 2 });
+            if !recent {
+                assert!(requests[1].contains(&format!("prefix={prefix}")));
+                assert!(!requests[1].contains("start-after="));
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn current_day_listing_failure_keeps_the_freshest_known_mrms_key() {
         let yesterday = format!("{REFLECTIVITY}/20261129/MRMS_Reflectivity_20261129-235800.grib2.gz");
         let current = format!("{REFLECTIVITY}/20261130/MRMS_Reflectivity_20261130-000200.grib2.gz");
-        let date = chrono::NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+        let date = "2026-11-30T00:02:00Z".parse().unwrap();
         let listing = |url: String, _: Option<String>| {
             std::future::ready(if url.contains("/20261130/") {
                 Err(anyhow::anyhow!("HTTP 503"))

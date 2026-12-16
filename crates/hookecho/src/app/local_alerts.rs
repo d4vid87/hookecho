@@ -24,6 +24,7 @@ pub(super) fn marker_key(markers: &[Marker]) -> u64 {
     for marker in markers {
         (&marker.id, &marker.name, marker.home, marker.lon.to_bits(), marker.lat.to_bits())
             .hash(&mut hasher);
+        marker.alert_radius_mi.to_bits().hash(&mut hasher);
     }
     hasher.finish()
 }

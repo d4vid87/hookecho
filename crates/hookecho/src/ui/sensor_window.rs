@@ -58,6 +58,16 @@ impl PointHistory {
             self.hrrr.clear();
             self.forecast.clear();
         }
+        self.sample_frames(lon, lat, analysis, forecast);
+    }
+
+    pub(crate) fn sample_frames(
+        &mut self,
+        lon: f64,
+        lat: f64,
+        analysis: Option<&wxdata::field::FieldFrame>,
+        forecast: Option<&wxdata::field::FieldFrame>,
+    ) {
         for (series, frame) in [(&mut self.analysis, analysis), (&mut self.forecast, forecast)] {
             let Some(frame) = frame else { continue };
             // GEFS spread is a temperature *difference* in K, not an absolute temperature.

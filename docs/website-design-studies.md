@@ -1,5 +1,7 @@
 # Ten HookEcho website directions
 
+> **Design proposal** · For the current viewer, see the [user guide](GUIDE.md) and [control reference](INTERFACE.md). [All documentation](README.md)
+
 Open `http://127.0.0.1:4347/designs/` after running `npm run dev --prefix site -- --host 127.0.0.1 --port 4347` from this checkout.
 
 | Design | Palette | Navigation / composition | Taste-vault references |

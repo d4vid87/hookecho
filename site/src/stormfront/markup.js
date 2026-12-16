@@ -1,4 +1,5 @@
 import { icon as i } from './icons.js'
+import { radarUrl } from '../data/radar-link.mjs'
 import { temperature, percent } from '../scripts/weather-data.js'
 
 export const esc = (s) =>
@@ -103,9 +104,6 @@ export const products = [
   ],
 ]
 
-export function radarUrl(place, embed = false) {
-  return `https://app.hookecho.io/${embed ? '?embed' : ''}#goto=${place.site},${place.lon},${place.lat},8`
-}
 export function radarBody({ place, live, product = 0, expanded = false }) {
   const [file, title] = products[product]
   return `<div class="rhead">

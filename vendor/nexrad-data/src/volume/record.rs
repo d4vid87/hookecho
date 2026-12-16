@@ -30,6 +30,14 @@ impl<'a> Record<'a> {
         Record(RecordData::Owned(data))
     }
 
+    /// Transfer an inflated record to another worker without cloning its buffer.
+    pub fn into_bytes(self) -> Vec<u8> {
+        match self.0 {
+            RecordData::Borrowed(bytes) => bytes.to_vec(),
+            RecordData::Owned(bytes) => bytes,
+        }
+    }
+
     /// Creates a new LDM record with the provided data slice.
     pub fn from_slice(data: &'a [u8]) -> Self {
         Record(RecordData::Borrowed(data))

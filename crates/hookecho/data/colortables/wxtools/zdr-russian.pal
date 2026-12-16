@@ -1,0 +1,26 @@
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: ZDR
+Units: dB
+Scale: 1
+Offset: 0
+Step: 5
+RF: 64 64 64
+
+Color: -5 31 38 145
+Color: -4 14 83 125
+Color: -3 28 189 254
+Color: -2.5 46 219 254
+Color: -2 113 254 249
+Color: -1 113 254 135
+Color: -0.5 123 182 68
+Color: 0 0 132 0
+Color: 0.5 252 224 0
+Color: 1 219 189 76
+Color: 1.5 209 151 1
+Color: 2 252 168 165
+Color: 2.5 229 88 78
+Color: 3 246 21 0
+Color: 3.5 185 9 9
+Color: 4 188 148 172
+Color: 5 125 88 105
+Color: 5.01 142 51 142

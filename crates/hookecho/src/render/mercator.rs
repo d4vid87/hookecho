@@ -188,7 +188,12 @@ impl Camera {
     /// legal range left and the world is simply centered.
     fn settle(&mut self, viewport_px: (f32, f32)) {
         if let Some(((west, north), (east, south))) = self.regional_bounds() {
-            let ((left, top), (right, bottom)) = self.visible_bounds(viewport_px);
+            // Use the same center limits as a north-up map. The tilted footprint
+            // stretches toward the horizon and can exceed the entire region on a
+            // phone. Fitting it would move the selected location with every turn.
+            let mut footprint = *self;
+            if self.pitch_deg > 0.0 { footprint.reset_orientation(); }
+            let ((left, top), (right, bottom)) = footprint.visible_bounds(viewport_px);
             let fit_center = |center: f64, visible_min: f64, visible_max: f64, min: f64, max: f64| {
                 let low = min + (center - visible_min);
                 let high = max - (visible_max - center);
@@ -280,13 +285,30 @@ impl Camera {
             }
             return;
         }
-        let before = self.screen_to_world(cursor_px, viewport_px);
+        self.planar_gesture(delta, 0.0, cursor_px, cursor_px, viewport_px);
+    }
+
+    /// Apply a pinch, twist and translation about a single ground point. In a
+    /// perspective view the pixel scale differs at the old and new centroids.
+    pub(crate) fn planar_gesture(
+        &mut self,
+        zoom_delta: f64,
+        bearing_delta: f64,
+        from: (f32, f32),
+        to: (f32, f32),
+        viewport_px: (f32, f32),
+    ) {
+        debug_assert!(!self.globe);
+        let before = self.screen_to_world(from, viewport_px);
         if !before.0.is_finite() || !before.1.is_finite() { return; }
         // 20 rather than the tile providers' 18: `tile_cover` clamps the tile z on its own, so the
         // last two levels overzoom the resident tiles instead of turning a spread-pinch into a
         // silent no-op — which is what it felt like at the old ceiling.
-        self.zoom = (self.zoom + delta).clamp(self.min_zoom(viewport_px), MAX_ZOOM);
-        let after = self.screen_to_world(cursor_px, viewport_px);
+        self.zoom = (self.zoom + zoom_delta).clamp(self.min_zoom(viewport_px), MAX_ZOOM);
+        if bearing_delta != 0.0 {
+            self.set_orientation(self.pitch_deg, self.bearing_deg + bearing_delta);
+        }
+        let after = self.screen_to_world(to, viewport_px);
         self.center.0 += before.0 - after.0;
         self.center.1 += before.1 - after.1;
         // The same settling a pan gets. Zooming used to clamp latitude and leave longitude alone,
@@ -476,6 +498,21 @@ mod tests {
                 assert!(super::in_north_america(lon, lat), "{lon}, {lat}");
             }
         }
+    }
+
+    #[test]
+    fn pitched_pinch_turns_and_translates_about_the_same_ground_point() {
+        let vp = (393.0, 852.0);
+        let from = (290.0, 177.0);
+        let to = (240.0, 217.0);
+        let mut camera = Camera::at_lonlat(-96.0, 33.0, 9.0);
+        camera.restrict_north_america(vp);
+        camera.set_orientation(60.0, 350.0);
+        let ground = camera.pick_world(from, vp).unwrap();
+        camera.planar_gesture(0.75, 25.0, from, to, vp);
+        assert_eq!((camera.zoom, camera.pitch_deg, camera.bearing_deg), (9.75, 60.0, 15.0));
+        let at = camera.world_to_screen(ground, vp);
+        assert!((at.0 - to.0).abs() < 0.001 && (at.1 - to.1).abs() < 0.001);
     }
 
     #[test]

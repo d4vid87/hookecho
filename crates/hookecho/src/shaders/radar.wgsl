@@ -20,6 +20,7 @@ struct Camera {
     center_low: vec2<f32>,
     globe: vec4<f32>,
     planar: vec4<f32>,
+    radar_height: f32,
 };
 
 // Radar + gate geometry. `az_bins`/`gate_count` are texture dims.
@@ -266,6 +267,8 @@ fn radar_color(in: VsOut) -> vec4<f32> {
     // hard color edges. The nearest path rounds at the end and stays bit-identical.
     var rawf: f32;
     let center_raw = textureLoad(sweep_tex, vec2<i32>(i32(gate_f), i32(az_bin) % nbins), 0).r;
+    // Keep the holes in the actual sweep, even when smoothing valid neighbors.
+    if (in.surface != 0u && center_raw < 2u) { discard; }
     if (radar.smoothing > 1.5 && center_raw == 1u) {
         // Range folding is a category, never a numeric input to interpolation.
         rawf = 1.0;
@@ -356,10 +359,9 @@ fn radar_color(in: VsOut) -> vec4<f32> {
     return color;
 }
 
-// Independent bounded polar surface. Height encodes reflectivity intensity only;
-// 0.001 world units is a visual exaggeration, not an atmospheric height estimate.
-// Gate centres join as triangles; missing/filtered vertices cut holes rather than
-// creating peaks from the reserved no-data/range-fold codes.
+// The bounded mesh supplies intensity relief. Its samples may be several gates
+// apart. Bring missing/filtered vertices to ground level and keep their triangles
+// so radar_color can find isolated returns between them at full sweep resolution.
 @vertex
 fn vs_surface(@builtin(vertex_index) vertex: u32) -> VsOut {
     let cols = min(u32(radar.gate_count) - 1u, 256u);
@@ -372,9 +374,14 @@ fn vs_surface(@builtin(vertex_index) vertex: u32) -> VsOut {
     let radial = u32(round(f32(grid.y) * radar.az_bins / f32(rows))) % u32(radar.az_bins);
     let raw = display_gate(i32(gate), i32(radial), i32(radar.az_bins));
     let normalized = clamp((raw - 2.0) / (code_max() - 2.0), 0.0, 1.0);
-    let height = normalized * normalized * 0.001;
+    let last = f32(textureDimensions(lut_tex).x - 1u);
+    let index = i32(round(2.0 + normalized * (last - 2.0)));
+    let alpha = textureLoad(lut_tex, vec2<i32>(index, 0), 0).a;
+    let height = select(0.0, normalized * normalized * camera.radar_height, raw >= 2.0 && alpha > 0.0);
     let azimuth = (f32(radial) + 0.5) / radar.az_bins * 2.0 * PI;
-    let distance = (radar.first_gate_km + (f32(gate) + 0.5) * radar.gate_interval_km) / R_EARTH_KM;
+    // Cover the first and last half-gates. The fragment trims the range exactly.
+    let radius = select(f32(gate) + 0.5, radar.gate_count, grid.x == cols);
+    let distance = (radar.first_gate_km + select(radius, 0.0, grid.x == 0u) * radar.gate_interval_km) / R_EARTH_KM;
     let lat0 = radians(radar.radar_lat);
     let sl0 = precise_sin(lat0);
     let cl0 = cos(lat0);
@@ -392,10 +399,7 @@ fn vs_surface(@builtin(vertex_index) vertex: u32) -> VsOut {
     out.world = delta;
     out.ndc = vec2<f32>(0.0);
     out.surface = 1u;
-    let last = f32(textureDimensions(lut_tex).x - 1u);
-    let index = i32(round(2.0 + normalized * (last - 2.0)));
-    let alpha = textureLoad(lut_tex, vec2<i32>(index, 0), 0).a;
-    out.visible = select(0.0, 1.0, raw >= 2.0 && alpha > 0.0);
+    out.visible = 1.0;
     if (camera.globe.z != 0.0) {
         let projected = project_delta(delta);
         // Radial displacement away from the sphere; backside remains hidden.

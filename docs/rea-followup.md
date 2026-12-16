@@ -1,5 +1,7 @@
 # REA follow-up implementation
 
+> **Historical engineering record** · For the current viewer, see the [user guide](GUIDE.md) and [control reference](INTERFACE.md). [All documentation](README.md)
+
 These are independent HookEcho changes informed by the earlier architectural comparison. No reference app implementation, private service adapter or credentials are included.
 
 This records the first follow-up stage and its measured revisions. Later work adds GPU timing, broader memory accounting and adaptive globe tessellation; see [the performance audit](rea-performance-audit.md) and [the subsequent verification report](rea-next-improvements.md) for current behavior.

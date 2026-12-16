@@ -81,7 +81,7 @@ descriptor!(
 descriptor!(
     DIFF_WIND,
     "derived.model-difference.wind-10m",
-    "10 m wind difference",
+    "10 m east–west wind difference",
     "m s-1"
 );
 descriptor!(
@@ -287,6 +287,46 @@ pub fn verify_forecast(
     forecast: &FieldFrame,
     analysis: &FieldFrame,
 ) -> anyhow::Result<VerificationMetrics> {
+    check_grid_pair(forecast, analysis)?;
+    let errors = diff(forecast.field(), analysis.field())
+        .ok_or_else(|| anyhow::anyhow!("forecast and reference domains do not overlap"))?;
+    metrics(errors.values)
+}
+
+/// Only instantaneous fields with explicit variable and level identities are eligible.
+/// Swaths, probabilities and accumulations would also need a matching interval and event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InstantField {
+    Temperature2m,
+    Dewpoint2m,
+    EastwardWind10m,
+    CompositeReflectivity,
+    MeanSeaLevelPressure,
+}
+
+fn instant_field(frame: &FieldFrame) -> Option<InstantField> {
+    // GEFS spread shares the product descriptor but is not a forecast of the value.
+    if frame.descriptor.value_kind != ValueKind::Scalar
+        || frame.stamp.source_identity.contains("/gespr.")
+    {
+        return None;
+    }
+    use InstantField::*;
+    Some(match (frame.descriptor.id.0, frame.descriptor.units) {
+        ("model.global.temperature-2m" | "model.hrrr.temperature-2m"
+            | "analysis.rtma.temperature-2m" | "analysis.urma.temperature-2m", "K") => Temperature2m,
+        ("model.global.dewpoint-2m" | "analysis.rtma.dewpoint-2m"
+            | "analysis.urma.dewpoint-2m", "K") => Dewpoint2m,
+        ("model.global.wind-10m" | "analysis.rtma.wind-u-10m"
+            | "analysis.urma.wind-u-10m", "m s-1") => EastwardWind10m,
+        ("model.hrrr.composite-reflectivity" | "mrms.composite-reflectivity", "dBZ") =>
+            CompositeReflectivity,
+        ("model.global.mslp", "Pa") => MeanSeaLevelPressure,
+        _ => return None,
+    })
+}
+
+fn check_grid_pair(forecast: &FieldFrame, analysis: &FieldFrame) -> anyhow::Result<()> {
     anyhow::ensure!(
         forecast.stamp.class == DataClass::Forecast,
         "first field is not a forecast"
@@ -303,9 +343,37 @@ pub fn verify_forecast(
         forecast.descriptor.units == analysis.descriptor.units,
         "forecast and reference units differ"
     );
-    let errors = diff(forecast.field(), analysis.field())
-        .ok_or_else(|| anyhow::anyhow!("forecast and reference domains do not overlap"))?;
-    metrics(errors.values)
+    anyhow::ensure!(
+        instant_field(forecast).is_some_and(|field| Some(field) == instant_field(analysis)),
+        "no verified match for this variable, level and interval"
+    );
+    Ok(())
+}
+
+fn station_field(field: &FieldFrame) -> Option<InstantField> {
+    use InstantField::*;
+    instant_field(field).filter(|kind| matches!(kind, Temperature2m | Dewpoint2m | EastwardWind10m))
+}
+
+/// Prefer a matched grid. Never silently substitute stations when a mismatched
+/// reference is on screen.
+pub fn verification_pair<'a>(
+    frames: &[&'a FieldFrame],
+) -> anyhow::Result<(&'a FieldFrame, Option<&'a FieldFrame>)> {
+    let forecasts = frames.iter().copied().filter(|f| f.stamp.class == DataClass::Forecast);
+    let references = frames.iter().copied().filter(|f|
+        matches!(f.stamp.class, DataClass::Analysis | DataClass::Observed));
+    if forecasts.clone().next().is_some() && references.clone().next().is_some() {
+        for forecast in forecasts {
+            if let Some(reference) = references.clone().find(|r| check_grid_pair(forecast, r).is_ok()) {
+                return Ok((forecast, Some(reference)));
+            }
+        }
+        anyhow::bail!("show a forecast and matching reference with the same variable, level and valid time");
+    }
+    forecasts.chain(references).find(|f| station_field(f).is_some())
+        .map(|f| (f, None))
+        .ok_or_else(|| anyhow::anyhow!("show compatible grids or a surface temperature, dewpoint or eastward wind field"))
 }
 
 /// Score a surface forecast or analysis against temporally matched METAR stations in native units.
@@ -318,37 +386,19 @@ pub fn verify_stations(
         matches!(field.stamp.class, DataClass::Forecast | DataClass::Analysis),
         "field is not a forecast or analysis"
     );
-    let id = field.descriptor.id.0;
-    anyhow::ensure!(
-        matches!(
-            id,
-            "model.global.temperature-2m"
-                | "model.global.dewpoint-2m"
-                | "model.global.mslp"
-                | "model.global.wind-10m"
-                | "analysis.rtma.temperature-2m"
-                | "analysis.rtma.dewpoint-2m"
-                | "analysis.rtma.surface-pressure"
-                | "analysis.rtma.wind-u-10m"
-                | "analysis.urma.temperature-2m"
-                | "analysis.urma.dewpoint-2m"
-                | "analysis.urma.surface-pressure"
-                | "analysis.urma.wind-u-10m"
-        ),
-        "field has no METAR verification mapping"
-    );
+    let quantity = station_field(field)
+        .ok_or_else(|| anyhow::anyhow!("field has no METAR verification mapping"))?;
     anyhow::ensure!(tolerance > chrono::Duration::zero(), "invalid time tolerance");
     metrics(observations.iter().filter_map(|ob| {
         let observed_at = chrono::DateTime::from_timestamp(ob.obs_time?, 0)?;
         if (observed_at - field.stamp.valid_time).abs() > tolerance {
             return None;
         }
-        let observed = match id {
-            "model.global.temperature-2m" | "analysis.rtma.temperature-2m" | "analysis.urma.temperature-2m" => ob.temp_c? + 273.15,
-            "model.global.dewpoint-2m" | "analysis.rtma.dewpoint-2m" | "analysis.urma.dewpoint-2m" => ob.dewp_c? + 273.15,
-            "model.global.mslp" | "analysis.rtma.surface-pressure" | "analysis.urma.surface-pressure" => ob.altim_mb? * 100.0,
-            "model.global.wind-10m" | "analysis.rtma.wind-u-10m" | "analysis.urma.wind-u-10m" => {
-                -ob.wspd_kt / 1.943_844 * ob.wdir_deg?.to_radians().sin()
+        let observed = match quantity {
+            InstantField::Temperature2m => ob.temp_c? + 273.15,
+            InstantField::Dewpoint2m => ob.dewp_c? + 273.15,
+            InstantField::EastwardWind10m => {
+                -ob.wspd_kt? / 1.943_844 * ob.wdir_deg?.to_radians().sin()
             }
             _ => return None,
         };
@@ -952,6 +1002,27 @@ mod tests {
             &make(5.0, DataClass::Analysis)
         )
         .is_err());
+        let mut forecast = make(300., DataClass::Forecast);
+        let mut reference = make(299., DataClass::Analysis);
+        assert!(station_field(&forecast).is_none(), "altimeter is not MSLP");
+        reference.descriptor = &wxdata::rtma::PRESSURE_DESCRIPTOR;
+        assert!(station_field(&reference).is_none());
+        assert!(verify_forecast(&forecast, &reference).is_err());
+        forecast.descriptor = &wxdata::global::TEMP_2M_DESCRIPTOR;
+        reference.descriptor = &wxdata::rtma::DEWPOINT_DESCRIPTOR;
+        assert!(verification_pair(&[&forecast, &reference]).is_err());
+        let mut correct = reference.clone();
+        correct.descriptor = &wxdata::rtma::TEMP_DESCRIPTOR;
+        let frames = [&forecast, &reference, &correct];
+        let (_, chosen) = verification_pair(&frames).unwrap();
+        assert_eq!(chosen.unwrap().descriptor.id, correct.descriptor.id);
+        correct.stamp.valid_time += chrono::Duration::minutes(1);
+        assert!(verify_forecast(&forecast, &correct).is_err());
+        forecast.descriptor = &wxdata::hrrr::REFLECTIVITY_DESCRIPTOR;
+        reference.descriptor = &wxdata::mrms::CREF_1H_MAX_DESCRIPTOR;
+        assert!(verify_forecast(&forecast, &reference).is_err());
+        reference.descriptor = &wxdata::mrms::REFLECTIVITY_DESCRIPTOR;
+        assert!(verify_forecast(&forecast, &reference).is_ok());
     }
 
     #[test]
@@ -979,9 +1050,9 @@ mod tests {
             temp_c: Some(25.85),
             dewp_c: None,
             wdir_deg: None,
-            wspd_kt: 0.0,
+            variable_wind: false, wspd_kt: Some(0.0),
             wgst_kt: None,
-            altim_mb: None,
+            altim_mb: None, slp_mb: None,
             elev_m: None,
             obs_time: Some((valid + chrono::Duration::minutes(minutes)).timestamp()),
             flt_cat: String::new(),
@@ -1124,8 +1195,8 @@ mod tests {
         );
         let observation = wxdata::metar::SurfaceOb {
             icao: "KTEST".into(), name: "Test".into(), lat: 39.5, lon: -99.5,
-            temp_c: Some(30.0), dewp_c: Some(20.0), wdir_deg: None, wspd_kt: 0.0,
-            wgst_kt: None, altim_mb: None, elev_m: None, obs_time: Some(valid.timestamp()),
+            temp_c: Some(30.0), dewp_c: Some(20.0), wdir_deg: None, variable_wind: false, wspd_kt: Some(0.0),
+            wgst_kt: None, altim_mb: None, slp_mb: None, elev_m: None, obs_time: Some(valid.timestamp()),
             flt_cat: String::new(), wvht_ft: None, dpd_s: None, raw: String::new(),
         };
         let metar_station = wxdata::stations::from_metars(std::slice::from_ref(&observation));
@@ -1218,9 +1289,9 @@ mod tests {
             temp_c: Some(30.0),
             dewp_c: Some(20.0),
             wdir_deg: None,
-            wspd_kt: 0.0,
+            variable_wind: false, wspd_kt: Some(0.0),
             wgst_kt: None,
-            altim_mb: None,
+            altim_mb: None, slp_mb: None,
             elev_m: None,
             obs_time: Some(valid.timestamp()),
             flt_cat: String::new(),
@@ -1239,8 +1310,8 @@ mod tests {
         assert_eq!(point.station, "KTEST");
         let mut partial = wxdata::stations::from_metars(&[wxdata::metar::SurfaceOb {
             icao: "PARTIAL".into(), name: "Partial".into(), lat: 39.5, lon: -99.5,
-            temp_c: Some(31.0), dewp_c: None, wdir_deg: None, wspd_kt: 0.0,
-            wgst_kt: None, altim_mb: None, elev_m: None, obs_time: Some(valid.timestamp()),
+            temp_c: Some(31.0), dewp_c: None, wdir_deg: None, variable_wind: false, wspd_kt: Some(0.0),
+            wgst_kt: None, altim_mb: None, slp_mb: None, elev_m: None, obs_time: Some(valid.timestamp()),
             flt_cat: String::new(), wvht_ft: None, dpd_s: None, raw: String::new(),
         }]);
         let mut complete = partial[0].clone();

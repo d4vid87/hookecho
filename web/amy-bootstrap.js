@@ -203,7 +203,6 @@ export function prepareAmy() {
         "/voice/runtime/ort.wasm.min.js?module=1",
         "/voice/runtime/ort-wasm.wasm",
         "/voice/runtime/ort-wasm-simd.wasm",
-        "/voice/runtime/ort-wasm-simd-threaded.wasm",
         "/voice/runtime/piper_phonemize.data",
         "/voice/runtime/piper_phonemize.wasm",
         `/voice/${VERSION}/${MODEL}.json`,

@@ -1,6 +1,6 @@
 //! The list opens on current warnings. Search and history never change map filters.
 use super::*;
-use egui::{Align2, Button, FontId, Stroke, vec2};
+use egui::{vec2, Align2, Button, FontId, Stroke};
 use std::time::Duration;
 
 pub(crate) struct DirectoryContext {
@@ -15,6 +15,130 @@ pub(crate) struct DirectoryContext {
 struct Filters {
     kind: Option<FeatureKind>,
     search: Option<String>,
+    scope: Scope,
+    hazard: Option<usize>,
+    page: usize,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Scope {
+    #[default]
+    Local,
+    Map,
+    Places,
+    Feed,
+    State([u8; 2]),
+}
+
+impl Scope {
+    fn includes(self, row: &AlertListEntry) -> bool {
+        match self {
+            Self::Local => row.on_map || row.place.is_some(),
+            Self::Map => row.on_map,
+            Self::Places => row.place.is_some(),
+            Self::Feed => true,
+            Self::State(code) => row.states.contains(&code),
+        }
+    }
+
+    fn title(self) -> String {
+        match self {
+            Self::Local => "Map + places".into(),
+            Self::Map => "On map".into(),
+            Self::Places => "Saved places".into(),
+            Self::Feed => "All loaded".into(),
+            Self::State(code) => format!("{} · counties", String::from_utf8_lossy(&code)),
+        }
+    }
+}
+
+// Only published UGC county membership can assign a state reliably.
+pub(super) fn states(codes: &[String]) -> Vec<[u8; 2]> {
+    let mut result = Vec::new();
+    for code in codes {
+        if let [a, b, b'C', x, y, z] = *code.as_bytes() {
+            let state = [a, b];
+            if state.iter().all(u8::is_ascii_uppercase)
+                && [x, y, z].iter().all(u8::is_ascii_digit)
+                && !result.contains(&state)
+            {
+                result.push(state);
+            }
+        }
+    }
+    result
+}
+
+const HAZARDS: [(&str, [u8; 4]); 3] = [
+    ("Tornado", [255, 42, 51, 255]),
+    ("Severe", [255, 182, 0, 255]),
+    ("Flash flood", [0, 200, 142, 255]),
+];
+
+fn hazard(row: &AlertListEntry) -> Option<usize> {
+    if row.kind != FeatureKind::Warning {
+        return None;
+    }
+    match row.event.as_str() {
+        "Tornado Warning" | "Tornado Emergency" => Some(0),
+        "Severe Thunderstorm Warning" => Some(1),
+        "Flash Flood Warning" | "Flash Flood Emergency" => Some(2),
+        _ => None,
+    }
+}
+
+fn hazard_tabs(ui: &mut Ui, counts: [usize; 3], filters: &mut Filters, size: f32) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.;
+        ui.spacing_mut().button_padding.x = 1.;
+        let width = ((ui.available_width() - 8.) / 3.).floor();
+        for (i, (name, color)) in HAZARDS.into_iter().enumerate() {
+            let n = counts[i];
+            let selected = filters.hazard == Some(i);
+            let ink = if n > 0 || selected {
+                category_color(ui, color)
+            } else {
+                ui.visuals().text_color()
+            };
+            let button = Button::new(
+                RichText::new(format!("{n}  {name}"))
+                    .size(if width < 105. { 12. } else { 13. })
+                    .strong()
+                    .color(ink),
+            )
+            .fill(tone(
+                ui,
+                ink,
+                if selected {
+                    0.2
+                } else if n > 0 {
+                    0.09
+                } else {
+                    0.032
+                },
+            ))
+            .stroke(Stroke::new(
+                1.,
+                if selected { ink } else { tone(ui, ink, 0.18) },
+            ))
+            .corner_radius(8);
+            let response = ui
+                .add_sized([width, size], button)
+                .named_toggle(&format!("{name} warnings"), selected);
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(
+                    egui::WidgetType::Button,
+                    response.enabled(),
+                    selected,
+                    format!("{name} warnings, {n}"),
+                )
+            });
+            if response.clicked() {
+                filters.hazard = (!selected).then_some(i);
+                filters.kind = filters.hazard.map(|_| FeatureKind::Warning);
+            }
+        }
+    });
 }
 
 const KINDS: [(Option<FeatureKind>, &str); 4] = [
@@ -41,6 +165,7 @@ impl AlertListEntry {
         kind.is_none_or(|k| k == category(self.kind))
             && (query.is_empty()
                 || self.event.to_lowercase().contains(query)
+                || self.subject.as_ref().is_some_and(|text| text.to_lowercase().contains(query))
                 || self.area.to_lowercase().contains(query)
                 || self.place.as_ref().is_some_and(|(name, home)| {
                     name.to_lowercase().contains(query) || *home && "home".contains(query)
@@ -74,7 +199,7 @@ impl AlertListEntry {
     }
 }
 
-fn accent(ui: &Ui) -> Color32 {
+pub(super) fn accent(ui: &Ui) -> Color32 {
     if ui.visuals().dark_mode {
         crate::theme::glacier::ACCENT
     } else {
@@ -82,14 +207,14 @@ fn accent(ui: &Ui) -> Color32 {
     }
 }
 
-fn tone(ui: &Ui, color: Color32, amount: f32) -> Color32 {
+pub(super) fn tone(ui: &Ui, color: Color32, amount: f32) -> Color32 {
     ui.visuals()
         .panel_fill
         .to_opaque()
         .lerp_to_gamma(color, amount)
 }
 
-fn icon_button(ui: &mut Ui, icon: &str, name: &str, active: bool, size: f32) -> bool {
+pub(super) fn icon_button(ui: &mut Ui, icon: &str, name: &str, active: bool, size: f32) -> bool {
     let ink = if active {
         accent(ui)
     } else {
@@ -105,12 +230,12 @@ fn icon_button(ui: &mut Ui, icon: &str, name: &str, active: bool, size: f32) -> 
     ui.add_sized([size, size], button).named(name).clicked()
 }
 
-fn tabs(ui: &mut Ui, counts: [usize; 4], filter: &mut Option<FeatureKind>) {
+fn tabs(ui: &mut Ui, counts: [usize; 4], filters: &mut Filters) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.;
         let w = ((ui.available_width() - 12.) / 4.).floor();
         for ((kind, label), count) in KINDS.into_iter().zip(counts) {
-            let selected = *filter == kind;
+            let selected = filters.kind == kind;
             let (rect, response) = ui.allocate_exact_size(vec2(w, 58.), egui::Sense::click());
             let response = response
                 .named_toggle(label, selected)
@@ -174,7 +299,8 @@ fn tabs(ui: &mut Ui, counts: [usize; 4], filter: &mut Option<FeatureKind>) {
                 ui.visuals().strong_text_color(),
             );
             if response.clicked() {
-                *filter = kind;
+                filters.kind = kind;
+                filters.hazard = None;
             }
         }
     });
@@ -202,8 +328,15 @@ pub(crate) fn directory(
         let previous = filters.clone();
         let now = Utc::now();
         let mut counts = [0; 4];
+        let mut severe = [0; 3];
         let mut expiry = None;
         for row in entries.iter().filter(|r| r.current(context.archive, now)) {
+            if !filters.scope.includes(row) {
+                continue;
+            }
+            if let Some(i) = hazard(row) {
+                severe[i] += 1;
+            }
             counts[0] += 1;
             if let Some(i) = KINDS
                 .iter()
@@ -232,7 +365,13 @@ pub(crate) fn directory(
                     vec2(ui.available_width(), size),
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {
-                        let title = if activity.is_some() {
+                        let title = if ui.available_width() < 318. && activity.is_none() {
+                            if context.archive {
+                                "Archive"
+                            } else {
+                                "Alerts"
+                            }
+                        } else if activity.is_some() {
                             "Warning history"
                         } else if context.archive {
                             "Archived alerts"
@@ -247,6 +386,17 @@ pub(crate) fn directory(
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if icon_button(ui, ph::X, "Close alert panel", false, size) {
                                 action = MarginAction::Close;
+                            }
+                            if activity.is_none()
+                                && icon_button(
+                                    ui,
+                                    ph::CLOCK_COUNTER_CLOCKWISE,
+                                    "One-hour warning activity",
+                                    false,
+                                    size,
+                                )
+                            {
+                                action = MarginAction::WarningActivity;
                             }
                             if activity.is_none()
                                 && (counts[0] != 0 || filters.search.is_some())
@@ -273,6 +423,8 @@ pub(crate) fn directory(
                 }
                 let status = if context.archive {
                     "Archive scan".into()
+                } else if context.updated.is_none() {
+                    "Checking…".into()
                 } else {
                     let minutes = context.updated.unwrap_or_default().as_secs() / 60;
                     if minutes == 0 {
@@ -281,27 +433,49 @@ pub(crate) fn directory(
                         format!("Updated {minutes}m ago")
                     }
                 };
-                let scope = match context.saved {
-                    0 => "Map view".into(),
-                    1 => "Map + 1 place".into(),
-                    n => format!("Map + {n} places"),
-                };
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new(format!("{}  {scope}", ph::MAP_TRIFOLD))
-                            .size(13.)
-                            .color(accent(ui)),
-                    );
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().interact_size.y = size;
+                    let combo = egui::ComboBox::from_id_salt("alert-scope")
+                        .selected_text(format!("{}  {}", ph::MAP_TRIFOLD, filters.scope.title()))
+                        .width(148.)
+                        .show_ui(ui, |ui| {
+                            for choice in [Scope::Local, Scope::Map, Scope::Places, Scope::Feed] {
+                                ui.selectable_value(&mut filters.scope, choice, choice.title())
+                                    .named(&choice.title());
+                            }
+                            let states: std::collections::BTreeSet<_> = entries
+                                .iter()
+                                .filter(|r| r.current(context.archive, now))
+                                .flat_map(|row| row.states.iter().copied())
+                                .collect();
+                            if !states.is_empty() {
+                                ui.separator();
+                                ui.weak("NWS county codes");
+                                for code in states {
+                                    let choice = Scope::State(code);
+                                    ui.selectable_value(&mut filters.scope, choice, choice.title())
+                                        .named(&choice.title());
+                                }
+                            }
+                        });
+                    combo.response.named("Alert area");
                     if context.notice.is_none() {
-                        ui.label(RichText::new(format!(" ·  {status}")).size(13.));
+                        ui.label(RichText::new(status).size(12.).color(accent(ui)));
                     }
                 });
-                ui.add_space(13.);
-                tabs(ui, counts, &mut filters.kind);
+                ui.add_space(7.);
+                tabs(ui, counts, &mut filters);
+                if matches!(filters.kind, None | Some(FeatureKind::Warning))
+                    && filters.search.is_none()
+                {
+                    ui.add_space(5.);
+                    hazard_tabs(ui, severe, &mut filters, size);
+                }
                 if let Some(query) = &mut filters.search {
+                    filters.hazard = None;
                     ui.add_space(9.);
                     let edit = egui::TextEdit::singleline(query)
-                        .hint_text("Search event, area or place")
+                        .hint_text("Search event, topic, area or place")
                         .font(FontId::proportional(15.))
                         .desired_width(f32::INFINITY)
                         .frame(
@@ -319,7 +493,7 @@ pub(crate) fn directory(
                         egui::WidgetInfo::labeled(
                             egui::WidgetType::TextEdit,
                             response.enabled(),
-                            "Search event, area or place",
+                            "Search event, topic, area or place",
                         )
                     });
                     crate::ui::a11y::record_target(&response, "Filter alerts");
@@ -349,7 +523,11 @@ pub(crate) fn directory(
                     .unwrap_or_default()
                     .trim()
                     .to_lowercase();
-                let filtered = filters.kind.is_some() || !query.is_empty();
+                let filtered =
+                    filters.kind.is_some() || !query.is_empty() || filters.scope != Scope::Local;
+                if filters != previous {
+                    filters.page = 0;
+                }
                 let mut list = egui::ScrollArea::vertical()
                     .id_salt("directory_results")
                     .auto_shrink([false, true])
@@ -374,20 +552,43 @@ pub(crate) fn directory(
                                 );
                             });
                     }
+                    if matches!(filters.scope, Scope::State(_) | Scope::Feed) {
+                        ui.weak(if filters.scope == Scope::Feed {
+                            "Loaded alerts only · Coverage varies by region."
+                        } else {
+                            "Only alerts with a matching NWS county code."
+                        });
+                    }
                     // Preserve Home, other saved places and escalation order inside each tier.
                     let mut shown = 0;
-                    for warnings in [true, false] {
+                    let limit = (filters.page + 1) * 20;
+                    let mut more = false;
+                    'groups: for warnings in [true, false] {
                         for row in entries.iter().filter(|r| {
                             (r.kind == FeatureKind::Warning) == warnings
+                                && filters.scope.includes(r)
+                                && (filters.hazard.is_none() || filters.hazard == hazard(r))
                                 && r.current(context.archive, now)
                                 && r.matches(filters.kind, &query)
                         }) {
+                            if shown == limit {
+                                more = true;
+                                break 'groups;
+                            }
                             shown += 1;
                             let clicked = card(ui, row, tz, now, context.archive, size);
                             if !matches!(clicked, MarginAction::None) {
                                 action = clicked;
                             }
                         }
+                    }
+                    if more
+                        && ui
+                            .add_sized([ui.available_width(), size], Button::new("Show 20 more"))
+                            .named("More alerts")
+                            .clicked()
+                    {
+                        filters.page += 1;
                     }
                     if shown == 0 {
                         if filtered {
@@ -408,18 +609,6 @@ pub(crate) fn directory(
                         }
                     }
                     ui.add_space(3.);
-                    let history = Button::new((
-                        RichText::new(ph::CLOCK_COUNTER_CLOCKWISE)
-                            .size(19.)
-                            .color(accent(ui)),
-                        RichText::new("Past hour").size(14.),
-                    ))
-                    .right_text(ph::CARET_RIGHT)
-                    .min_size(vec2(ui.available_width(), size.max(43.)))
-                    .corner_radius(9);
-                    if ui.add(history).named("One-hour warning activity").clicked() {
-                        action = MarginAction::WarningActivity;
-                    }
                     if !cfg!(feature = "lightweight-viewer")
                         && ui
                             .add_sized(
@@ -530,6 +719,7 @@ fn card(
     size: f32,
 ) -> MarginAction {
     let (label, icon) = group_label(row.kind);
+    let label = if row.subject.is_some() { row.event.as_str() } else { label };
     let color = category_color(ui, row.color);
     let important = row.kind == FeatureKind::Warning;
     let (until, left) = row.timing(tz, now, archive);
@@ -559,7 +749,7 @@ fn card(
             }
         });
         ui.label(
-            RichText::new(&row.event)
+            RichText::new(row.subject.as_deref().unwrap_or(&row.event))
                 .size(if important { 20. } else { 17. })
                 .strong(),
         );
@@ -588,7 +778,7 @@ fn card(
             ui.visuals().text_color(),
             ui.available_width(),
         );
-        text.wrap.max_rows = 3;
+        text.wrap.max_rows = if row.subject.is_some() { 2 } else { 3 };
         ui.add(egui::Label::new(text).wrap());
         ui.label(RichText::new(format!("{}  {until}", ph::CLOCK)).size(13.));
         if let Some(message) = &row.message {
@@ -628,18 +818,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn statements_are_searchable_by_weather_and_area() {
+        let feature = wxdata::alerts::parse_alerts(r#"{"type":"Feature","properties":{
+            "id":"sps","event":"Special Weather Statement","areaDesc":"Scott; Campbell",
+            "parameters":{"NWSheadline":["Light accumulating snow tonight"]}
+        },"geometry":{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0]]]}}"#).unwrap();
+        let row = crate::ui::alert_panel::rows_in_view(&feature, (-1., -1., 2., 2.)).remove(0);
+        let entry = AlertListEntry::new(row, None, None);
+        for query in ["special weather", "accumulating snow", "scott"] {
+            assert!(entry.matches(None, query));
+        }
+        assert!(!entry.matches(Some(FeatureKind::Warning), "snow"));
+    }
+
+    #[test]
     fn expiry_and_search_respect_archives_and_saved_places() {
         let now = Utc::now();
         let row = AlertListEntry {
             id: "a".into(),
             event: "Flood Watch".into(),
+            subject: None,
             area: "Dallas County".into(),
             expires: Some(now + chrono::Duration::seconds(20)),
             place: Some(("Apartment".into(), true)),
+            on_map: false,
+            states: states(&["TXC001".into(), "TXC002".into(), "NMZ100".into()]),
             message: None,
             color: [0; 4],
             kind: FeatureKind::WatchBox,
         };
+        assert_eq!(row.states, [*b"TX"]);
+        assert!(Scope::Local.includes(&row) && Scope::Places.includes(&row));
+        assert!(Scope::Feed.includes(&row) && Scope::State(*b"TX").includes(&row));
+        assert!(!Scope::Map.includes(&row) && !Scope::State(*b"NM").includes(&row));
+        assert_eq!(hazard(&row), None);
         for query in ["flood", "dallas", "apartment", "home"] {
             assert!(row.matches(Some(FeatureKind::Watch), query));
         }
@@ -651,6 +863,26 @@ mod tests {
         assert!(!row.current(false, expiry));
         assert!(row.current(true, expiry));
         assert!(row.timing(None, expiry, true).1.is_empty());
+        let mut warning = AlertListEntry {
+            kind: FeatureKind::Warning,
+            place: None,
+            ..row
+        };
+        assert!(!Scope::Local.includes(&warning));
+        assert!(Scope::Feed.includes(&warning));
+        for (i, name) in [
+            "Tornado Warning",
+            "Severe Thunderstorm Warning",
+            "Flash Flood Warning",
+        ]
+        .iter()
+        .enumerate()
+        {
+            warning.event = name.to_string();
+            assert_eq!(hazard(&warning), Some(i));
+        }
+        warning.event = "Flood Warning".into();
+        assert_eq!(hazard(&warning), None);
     }
 
     #[test]

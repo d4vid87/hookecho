@@ -15,16 +15,17 @@
   <description>
     <p>
       Open live radar, follow storms, and see whether an official warning covers a saved place
-      or your current location.
+      or your current location. Practice with eight lessons based on the Moore storm.
     </p>
     <p>
       Switch between NEXRAD Level II and Level III, explore the available scan elevations,
       and read warning bulletins beside the map. See national MRMS radar with active warning
-      polygons and surface analysis. Choose SPC Day 1, Day 2, or Day 3.
+      polygons, surface analysis and jet stream winds. Choose SPC Day 1, Day 2, or Day 3.
     </p>
     <p>
       Analysis opens four linked radar products for scan-by-scan comparison. Use estimated hail
-      size, rotation tracks, and radar tools when you need a closer look.
+      size, storm tracks and a vertical radar profile for a closer look. Compare forecasts,
+      satellite imagery and surface observations at a selected location.
     </p>
   </description>
 
@@ -42,8 +43,8 @@
       <caption>Four linked radar products in Analysis</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/d4vid87/hookecho/main/site/public/shots/hookecho-spc-outlook.webp</image>
-      <caption>SPC convective outlook day picker</caption>
+      <image>https://raw.githubusercontent.com/d4vid87/hookecho/main/site/public/shots/hookecho-national.webp</image>
+      <caption>National mosaic, surface analysis and jet stream</caption>
     </screenshot>
     <screenshot>
       <image>https://raw.githubusercontent.com/d4vid87/hookecho/main/site/public/shots/hookecho-warning.webp</image>
@@ -76,6 +77,7 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.13.0" date="2026-12-16" type="stable"/>
     <release version="0.12.0" date="2026-11-11" type="stable"/>
     <release version="0.12.0~beta.2" date="2026-08-30" type="development"/>
     <release version="0.12.0~beta.1" date="2026-08-26" type="development"/>

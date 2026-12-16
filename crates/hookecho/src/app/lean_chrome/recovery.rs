@@ -1,0 +1,227 @@
+//! Keep the last frame visible while the regular station poll retries.
+//! Warning freshness is independent of radar availability.
+use super::*;
+use crate::render::FieldLayer;
+
+fn interruption(waiting: bool, shown: bool, failures: u32, elapsed: Duration) -> bool {
+    waiting && (shown || failures > 0 || elapsed >= Duration::from_secs(25))
+}
+
+fn radar_for_alert(station: &str, center: (f64, f64), alerts: &[GeoFeature]) -> Option<String> {
+    let site = wxdata::sites::site_by_id(station)?;
+    let (lon, lat) = crate::render::mercator::world_to_lonlat(center.0, center.1);
+    let lon = overlay::longitude_near(lon, 0.0);
+    if crate::geo::site_distance_in_range(site, lon, lat).is_some()
+        || !alerts
+            .iter()
+            .any(|f| crate::field_atlas::is_alert_polygon(f.kind) && f.contains(lon, lat))
+    {
+        return None;
+    }
+    crate::geo::nearest_nexrad_site_id(lon, lat)
+}
+
+impl HookEchoApp {
+    pub(super) fn warnings_health_label(&self) -> &'static str {
+        if !self.filters.show_alerts {
+            return "Alerts hidden";
+        }
+        let health = self.request_health(RequestLane::Feed("Weather alerts"));
+        if health.last_update_failed() {
+            "Alert update failed"
+        } else if let Some(age) = health.last_success {
+            if age <= health.freshness_window {
+                "Alerts current"
+            } else {
+                "Alerts delayed"
+            }
+        } else {
+            "Checking alerts"
+        }
+    }
+
+    pub(super) fn interrupted_station(&self) -> bool {
+        let v = &self.views[self.active];
+        if !v.show_radar
+            || v.site.is_none()
+            || self.satellite_only(self.active)
+            || !v.timeline.following
+        {
+            return false;
+        }
+        let switching = v.retained_station.is_some() || v.loaded_site != v.site;
+        let age = v.last_poll.map_or(self.boot_at.elapsed(), |t| t.elapsed());
+        let failures = u32::from(v.fetch_failures);
+        if switching {
+            return failures > 0 || age >= Duration::from_secs(25);
+        }
+        interruption(
+            self.lightweight_waiting_for_fresh_radar(self.active),
+            v.presented_time().is_some(),
+            failures,
+            age,
+        )
+    }
+
+    fn local_alert_radar(&self, ui: &egui::Ui, station: &str) -> Option<String> {
+        const LOCAL_RADAR_ZOOM: f64 = 7.35;
+        let view = &self.views[self.active];
+        if self.analyst_open
+            || !view.show_radar
+            || !view.timeline.following
+            || view.camera.zoom < LOCAL_RADAR_ZOOM
+            || view.fields_on.contains(&FieldLayer::Mrms)
+            || self.satellite_only(self.active)
+            || self.radar_only_active()
+            || self.gesture_live
+            || view.camera_motion.active()
+        {
+            return None;
+        }
+        let overlay = self.pane_overlays[self.active].as_ref()?;
+        if overlay.alerts.is_empty() || overlay.key.frame != DisplayedOverlayFrame::Live {
+            return None;
+        }
+        // Avoid scanning the alert polygons and station registry on each playback frame.
+        let id = ui.id().with("local_alert_radar");
+        ui.data_mut(|data| {
+            let (site, center, revision, next) =
+                data.get_temp_mut_or_default::<(String, (f64, f64), u64, Option<String>)>(id);
+            if site != station || *center != view.camera.center || *revision != overlay.revision {
+                station.clone_into(site);
+                *center = view.camera.center;
+                *revision = overlay.revision;
+                *next = radar_for_alert(station, *center, &overlay.alerts);
+            }
+            next.clone()
+        })
+    }
+
+    pub(super) fn radar_recovery(&mut self, ui: &mut egui::Ui) {
+        let v = &self.views[self.active];
+        let Some(station) = v.site.as_deref() else {
+            return;
+        };
+        let delayed = self.interrupted_station();
+        let local = self.local_alert_radar(ui, station);
+        if let Some(next) = &local {
+            ui.separator();
+            ui.label(
+                egui::RichText::new(format!("Map center outside {station} range"))
+                    .size(12.)
+                    .color(egui::Color32::from_rgb(255, 211, 129)),
+            );
+            if !delayed {
+                self.nearby_radar_button(ui, next);
+                return;
+            }
+        } else if !delayed {
+            return;
+        }
+        let next = local.or_else(|| nearest_alternate_nexrad(station));
+        let note = match v.presented_time() {
+            Some(at) if at <= Utc::now() => {
+                format!("Last image {} min ago", (Utc::now() - at).num_minutes())
+            }
+            Some(_) => "Check device time".into(),
+            None => "No current scan".into(),
+        };
+        let retry = !v.loading
+            || v.last_poll
+                .is_none_or(|t| t.elapsed() > Duration::from_secs(25));
+        let mosaic = !self.analyst_open
+            && !self.radar_only_active()
+            && !v.fields_on.contains(&FieldLayer::Mrms);
+        ui.separator();
+        ui.label(
+            egui::RichText::new(format!("{station} delayed · Retrying"))
+                .strong()
+                .color(egui::Color32::from_rgb(255, 202, 117)),
+        );
+        ui.small(format!("{note} · {}", self.warnings_health_label()));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.;
+            ui.spacing_mut().interact_size.y = 36.;
+            if ui
+                .add_enabled(retry, egui::Button::new("Retry"))
+                .named("Retry radar")
+                .clicked()
+            {
+                self.retry_radar(ui.ctx());
+            }
+            if let Some(next) = next {
+                self.nearby_radar_button(ui, &next);
+            }
+            if mosaic
+                && ui
+                    .button("+ MRMS")
+                    .named("Add MRMS while waiting")
+                    .clicked()
+            {
+                self.apply_palette(PaletteAction::ToggleField(FieldLayer::Mrms), ui.ctx());
+            }
+        });
+    }
+
+    fn nearby_radar_button(&mut self, ui: &mut egui::Ui, next: &str) {
+        let button = egui::Button::new(format!("Try {next}")).min_size(egui::vec2(0., 36.));
+        if ui
+            .add(button)
+            .named_hint(
+                "Use nearby radar",
+                "Switch to a nearby station and keep this map area",
+            )
+            .clicked()
+        {
+            for (i, view) in self.views.iter_mut().enumerate() {
+                if i == self.active || (self.analyst_open && self.link_cameras) {
+                    view.camera_placed = true;
+                    view.recenter_on_ready = false;
+                    view.site = Some(next.to_owned());
+                    view.fetch_failures = 0;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn distant_station_suggests_radar_near_the_warned_point_only() {
+        use crate::render::mercator::lonlat_to_world;
+        let center = lonlat_to_world(-101.26914, 36.27544);
+        let mut alerts = [GeoFeature {
+            rings: vec![vec![[-102., 36.], [-101., 36.], [-101., 37.], [-102., 37.]]],
+            kind: overlay::FeatureKind::Warning,
+            title: "High Wind Warning".into(),
+            detail: String::new(),
+            alert: None,
+            fill: [0; 4],
+            stroke: [0; 4],
+        }];
+        assert_eq!(
+            radar_for_alert("KFWS", center, &alerts).as_deref(),
+            Some("KAMA")
+        );
+        assert_eq!(radar_for_alert("KAMA", center, &alerts), None);
+        assert_eq!(
+            radar_for_alert("KFWS", lonlat_to_world(-102.1, 36.2), &alerts),
+            None
+        );
+        alerts[0].kind = overlay::FeatureKind::Outlook;
+        assert_eq!(radar_for_alert("KFWS", center, &alerts), None);
+    }
+
+    #[test]
+    fn stale_or_failed_live_scans_get_actions_but_startup_and_recovered_scans_do_not() {
+        let late = Duration::from_secs(26);
+        assert!(!interruption(true, false, 0, Duration::from_secs(4)));
+        assert!(interruption(true, false, 1, Duration::ZERO));
+        assert!(interruption(true, false, 0, late));
+        assert!(interruption(true, true, 0, Duration::ZERO));
+        assert!(!interruption(false, true, 2, late));
+    }
+}

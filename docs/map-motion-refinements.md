@@ -1,5 +1,7 @@
 # Map motion refinements
 
+[Documentation](README.md) · [Map controls](GUIDE.md#switch-between-2d-and-3d)
+
 Mouse-wheel input drives a time-based camera target. Line and page units identify discrete input. Pixel input uses a continuous curve based on event magnitude, independent of render cadence. The safety limit applies to each original event. A 120-point wheel event requests about 0.334 zoom levels. Horizontal scrolling retains its pan units. Ctrl/cmd wheel and touch pinch remain direct.
 
 Zoom uses an analytic critically damped spring, reaching about 99% of a single request in 220 ms. Repeated input at the same anchor retains its velocity; reversals discard momentum that would pass the new target. Zoom advances by elapsed time through slow frames rather than stretching the animation; stalls longer than 250 ms finish the requested zoom and cancel pan inertia. Wheel zoom keeps its cursor anchor, including when a second wheel input arrives at a different cursor position before the first ease settles; each unfinished impulse retains its original anchor. Released drags coast with exponential deceleration. Touch pinch remains direct. Reduced motion applies wheel changes immediately and disables coasting. Focus loss, pane resizing, projection changes, externally placed cameras, and a new pointer press cancel pending motion. A fresh wheel event after reactive sleep still starts normally; holding a drag still before release does not throw the map. Diagonal scrolling retains both its pan and zoom components.
@@ -49,6 +51,48 @@ Optional multipass smoothing caches the existing filter's float bits in an R32Ui
 With smoothing and precision enabled, RTX 4080 browser traces remained near the 60 Hz presentation limit: moving-frame p95 was approximately 17.1 ms in both single and four-pane scenes before and after. This does not establish a universal FPS gain. The final browser bundle adds about 8 KB gzip for the worker paths and cache; the explicit main budget is 4,700,000 bytes, with Lite/startup budgets unchanged.
 
 A hosted processed-sweep cache was assessed but is not part of this change: the existing edge Worker caches raw upstream responses, and the snapshot server exposes metadata/images rather than a bounded sweep-data API. It needs a separate decoder/storage deployment and operating limits.
+
+## Replaying the radar performance checks
+
+Build with `scripts/web/build.sh` and serve `web`. Run the same test script against both
+builds on the same machine. Use a different output directory per run.
+
+```sh
+CHROME_BIN=/usr/bin/chromium HOOKECHO_BENCH=1 \
+HOOKECHO_BASE_URL=http://127.0.0.1:4357/ \
+HOOKECHO_PIPELINE_OUTPUT=/tmp/hookecho-sweep \
+node scripts/web/radar-pipeline.mjs
+
+RAYON_NUM_THREADS=4 cargo bench -p wxdata --bench hot_paths -- 'derived|volume3d'
+```
+
+The browser test replays the committed KDMX sweep. Set `HOOKECHO_LEVEL2_FIXTURE` to
+a complete modern Archive II file for a full volume. The test reads the station
+and time from the file and advances the test clock six minutes to allow the scan
+to finish. It leaves production freshness checks intact. Check the input and
+display SHA-256 values before comparing timing medians.
+
+In `report.json`, `downloadToDrawMs` starts at the end of the download and ends
+when the app records the GPU draw. It excludes network time and compositor
+presentation. `decodeJobMs` and `binJobMs` include worker dispatch and return.
+`medianWasmBinMs` isolates the display computation over 15 calls after three
+warmups. The headless browser uses software rendering and empty basemap tiles.
+
+On this development machine, five alternating runs per build gave the following
+median times from download completion to draw. The radar display bytes matched
+between builds in every run.
+
+| Recording | Before | After | Speedup |
+| --- | ---: | ---: | ---: |
+| KFWS20261205_232738_V06, 79 records | 1153.5 ms | 546.3 ms | 2.11× |
+| KDMX20220305_232324_V06, single sweep | 277.8 ms | 185.2 ms | 1.50× |
+
+The browser uses up to half the reported logical cores, capped at six lanes,
+for complete bzip2 records. Extra workers share the compiled module, use separate
+heaps and retire after 15 seconds of inactivity. The regular decoder handles
+partial uploads, legacy files, small jobs, Family Hub, mobile browsers reporting
+a mobile device, and browsers without sufficient reported memory or cores.
+
 ## North American scan playback and wheel zoom
 
 `scripts/web/radar-motion-playback.mjs` replays six distinct KTLX volumes from the

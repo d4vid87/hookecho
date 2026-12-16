@@ -1,5 +1,9 @@
 # HookEcho for Android
 
+[Install the latest APK](https://github.com/d4vid87/hookecho/releases/latest) · [Phone controls](https://hookecho.io/docs/on-your-phone/) · [Warning delivery](https://hookecho.io/docs/alerts-and-notifications/)
+
+The first launch offers the Moore storm tour. Choose **Places** to search for a location and set its watch radius. **Layers** opens tracks, observations, satellite and tropical weather. Use **Forecast** for local guidance. The background notification service and widget are separate from the sound that plays while the live viewer is open.
+
 The Android app is the **same Rust codebase** as the desktop build, compiled to a `cdylib`
 (`libhookecho.so`) and loaded by a `GameActivity` — `android_main` in
 [`crates/hookecho/src/lib.rs`](../crates/hookecho/src/lib.rs) is the entry point. Rust draws the
@@ -17,9 +21,9 @@ creation.
   completed exports offer Save to files or Share ([`dialog.rs`](../crates/hookecho/src/dialog.rs)).
   The tray, gpsd GPS, and MP4 export (ffmpeg) are hidden. Field grids use the
   device's real texture cap.
-- **Default viewer:** Radar, National Overview, and linked four-pane Analysis use
-  the same map controls as the browser and desktop. Use the bottom **Controls**
-  drawer for **Find a location** and **Settings**. Radar source and elevation are
+- **Default viewer:** Tap **Radar**, **National Overview**, or **Analysis** in
+  the bottom row of the toolbar to switch views. Use the **Controls** drawer for
+  **Find a location** and **Settings**. Radar source and elevation are
   under **Radar detail**. Loop settings are under **Playback**. Toggle
   **SPC** and choose **Day 1**, **Day 2**, or **Day 3** beside it.
 - **Optional workbench:** the alternate build retains the phone-specific layout and
@@ -64,7 +68,7 @@ android/build.sh` enables the puffin server (see `crates/hookecho/src/profiling.
 
 Gradle comes from the committed wrapper (`android/gradlew`), so the Gradle version is identical
 locally and in CI. `versionCode`/`versionName` are derived from the workspace `Cargo.toml`
-(0.12.0 → `120001`/`0.12.0`) — bump the crate version, not the Gradle file. A permanent
+(0.13.0 → `130001`/`0.13.0`) — bump the crate version, not the Gradle file. A permanent
 one-code offset ensures the stable 0.12.0 APK upgrades the already published beta's
 `120000` code; subsequent patch releases keep increasing.
 

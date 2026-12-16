@@ -4,20 +4,28 @@ description: Build a four-product workspace, verify the source and scan time, an
 order: 2.5
 ---
 
-Start with a question about one storm. Use **Controls → Analysis** to compare measurements and revisit the same feature through successive scans.
+Start with a question about one storm. Use **Analysis** to compare measurements and revisit the same feature through successive scans.
 
 ## Build the workspace
 
 1. In **Radar**, tap a station marker or choose **Controls → Radar sites** to select a radar near the storm.
-2. Select **Controls → Analysis**. Four panes open with **reflectivity**, **velocity**, **correlation coefficient (CC)**, and **differential reflectivity (ZDR)**. Their map positions and playback are linked.
-3. Use play/pause or the previous and next scan buttons to revisit the same feature. Select a pane, then open **Controls → Products** to show a different radar product.
-4. Use the toolbar’s **Source** and **Tilt** button to select an elevation across the panes. Choose **Controls → Radar** to return to a single map.
+2. Select **Analysis** on the bottom toolbar. Four panes open with **reflectivity**, **velocity**, **correlation coefficient (CC)**, and **differential reflectivity (ZDR)**. Their map positions and playback are linked.
+3. Tap a pane’s title to see product codes and descriptions and choose a measurement. Open **Controls → Products** for additional fields.
+4. Choose an elevation under **Tilt** to apply it across the panes where available. Tap the corner brackets to enlarge one pane or restore the grid. **Radar** returns to the local map.
 
-![Four linked radar products in the HookEcho Analysis workspace](/shots/hookecho-analysis.webp?v=20261209)
+![Four linked radar products in the HookEcho Analysis workspace](/shots/hookecho-analysis.webp?v=20261216)
 
 *Archived KTLX radar from the May 20, 2013 Moore event.*
 
 For local and national map controls, see [Radar and Analysis modes](/docs/radar-and-analyst/).
+
+## Compare readings at one point
+
+Hover over a feature to preview all four readings at the same location. Hold **Alt** while hovering over a radar pane for details from the original scan, including the beam height and sampling time where available.
+
+Tap an empty spot on the map to pin that location. To sample inside a warning, choose **Pin** first, then tap the location. Use **Previous**, **Play**, and **Next** to compare scans. The pin stays at the same coordinates as the storm moves. Tap another empty spot to move the pin or the amber **×** above the maps to clear it.
+
+**Filtered** means a measurement falls outside the display limits. **No data** means the product has no value at that point. **No sample** means a matching reading is unavailable. Leave these out of numerical comparisons.
 
 ## Verify the scan
 
@@ -47,6 +55,8 @@ Compare reflectivity with ZDR and CC. These products describe different properti
 
 Move through the available tilts and keep the feature geographically aligned. Remember that beam height increases with distance from the radar. Differences across tilts can reflect sampling geometry as well as storm structure.
 
+For a sampled vertical profile, switch to **Radar → Rain**, choose a Level II scan and open **3D → Storm profile**. Move the crosshair over the same feature and record the estimated beam height and reflectivity at each tilt. Keep track of gaps and the time between tilts. The 3D peaks outside the profile encode reflectivity strength.
+
 Open **Controls → MRMS** in Analysis for estimated hail size or rotation tracks. Compare those fields with the radar panes and their source times. Read [Reading the radar](/docs/reading-the-radar/) for product definitions and interpretation limits.
 
 ## Add warning and scan context
@@ -56,8 +66,6 @@ Open **Controls → MRMS** in Analysis for estimated hail size or rotation track
 - Record the site, scan time, products, and tilts with your analysis.
 - For a historical case, follow [Replay something that already happened](/docs/getting-started/#replay-something-that-already-happened). Check which products exist for that radar and date.
 
-## Where the roadmap goes next
+## Compare the surrounding environment
 
-The [U.S. Analyst roadmap](https://github.com/d4vid87/hookecho/blob/main/docs/us-analyst-roadmap.md) describes the longer-term workstation direction: explicit data provenance, synchronized analysis, deeper radar products, satellite and model comparisons, and repeatable historical verification.
-
-That document includes future work. Use the [current issue roadmap](/roadmap/) and [changelog](/changelog/) to distinguish planned capabilities from shipped changes; this guide covers the documented workflow available now.
+Open [Forecast tools → Storm environment](/docs/forecast-tools/#compare-the-atmosphere-around-the-storm) to link surface dew point, CAPE, helicity and infrared imagery. Sample the same point and record the valid time of each field. This guidance updates separately from radar playback. Choose **Restore radar panes** when you’re ready to compare radar products again.

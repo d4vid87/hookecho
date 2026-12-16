@@ -57,6 +57,7 @@ pub enum Prepared {
     },
     Asset(Import),
     CameraReplay(crate::camera_replay::Sequence),
+    Ensemble(Box<wxdata::ensemble::Snapshot>),
 }
 
 /// The UI keeps exactly one receiver; the dialog gate stays held through application.
@@ -88,6 +89,7 @@ struct Request {
     kind: ImportKind,
     name: String,
     tag: String,
+    #[serde(with = "wxdata::worker_array")]
     bytes: Vec<u8>,
     gis_config: Option<crate::settings::PlacefileConfig>,
 }
@@ -308,6 +310,8 @@ fn prepare_with_options(
                 gis,
             })
         }
+        ImportKind::Ensemble => wxdata::ensemble::Snapshot::from_bytes(&bytes)
+            .map(|s| Prepared::Ensemble(Box::new(s))).map_err(|error| error.to_string()),
         ImportKind::CameraReplay => crate::camera_replay::Sequence::parse(&bytes)
             .map(Prepared::CameraReplay).map_err(|error| error.to_string()),
         ImportKind::CaseManifest => {

@@ -69,9 +69,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: {persist-credentials: false}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: {node-version: "24"}
       - name: Prepare mobile replay browser
         if: inputs.kind != 'dfw-buffer-account'
@@ -90,7 +90,7 @@ jobs:
       - name: Record failure for the digest
         if: failure()
         run: echo "DFW weather run failed. See Actions run $GITHUB_RUN_ID." > dfw-weather-failure.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: failure()
         with:
           name: promo-failure-x-${{ github.run_id }}-${{ github.run_attempt }}
@@ -100,13 +100,15 @@ jobs:
   education-accounts:
     if: github.event_name == 'workflow_dispatch' && inputs.kind == 'education-accounts'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
         channel: [bluesky, mastodon]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: { node-version: "24" }
       - run: node scripts/announce/post.mjs verify-education-account ${{ matrix.channel }}
 
@@ -126,9 +128,9 @@ jobs:
       STORMDESK_EDITORIAL_ENABLED: ${{ vars.STORMDESK_EDITORIAL_ENABLED }}
       EDUCATION_CHANNELS: ${{ vars.HOOKECHO_EDUCATION_CHANNELS }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: {persist-credentials: false}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: {node-version: "24"}
       - name: Test campaign logic
         run: node --test scripts/announce/*.test.mjs
@@ -150,7 +152,7 @@ jobs:
       - name: Record editorial failure for the digest
         if: failure()
         run: echo "Editorial validation or delivery failed in run $GITHUB_RUN_ID" > editorial-failure.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: failure()
         with:
           name: promo-failure-editorial-${{ github.run_id }}-${{ github.run_attempt }}
@@ -160,11 +162,13 @@ jobs:
   prepare-scheduled:
     if: (github.event.schedule == '0 16 * * 2,4,6' && vars.PROMOTION_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.kind == 'scheduled')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       has_campaign: ${{ steps.prepare.outputs.has_campaign }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: { node-version: "24" }
       - name: Test promotion logic
         run: node --test scripts/announce/promotion.test.mjs
@@ -185,26 +189,32 @@ jobs:
       - name: Render vertical video
         if: steps.prepare.outputs.has_campaign == 'true'
         run: scripts/announce/render-social.sh campaign.json social.mp4
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: steps.prepare.outputs.has_campaign == 'true'
         with:
           name: promotion-package-${{ github.run_id }}
           path: |
             campaign.json
             social.mp4
+          compression-level: 0
+          if-no-files-found: error
           retention-days: 1
 
   publish-scheduled:
     needs: prepare-scheduled
     if: needs.prepare-scheduled.outputs.has_campaign == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         channel: [bluesky, mastodon, youtube, facebook, instagram]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: {node-version: "24"}
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with: { name: "promotion-package-${{ github.run_id }}" }
       - id: post
         continue-on-error: true
@@ -212,14 +222,14 @@ jobs:
       - name: Save success marker
         if: steps.post.outputs.posted == 'true'
         run: echo "${{ steps.post.outputs.marker }}" > promotion-marker.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: steps.post.outputs.posted == 'true'
         with:
           name: ${{ steps.post.outputs.marker }}
           path: promotion-marker.txt
           retention-days: 90
-      - uses: actions/upload-artifact@v4
-        if: steps.post.outcome == 'failure'
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: steps.post.outcome == 'failure' && steps.post.outputs.failure_marker != ''
         with:
           name: ${{ steps.post.outputs.failure_marker }}
           path: promotion-failure.txt
@@ -235,10 +245,14 @@ jobs:
   prepare-weather:
     if: github.event.schedule == '*/30 * * * *' || (github.event_name == 'workflow_dispatch' && inputs.kind == 'weather')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       has_campaign: ${{ steps.prepare.outputs.has_campaign }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: {node-version: "24"}
       - id: prepare
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -247,17 +261,18 @@ jobs:
       - name: Create daily monitor marker
         if: steps.prepare.outputs.monitor_marker != ''
         run: echo "${{ steps.prepare.outputs.monitor_days }} successful monitoring days" > weather-monitor.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: steps.prepare.outputs.monitor_marker != ''
         with:
           name: ${{ steps.prepare.outputs.monitor_marker }}
           path: weather-monitor.txt
           retention-days: 14
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: steps.prepare.outputs.has_campaign == 'true'
         with:
           name: weather-package-${{ github.run_id }}
           path: campaign.json
+          if-no-files-found: error
           retention-days: 1
       - name: Report monitor failure
         if: failure()
@@ -270,13 +285,17 @@ jobs:
     needs: prepare-weather
     if: needs.prepare-weather.outputs.has_campaign == 'true' && vars.LIVE_WEATHER_ENABLED != 'false'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         channel: [bluesky, mastodon, facebook]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: {node-version: "24"}
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with: { name: "weather-package-${{ github.run_id }}" }
       - id: post
         continue-on-error: true
@@ -284,14 +303,14 @@ jobs:
       - name: Save success marker
         if: steps.post.outputs.posted == 'true'
         run: echo "${{ steps.post.outputs.marker }}" > promotion-marker.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: steps.post.outputs.posted == 'true'
         with:
           name: ${{ steps.post.outputs.marker }}
           path: promotion-marker.txt
           retention-days: 90
-      - uses: actions/upload-artifact@v4
-        if: steps.post.outcome == 'failure'
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: steps.post.outcome == 'failure' && steps.post.outputs.failure_marker != ''
         with:
           name: ${{ steps.post.outputs.failure_marker }}
           path: promotion-failure.txt
@@ -307,10 +326,14 @@ jobs:
   prepare-stormdesk-release:
     if: github.event.schedule == '17 * * * *' || (github.event_name == 'workflow_dispatch' && inputs.kind == 'stormdesk-release')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       has_campaign: ${{ steps.prepare.outputs.has_campaign }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: {node-version: "24"}
       - id: prepare
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -321,26 +344,32 @@ jobs:
       - name: Render vertical video
         if: steps.prepare.outputs.has_campaign == 'true'
         run: scripts/announce/render-social.sh campaign.json social.mp4
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: steps.prepare.outputs.has_campaign == 'true'
         with:
           name: stormdesk-release-${{ github.run_id }}
           path: |
             campaign.json
             social.mp4
+          compression-level: 0
+          if-no-files-found: error
           retention-days: 1
 
   publish-stormdesk-release:
     needs: prepare-stormdesk-release
     if: needs.prepare-stormdesk-release.outputs.has_campaign == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         channel: [bluesky, mastodon, discord, youtube, facebook, instagram]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: {node-version: "24"}
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with: { name: "stormdesk-release-${{ github.run_id }}" }
       - id: post
         if: github.event_name == 'workflow_dispatch' || vars.STORMDESK_EDITORIAL_ENABLED != 'true' || !contains(fromJSON('["bluesky","mastodon"]'), matrix.channel)
@@ -349,14 +378,14 @@ jobs:
       - name: Save success marker
         if: steps.post.outputs.posted == 'true'
         run: echo "${{ steps.post.outputs.marker }}" > promotion-marker.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: steps.post.outputs.posted == 'true'
         with:
           name: ${{ steps.post.outputs.marker }}
           path: promotion-marker.txt
           retention-days: 90
-      - uses: actions/upload-artifact@v4
-        if: steps.post.outcome == 'failure'
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: steps.post.outcome == 'failure' && steps.post.outputs.failure_marker != ''
         with:
           name: ${{ steps.post.outputs.failure_marker }}
           path: promotion-failure.txt

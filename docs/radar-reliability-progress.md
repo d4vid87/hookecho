@@ -1,5 +1,7 @@
 # Radar reliability implementation progress
 
+> **Historical engineering record** · For the current viewer, see the [user guide](GUIDE.md) and [control reference](INTERFACE.md). [All documentation](README.md)
+
 This records the implementation and the acceptance checks that require external hardware.
 
 ## Implemented locally

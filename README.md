@@ -1,146 +1,114 @@
-<p align="center"><img src="assets/brand/hookecho-logo.png" alt="HookEcho" width="300"></p>
+<h1 align="center">HookEcho</h1>
 
-# HookEcho
+<p align="center">
+  <strong>Follow the rain on your street. Study a storm one scan at a time.</strong><br>
+  Free, open-source weather radar for the web, Windows, Linux, Android and experimental macOS.
+</p>
 
-**Free, open-source weather radar for the web, desktop, and Android.**
+<p align="center">
+  <a href="https://app.hookecho.io/"><strong>Open live radar</strong></a> &nbsp; · &nbsp;
+  <a href="https://app.hookecho.io/?tour"><strong>Take the guided tour</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/d4vid87/hookecho/releases/latest"><strong>Download</strong></a> &nbsp; · &nbsp;
+  <a href="docs/README.md">Field guide</a> &nbsp; · &nbsp;
+  <a href="CHANGELOG.md">What’s new</a>
+</p>
 
-Open live radar, see whether a warning covers your location, and follow the storm across the map. Switch radar sites directly on the map, see the country in National Overview, or compare four linked products in Analysis.
+[![Archived NEXRAD radar over Moore, Oklahoma. A red warning boundary crosses the curved hook of the storm south of Oklahoma City.](docs/shots/showcase/radar.webp)](https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z)
 
-No account. No ads. No API key. Free and open source.
+<p align="center">
+  <strong>Moore, Oklahoma</strong> &nbsp; · &nbsp; May 20, 2013 &nbsp; · &nbsp; KTLX Level II archive &nbsp; · &nbsp;
+  <a href="https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z">Replay this storm →</a>
+</p>
 
-[Open live radar](https://app.hookecho.io/) · [Download the app](https://github.com/d4vid87/hookecho/releases) · [What's new](https://hookecho.io/changelog/) · [Visit the website](https://hookecho.io/) · [Get help](https://github.com/d4vid87/hookecho/issues)
+## Start with a place
 
-![HookEcho radar with warning polygons in the May 20, 2013 Moore replay](site/public/shots/hookecho-radar.webp)
+**New to radar?** [Practice with Professor Bolt](https://app.hookecho.io/?tour). In eight short lessons, play three archived scans, read a warning and try different map colors. Practice leaves your live map and settings alone. Skip the tour anytime or come back through **Controls → Replay radar tour**.
 
-*The current browser interface shown over archived KTLX radar.*
+| What do you want to know? | Try this |
+| --- | --- |
+| Is rain heading my way? | Open **Places**, find a town, address or business and check the pin. Select **Rain → Play** and watch the last few scans. [Follow a location](docs/GUIDE.md#watch-a-storm-near-a-place) |
+| Does that warning cover my family? | Save Home, Work or a custom place. Set a radius for each, then tap the polygon for the affected area, timing and official instructions. [Read a bulletin](docs/GUIDE.md#read-warning-information) |
+| When can I get outside? | Open **Forecast tools → Local forecast → Plan**. Pick how long you need and set limits for rain, temperature and gusts. [Plan a window](https://hookecho.io/docs/forecast-tools/) |
 
-[Watch a short playback of this archived scan sequence](site/public/showcase/moore-2013-single.mp4)
+<p align="center">
+  <a href="https://app.hookecho.io/?tour"><img src="docs/shots/showcase/tutorial.webp" width="23%" alt="Professor Bolt introduces the Moore practice tour"></a>
+  <a href="docs/GUIDE.md#save-and-edit-places"><img src="docs/shots/showcase/places.webp" width="23%" alt="Places offers search, GPS and a pin at the map center"></a>
+  <a href="docs/GUIDE.md#follow-a-cell-and-check-its-surroundings"><img src="docs/shots/showcase/layers.webp" width="23%" alt="Mobile Layers menu over the Moore storm"></a>
+  <a href="https://app.hookecho.io/#goto=KTBW,-82.225,26.976,7.55,2022-09-28T19:00:00Z"><img src="docs/shots/showcase/hurricane.webp" width="23%" alt="Hurricane Ian’s eyewall reaches southwest Florida on September 28, 2022"></a>
+</p>
 
-[Watch the Moore tornado radar replay](https://hookecho.io/watch/moore-2013/) · [Try four radar lessons](https://hookecho.io/storms/#radar-lessons) · [Follow HookEcho updates and RSS](https://hookecho.io/updates/)
+<p align="center">
+  <a href="https://hookecho.io/docs/on-your-phone/">Using a phone</a> &nbsp; · &nbsp;
+  <a href="https://app.hookecho.io/#goto=KTBW,-82.225,26.976,7.55,2022-09-28T19:00:00Z">Replay Hurricane Ian</a> &nbsp; · &nbsp;
+  <a href="docs/shots/showcase/README.md">All captures and sources</a><br>
+  <sub>Maps © <a href="https://openmaptiles.org/">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></sub>
+</p>
 
-[![Open the latest HookEcho historical radar replay](https://hookecho.io/replay-card.jpg)](https://hookecho.io/go/replay/card)
+## From a national view to a single storm
 
-For Home Assistant weather displays and automations, [follow StormDesk](https://mystormdesk.com/updates/).
+<table>
+<tr>
+<td width="50%"><a href="docs/shots/showcase/national.webp"><img src="docs/shots/showcase/national.webp" alt="National radar, surface fronts and jet stream winds over North America on December 16, 2026"></a></td>
+<td width="50%">
+<h3>Where is the weather developing?</h3>
+<p><b>National Overview</b> starts with the MRMS mosaic. Compare rain bands with fronts, pressure centers and jet stream winds. Switch to the HRRR forecast to see how a model expects the pattern to evolve.</p>
+<p>For a closer look, choose a nearby station. <b>Radar</b> starts with just that site. Tap <b>MRMS</b> to add the mosaic.</p>
+</td>
+</tr>
+<tr>
+<td><a href="docs/shots/showcase/warning.webp"><img src="docs/shots/showcase/warning.webp" alt="Archived tornado warning and storm history beside the Moore radar scan"></a></td>
+<td>
+<h3>What changed in the warning?</h3>
+<p>Tap a warning, watch or advisory to read the official bulletin beside the map. Special Weather Statements lead with the weather they describe. Use <b>Read aloud</b> to hear the bulletin.</p>
+<p><a href="docs/shots/showcase/colors.webp">Map &amp; colors → Alerts</a> offers eleven styles. Adjust the fill and its fade-out zoom while keeping outlines and labels visible.</p>
+</td>
+</tr>
+<tr>
+<td><a href="docs/shots/showcase/3d.webp"><img src="docs/shots/showcase/3d.webp" alt="A tilted view of the Moore supercell with raised reflectivity peaks and camera controls"></a></td>
+<td>
+<h3>How does the storm change with height?</h3>
+<p>In <b>3D</b>, taller rain peaks indicate stronger radar returns. For altitude, open <b>Storm profile</b> on a Level II scan and move the crosshair across the storm to compare sampled beam heights.</p>
+<p><a href="docs/GUIDE.md#check-how-a-storm-changes-with-height">Read a storm profile →</a></p>
+</td>
+</tr>
+</table>
 
-## Start here
+## At the radar desk
 
-1. [Open live radar](https://app.hookecho.io/). Tap **Places** on the bottom toolbar to use your position, pick a saved place, or search for a U.S. street address, town, or ZIP code.
-2. Use **Rain** or **Velocity** to change the radar product. Tap a station marker to switch radars, or open **Controls → Radar sites**.
-3. Tap **Warnings** or select a warning on the map. If a warning covers your location, tap its banner for the local expiration time and the storm motion reported in the bulletin.
-4. Open **Controls** to change the live frame count and playback speed. **Settings → Playback** also lets you set a time window and hold the newest scan. Choose **Go live** to return from a replay.
+[![Four synchronized views over Moore with rain intensity, radial velocity, particle similarity and drop shape](docs/shots/showcase/analysis.webp)](https://app.hookecho.io/#goto=KTLX,-97.48,35.386,10.38,2013-05-20T20:25:30Z)
 
-## What you can do
+[Open this archived scan](https://app.hookecho.io/#goto=KTLX,-97.48,35.386,10.38,2013-05-20T20:25:30Z), choose **Analysis** and pin a location. The panes move together. Compare each product’s scan time before interpreting the readings.
 
-### Local radar
+| Rain intensity · REF | Radial velocity · VEL | Particle similarity · CC | Drop shape · ZDR |
+| --- | --- | --- | --- |
+| Find the strongest returns in dBZ. | Compare motion toward and away from the radar. | Look for regions where the radar sees a mixture of targets. | Compare horizontal and vertical reflectivity in dB. |
 
-The newest scan appears first. Once the other scans load, live radar loops up to six frames at 10 frames per second and holds the newest scan for two seconds by default. The status shows the scan time and age. A live scan older than 15 minutes gives way to **Waiting for fresh radar**.
+- **Track a cell.** In [Layers](docs/GUIDE.md#follow-a-cell-and-check-its-surroundings), inspect peak dBZ, hail estimates, echo tops and vertically integrated liquid. Follow its motion or use [Map tools](docs/GUIDE.md#use-map-tools) to measure distance and sketch a projected track.
+- **Check the surroundings.** Blend radar with visible, infrared or water vapor satellite imagery. Tap surface stations for temperature, dew point, wind, pressure and the original METAR. For tropical systems, compare the center track with wind and surge layers.
+- **Test a forecast.** Compare storm trends, dew point, CAPE, helicity and cloud tops. Open a sounding or compare model spread at a pinned point. [Forecast tools guide](https://hookecho.io/docs/forecast-tools/) · [Data and coverage](docs/DATA.md)
 
-On live NEXRAD radar, **Source** and **Tilt** share one button just to the right of **Controls**. Choose **Auto**, **Level II**, or **Level III** under **Source**. Auto starts with Level III and switches to Level II when you zoom in and a volume is ready. Tap an available angle under **Tilt**. On desktop, hold **Shift** and drag to frame an area.
+> [!IMPORTANT]
+> The examples above are recorded weather. For current conditions, check the station and scan age. Data and notifications can be delayed or unavailable. Keep an independent source of official warnings.
 
-To save a place, open **Places** on the bottom toolbar and choose **Use my location**, **Pin map center**, or **Save** on an address result. Choose a label and tap **Save place**. You can also open **Places** from **Controls → Find a location**.
+## Get HookEcho
 
-Tap **Map & colors** on the bottom toolbar or open **Controls → Map & colors**. Tap a background map or a color strip for **Rain** or **Velocity**. To restore the original colors, choose **Classic GRLevelX** for Rain or **Default** for Velocity.
+[Launch the web app](https://app.hookecho.io/) · [Open the low-resource viewer](https://app.hookecho.io/lite/) · [Latest complete download](https://github.com/d4vid87/hookecho/releases/latest) · [Install and verify checksums](https://hookecho.io/docs/install/)
 
-![Map & colors showing rain color options beside the archived KTLX radar scan](site/public/shots/hookecho-map-colors.jpg)
+| Platform | Choose a file |
+| --- | --- |
+| Windows x64 | Setup EXE, MSI for managed installs or portable ZIP |
+| Linux x86-64 | AppImage or Debian package |
+| Android 10+ · ARM64 | APK for direct installation |
+| macOS · experimental | Intel app bundle in a ZIP |
 
-### National Overview and SPC outlooks
+The latest release includes `SHA256SUMS`. Deprecated builds remain available for rollback. [Release history](CHANGELOG.md) · [Troubleshooting](https://hookecho.io/docs/troubleshooting/)
 
-Choose **Controls → National Overview** for the national MRMS radar mosaic with active tornado and severe thunderstorm warnings, surface highs and lows, fronts, and troughs. Tap a warning to open it on local radar. The **MRMS** button also toggles the mosaic on the local map.
+**Privacy.** No account, ads or app telemetry. Search providers receive location queries. Places and preferences stay on your device unless you enable sharing or sync. [Providers](docs/DATA.md) · [Sync](docs/sync.md)
 
-![National Overview with MRMS and surface analysis](site/public/shots/hookecho-national.webp)
+## Build and connect
 
-Tap **SPC** to show the official convective outlook. Open the day menu next to it and choose **Day 1**, **Day 2**, or **Day 3**. The checkmark shows which day is active. Tap **SPC** again to hide it. Reopening it restores the last day selected in that session.
+[Architecture](ARCHITECTURE.md) · [Build from source](docs/technical-reference.md) · [Android](android/README.md) · [Local API](docs/local-api.md) · [Home Assistant](docs/home-assistant/README.md) · [Plugins](docs/plugins.md)
 
-![The SPC outlook picker showing Day 1, Day 2, and Day 3](site/public/shots/hookecho-spc-outlook.webp)
+Found a problem? [Open an issue](https://github.com/d4vid87/hookecho/issues/new) with your platform, station and scan time. Remove private locations before sharing screenshots.
 
-### Four-pane Analysis
-
-Choose **Controls → Analysis** for linked reflectivity, velocity, correlation coefficient, and differential reflectivity. Pan or zoom any pane to move all four together. Play the loop or step through linked scans. Open **Controls** for products, radar tools, and MRMS estimated hail size and rotation tracks. Choose an elevation under **Tilt** on the main toolbar.
-
-![Four linked radar products shown over the archived Moore storm](site/public/shots/hookecho-analysis.webp)
-
-### Warnings and bulletins
-
-**Warnings** opens official warning information. The bulletin shows the affected area, timing, available impacts, and source text. Map Margin sits beside the map on desktop and opens as a sheet on phones. When the bulletin omits storm motion, the local view says **Storm motion not reported** and leaves the motion arrow off.
-
-![Map Margin showing the affected counties and timing for an archived tornado warning](site/public/shots/hookecho-warning.webp)
-
-### On your phone
-
-On phones, the tools occupy the top row of the bottom toolbar. The row below holds playback and radar products. Install it from your browser's **Add to Home Screen** or **Install app** option, or download the native Android build.
-
-<img src="site/public/shots/hookecho-mobile.webp" alt="HookEcho radar and controls in a mobile browser" width="285">
-<img src="site/public/shots/hookecho-mobile-location.webp" alt="Find a location in HookEcho on a mobile browser" width="285">
-
-[Phone instructions](https://hookecho.io/docs/on-your-phone/) · [Android build guide](android/README.md)
-
-## Install the app
-
-Open the [releases page](https://github.com/d4vid87/hookecho/releases), then choose the
-file for your device.
-
-| Your device | File to choose | What to do |
-|---|---|---|
-| Windows 10 or 11 | `HookEcho-setup-x86_64.exe` | Open the file and follow the installer. |
-| Ubuntu or Debian Linux | `HookEcho-amd64.deb` | Double-click the file, or use the short command below. |
-| Other 64-bit Linux computers | `HookEcho-x86_64.AppImage` | Make the file runnable, then open it. |
-| Android 10 or newer | `HookEcho-arm64-v8a.apk` | Open the file and allow installation from your browser or Files app when asked. |
-| Mac | `HookEcho-macos.zip` | Unzip it and open HookEcho. The Mac version is still experimental. |
-
-For Ubuntu or Debian:
-
-```sh
-sudo apt install ./HookEcho-amd64.deb
-```
-
-For the AppImage:
-
-```sh
-chmod +x HookEcho-x86_64.AppImage
-./HookEcho-x86_64.AppImage
-```
-
-Windows or Mac may warn that HookEcho is from an unknown developer. On Windows, choose **More
-info → Run anyway**. On Mac, open **System Settings → Privacy & Security → Open Anyway**.
-
-HookEcho 0.12.0 is the main release. Please [report anything that does not work](https://github.com/d4vid87/hookecho/issues/new).
-
-## Alerts
-
-HookEcho can show whether a warning polygon covers your current location, Home or a saved place. If location access is unavailable, use Home or search for a U.S. street address, town, or ZIP code. Open the warning for official instructions and local expiration. Native Android also offers opt-in background alerts and a home-screen alert widget. Delivery depends on device and network conditions.
-
-## Privacy
-
-HookEcho has no user accounts, ads, or app tracking. Radar, forecasts, and warnings come from
-public weather services. Location search sends your query to the U.S. Census Geocoder or
-OpenStreetMap Nominatim. Saved places and preferences stay on your device unless you connect a
-syncing or alert service.
-
-## Need help?
-
-- If the map chose the wrong area, open **Places** or choose a different radar site.
-- If radar looks old, check the scan age in the upper-left status. Choose **Go live** if you are viewing an archive.
-- If an outlook looks empty, check the selected SPC day and any message from SPC. Some days have no outlook polygons.
-- If location access was blocked, search manually or choose Home.
-- If the installed app will not open, try the browser version first, then report your device and operating system.
-
-Questions are welcome in [GitHub Issues](https://github.com/d4vid87/hookecho/issues) or on
-[Discord](https://discord.gg/VNMW2Gyg4V).
-
-## For technical users
-
-The [technical reference](docs/technical-reference.md) covers advanced radar products, data
-sources, workspaces, remote control, Home Assistant, MQTT, plugins, command-line options,
-development, and testing.
-
-- [User guide](docs/GUIDE.md)
-- [Radar and Analyst interface](docs/INTERFACE.md)
-- [Weather-data guide](docs/DATA.md)
-- [Plugin guide](docs/plugins.md)
-- [Sync guide](docs/sync.md)
-- [Contributing](CONTRIBUTING.md)
-- [Project roadmap](ROADMAP.md)
-
-## License
-
-HookEcho is free and open source under the [GNU GPL v3](LICENSE).
+[Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Discussions](https://github.com/d4vid87/hookecho/discussions) · [Discord](https://discord.gg/VNMW2Gyg4V) · [GNU GPL v3](LICENSE)

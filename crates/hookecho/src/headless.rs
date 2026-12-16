@@ -330,7 +330,7 @@ pub fn run(
         None => PALETTE_NAME
             .lock()
             .ok()
-            .and_then(|p| p.as_deref().and_then(crate::colormap::builtin_alt))
+            .and_then(|p| p.as_deref().and_then(|name| crate::colormap::builtin_alt(moment, name)))
             .unwrap_or_else(|| crate::colormap::default_table(moment).clone()),
     };
 
@@ -506,10 +506,11 @@ pub fn run(
         radar_upload: Some(crate::app::to_upload(
             &sweep, &table, None, smooth, storm_uv, None, false,
         )),
+        radar_relief: 1.0,
         radar_surface: false,
         draw_radar: true,
         draw_overlay: overlay.is_some(),
-        warning_overlay: None,
+        warning_overlay: None, alert_opacity: 1.0,
         overlay_upload: overlay,
         field_uploads: Vec::new(),
         field_draws: Vec::new(),
@@ -569,11 +570,12 @@ pub fn run_multipane(site: &str, out_a: &str, out_b: &str) -> anyhow::Result<()>
             radar_upload: Some(crate::app::to_upload(
                 &sweep, &table, None, false, None, None, false,
             )),
+            radar_relief: 1.0,
             radar_surface: false,
             draw_radar: true,
             overlay_upload: None,
             draw_overlay: false,
-            warning_overlay: None,
+            warning_overlay: None, alert_opacity: 1.0,
             field_uploads: Vec::new(),
             field_draws: Vec::new(),
             clear_tiles: false,
@@ -1245,11 +1247,12 @@ pub fn run_live(out_path: &str, site: &str, moment: Moment) -> anyhow::Result<()
         radar_upload: Some(crate::app::to_upload(
             &sweep, &table, None, false, None, None, false,
         )),
+        radar_relief: 1.0,
         radar_surface: false,
         draw_radar: true,
         overlay_upload: None,
         draw_overlay: false,
-        warning_overlay: None,
+        warning_overlay: None, alert_opacity: 1.0,
         field_uploads: Vec::new(),
         field_draws: Vec::new(),
         clear_tiles: false,
@@ -1336,6 +1339,7 @@ pub fn run_placefile(path: &str, out_path: &str) -> anyhow::Result<()> {
         new_tiles: Vec::new(),
         visible: Vec::new(),
         radar_upload: None,
+        radar_relief: 1.0,
         radar_surface: false,
         draw_radar: false,
         overlay_upload: Some(OverlayUpload {
@@ -1343,7 +1347,7 @@ pub fn run_placefile(path: &str, out_path: &str) -> anyhow::Result<()> {
             indices: geom.indices,
         }),
         draw_overlay: true,
-        warning_overlay: None,
+        warning_overlay: None, alert_opacity: 1.0,
         field_uploads: Vec::new(),
         field_draws: Vec::new(),
         clear_tiles: false,
@@ -1406,6 +1410,7 @@ pub fn run_overlay(out_path: &str) -> anyhow::Result<()> {
         new_tiles,
         visible,
         radar_upload: None,
+        radar_relief: 1.0,
         radar_surface: false,
         draw_radar: false,
         overlay_upload: Some(OverlayUpload {
@@ -1413,7 +1418,7 @@ pub fn run_overlay(out_path: &str) -> anyhow::Result<()> {
             indices: geom.indices,
         }),
         draw_overlay: true,
-        warning_overlay: None,
+        warning_overlay: None, alert_opacity: 1.0,
         field_uploads: Vec::new(),
         field_draws: Vec::new(),
         clear_tiles: false,
@@ -1537,10 +1542,11 @@ pub fn run_mrms(out_path: &str) -> anyhow::Result<()> {
         new_tiles,
         visible,
         radar_upload: None,
+        radar_relief: 1.0,
         radar_surface: false,
         draw_radar: false,
         draw_overlay: overlay.is_some(),
-        warning_overlay: None,
+        warning_overlay: None, alert_opacity: 1.0,
         overlay_upload: overlay,
         field_uploads: vec![(crate::render::FieldLayer::Mrms, upload)],
         field_draws: vec![(crate::render::FieldLayer::Mrms, 1.0)],
@@ -1602,11 +1608,12 @@ pub fn run_lightning(out_path: &str) -> anyhow::Result<()> {
         new_tiles,
         visible,
         radar_upload: None,
+        radar_relief: 1.0,
         radar_surface: false,
         draw_radar: false,
         overlay_upload: None,
         draw_overlay: false,
-        warning_overlay: None,
+        warning_overlay: None, alert_opacity: 1.0,
         field_uploads: vec![(crate::render::FieldLayer::Lightning, upload)],
         field_draws: vec![(crate::render::FieldLayer::Lightning, 1.0)],
         clear_tiles: false,
@@ -1683,11 +1690,12 @@ pub fn run_field(slug: &str, out_path: &str) -> anyhow::Result<()> {
         new_tiles,
         visible,
         radar_upload: None,
+        radar_relief: 1.0,
         radar_surface: false,
         draw_radar: false,
         overlay_upload: None,
         draw_overlay: false,
-        warning_overlay: None,
+        warning_overlay: None, alert_opacity: 1.0,
         field_uploads: vec![(layer, upload)],
         field_draws: vec![(layer, 1.0)],
         clear_tiles: false,
@@ -1802,11 +1810,12 @@ pub fn run_global(model: &str, slug: &str, out_path: &str) -> anyhow::Result<()>
         new_tiles,
         visible,
         radar_upload: None,
+        radar_relief: 1.0,
         radar_surface: false,
         draw_radar: false,
         overlay_upload: None,
         draw_overlay: false,
-        warning_overlay: None,
+        warning_overlay: None, alert_opacity: 1.0,
         field_uploads: vec![(layer, upload)],
         field_draws: vec![(layer, 1.0)],
         clear_tiles: false,
@@ -1926,11 +1935,12 @@ pub fn run_diff(slug: &str, out_path: &str) -> anyhow::Result<()> {
         new_tiles,
         visible,
         radar_upload: None,
+        radar_relief: 1.0,
         radar_surface: false,
         draw_radar: false,
         overlay_upload: None,
         draw_overlay: false,
-        warning_overlay: None,
+        warning_overlay: None, alert_opacity: 1.0,
         field_uploads: vec![(FL::ModelDiff, upload)],
         field_draws: vec![(FL::ModelDiff, 1.0)],
         clear_tiles: false,
@@ -2052,10 +2062,10 @@ pub fn run_metar(site: &str) -> anyhow::Result<()> {
             ob.icao,
             ob.lat,
             ob.lon,
-            ob.wspd_kt,
+            ob.wspd_kt.map(|s| format!("{s:.0}")).unwrap_or_else(|| "—".into()),
             ob.wdir_deg
                 .map(|d| format!("{d:.0}"))
-                .unwrap_or_else(|| "VRB".into()),
+                .unwrap_or_else(|| if ob.variable_wind { "VRB" } else { "—" }.into()),
             ob.temp_c
                 .map(|t| format!("{t:.0}C"))
                 .unwrap_or_else(|| "—".into()),
@@ -2263,11 +2273,12 @@ pub fn run_l3grid(kind: &str, site: &str, out_path: &str) -> anyhow::Result<()> 
         new_tiles,
         visible,
         radar_upload: None,
+        radar_relief: 1.0,
         radar_surface: false,
         draw_radar: false,
         overlay_upload: None,
         draw_overlay: false,
-        warning_overlay: None,
+        warning_overlay: None, alert_opacity: 1.0,
         field_uploads: vec![(layer, upload)],
         field_draws: vec![(layer, 1.0)],
         clear_tiles: false,
@@ -2346,11 +2357,12 @@ pub fn run_env(slug: &str, out_path: &str) -> anyhow::Result<()> {
         new_tiles,
         visible,
         radar_upload: None,
+        radar_relief: 1.0,
         radar_surface: false,
         draw_radar: false,
         overlay_upload: None,
         draw_overlay: false,
-        warning_overlay: None,
+        warning_overlay: None, alert_opacity: 1.0,
         field_uploads: vec![(layer, upload)],
         field_draws: vec![(layer, 1.0)],
         clear_tiles: false,
@@ -2540,11 +2552,12 @@ pub fn run_hrrr_layer(
         new_tiles,
         visible,
         radar_upload: None,
+        radar_relief: 1.0,
         radar_surface: false,
         draw_radar: false,
         overlay_upload: None,
         draw_overlay: false,
-        warning_overlay: None,
+        warning_overlay: None, alert_opacity: 1.0,
         field_uploads: vec![(FieldLayer::Hrrr, upload)],
         field_draws: vec![(FieldLayer::Hrrr, 1.0)],
         clear_tiles: false,
@@ -2586,11 +2599,12 @@ fn render_field_png(
         new_tiles,
         visible,
         radar_upload: None,
+        radar_relief: 1.0,
         radar_surface: false,
         draw_radar: false,
         overlay_upload: None,
         draw_overlay: false,
-        warning_overlay: None,
+        warning_overlay: None, alert_opacity: 1.0,
         field_uploads: vec![(layer, upload)],
         field_draws: vec![(layer, 1.0)],
         clear_tiles: false,
@@ -3403,11 +3417,12 @@ mod golden_tests {
             radar_upload: Some(crate::app::to_upload(
                 sweep, table, None, smooth, None, None, false,
             )),
+            radar_relief: 1.0,
             radar_surface: false,
             draw_radar: true,
             overlay_upload: None,
             draw_overlay: false,
-            warning_overlay: None,
+            warning_overlay: None, alert_opacity: 1.0,
             field_uploads: Vec::new(),
             field_draws: Vec::new(),
             clear_tiles: false,
@@ -3437,7 +3452,7 @@ mod golden_tests {
         let camera = Camera::at_lonlat(-97.0, 35.0, 7.0);
         let warning = |color| std::sync::Arc::new(OverlayUpload {
             vertices: [(-0.001, -0.001), (0.001, -0.001), (0.001, 0.001), (-0.001, 0.001)]
-                .into_iter().map(|(x, y)| OverlayVertex::new([camera.center.0 + x, camera.center.1 + y], color, [0.0; 3])).collect(),
+                .into_iter().map(|(x, y)| OverlayVertex::new([camera.center.0 + x, camera.center.1 + y], color, [0., 0., OverlayVertex::ALERT_FILL])).collect(),
             indices: vec![0, 1, 2, 0, 2, 3],
         });
         let mut live = performance_callback(&sweep, table, camera, false);
@@ -3459,9 +3474,40 @@ mod golden_tests {
         };
         assert_eq!(center_pixel(&resources, 0), [255, 0, 0, 255]);
         assert_eq!(center_pixel(&resources, 1), [0, 255, 0, 255]);
+        // Zoom and the slider share a uniform. The other pane and both meshes stay intact.
+        let opacity = |zoom| crate::field_atlas::alert_fill_opacity(100, zoom, crate::settings::AlertStyle::DEFAULT_FADE_ZOOM);
+        archive.alert_opacity = opacity(6.85);
+        resources.prepare_pane(&device, &queue, &archive);
+        let [red, green, blue, alpha] = center_pixel(&resources, 1);
+        assert_eq!([red, blue, alpha], [0, 0, 255]);
+        // Half-intensity linear green encoded to sRGB, allowing for GPU rounding.
+        assert!((187..=189).contains(&green), "half fill rendered as {green}");
+        archive.alert_opacity = opacity(7.35);
+        resources.prepare_pane(&device, &queue, &archive);
+        assert_eq!(center_pixel(&resources, 1), [0, 0, 0, 255]);
+        assert_eq!(center_pixel(&resources, 0), [255, 0, 0, 255]);
+        archive.alert_opacity = opacity(6.35);
+        resources.prepare_pane(&device, &queue, &archive);
+        assert_eq!(center_pixel(&resources, 1), [0, 255, 0, 255]);
         archive.warning_overlay = None;
         resources.prepare_pane(&device, &queue, &archive);
         assert_eq!(center_pixel(&resources, 1), [0, 0, 0, 255]);
+        assert_eq!(center_pixel(&resources, 0), [255, 0, 0, 255]);
+
+        // Center on a return in the synthetic sweep's eastern wedge. A close-up
+        // warning must leave the underlying radar color unchanged.
+        let close = Camera::at_lonlat(-96.66, 35.0, 7.357643);
+        let mut radar = performance_callback(&sweep, table, close, false);
+        radar.alert_opacity = opacity(close.zoom);
+        resources.prepare_pane(&device, &queue, &radar);
+        let echo = center_pixel(&resources, 0);
+        assert_ne!(echo, [0, 0, 0, 255]);
+        radar.radar_upload = None;
+        radar.warning_overlay = Some(warning([1.0, 0.0, 0.0, 1.0]));
+        resources.prepare_pane(&device, &queue, &radar);
+        assert_eq!(center_pixel(&resources, 0), echo);
+        radar.alert_opacity = 1.0;
+        resources.prepare_pane(&device, &queue, &radar);
         assert_eq!(center_pixel(&resources, 0), [255, 0, 0, 255]);
     }
     #[test]
@@ -3489,6 +3535,12 @@ mod golden_tests {
         assert!(raised.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count() > 100);
         cb.radar_upload = None;
         assert_eq!(raised, render(&mut resources, &cb), "unchanged frames reuse the depth-resolved image");
+        cb.radar_relief = 0.5;
+        let lower = render(&mut resources, &cb);
+        assert!(lower != raised && lower != flat, "adjusting relief must redraw a paused scan");
+        cb.radar_relief = 0.0;
+        assert_eq!(flat, render(&mut resources, &cb), "zero relief must render the original tilted sweep");
+        cb.radar_relief = 1.0;
         let mut other = performance_callback(&sweep, &table, camera, false);
         other.pane = 1;
         assert_eq!(flat, render(&mut resources, &other), "a second pane retains its flat mode");
@@ -3532,6 +3584,48 @@ mod golden_tests {
         }
         assert!((centroids[0] - centroids[1]).abs() < 0.5, "R8/R16 normalized heights disagree: {centroids:?}");
         assert!(centroids[2] + 12.0 < centroids[0], "stronger values must rise farther: {centroids:?}");
+    }
+
+    #[test]
+    #[ignore = "gpu"]
+    fn gpu_radar_value_surface_preserves_isolated_returns_at_close_zoom() {
+        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        let (device, queue, _) = init_gpu(&rt).unwrap();
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let target = new_target(&device, format, GOLDEN_SIZE);
+        let view = target.create_view(&Default::default());
+        let table = crate::colormap::default_table(Moment::Reflectivity);
+        let mut resources = RenderResources::new(&device, format);
+        // With mesh strides of 3 gates and 2 radials, each echo falls entirely
+        // between the sampled vertices. The folded radial must remain clear.
+        let mut sweep = synthetic_sweep();
+        sweep.az_bins = 720;
+        sweep.gate_count = 769;
+        sweep.data = vec![0; sweep.az_bins * sweep.gate_count];
+        for (az, raw) in [(1, 180), (2, 1), (3, 180)] {
+            sweep.data[az * sweep.gate_count + 49] = raw;
+        }
+        let center_alpha = |resources: &mut RenderResources, sweep: &BinnedSweep, bearing, smooth| {
+            let [lon, lat] = crate::geo::destination_point([-97., 35.], bearing, 14.5);
+            let mut camera = Camera::at_lonlat(lon, lat, 12.);
+            camera.set_orientation(45., 25.);
+            let mut cb = performance_callback(sweep, table, camera, smooth);
+            cb.radar_surface = true;
+            cb.radar_relief = 2.;
+            resources.render_once(&device, &queue, &view, &cb, wgpu::Color::TRANSPARENT);
+            let image = read_target(&device, &queue, &target, GOLDEN_SIZE);
+            let center = (GOLDEN_SIZE as usize / 2) * (GOLDEN_SIZE as usize + 1);
+            image[center * 4 + 3]
+        };
+        for smooth in [false, true] {
+            assert!(center_alpha(&mut resources, &sweep, 0.75, smooth) > 0);
+            assert_eq!(center_alpha(&mut resources, &sweep, 1.25, smooth), 0);
+            assert!(center_alpha(&mut resources, &sweep, 1.75, smooth) > 0);
+        }
+        // At z12 an unbounded peak is taller than the camera. A solid sweep
+        // must still cover the center of a small pane at maximum relief.
+        sweep.data.fill(250);
+        assert!(center_alpha(&mut resources, &sweep, 0.75, false) > 0);
     }
 
     #[test]
@@ -4125,11 +4219,12 @@ mod golden_tests {
             radar_upload: Some(crate::app::to_upload(
                 &sweep, &table, None, false, None, None, false,
             )),
+            radar_relief: 1.0,
             radar_surface: false,
             draw_radar: true,
             overlay_upload: None,
             draw_overlay: false,
-            warning_overlay: None,
+            warning_overlay: None, alert_opacity: 1.0,
             field_uploads: Vec::new(),
             field_draws: Vec::new(),
             clear_tiles: false,
@@ -4222,8 +4317,9 @@ mod golden_tests {
             world_per_pixel: camera.world_per_pixel() as f32, basemap_key: 0, vector_over_raster: false,
             new_tiles: Vec::new(), visible: Vec::new(),
             radar_upload: Some(crate::app::to_upload(&sweep, &table, None, false, None, None, false)),
+            radar_relief: 1.0,
             radar_surface: false,
-            draw_radar: true, overlay_upload: None, draw_overlay: false, warning_overlay: None,
+            draw_radar: true, overlay_upload: None, draw_overlay: false, warning_overlay: None, alert_opacity: 1.0,
             field_uploads: Vec::new(), field_draws: Vec::new(), clear_tiles: false, drop_tiles: Vec::new(),
             drop_fields: Vec::new(), new_vector_tiles: Vec::new(), visible_vector: Vec::new(), clear_vector: false,
             drop_vector_tiles: Vec::new(), wind_upload: None, wind: None,
@@ -4317,8 +4413,9 @@ mod golden_tests {
             world_per_pixel: camera.world_per_pixel() as f32, basemap_key: 0, vector_over_raster: false,
             new_tiles: Vec::new(), visible: Vec::new(),
             radar_upload: None,
+            radar_relief: 1.0,
             radar_surface: false,
-            draw_radar: false, overlay_upload: None, draw_overlay: false, warning_overlay: None,
+            draw_radar: false, overlay_upload: None, draw_overlay: false, warning_overlay: None, alert_opacity: 1.0,
             field_uploads: Vec::new(), field_draws: Vec::new(), clear_tiles: false, drop_tiles: Vec::new(),
             drop_fields: Vec::new(), new_vector_tiles: Vec::new(), visible_vector: Vec::new(), clear_vector: false,
             drop_vector_tiles: Vec::new(), wind_upload: None, wind: None,
@@ -4462,11 +4559,12 @@ mod golden_tests {
                 radar_upload: Some(crate::app::to_upload(
                     &sweep, &table, None, false, None, None, lut_only,
                 )),
+                radar_relief: 1.0,
                 radar_surface: false,
                 draw_radar: true,
                 overlay_upload: None,
                 draw_overlay: false,
-                warning_overlay: None,
+                warning_overlay: None, alert_opacity: 1.0,
                 field_uploads: Vec::new(),
                 field_draws: Vec::new(),
                 clear_tiles: false,
@@ -4520,8 +4618,9 @@ mod golden_tests {
                 world_per_pixel: camera.world_per_pixel() as f32,
                 basemap_key: 0, vector_over_raster: false,
                 new_tiles: Vec::new(), visible: Vec::new(), radar_upload: Some(upload),
+                radar_relief: 1.0,
                 radar_surface: false, draw_radar: true,
-                overlay_upload: None, draw_overlay: false, warning_overlay: None,
+                overlay_upload: None, draw_overlay: false, warning_overlay: None, alert_opacity: 1.0,
                 field_uploads: Vec::new(), field_draws: Vec::new(),
                 clear_tiles: false, drop_tiles: Vec::new(), drop_fields: Vec::new(),
                 new_vector_tiles: Vec::new(), visible_vector: Vec::new(),
@@ -4571,11 +4670,12 @@ mod golden_tests {
             new_tiles: Vec::new(),
             visible: Vec::new(),
             radar_upload: None,
+            radar_relief: 1.0,
             radar_surface: false,
             draw_radar: false,
             overlay_upload: None,
             draw_overlay: true,
-            warning_overlay: None,
+            warning_overlay: None, alert_opacity: 1.0,
             field_uploads: Vec::new(),
             field_draws: Vec::new(),
             clear_tiles: false,
@@ -4677,7 +4777,7 @@ mod golden_tests {
     fn gpu_golden_radar_snapshot() {
         let sweep = synthetic_sweep();
         // The checked-in GPU fixture was captured with the RadarOmega color table.
-        let table = crate::colormap::builtin_alt("RadarOmega").unwrap();
+        let table = crate::colormap::builtin_alt(Moment::Reflectivity, "RadarOmega").unwrap();
         let camera = Camera::at_lonlat(sweep.radar_lon as f64, sweep.radar_lat as f64, 8.5);
         let (center, scale) =
             camera.world_to_clip_uniform((GOLDEN_SIZE as f32, GOLDEN_SIZE as f32));
@@ -4698,11 +4798,12 @@ mod golden_tests {
             radar_upload: Some(crate::app::to_upload(
                 &sweep, &table, None, false, None, None, false,
             )),
+            radar_relief: 1.0,
             radar_surface: false,
             draw_radar: true,
             overlay_upload: None,
             draw_overlay: false,
-            warning_overlay: None,
+            warning_overlay: None, alert_opacity: 1.0,
             field_uploads: Vec::new(),
             field_draws: Vec::new(),
             clear_tiles: false,

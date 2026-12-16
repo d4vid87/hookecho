@@ -13,8 +13,17 @@ use chrono::{DateTime, Utc};
 
 const API: &str = "https://api.weather.gov";
 
+/// Match the precision sent to the forecast API. A broad neighborhood cache can cross
+/// forecast grids, time zones or a sharp precipitation boundary.
+pub fn point_key(lat: f64, lon: f64) -> (i32, i32) {
+    (
+        (lat * 10_000.).round() as i32,
+        (lon * 10_000.).round() as i32,
+    )
+}
+
 /// One forecast period — a named half-day for the daily view, or one hour for the hourly strip.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Period {
     pub start: DateTime<Utc>,
     /// "This Afternoon", "Tuesday Night" — empty for hourly periods.
@@ -35,6 +44,14 @@ pub struct Period {
     /// Wind direction in degrees the wind blows *from*, parsed from the compass point.
     pub wind_deg: Option<f32>,
     pub is_day: bool,
+    pub end: Option<DateTime<Utc>>,
+    pub low_f: Option<f32>,
+    pub gust_mph: Option<f32>,
+    pub humidity_pct: Option<f32>,
+    pub apparent_f: Option<f32>,
+    /// Liquid equivalent for this hour only. Longer grid accumulations stay separate.
+    pub precip_in: Option<f32>,
+    pub detail: String,
 }
 
 /// Largest number of mph in a National Weather Service wind string.
@@ -68,6 +85,14 @@ fn parse_wind_deg(s: &str) -> Option<f32> {
 pub struct PointForecast {
     /// Which office and grid cell answered — worth showing, it's the provenance.
     pub office: String,
+    /// The point's IANA zone, independent of the selected radar.
+    pub timezone: Option<crate::tz::Tz>,
+    pub issued: Option<DateTime<Utc>>,
+    pub retrieved: DateTime<Utc>,
+    pub grid_url: Option<String>,
+    pub model_start: Option<DateTime<Utc>>,
+    /// Exact intervals from the official grid. Never redistribute a six-hour total into hours.
+    pub amounts: Vec<(DateTime<Utc>, DateTime<Utc>, f32)>,
     pub daily: Vec<Period>,
     pub hourly: Vec<Period>,
     /// Point rainfall guidance for the next 24 hours. Models are independent of the NWS forecast.
@@ -110,8 +135,9 @@ fn parse_periods(body: &str) -> anyhow::Result<Vec<Period>> {
                     .unwrap_or(f64::NAN) as f32,
                 precip_pct: p
                     .pointer("/probabilityOfPrecipitation/value")
-                    .and_then(|x| x.as_u64())
-                    .map(|x| x as u8),
+                    .and_then(|x| x.as_f64())
+                    .filter(|p| (0.0..=100.0).contains(p))
+                    .map(|x| x.round() as u8),
                 short: p
                     .get("shortForecast")
                     .and_then(|s| s.as_str())
@@ -125,6 +151,11 @@ fn parse_periods(body: &str) -> anyhow::Result<Vec<Period>> {
                     (Some(s), _) => s.to_string(),
                     _ => String::new(),
                 },
+                humidity_pct: p
+                    .pointer("/relativeHumidity/value")
+                    .and_then(|v| v.as_f64())
+                    .filter(|v| (0.0..=100.0).contains(v))
+                    .map(|v| v as f32),
                 wind_mph: p
                     .get("windSpeed")
                     .and_then(|s| s.as_str())
@@ -134,6 +165,17 @@ fn parse_periods(body: &str) -> anyhow::Result<Vec<Period>> {
                     .and_then(|s| s.as_str())
                     .and_then(parse_wind_deg),
                 is_day: p.get("isDaytime").and_then(|b| b.as_bool()).unwrap_or(true),
+                end: p
+                    .get("endTime")
+                    .and_then(|s| s.as_str())
+                    .and_then(|s| s.parse().ok())
+                    .filter(|t| *t > start),
+                detail: p
+                    .get("detailedForecast")
+                    .and_then(|s| s.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                ..Period::default()
             })
         })
         .collect())
@@ -148,35 +190,78 @@ pub async fn fetch(http: &reqwest::Client, lat: f64, lon: f64) -> anyhow::Result
         fetch_spc_risk(http, lat, lon),
     );
     let mut forecast = official?;
-    forecast.models = models;
+    forecast.model_start = Some(models.0);
+    forecast.models = models.1;
     forecast.spc_risk = risk;
     Ok(forecast)
 }
 
 /// Add comparisons after the basic forecast is already visible.
-pub async fn enrich(http: &reqwest::Client, lat: f64, lon: f64, mut forecast: PointForecast) -> PointForecast {
-    let (models, risk) = futures_util::join!(fetch_models(http, lat, lon), fetch_spc_risk(http, lat, lon));
-    forecast.models = models;
+pub async fn enrich(
+    http: &reqwest::Client,
+    lat: f64,
+    lon: f64,
+    mut forecast: PointForecast,
+) -> PointForecast {
+    let (models, risk, ()) = futures_util::join!(
+        fetch_models(http, lat, lon),
+        fetch_spc_risk(http, lat, lon),
+        fetch_grid(http, &mut forecast)
+    );
+    forecast.model_start = Some(models.0);
+    forecast.models = models.1;
     forecast.spc_risk = risk;
     forecast
 }
 
-async fn fetch_models(http: &reqwest::Client, lat: f64, lon: f64) -> Vec<ModelRain> {
-    let models = [("Euro", "ecmwf_ifs025"), ("GFS", "gfs_seamless"), ("HRRR", "ncep_hrrr_conus")];
+async fn fetch_models(
+    http: &reqwest::Client,
+    lat: f64,
+    lon: f64,
+) -> (DateTime<Utc>, Vec<ModelRain>) {
+    let models = [
+        ("Euro", "ecmwf_ifs025"),
+        ("GFS", "gfs_seamless"),
+        ("HRRR", "ncep_hrrr_conus"),
+    ];
     let now = Utc::now().timestamp();
-    futures_util::future::join_all(models.into_iter().map(|(name, model)| async move {
-        let result = async {
-            let body = http
-                .get(crate::net::fetch_url("https://api.open-meteo.com/v1/forecast"))
-                .query(&[("latitude", lat.to_string()), ("longitude", lon.to_string()),
-                    ("hourly", "precipitation".into()), ("models", model.into()),
-                    ("forecast_hours", "26".into()), ("timeformat", "unixtime".into())])
-                .timeout(crate::net::FEED_TIMEOUT).send().await?.error_for_status()?.text().await?;
-            let body: serde_json::Value = serde_json::from_str(&body)?;
-            anyhow::Ok(rain_24h(&body, now))
-        }.await;
-        ModelRain { name, inches: result.unwrap_or(None) }
-    })).await
+    let start = DateTime::from_timestamp(next_hour(now), 0).unwrap_or_else(Utc::now);
+    let models =
+        futures_util::future::join_all(models.into_iter().map(|(name, model)| async move {
+            let result = async {
+                let body = http
+                    .get(crate::net::fetch_url(
+                        "https://api.open-meteo.com/v1/forecast",
+                    ))
+                    .query(&[
+                        ("latitude", lat.to_string()),
+                        ("longitude", lon.to_string()),
+                        ("hourly", "precipitation".into()),
+                        ("models", model.into()),
+                        ("forecast_hours", "26".into()),
+                        ("timeformat", "unixtime".into()),
+                    ])
+                    .timeout(crate::net::FEED_TIMEOUT)
+                    .send()
+                    .await?
+                    .error_for_status()?
+                    .text()
+                    .await?;
+                let body: serde_json::Value = serde_json::from_str(&body)?;
+                anyhow::Ok(rain_24h(&body, now))
+            }
+            .await;
+            ModelRain {
+                name,
+                inches: result.unwrap_or(None),
+            }
+        }))
+        .await;
+    (start, models)
+}
+
+fn next_hour(now: i64) -> i64 {
+    (now + 3599).div_euclid(3600) * 3600
 }
 
 fn rain_24h(body: &serde_json::Value, now: i64) -> Option<f32> {
@@ -185,7 +270,7 @@ fn rain_24h(body: &serde_json::Value, now: i64) -> Option<f32> {
     let rain = hourly.get("precipitation")?.as_array()?;
     const HOUR: i64 = 3600;
     // The values are sums for the hour ending at the timestamp. Start at the next full hour.
-    let start = now.div_euclid(HOUR) * HOUR + if now.rem_euclid(HOUR) == 0 { 0 } else { HOUR };
+    let start = next_hour(now);
     let mut hours = [None; 24];
     for (time, value) in times.iter().zip(rain) {
         let Some(time) = time.as_i64() else { continue };
@@ -203,17 +288,29 @@ fn rain_24h(body: &serde_json::Value, now: i64) -> Option<f32> {
 }
 
 async fn fetch_spc_risk(http: &reqwest::Client, lat: f64, lon: f64) -> Option<String> {
-    let layer = crate::spc::fetch_outlook_layer(http, 1, crate::spc::OutlookKind::Categorical).await.ok()?;
-    Some(layer.at(lon, lat).category_code.unwrap_or("NONE").to_owned())
+    let layer = crate::spc::fetch_outlook_layer(http, 1, crate::spc::OutlookKind::Categorical)
+        .await
+        .ok()?;
+    Some(
+        layer
+            .at(lon, lat)
+            .category_code
+            .unwrap_or("NONE")
+            .to_owned(),
+    )
 }
 
 /// Fetch the daily/hourly forecast without optional model or SPC requests.
-pub async fn fetch_basic(http: &reqwest::Client, lat: f64, lon: f64) -> anyhow::Result<PointForecast> {
+pub async fn fetch_basic(
+    http: &reqwest::Client,
+    lat: f64,
+    lon: f64,
+) -> anyhow::Result<PointForecast> {
     let get = |url: String| {
         let http = http.clone();
         async move {
             http.get(crate::net::fetch_url(&url))
-            .timeout(crate::net::FEED_TIMEOUT)
+                .timeout(crate::net::FEED_TIMEOUT)
                 .header("User-Agent", USER_AGENT)
                 .header("Accept", "application/geo+json")
                 .send()
@@ -245,7 +342,18 @@ pub async fn fetch_basic(http: &reqwest::Client, lat: f64, lon: f64) -> anyhow::
         _ => "NWS".to_string(),
     };
 
-    let daily = parse_periods(&get(daily_url).await?)?;
+    let daily_body = match get(daily_url).await {
+        Ok(body) => body,
+        Err(_) => return crate::openmeteo::fetch(http, lat, lon).await,
+    };
+    let daily = parse_periods(&daily_body)?;
+    if daily.is_empty() {
+        return crate::openmeteo::fetch(http, lat, lon).await;
+    }
+    let issued = serde_json::from_str::<serde_json::Value>(&daily_body)?
+        .pointer("/properties/updateTime")
+        .and_then(|s| s.as_str())
+        .and_then(|s| s.parse().ok());
     // The hourly grid 500s more often than the daily one; a missing strip shouldn't sink the
     // whole window.
     let hourly = match hourly_url {
@@ -263,9 +371,115 @@ pub async fn fetch_basic(http: &reqwest::Client, lat: f64, lon: f64) -> anyhow::
         office,
         daily,
         hourly,
-        models: Vec::new(),
-        spc_risk: None,
+        issued,
+        retrieved: Utc::now(),
+        timezone: str_at("/properties/timeZone").and_then(|tz| tz.parse().ok()),
+        grid_url: str_at("/properties/forecastGridData")
+            .filter(|url| url.starts_with("https://api.weather.gov/gridpoints/")),
+        ..PointForecast::default()
     })
+}
+
+/// Additional NWS grid data is optional. Saved rows only need it for gust reminders.
+pub async fn fetch_grid(http: &reqwest::Client, forecast: &mut PointForecast) {
+    let Some(url) = &forecast.grid_url else {
+        return;
+    };
+    let Ok(response) = http
+        .get(crate::net::fetch_url(url))
+        .timeout(crate::net::FEED_TIMEOUT)
+        .header("User-Agent", USER_AGENT)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+    else {
+        return;
+    };
+    let Ok(body) = response.text().await else {
+        return;
+    };
+    let Ok(grid) = serde_json::from_str::<serde_json::Value>(&body) else {
+        return;
+    };
+    if let Some(properties) = grid.get("properties") {
+        apply_grid(properties, forecast);
+        forecast.grid_url = None;
+    }
+}
+
+/// NWS grid values merge equal neighboring hours, including P1DT3H spans.
+fn grid_interval(s: &str) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
+    let (start, duration) = s.split_once('/')?;
+    let start = start.parse::<DateTime<Utc>>().ok()?;
+    let duration = duration.strip_prefix('P')?;
+    let (days, rest) = match duration.split_once('D') {
+        Some((days, rest)) => (days.parse::<u32>().ok()?, rest),
+        None => (0, duration),
+    };
+    let hours = if rest.is_empty() {
+        0
+    } else {
+        rest.strip_prefix('T')?
+            .strip_suffix('H')?
+            .parse::<u32>()
+            .ok()?
+    };
+    let duration = i64::from(days) * 24 + i64::from(hours);
+    if !(1..=240).contains(&duration) {
+        return None;
+    }
+    Some((
+        start,
+        start.checked_add_signed(chrono::Duration::hours(duration))?,
+    ))
+}
+
+fn apply_grid(grid: &serde_json::Value, forecast: &mut PointForecast) {
+    for key in [
+        "windGust",
+        "apparentTemperature",
+        "quantitativePrecipitation",
+    ] {
+        let field = &grid[key];
+        let Some(unit) = field["uom"].as_str().and_then(|s| s.split(':').next_back()) else {
+            continue;
+        };
+        let Some(values) = field["values"].as_array() else {
+            continue;
+        };
+        for v in values {
+            let Some((start, end)) = v["validTime"].as_str().and_then(grid_interval) else {
+                continue;
+            };
+            let Some(value) = v["value"]
+                .as_f64()
+                .map(|v| v as f32)
+                .filter(|v| v.is_finite())
+            else {
+                continue;
+            };
+            if key == "quantitativePrecipitation" && unit == "mm" && value >= 0. {
+                forecast.amounts.push((start, end, value / 25.4));
+            }
+            for p in &mut forecast.hourly {
+                let until = p.end.unwrap_or(p.start + chrono::Duration::hours(1));
+                if start > p.start || end < until {
+                    continue;
+                }
+                match (key, unit) {
+                    ("windGust", "km_h-1") if value >= 0. => p.gust_mph = Some(value / 1.609344),
+                    ("windGust", "m_s-1") if value >= 0. => p.gust_mph = Some(value * 2.236936),
+                    ("apparentTemperature", "degC") => p.apparent_f = Some(value * 1.8 + 32.),
+                    ("quantitativePrecipitation", "mm")
+                        if value >= 0. && start == p.start && end == until =>
+                    {
+                        p.precip_in = Some(value / 25.4)
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -320,6 +534,30 @@ mod tests {
         ]
       }
     }"#;
+
+    #[test]
+    fn only_aligned_grid_amounts_are_hourly_and_gust_is_separate() {
+        let mut f = PointForecast {
+            hourly: parse_periods(SAMPLE).unwrap(),
+            ..Default::default()
+        };
+        let props = serde_json::json!({
+            "windGust": {"uom":"wmoUnit:km_h-1", "values":[{"validTime":"2026-07-25T20:00:00+00:00/P1DT1H","value":32.18688}]},
+            "apparentTemperature": {"uom":"wmoUnit:degC","values":[{"validTime":"2026-07-25T20:00:00+00:00/PT1H","value":40}]},
+            "quantitativePrecipitation": {"uom":"wmoUnit:mm","values":[
+                {"validTime":"2026-07-25T20:00:00+00:00/PT3H","value":25.4},
+                {"validTime":"2026-07-26T00:00:00+00:00/PT1H","value":0}
+            ]}
+        });
+        apply_grid(&props, &mut f);
+        assert_eq!(f.hourly[0].wind_mph, Some(15.));
+        assert!((f.hourly[0].gust_mph.unwrap() - 20.).abs() < 0.001);
+        assert_eq!(f.hourly[0].apparent_f, Some(104.));
+        assert_eq!(f.hourly[1].apparent_f, None);
+        assert_eq!(f.hourly[0].precip_in, None);
+        assert_eq!(f.hourly[1].precip_in, Some(0.));
+        assert_eq!(f.amounts[0].2, 1.);
+    }
 
     #[test]
     fn parses_periods() {

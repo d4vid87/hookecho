@@ -286,6 +286,7 @@ pub fn parse(body: &str) -> Vec<GeoFeature> {
                         instruction: str_of("instruction"),
                         provenance: Some(crate::overlay::AlertProvenance::new("MeteoAlarm", &sender)),
                         sent_at: None,
+                        timing: None,
                         expires,
                         max_hail_in: None,
                         max_wind: None,
@@ -298,6 +299,7 @@ pub fn parse(body: &str) -> Vec<GeoFeature> {
                         // extended warning announces again — the same behaviour every non-VTEC US
                         // product already has.
                         references: Vec::new(),
+                        statement_headline: None,
                         county_codes: Vec::new(), nws_inline: false,
                         vtec: None,
                     }),

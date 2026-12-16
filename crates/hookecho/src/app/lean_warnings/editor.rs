@@ -182,6 +182,13 @@ pub(super) fn radius(ui: &mut Ui, marker: &mut Marker, metric: bool) -> bool {
     } else {
         "Watch radius"
     };
+    // Presets repeat on every card. Name the place for assistive technology
+    // and keep the visible heading short enough for a phone.
+    let target = if !marker.home && !marker.name.trim().is_empty() {
+        format!("{} watch radius", marker.name.trim())
+    } else {
+        label.to_owned()
+    };
     ui.horizontal(|ui| {
         let caption = ui.label(RichText::new(label).strong().size(15.));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -192,7 +199,7 @@ pub(super) fn radius(ui: &mut Ui, marker: &mut Marker, metric: bool) -> bool {
                 .max_decimals(0)
                 .suffix(format!(" {suffix}"));
             let response = ui.add_sized(vec2(84., 44.), value).labelled_by(caption.id);
-            ui::a11y::record_target(&response, label);
+            ui::a11y::record_target(&response, &target);
         });
     });
     ui.horizontal(|ui| {
@@ -207,7 +214,7 @@ pub(super) fn radius(ui: &mut Ui, marker: &mut Marker, metric: bool) -> bool {
             let text = format!("{v} {suffix}");
             if ui
                 .add_sized(vec2(w, 44.), chip(&text, active))
-                .named_toggle(&format!("{label} {text}"), active)
+                .named_toggle(&format!("{target} {text}"), active)
                 .clicked()
             {
                 amount = f64::from(v);
@@ -221,7 +228,7 @@ pub(super) fn radius(ui: &mut Ui, marker: &mut Marker, metric: bool) -> bool {
     true
 }
 
-pub(super) fn saved_row(ui: &mut Ui, m: &Marker, metric: bool) -> (bool, bool) {
+pub(super) fn saved_row(ui: &mut Ui, m: &Marker, metric: bool) -> (bool, bool, bool) {
     let symbol = builtin_icon(m.icon.as_deref(), m.home).unwrap_or(ph::MAP_PIN);
     let desc = if m.home {
         "Home"
@@ -245,7 +252,7 @@ pub(super) fn saved_row(ui: &mut Ui, m: &Marker, metric: bool) -> (bool, bool) {
         SECONDARY
     };
     ui.horizontal(|ui| {
-        let w = ui.available_width() - 44. - ui.spacing().item_spacing.x;
+        let w = ui.available_width() - 124. - 2. * ui.spacing().item_spacing.x;
         let view = ui
             .add_enabled_ui(in_north_america(m.lon, m.lat), |ui| {
                 let (rect, response) = ui.allocate_exact_size(vec2(w, 56.), egui::Sense::click());
@@ -288,6 +295,7 @@ pub(super) fn saved_row(ui: &mut Ui, m: &Marker, metric: bool) -> (bool, bool) {
                 response.clicked()
             })
             .inner;
+        let weather = forecast_button(ui, &m.name);
         let edit = ui
             .add(
                 Button::new(icon(ph::PENCIL_SIMPLE))
@@ -296,7 +304,7 @@ pub(super) fn saved_row(ui: &mut Ui, m: &Marker, metric: bool) -> (bool, bool) {
             )
             .named(&format!("Edit {}", m.name))
             .clicked();
-        (view, edit)
+        (view, edit, weather)
     })
     .inner
 }
@@ -371,7 +379,11 @@ impl HookEchoApp {
                 let label = ui.label(RichText::new("Place name").size(14.).color(SECONDARY));
                 if dirty {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(RichText::new("Unsaved changes").color(glacier::ACCENT).size(13.));
+                        ui.label(
+                            RichText::new("Unsaved changes")
+                                .color(glacier::ACCENT)
+                                .size(13.),
+                        );
                     });
                 }
                 label
@@ -486,6 +498,7 @@ impl HookEchoApp {
         }
         if let Some(index) = idx.filter(|_| remove) {
             let marker = self.settings.markers.remove(index);
+            self.settings.forecast_reminders.remove(&marker.id);
             if matches!(&self.lean_warnings.choice,Some(LocationChoice::Saved(id)) if *id==marker.id)
             {
                 self.set_lean_location(None);

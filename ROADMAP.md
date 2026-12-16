@@ -1,95 +1,31 @@
-# Roadmap
+# HookEcho roadmap
 
-What's being worked on, what's queued, and what isn't happening. "Later" is a
-real list, not a graveyard — most of it is restocked from the `ponytail:`
-comments in the source, each of which names a deliberate simplification and the
-upgrade path out of it (`grep -rn "ponytail:" crates/`).
+[Current features](docs/README.md) · [Release history](CHANGELOG.md) · [Discuss a feature](https://github.com/d4vid87/hookecho/discussions)
 
-## Now
+## In the 0.13.0 viewer
 
-- **macOS**, as an experiment. CI builds and smoke-tests an app bundle, but
-  nobody has run it on real hardware, and it is ad-hoc signed.
-- **Store submissions.** The Flatpak, Snap, Homebrew, AUR and winget manifests
-  are in the repo and build; none of them is published, which is an account and
-  a review queue away rather than a code change. The order and the per-store
-  steps are in [packaging/SUBMITTING.md](packaging/SUBMITTING.md).
+- Eight practice lessons use archived radar from Moore, Oklahoma.
+- Local Radar, the national mosaic and linked Analysis share one toolbar. Layers brings together cell tracks, surface observations, satellite and tropical forecasts.
+- Forecast tools range from an hourly planner to point soundings and ensemble comparisons.
+- Every saved place has its own watch radius. Alert polygon fill fades at a configurable zoom while outlines and labels stay visible.
 
-## Next
+## Validation and distribution
 
-- **GOES from the source.** The outcome this entry described — satellite
-  imagery animated on the timeline the radar already uses — is shipped, but
-  through GIBS' time dimension rather than the `noaa-goes19`/`-18` buckets:
-  fifteen timed layers (GeoColor, clean IR, air mass, dust, fire temperature,
-  plus Himawari and IMERG), a frame bar, and a "follow the radar clock" mode
-  that scrubs the imagery with the volume. Reading ABI Level 2 CMIP directly
-  would still buy native resolution, bands GIBS does not publish, and imagery
-  inside an offline chase pack — which is what is actually left.
-- Blending surface observations into the effective-layer analysis, which is the
-  remaining difference from SPC's mesoanalysis now that the vertical resolution
-  is there.
-- The difference layer as two panes rather than one subtraction. Per-pane field
-  layers landed, so the thing this was waiting on is done; what is left is the
-  comparison UI itself.
+| Area | What still needs work | How to help |
+| --- | --- | --- |
+| macOS | Verify the experimental Intel bundle and its ad-hoc signature on real Macs. | Record the model, OS and launch behavior in a [device report](docs/device-release-checks.md). |
+| Android | Check tablet layouts, background delivery and device-specific screen insets. | Try the [phone guide](https://hookecho.io/docs/on-your-phone/) on a large screen or in landscape. |
+| Distribution | Check store-specific requirements for each packaging target. | Review [submission steps](packaging/SUBMITTING.md) and verify the actual package before listing a channel. |
 
-## Later
+## Areas for further development
 
-Restocked from `grep -rn "ponytail:" crates/` — 161 of them at the moment, each
-naming its own upgrade path.
+These are open design questions. Release dates and priorities depend on testing.
 
-- A valid-time alignment for the difference layer: it labels the two cycles
-  today rather than interpolating either onto the other's instant.
-- Web persistence: caches live in memory in the browser, so a reload refetches
-  everything. IndexedDB or OPFS is the upgrade (`paths.rs`).
-- A tablet layout for Android — the phone chrome is what a tablet gets today
-  (`ui/m3.rs`).
-- Background alerts that test real polygon intersection instead of sampling
-  points around a marker's radius (`Nws.kt`).
-- Snap positions for the mobile sheets; they dismiss on a drag today but have no
-  half-open state.
-- Temperature units for the gridded contour labels, which still do their own
-  K → °F while the station plots follow the Units setting.
+- **Satellite and offline use.** Evaluate direct GOES products for additional resolution and offline case files. Compare coverage, time alignment and storage costs with the [existing feeds](docs/DATA.md).
+- **Storm environment.** Evaluate how surface observations affect effective-layer estimates in regions with sparse reports. Keep station time and distance visible.
+- **Model comparisons.** Explore side-by-side fields at a shared valid time. Preserve each model’s cycle and distinguish measured values from interpolated ones.
+- **Small screens.** Test intermediate sheet heights, larger controls and tablet-specific layouts with real storm replays.
 
-## Not planned
+## Project boundaries
 
-- **iOS.** No Apple hardware, no signing story, no honest way to test it.
-- **Machine-learning nowcasting.** There is already a radar-advection nowcast
-  layer; a trained model is a research project, not a feature.
-- **Blitzortung lightning.** Their terms forbid application use. See
-  [docs/DATA.md](docs/DATA.md).
-- **A velocity mosaic.** Stitching velocity from separate radars is physically
-  meaningless — each radar measures motion along its own beam.
-- **A hosted service, accounts, or telemetry.** The app talks to public feeds
-  from your machine; sync goes through your own Google Drive folder, and
-  position sharing through your own relay if you set one.
-
-Already shipped, and sometimes mistaken for gaps:
-
-- **The whole app in a browser**, live chunk streaming included, so a web tab
-  updates sweep by sweep during a scan.
-- **GPU wind particles** — advected in a fragment shader, ping-ponging two
-  textures, with the CPU mesh still there as the fallback
-  (`HOOKECHO_CPU_WIND=1`). Positions are packed into RGBA already, so a device
-  without float render targets is not the blocker it is sometimes taken for.
-- **Saved workspaces**, three of them shipped, remembering panes, overlays and
-  field layers.
-- **Disk caches** for volumes, zones, soundings and snapshots, all capped and
-  swept, with a Storage tab that shows and clears them.
-- **Effective-layer severe parameters** on both the grid and the clicked
-  sounding, and CSV export of the sounding and its indices.
-- **Accessibility**: a screen-reader tree (accesskit), a high-contrast theme,
-  and the keyboard defaults written down.
-- **Android**: real per-device inset queries, and file import through the
-  Storage Access Framework.
-- **A radar snapshot as a file** (`--snapshot … --every`) for conky and
-  wallpaper scripts, with size and zoom on `/snapshot.png` too.
-- **True lunar ephemeris** (Meeus), in place of the mean synodic month.
-- **A model difference layer** — GFS against ECMWF, HRRR against RAP — drawing
-  nothing where the two agree, with a hover readout and a diverging legend.
-- **Effective-layer parameters on the full pressure ladder**, up to 100 hPa, so
-  the depth-dependent ones exist on the days they describe.
-- **A headless-browser smoke test in CI**, which is the check `cargo check`
-  structurally cannot perform.
-- Animated HRRR wind, the multi-day forecast, fourteen themes including Light,
-  interactive vector basemaps, offline chase packs, future radar, archive back
-  to 1991, placefiles with a layer manager, settings sync, and a Home Assistant
-  integration.
+HookEcho prioritizes public feeds, local preferences and optional connections under the user’s control. Native iOS distribution, a trained nowcasting model and a project-hosted account service are outside the current plan. Radial velocity remains station-specific because each radar measures motion along its own beam. See [data sources](docs/DATA.md) for network and licensing constraints.

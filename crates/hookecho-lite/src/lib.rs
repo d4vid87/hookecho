@@ -297,10 +297,10 @@ mod tests {
         let lut = palette::reflectivity().bake(&thr, false);
         assert_eq!(&lut[0..4], &[0, 0, 0, 0], "level 0 is transparent");
         assert_eq!(&lut[4..8], &[0, 0, 0, 0], "reflectivity never range-folds");
-        assert_eq!(lut[57 * 4 + 3], 0, "below the Classic GRLevelX floor");
-        assert_eq!(&lut[58 * 4..59 * 4], &[102, 102, 102, 217], "-4 dBZ");
-        assert_eq!(&lut[106 * 4..107 * 4], &[0, 255, 0, 217], "20 dBZ");
-        assert_eq!(&lut[166 * 4..167 * 4], &[255, 0, 0, 217], "50 dBZ");
+        assert_eq!(lut[46 * 4 + 3], 0, "Ben's BR is transparent at -10 dBZ");
+        assert_eq!(&lut[86 * 4..87 * 4], &[106, 90, 205, 217], "10 dBZ");
+        assert_eq!(&lut[106 * 4..107 * 4], &[34, 139, 34, 217], "20 dBZ");
+        assert_eq!(&lut[166 * 4..167 * 4], &[252, 156, 156, 217], "50 dBZ");
     }
 
     #[test]
@@ -309,6 +309,7 @@ mod tests {
         thr[0] = -635;
         thr[1] = 5;
         let lut = palette::velocity().bake(&thr, true);
-        assert!(lut[7] > 0, "level 1 carries the RF color");
+        assert_eq!(&lut[4..8], &[123, 0, 200, 179], "SamBV range-folded color");
+        assert_eq!(&lut[129 * 4..130 * 4], &[130, 106, 120, 217], "0 m/s");
     }
 }

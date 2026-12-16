@@ -235,7 +235,7 @@ fn dissolve(parts: &[&Prepared], features: Features<'_>, paths: &mut Vec<Path>) 
                 (edge.b, edge.a)
             };
             // Prefer the broader hazard on a shared exterior, the narrower inside.
-            // The halo needs the filled side even for open, mixed-color contours.
+            // Keep the filled side consistent when joining open, mixed-color contours.
             let forward = left == (edge.a < edge.b);
             let rank = (if inside { -*area } else { *area }, *rgb, forward);
             let assigned = owners.entry((inside, ends)).or_insert(rank);
