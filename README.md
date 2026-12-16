@@ -6,14 +6,31 @@
 </p>
 
 <p align="center">
+  <a name="get-hookecho"></a>
   <a href="https://app.hookecho.io/"><img src="docs/downloads/live-radar.svg" width="360" alt="Open live radar"></a>
-  <a href="https://app.hookecho.io/?tour"><img src="docs/downloads/guided-tour.svg" width="360" alt="Take the guided tour"></a>
+  <a href="https://app.hookecho.io/?tour"><img src="docs/downloads/guided-tour.svg" width="360" alt="Take the guided tour"></a><br>
+  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-setup-x86_64.exe"><img src="docs/downloads/windows.svg" width="360" alt="Download HookEcho for Windows (EXE, Windows 10+ x64)"></a>
+  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-x86_64.AppImage"><img src="docs/downloads/linux.svg" width="360" alt="Download HookEcho for Linux (AppImage, x86-64)"></a><br>
+  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-arm64-v8a.apk"><img src="docs/downloads/android.svg" width="360" alt="Download HookEcho for Android (APK, Android 10+ ARM64)"></a>
+  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-macos.zip"><img src="docs/downloads/macos.svg" width="360" alt="Download HookEcho for macOS (ZIP, Intel, Experimental)"></a>
 </p>
 
 <p align="center">
-  <a href="#get-hookecho"><strong>Download</strong></a> &nbsp; · &nbsp;
+  <a href="https://app.hookecho.io/lite/">Lightweight viewer</a> &nbsp; · &nbsp;
+  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-x86_64.msi">Windows MSI</a> &nbsp; · &nbsp;
+  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/hookecho-windows-x86_64.zip">Windows portable ZIP</a> &nbsp; · &nbsp;
+  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-amd64.deb">Debian / Ubuntu DEB</a><br>
   <a href="docs/README.md">Field guide</a> &nbsp; · &nbsp;
-  <a href="CHANGELOG.md">What’s new</a>
+  <a href="CHANGELOG.md">What’s new</a> &nbsp; · &nbsp;
+  <a href="https://hookecho.io/docs/install/">Install and verify</a> &nbsp; · &nbsp;
+  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/SHA256SUMS">SHA256SUMS</a> &nbsp; · &nbsp;
+  <a href="https://hookecho.io/docs/troubleshooting/">Troubleshooting</a> &nbsp; · &nbsp;
+  <a href="https://github.com/d4vid87/hookecho/releases">Older builds</a>
+</p>
+
+<p align="center">
+  <strong>Privacy</strong> &nbsp; · &nbsp; No account, ads or app telemetry. <a href="docs/DATA.md">Search providers</a> receive location queries.<br>
+  Places and preferences stay on your device unless you enable sharing or <a href="docs/sync.md">sync</a>.
 </p>
 
 [![Archived NEXRAD radar over Moore, Oklahoma. A red warning boundary crosses the curved hook of the storm south of Oklahoma City.](docs/shots/showcase/radar.webp)](https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z)
@@ -22,27 +39,6 @@
   <strong>Moore, Oklahoma</strong> &nbsp; · &nbsp; May 20, 2013 &nbsp; · &nbsp; KTLX Level II archive &nbsp; · &nbsp;
   <a href="https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z">Replay this storm →</a>
 </p>
-
-## Get HookEcho
-
-Download the [latest release](https://github.com/d4vid87/hookecho/releases/latest) below. For browser access, open [live radar](https://app.hookecho.io/) or the [lightweight viewer](https://app.hookecho.io/lite/).
-
-<p align="center">
-  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-setup-x86_64.exe"><img src="docs/downloads/windows.svg" width="360" alt="Download HookEcho for Windows (EXE, Windows 10+ x64)"></a>
-  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-x86_64.AppImage"><img src="docs/downloads/linux.svg" width="360" alt="Download HookEcho for Linux (AppImage, x86-64)"></a><br>
-  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-arm64-v8a.apk"><img src="docs/downloads/android.svg" width="360" alt="Download HookEcho for Android (APK, Android 10+ ARM64)"></a>
-  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-macos.zip"><img src="docs/downloads/macos.svg" width="360" alt="Download HookEcho for macOS (ZIP, Intel, Experimental)"></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-x86_64.msi">Windows MSI</a> &nbsp; · &nbsp;
-  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/hookecho-windows-x86_64.zip">Windows portable ZIP</a> &nbsp; · &nbsp;
-  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-amd64.deb">Debian / Ubuntu DEB</a>
-</p>
-
-[Install and verify](https://hookecho.io/docs/install/) · [SHA256SUMS](https://github.com/d4vid87/hookecho/releases/latest/download/SHA256SUMS) · [Troubleshooting](https://hookecho.io/docs/troubleshooting/) · [Release history](CHANGELOG.md) · [Older builds for rollback](https://github.com/d4vid87/hookecho/releases)
-
-**Privacy.** No account, ads or app telemetry. Search providers receive location queries. Places and preferences stay on your device unless you enable sharing or sync. [Providers](docs/DATA.md) · [Sync](docs/sync.md)
 
 ## At the radar desk
 
