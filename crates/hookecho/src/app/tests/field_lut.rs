@@ -23,20 +23,31 @@ fn reflectivity_palette_recolors_resident_and_late_frames_without_repacking() {
     palettes.reload(&paths);
     let expected = mrms_upload(&grid, palettes.table(moment));
     assert_ne!(original.lut, expected.lut);
-    assert_eq!(late.take_update(&palettes).unwrap().lut, expected.lut);
-    assert!(late.take_update(&palettes).is_none());
+    assert_eq!(late.take_update(&palettes, None).unwrap().lut, expected.lut);
+    assert!(late.take_update(&palettes, None).is_none());
 
     let initial = Palettes::default();
     for layer in [FL::Mrms, FL::MrmsLowLevel, FL::MrmsReflectivityTrail, FL::Mosaic, FL::Hrrr, FL::CompositeLocal] {
         let mut state = FieldState::default();
         state.queue_field_upload(layer, original.clone(), initial.gen);
         let shown = state.reflectivity_upload.as_mut().unwrap();
-        assert_eq!(shown.take_update(&initial).unwrap().lut, original.lut);
-        assert!(shown.take_update(&initial).is_none());
-        let updated = shown.take_update(&palettes).unwrap();
+        assert_eq!(shown.take_update(&initial, None).unwrap().lut, original.lut);
+        assert!(shown.take_update(&initial, None).is_none());
+        let updated = shown.take_update(&palettes, None).unwrap();
         assert!(Arc::ptr_eq(&updated.data, &original.data));
         assert_eq!(updated.lut, expected.lut, "{layer:?}");
-        assert!(shown.take_update(&palettes).is_none());
+        assert!(shown.take_update(&palettes, None).is_none());
+        let alpha = usize::from(original.data[0]) * 4 + 3;
+        assert_ne!(updated.lut[alpha], 0);
+        let masked = shown.take_update(&palettes, Some(40.0)).unwrap();
+        assert!(Arc::ptr_eq(&masked.data, &original.data));
+        assert_eq!(masked.lut[alpha], 0);
+        assert!(shown.take_update(&palettes, Some(40.0)).is_none());
+        let restored = shown.take_update(&palettes, None).unwrap();
+        assert_eq!(restored.lut, expected.lut);
+        assert_eq!(restored.lut[3], 0, "no-data stays transparent");
+        shown.requeue();
+        assert!(Arc::ptr_eq(&shown.take_update(&palettes, None).unwrap().data, &original.data));
     }
     let mut fixed = FieldState::default();
     fixed.queue_field_upload(FL::Cape, super::field_upload_indexed(FL::Cape, &grid), initial.gen);

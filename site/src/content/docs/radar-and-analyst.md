@@ -30,6 +30,10 @@ Choose **3D** above the map. In **Rain**, taller peaks show stronger radar retur
 
 Tap **Map & colors** on the bottom toolbar or choose **Controls → Map & colors**. Under **Map**, tap a thumbnail to change the background. Under **Rain**, **Velocity**, **CC**, or **ZDR**, tap a color strip to save it. A checkmark shows your choice.
 
+Under **Rain**, drag **Gate filter** left to reveal faint echoes or right to hide weaker returns. The number is the minimum reflectivity shown in dBZ. Try **Off** to see everything the selected palette displays. The filter changes the picture only. It leaves the scan, measurements and warnings intact.
+
+With **MRMS** over local radar, choose **Station** or **MRMS** above the slider. HookEcho remembers each setting separately. **Reset** restores 16 dBZ for a station or Off for MRMS. **National Overview** uses the MRMS setting for both the mosaic and the HRRR forecast.
+
 In **Analysis**, select the **Particle similarity** pane to try the ten [correlation coefficient palettes](https://www.wxtools.org/correlation-coefficient) under **CC**. Select **Drop shape** to try the ten [differential reflectivity palettes](https://www.wxtools.org/zdr) under **ZDR**. Both lists follow the WxTools **Most loved** ranking.
 
 To reset one product, choose **Ben's BR** for Rain, **SamBV** for Velocity, **Russian CC** for CC, or **WDT CU ZDR** for ZDR. You can still pick **NWS St. Louis CC** or **Classic ZDR** for the previous colors.

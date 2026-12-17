@@ -765,7 +765,7 @@ impl MapView {
     pub fn new(site: Option<String>, camera: crate::render::mercator::Camera) -> Self {
         let mut thresholds = [None; Moment::ALL.len()];
         let mut threshold_enabled = [false; Moment::ALL.len()];
-        thresholds[Moment::Reflectivity.index()] = Some(16.0);
+        thresholds[Moment::Reflectivity.index()] = Some(crate::settings::DEFAULT_GATE_DBZ);
         threshold_enabled[Moment::Reflectivity.index()] = true;
         Self {
             camera,

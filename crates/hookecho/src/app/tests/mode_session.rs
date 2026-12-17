@@ -56,6 +56,41 @@ fn linked_live_comparison_shares_a_scan_without_replacing_a_replay() {
 
 #[test]
 #[ignore = "requires a wgpu adapter"]
+fn gpu_station_gate_survives_analysis_and_radar_round_trip() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let ctx = egui::Context::default();
+    let mut creation = eframe::CreationContext::_new_kittest(ctx.clone());
+    creation.wgpu_render_state = Some(runtime.block_on(egui_wgpu::RenderState::create(
+        &egui_wgpu::WgpuConfiguration::default(),
+        &wgpu::Instance::default(),
+        None,
+        egui_wgpu::RendererOptions::default(),
+    )).unwrap());
+    let settings = Settings {
+        setup_done: true, seeded_workspaces: true,
+        gate_filter_dbz: Some(7.0), national_gate_dbz: Some(12.0),
+        ..Settings::default()
+    };
+    let mut app = HookEchoApp::with_settings(&creation, settings);
+    if LIGHTWEIGHT_VIEWER { assert_eq!(app.views[0].active_threshold(), Some(7.0)); }
+    let vel = Moment::Velocity.index();
+    app.views[0].thresholds[vel] = Some(4.0);
+    app.views[0].threshold_enabled[vel] = true;
+    for cutoff in [None, Some(-5.0), Some(16.0)] {
+        app.open_lean_analysis(&ctx);
+        app.active = 1;
+        app.set_station_gate(cutoff);
+        assert_eq!(app.views[1].active_threshold(), Some(4.0));
+        assert_eq!(app.views[0].active_threshold(), cutoff);
+        app.open_lean_radar(&ctx);
+        assert_eq!(app.views[0].active_threshold(), cutoff);
+        assert_eq!(app.settings.gate_filter(false), cutoff);
+        assert_eq!(app.settings.gate_filter(true), Some(12.0));
+    }
+}
+
+#[test]
+#[ignore = "requires a wgpu adapter"]
 fn gpu_mrms_replay_only_exposes_native_measurement() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let ctx = egui::Context::default();

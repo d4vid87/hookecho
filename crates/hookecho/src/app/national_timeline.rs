@@ -52,8 +52,7 @@ struct Preview {
     target: Time,
     reference: Option<Time>,
     job: Option<Job<MrmsField>>,
-    grid: Option<MrmsField>,
-    uploaded: Option<u64>,
+    upload: Option<super::uploads::ReflectivityUpload>,
     error: Option<String>,
 }
 
@@ -77,7 +76,7 @@ impl Timeline {
     pub(super) fn preview_status(&self) -> Option<(Time, Option<Time>, Option<&str>)> {
         let p = self.preview.as_ref()?;
         Some((
-            p.grid.as_ref().map_or(p.target, |f| f.time),
+            p.target,
             p.reference,
             p.error.as_deref(),
         ))
@@ -166,9 +165,8 @@ impl HookEchoApp {
             target,
             reference: base,
             job: Some(job),
-            grid: None,
             error: None,
-            uploaded: None,
+            upload: None,
         });
     }
 
@@ -199,13 +197,20 @@ impl HookEchoApp {
             if let Some(result) = p.job.as_ref().and_then(Job::take) {
                 p.job = None;
                 match result {
-                    Ok(grid) => p.grid = Some(grid),
+                    Ok(grid) => {
+                        // Retain only the display indices. The native mosaic for
+                        // measurement is independent of this timeline preview.
+                        p.target = grid.time;
+                        p.upload = Some(super::uploads::ReflectivityUpload::new(
+                            mrms_upload(&grid, self.palettes.table(Moment::Reflectivity)), self.palettes.gen,
+                        ));
+                    }
                     Err(err) => p.error = Some(err),
                 }
             }
             if matches!(p.step, Step::Projection(_)) && p.target <= Utc::now() {
                 p.job = None;
-                p.grid = None;
+                p.upload = None;
                 p.error = Some("Projection expired".into());
             }
         }
@@ -214,8 +219,8 @@ impl HookEchoApp {
             match result {
                 Ok(model) => {
                     self.clear_environment_point();
-                    if let Some(p) = &mut self.national_timeline.preview {
-                        p.uploaded = None;
+                    if let Some(cached) = self.national_timeline.preview.as_mut().and_then(|p| p.upload.as_mut()) {
+                        cached.requeue();
                     }
                     self.open_model_comparison(ctx, model);
                 }
@@ -242,11 +247,9 @@ impl HookEchoApp {
             return;
         };
         draws.clear();
-        let Some(grid) = &p.grid else { return };
-        if p.uploaded != Some(self.palettes.gen) {
-            let upload = mrms_upload(grid, self.palettes.table(Moment::Reflectivity));
+        let Some(cached) = &mut p.upload else { return };
+        if let Some(upload) = cached.take_update(&self.palettes, self.settings.gate_filter(true)) {
             uploads.push((FieldLayer::CompareMrms, upload));
-            p.uploaded = Some(self.palettes.gen);
         }
         draws.push((
             FieldLayer::CompareMrms,

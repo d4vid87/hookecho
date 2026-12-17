@@ -12,6 +12,8 @@ Release notes for the browser, desktop, and Android apps. See the
 
 ### Radar and storm tracking
 
+- **Map & colors → Rain** adds a gate filter for live and archived reflectivity. Adjust station and MRMS cutoffs separately. Reset restores 16 dBZ for stations and Off for national radar.
+- Corrected the colors and transparency of SparkRadar and other palettes. Changing palettes also updates paused radar and national mosaics without reloading the scan.
 - **Radar** starts with a single station. Tap **MRMS** to add the national mosaic. **National Overview** starts with the mosaic and offers a front and pressure legend, jet stream winds and an HRRR forecast.
 - Open **Layers** to follow cells, inspect hail estimates, peak reflectivity, echo tops and VIL, or combine radar with surface observations and GOES imagery. Tropical tracks show forecast positions and intensity.
 - Explore the storm in **3D**. In the default rain peaks view, height represents reflectivity. Choose **Storm profile** on Level II to read reflectivity and estimated beam height across tilts.

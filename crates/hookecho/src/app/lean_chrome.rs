@@ -49,6 +49,8 @@ fn offer_radar_tour(setup_done: bool, query: &str, hub_bookmark: bool) -> bool {
 impl HookEchoApp {
     pub(super) fn start_lightweight(&mut self, ctx: &egui::Context) {
         self.open_lean_radar(ctx);
+        // Apply after session recovery, before explicit scene or goto overrides.
+        self.set_station_gate(self.settings.gate_filter(false));
         self.firstrun.open = false;
         // Ordinary station and scene links can be someone's first visit. Leave
         // bookmarked appliance feeds, alerts and program output unobstructed.

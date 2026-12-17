@@ -30,6 +30,7 @@ impl AnimationSource {
 }
 
 pub(crate) const DEFAULT_PLAYBACK_HOLD_MS: u32 = 2_000;
+pub(crate) const DEFAULT_GATE_DBZ: f32 = 16.0;
 pub(crate) const DEFAULT_LIVE_LOOP_FRAMES: usize = 6;
 pub(crate) const DEFAULT_RADAR_FPS: f32 = 10.0;
 const DEFAULT_PLAYBACK_FPS: f32 = 8.0;
@@ -410,6 +411,9 @@ pub struct Settings {
     pub alert_opacity_pct: u8,
     /// End of the one-level fade, in continuous map zoom units.
     pub alert_fade_zoom: f64,
+    /// Display cutoffs only. None disables filtering without changing the palette.
+    pub gate_filter_dbz: Option<f32>,
+    pub national_gate_dbz: Option<f32>,
     pub place_style: PlaceStyle,
     /// Time marks on live severe warnings. Zero hides the projection.
     pub warning_track_minutes: u16,
@@ -982,6 +986,15 @@ impl Default for DetectorTuning {
 }
 
 impl Settings {
+    pub(crate) fn gate_filter(&self, national: bool) -> Option<f32> {
+        let value = if national { self.national_gate_dbz } else { self.gate_filter_dbz };
+        let (min, max) = Moment::Reflectivity.value_range();
+        match value {
+            Some(dbz) if !(min..=max).contains(&dbz) => (!national).then_some(DEFAULT_GATE_DBZ),
+            _ => value,
+        }
+    }
+
     pub(crate) fn alert_fade_zoom(&self) -> f64 {
         if AlertStyle::FADE_ZOOM_RANGE.contains(&self.alert_fade_zoom) {
             self.alert_fade_zoom
@@ -1617,6 +1630,8 @@ impl Default for Settings {
             alert_style: AlertStyle::default(),
             alert_opacity_pct: AlertStyle::DEFAULT_OPACITY_PCT,
             alert_fade_zoom: AlertStyle::DEFAULT_FADE_ZOOM,
+            gate_filter_dbz: Some(DEFAULT_GATE_DBZ),
+            national_gate_dbz: None,
             place_style: PlaceStyle::default(),
             warning_track_minutes: 45,
             map_details: crate::basemap_style::MapDetailSettings::default(),
@@ -2293,6 +2308,22 @@ mod tests {
     }
 
     #[test]
+    fn gate_filters_preserve_old_defaults_and_explicit_off() {
+        let mut settings = Settings::from_json_lossy("{}");
+        assert_eq!(settings.gate_filter(false), Some(16.0));
+        assert_eq!(settings.gate_filter(true), None);
+        settings.gate_filter_dbz = None;
+        settings.national_gate_dbz = Some(5.0);
+        let saved = Settings::from_json_lossy(&serde_json::to_string(&settings).unwrap());
+        assert_eq!(saved.gate_filter(false), None);
+        assert_eq!(saved.gate_filter(true), Some(5.0));
+        settings.gate_filter_dbz = Some(999.0);
+        settings.national_gate_dbz = Some(f32::NAN);
+        assert_eq!(settings.gate_filter(false), Some(16.0));
+        assert_eq!(settings.gate_filter(true), None);
+    }
+
+    #[test]
     fn alert_appearance_is_backward_compatible_and_persistent() {
         let fresh = Settings::default();
         assert_eq!((fresh.alert_style, fresh.alert_opacity_pct), (AlertStyle::Veil, 100));
@@ -2721,6 +2752,8 @@ mod tests {
             alert_style: AlertStyle::Thread,
             alert_opacity_pct: 42,
             alert_fade_zoom: 8.55,
+            gate_filter_dbz: Some(-5.0),
+            national_gate_dbz: Some(12.0),
             place_style: PlaceStyle::Classic,
             warning_track_minutes: 15,
             map_details: crate::basemap_style::MapDetailSettings::default(),

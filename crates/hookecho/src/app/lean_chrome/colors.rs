@@ -1,7 +1,7 @@
 //! The lightweight map and radar color chooser. Browsing choices never switches radar products.
 use super::HookEchoApp;
 use crate::colormap::{self, BUILTIN_PREFIX};
-use crate::settings::AlertStyle;
+use crate::settings::{AlertStyle, DEFAULT_GATE_DBZ};
 use crate::theme::glacier;
 use crate::tiles::BasemapStyle;
 use crate::ui::a11y::Named as _;
@@ -159,8 +159,11 @@ impl HookEchoApp {
                 ui.add(egui::Label::new(RichText::new(current).size(13.0).strong().color(glacier::ACCENT)).truncate());
             });
         });
+        let pin_gate = height - (ui.cursor().top() - top) >= 216.;
         if tab == Tab::Alerts {
             self.alert_fill_controls(ui);
+        } else if tab == Tab::Palette(Moment::Reflectivity) && pin_gate {
+            self.gate_controls(ui);
         }
         let space = (height - (ui.cursor().top() - top)).clamp(52.0, 338.0);
         let mut scroll = egui::ScrollArea::vertical()
@@ -178,11 +181,124 @@ impl HookEchoApp {
                     .named("Identify roads and landmarks").clicked();
                 self.lean_map_choices(ui);
             }
-            Tab::Palette(moment) => self.lean_palette_choices(ui, moment),
+            Tab::Palette(moment) => {
+                if moment == Moment::Reflectivity && !pin_gate {
+                    self.gate_controls(ui);
+                }
+                self.lean_palette_choices(ui, moment);
+            }
             Tab::Site => self.lean_site_markers(ui),
             Tab::Alerts => self.alert_choices(ui),
         });
         identify
+    }
+
+    fn gate_controls(&mut self, ui: &mut Ui) {
+        let active = &self.views[self.active];
+        let mut national = self.lean_national_active() || self.comparing_forecast();
+        // With both layers visible, make it explicit which set of echoes will change.
+        if !national && active.fields_on.contains(&crate::render::FieldLayer::Mrms) {
+            let id = ui.make_persistent_id("gate_source");
+            national = ui.data(|d| d.get_temp(id)).unwrap_or(false);
+            ui.horizontal(|ui| {
+                let width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
+                for (grid, label) in [(false, "Station"), (true, "MRMS")] {
+                    if ui.add_sized([width, 32.], egui::Button::new(label).selected(national == grid))
+                        .named_toggle(&format!("{label} gate filter"), national == grid).clicked()
+                    {
+                        national = grid;
+                        ui.data_mut(|d| d.insert_temp(id, grid));
+                    }
+                }
+            });
+        }
+        let i = Moment::Reflectivity.index();
+        let mut cutoff = if national {
+            self.settings.gate_filter(true)
+        } else {
+            let view = if active.moment == Moment::Reflectivity { active } else {
+                self.views.iter().find(|v| v.moment == Moment::Reflectivity).unwrap_or(active)
+            };
+            view.thresholds[i].filter(|_| view.threshold_enabled[i])
+        };
+        let previous = cutoff;
+        let default = (!national).then_some(DEFAULT_GATE_DBZ);
+        let id = ui.make_persistent_id(("last_gate", national));
+        if let Some(dbz) = cutoff {
+            ui.data_mut(|d| d.insert_temp(id, dbz));
+        }
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Gate filter").size(15.).strong().color(INK));
+            let reading = cutoff.map_or_else(|| "Off".to_owned(), |v| {
+                if v.fract() == 0. { format!("{v:.0} dBZ") } else { format!("{v:.1} dBZ") }
+            });
+            ui.label(RichText::new(reading).size(15.).strong().color(glacier::ACCENT));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let hint = if national { "Show all MRMS and forecast returns" } else { "Restore 16 dBZ" };
+                if ui.add_sized([60., 34.], egui::Button::new("Reset")).named_hint("Reset gate filter", hint).clicked() {
+                    cutoff = default;
+                }
+                let on = cutoff.is_some();
+                let action = if on { "Turn off gate filter" } else { "Turn on gate filter" };
+                if ui.add_sized([46., 34.], egui::Button::new(if on { "Off" } else { "On" }))
+                    .named(action).clicked()
+                {
+                    cutoff = (!on).then(|| ui.data(|d| d.get_temp(id)).unwrap_or(DEFAULT_GATE_DBZ));
+                }
+            });
+        });
+        let (min, max) = Moment::Reflectivity.value_range();
+        let mut dbz = cutoff.unwrap_or(min).clamp(min, max);
+        let slider = ui.scope(|ui| {
+            ui.spacing_mut().interact_size.y = 32.;
+            ui.spacing_mut().slider_width = ui.available_width();
+            ui.spacing_mut().slider_rail_height = 5.;
+            ui.visuals_mut().selection.bg_fill = glacier::ACCENT;
+            // Opening a shared scene must not round its existing fractional threshold.
+            ui.add(egui::Slider::new(&mut dbz, min..=max).clamping(egui::SliderClamping::Edits)
+                .step_by(1.).fixed_decimals(0)
+                .smart_aim(false).show_value(false).trailing_fill(true)
+                .handle_shape(egui::style::HandleShape::Circle))
+        }).inner;
+        crate::ui::a11y::record_target(&slider, "Gate filter");
+        slider.widget_info(|| egui::WidgetInfo::slider(true, dbz.into(), "Gate filter in dBZ"));
+        if slider.changed() { cutoff = Some(dbz); }
+        if previous != cutoff {
+            if national {
+                self.settings.national_gate_dbz = cutoff;
+            } else {
+                self.set_station_gate(cutoff);
+            }
+            if !slider.dragged() { self.settings_checked = None; }
+        }
+        if slider.drag_stopped() { self.settings_checked = None; }
+        let hint = if national { "Sets the minimum dBZ for MRMS and forecasts." }
+            else { "Lower for faint echoes. Raise to reduce clutter." };
+        ui.label(RichText::new(hint).size(13.).color(MUTED));
+    }
+
+    // The lightweight viewer restores the workspace and then the session's
+    // per-pane state. Keep both consistent when leaving Analysis or Radar.
+    pub(in crate::app) fn set_station_gate(&mut self, cutoff: Option<f32>) {
+        self.settings.gate_filter_dbz = cutoff;
+        let moment = Moment::Reflectivity;
+        let i = moment.index();
+        for view in &mut self.views {
+            view.thresholds[i] = cutoff;
+            view.threshold_enabled[i] = cutoff.is_some();
+        }
+        for session in [&mut self.radar_session, &mut self.analyst_session, &mut self.workspace_return_session]
+            .into_iter().flatten()
+        {
+            for snap in &mut session.workspace.panes {
+                snap.thresholds.retain(|(m, _)| *m != moment);
+                if let Some(value) = cutoff { snap.thresholds.push((moment, value)); }
+            }
+            for pane in &mut session.panes {
+                pane.thresholds[i] = cutoff;
+                pane.threshold_enabled[i] = cutoff.is_some();
+            }
+        }
     }
 
     fn alert_fill_controls(&mut self, ui: &mut Ui) {

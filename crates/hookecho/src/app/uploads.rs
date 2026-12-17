@@ -431,21 +431,28 @@ fn uses_reflectivity_palette(layer: FieldLayer) -> bool {
 pub(super) struct ReflectivityUpload {
     upload: MrmsUpload,
     palette_gen: u64,
+    cutoff: Option<f32>,
     pending: bool,
 }
 
 impl ReflectivityUpload {
     pub(super) fn new(upload: MrmsUpload, palette_gen: u64) -> Self {
-        Self { upload, palette_gen, pending: true }
+        Self { upload, palette_gen, cutoff: None, pending: true }
     }
 
-    pub(super) fn take_update(&mut self, palettes: &Palettes) -> Option<MrmsUpload> {
-        // The palette can even change between requesting a frame and its first draw.
-        if self.palette_gen != palettes.gen {
+    /// Another view is borrowing this texture. Restore it on our next draw.
+    pub(super) fn requeue(&mut self) {
+        self.pending = true;
+    }
+
+    pub(super) fn take_update(&mut self, palettes: &Palettes, cutoff: Option<f32>) -> Option<MrmsUpload> {
+        // Both choices can change between requesting a frame and its first draw.
+        if self.palette_gen != palettes.gen || self.cutoff != cutoff {
             self.upload.lut = crate::colormap::bake_lut(
-                palettes.table(Moment::Reflectivity), Moment::Reflectivity.value_range(), None,
+                palettes.table(Moment::Reflectivity), Moment::Reflectivity.value_range(), cutoff,
             ).to_vec();
             self.palette_gen = palettes.gen;
+            self.cutoff = cutoff;
             self.pending = true;
         }
         std::mem::take(&mut self.pending).then(|| self.upload.clone())

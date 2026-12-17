@@ -93,12 +93,17 @@ impl HookEchoApp {
                 0
             },
         );
-        // Same sweep already up: the only thing left that can differ is the color table, and
-        // that is a 3 KB write into the texture already bound.
+        // Dragging the gate cutoff changes only the LUT. Keep the cutoff in the
+        // presented key so readouts still match the image that's on screen.
         let same_data = self.pane_shown.get(&idx) == Some(&key);
+        let same_sweep = same_data || self.pane_shown.get(&idx).is_some_and(|shown| {
+            let mut updated = shown.clone();
+            updated.3 = threshold;
+            updated == key
+        });
         let token = self.pane_upload_tokens.get(&idx).copied().unwrap_or(0);
-        let lut_only = same_data && crate::gpu_metrics::upload_acknowledged(idx, token);
-        if lut_only && self.pane_lut.get(&idx) == Some(&lut_gen) {
+        let lut_only = same_sweep && crate::gpu_metrics::upload_acknowledged(idx, token);
+        if same_data && lut_only && self.pane_lut.get(&idx) == Some(&lut_gen) {
             if let Some(volume) = self.views[data].volume.as_mut() { volume.cancel_display_jobs(); }
             if self.views[idx].presented_time().is_none() { self.views[idx].stage_presentation(token); }
             return (None, true);

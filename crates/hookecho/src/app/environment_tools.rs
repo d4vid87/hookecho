@@ -451,11 +451,12 @@ impl HookEchoApp {
         if self.comparing_forecast() {
             let comparison = self.environment_tools.comparison.as_mut().unwrap();
             if first {
-                if let Some(upload) = comparison.model_upload.take_update(&self.palettes) {
+                let cutoff = self.settings.gate_filter(true);
+                if let Some(upload) = comparison.model_upload.take_update(&self.palettes, cutoff) {
                     uploads.push((DISPLAY_LAYERS[0], upload));
                 }
                 if let Some(upload) = comparison.mosaic_upload.as_mut()
-                    .and_then(|mosaic| mosaic.take_update(&self.palettes))
+                    .and_then(|mosaic| mosaic.take_update(&self.palettes, cutoff))
                 {
                     uploads.push((DISPLAY_LAYERS[1], upload));
                 }

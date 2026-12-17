@@ -796,7 +796,7 @@ SolidColorRange: 60 70 255 0 0
                 }
                 for width in [256, 1024] {
                     let lut = bake_lut_width(&table, (lo, hi), None, width);
-                    for (i, rgba) in lut[8..].chunks_exact(4).enumerate() {
+                    for (i, &rgba) in lut[8..].as_chunks::<4>().0.iter().enumerate() {
                         let value = lo + i as f32 / (width - 3) as f32 * (hi - lo);
                         assert_eq!(rgba, table.sample(value).unwrap_or_default(), "{name} at {value}");
                     }

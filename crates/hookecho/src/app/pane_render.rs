@@ -280,7 +280,12 @@ impl HookEchoApp {
                     drop_fields.push(*layer);
                 } else if used {
                     if let Some(upload) = &mut state.reflectivity_upload {
-                        state.pending = upload.take_update(&self.palettes);
+                        let cutoff = match layer {
+                            FL::Mrms | FL::MrmsLowLevel | FL::MrmsReflectivityTrail | FL::Hrrr =>
+                                self.settings.gate_filter(true),
+                            _ => None,
+                        };
+                        state.pending = upload.take_update(&self.palettes, cutoff);
                     }
                 }
             }

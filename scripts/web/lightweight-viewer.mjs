@@ -346,8 +346,33 @@ try {
             && zoom === 12, 'the local warning check preserves the selected address view');
         }
       };
+      const checkGateFilter = async mode => {
+        await click('Map & colors');
+        await click('Rain intensity palette');
+        const expectFilter = expected => where((mode, expected) => {
+          const scene = readTestScene();
+          const pane = scene?.workspace.panes[0];
+          const cutoff = pane?.thresholds.find(([product]) => product === 'Reflectivity')?.[1] ?? null;
+          const saved = JSON.parse(localStorage.getItem('hookecho-settings')).gate_filter_dbz;
+          return scene?.time_mode === mode && pane.moment === 'Reflectivity' && saved === cutoff
+            && (expected === 'raised' ? cutoff > 16 : cutoff === expected);
+        }, mode, expected);
+        await click('Gate filter'); // Midpoint of the slider, above the 16 dBZ default.
+        await expectFilter('raised');
+        await click('Turn off gate filter');
+        await expectFilter(null);
+        await click('Reset gate filter');
+        await expectFilter(16);
+        await click('Close controls');
+        await where(() => !globalThis.__hookechoUiTargets.controls['Basemap']);
+        console.log(`${mode} station gate filter updates, switches off and resets to 16 dBZ`);
+      };
       const flatPosition = await mapPosition();
       const archivedScan = await page.evaluate(() => readTestScene().radar_sources[0].object);
+      await checkGateFilter('exact');
+      assert.deepEqual(await mapPosition(), flatPosition, 'filtering keeps the paused map in place');
+      assert.equal(await page.evaluate(() => readTestScene().radar_sources[0].object), archivedScan);
+      await targetPoint(page, 'Play radar loop');
       await click('Radar detail');
       const angles = await page.evaluate(() => Object.keys(globalThis.__hookechoUiTargets.controls)
         .filter(label => label.startsWith('Select elevation ')));
@@ -655,6 +680,7 @@ try {
       assert.equal(await page.evaluate(() => readTestScene().workspace.panes[0].fields_on.includes('mrms.composite-reflectivity')),
         false, 'local radar starts with station data until the mosaic is requested');
       console.log(phone ? 'phone opens local radar' : 'desktop opens local radar');
+      await checkGateFilter('live');
       const switchMosaic = async on => {
         await click('MRMS mosaic');
         await where(on => readTestScene().workspace.panes[0].fields_on.includes('mrms.composite-reflectivity') === on, on);

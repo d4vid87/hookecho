@@ -722,16 +722,17 @@ impl HookEchoApp {
 
     fn national_scale(&self, ui: &mut Ui) {
         // Sample the same reflectivity palette as both gridded layers.
-        let key = egui::Id::new(("national_scale", self.palettes.gen));
+        let cutoff = self.settings.gate_filter(true);
+        let key = egui::Id::new(("national_scale", self.palettes.gen, cutoff.map(f32::to_bits)));
         let texture = ui
             .data(|d| d.get_temp::<egui::TextureHandle>(key))
             .unwrap_or_else(|| {
                 let table = self.palettes.table(Moment::Reflectivity);
                 let colors = (0..256)
                     .map(|i| {
-                        let [r, g, b, a] = table
-                            .sample(10. + 60. * i as f32 / 255.)
-                            .unwrap_or_default();
+                        let dbz = 10. + 60. * i as f32 / 255.;
+                        let [r, g, b, a] = table.sample(dbz).unwrap_or_default();
+                        let a = if cutoff.is_some_and(|min| dbz < min) { a.min(45) } else { a };
                         Color32::from_rgba_unmultiplied(r, g, b, a)
                     })
                     .collect();
