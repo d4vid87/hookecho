@@ -273,7 +273,7 @@ impl HookEchoApp {
                     }
                     let upload = self.field_upload(layer, &field);
                     if let Some(s) = self.fields.get_mut(&layer) {
-                        s.pending = Some(upload);
+                        s.queue_field_upload(layer, upload, self.palettes.gen);
                     }
                 }
                 OverlayMsg::RegisteredField(layer, frame, display) => {
@@ -311,7 +311,7 @@ impl HookEchoApp {
                                 );
                                 let upload = self.field_upload(trail_layer, trail_frame.field());
                                 if let Some(state) = self.fields.get_mut(&trail_layer) {
-                                    state.pending = Some(upload);
+                                    state.queue_field_upload(trail_layer, upload, self.palettes.gen);
                                     state.metadata = Some((
                                         trail_frame.grid.clone(),
                                         trail_frame.stamp.clone(),
@@ -325,10 +325,7 @@ impl HookEchoApp {
                     }
                     let upload = self.field_upload(layer, display.as_ref().unwrap_or(frame.field()));
                     if let Some(s) = self.fields.get_mut(&layer) {
-                        if LIGHTWEIGHT_VIEWER && matches!(layer, crate::render::FieldLayer::Mrms | crate::render::FieldLayer::Hrrr) {
-                            s.national_upload = Some((self.palettes.gen, upload.clone()));
-                        }
-                        s.pending = Some(upload);
+                        s.queue_field_upload(layer, upload, self.palettes.gen);
                         s.metadata = Some((frame.grid.clone(), frame.stamp.clone()));
                         s.frame = Some(frame);
                         s.mrms_measurement = None;
@@ -531,7 +528,7 @@ impl HookEchoApp {
                     let valid_time = field.time;
                     let upload = self.field_upload(layer, &field);
                     if let Some(s) = self.fields.get_mut(&layer) {
-                        s.pending = Some(upload);
+                        s.queue_field_upload(layer, upload, self.palettes.gen);
                         s.frame = Some(wxdata::field::FieldFrame::new(
                             &wxdata::mosaic::DESCRIPTOR,
                             field,

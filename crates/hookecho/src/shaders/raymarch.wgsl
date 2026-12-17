@@ -110,7 +110,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     // Opacity ramps from the threshold, not from zero: with a 45 dBZ floor the surviving cores
     // read solid instead of uniformly hazy.
     let head = max(255.0 - f32(floor_idx), 1.0);
-    let alpha = select(clamp((f32(max_idx) - f32(floor_idx)) / head * 1.6 + 0.15, 0.0, 1.0), 0.92, surface);
+    let alpha = color.a * select(clamp((f32(max_idx) - f32(floor_idx)) / head * 1.6 + 0.15, 0.0, 1.0), 0.92, surface);
     let rgb = select(color.rgb, mix(color.rgb, vec3<f32>(0.32, 0.95, 1.0), 0.45), beam_hit);
     return vec4<f32>(rgb * alpha, alpha);
 }

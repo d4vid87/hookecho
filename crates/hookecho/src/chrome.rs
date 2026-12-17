@@ -137,8 +137,11 @@ fn draw_bar(c: &mut Canvas<'_>, fonts: &mut Fonts, bar: &Bar, scale: f32) {
         let Some(color) = bar.table.sample(value) else {
             continue;
         };
+        if color[3] == 0 {
+            continue;
+        }
         for py in y0 as u32..y1 as u32 {
-            c.blend(x0 as u32 + px, py, [color[0], color[1], color[2]], 255);
+            c.blend(x0 as u32 + px, py, [color[0], color[1], color[2]], color[3]);
         }
     }
 

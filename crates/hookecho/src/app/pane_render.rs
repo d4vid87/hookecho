@@ -279,14 +279,8 @@ impl HookEchoApp {
                 if state.evict_if_unused(used, now, ctx) {
                     drop_fields.push(*layer);
                 } else if used {
-                    if let Some((generation, upload)) = &mut state.national_upload {
-                        if *generation != self.palettes.gen {
-                            upload.lut = crate::colormap::bake_lut(
-                                self.palettes.table(Moment::Reflectivity), Moment::Reflectivity.value_range(), None,
-                            ).to_vec();
-                            *generation = self.palettes.gen;
-                            state.pending = Some(upload.clone());
-                        }
+                    if let Some(upload) = &mut state.reflectivity_upload {
+                        state.pending = upload.take_update(&self.palettes);
                     }
                 }
             }

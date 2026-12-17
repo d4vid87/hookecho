@@ -565,10 +565,6 @@ fn render_rows(
             let rgba = sample(*lon, lat)
                 .filter(|value| value.is_finite())
                 .and_then(|value| palette.sample(value))
-                .map(|mut color| {
-                    color[3] = 217;
-                    color
-                })
                 .unwrap_or([0; 4]);
             image.put_pixel(px as u32, py, image::Rgba(rgba));
         }
@@ -611,7 +607,7 @@ mod tests {
         let image = render_tile(0, 0, 0, |lon, lat| (lon > 0.0 && lat > 0.0).then_some(40.0));
         assert_eq!(image.get_pixel(20, 20)[3], 0);
         assert_eq!(image.get_pixel(220, 220)[3], 0);
-        assert_eq!(image.get_pixel(220, 20)[3], 217);
+        assert_eq!(image.get_pixel(220, 20).0, [255, 99, 71, 255]);
     }
     #[test]
     fn tile_identity_rejects_invalid_sources_and_coordinates() {

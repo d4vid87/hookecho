@@ -78,7 +78,7 @@ pub fn draw_vertical(
         ),
     );
     let y_of = |value: f32| bar.bottom() - ((value - vmin) / span).clamp(0.0, 1.0) * bar.height();
-    let col = |c: [u8; 4]| Color32::from_rgb(c[0], c[1], c[2]);
+    let col = |c: [u8; 4]| Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
 
     let mut mesh = Mesh::default();
     let mut quad = |y0: f32, y1: f32, c0: Color32, c1: Color32| {
@@ -104,12 +104,7 @@ pub fn draw_vertical(
                     quad(y0, y1, col(s.rgba), col(s.end.unwrap_or(n.rgba)));
                 }
             }
-            None => quad(
-                y0,
-                bar.top(),
-                col(s.end.unwrap_or(s.rgba)),
-                col(s.end.unwrap_or(s.rgba)),
-            ),
+            None => quad(y0, bar.top(), col(s.rgba), col(s.rgba)),
         }
     }
     painter.add(Shape::mesh(mesh));
@@ -242,7 +237,7 @@ pub fn draw_horizontal(
         let value = lo + (hi - lo) * i as f32 / 255.0;
         let mut rgba = table.sample(value).unwrap_or([0, 0, 0, 0]);
         if bounds.0.is_some_and(|v| value < v) || bounds.1.is_some_and(|v| value > v) {
-            rgba[3] = 50;
+            rgba[3] = rgba[3].min(50);
         }
         let left = bar.left() + bar.width() * i as f32 / 256.0;
         let right = bar.left() + bar.width() * (i + 1) as f32 / 256.0;

@@ -1,5 +1,6 @@
 //! On-demand comparisons that reuse the map, provider clocks, and scientific grids.
 use super::*;
+use super::uploads::ReflectivityUpload;
 use crate::render::{FieldLayer as FL, MrmsUpload};
 use crate::ui::a11y::Named as _;
 use futures_util::future::AbortHandle;
@@ -73,9 +74,9 @@ struct ForecastComparison {
     original_transport: Vec<(bool, f32, bool)>,
     run: DateTime<Utc>,
     valid: DateTime<Utc>,
-    pending_model: Option<MrmsUpload>,
-    pending_mosaic: Option<MrmsUpload>,
-    mosaic_job: Option<Job<(DateTime<Utc>, MrmsUpload, String)>>,
+    model_upload: ReflectivityUpload,
+    mosaic_upload: Option<ReflectivityUpload>,
+    mosaic_job: Option<Job<(DateTime<Utc>, ReflectivityUpload, String)>>,
     mosaic: Option<Outcome<DateTime<Utc>>>,
     assessment: Option<String>,
 }
@@ -283,6 +284,7 @@ impl HookEchoApp {
         let metric = self.metric();
         let valid = model.stamp.valid_time;
         let table = self.palettes.table(Moment::Reflectivity).clone();
+        let palette_gen = self.palettes.gen;
         let cap = self.field_texture_cap().min(2_048);
         let http = self.http.clone();
         let original = self.capture_mode_session();
@@ -331,10 +333,10 @@ impl HookEchoApp {
             view.clear_presentation();
         }
         let model_grid = model.field().decimated_display(cap);
-        let pending_model = Some(mrms_upload(
+        let model_upload = mrms_upload(
             model_grid.as_ref().unwrap_or_else(|| model.field()),
             &table,
-        ));
+        );
         let mosaic_job = self.environment_job(ctx, async move {
             anyhow::ensure!(
                 valid - MOSAIC_TOLERANCE <= Utc::now(),
@@ -360,7 +362,10 @@ impl HookEchoApp {
                 {
                     return Ok((
                         frame.stamp.valid_time,
-                        mrms_upload(display.as_ref().unwrap_or_else(|| frame.field()), &table),
+                        ReflectivityUpload::new(
+                            mrms_upload(display.as_ref().unwrap_or_else(|| frame.field()), &table),
+                            palette_gen,
+                        ),
                         echo_comparison(model.field(), frame.field(), center, metric),
                     ));
                 }
@@ -375,8 +380,8 @@ impl HookEchoApp {
             original_transport,
             run,
             valid,
-            pending_model,
-            pending_mosaic: None,
+            model_upload: ReflectivityUpload::new(model_upload, palette_gen),
+            mosaic_upload: None,
             mosaic_job: Some(mosaic_job),
             mosaic: None,
             assessment: None,
@@ -446,10 +451,12 @@ impl HookEchoApp {
         if self.comparing_forecast() {
             let comparison = self.environment_tools.comparison.as_mut().unwrap();
             if first {
-                if let Some(upload) = comparison.pending_model.take() {
+                if let Some(upload) = comparison.model_upload.take_update(&self.palettes) {
                     uploads.push((DISPLAY_LAYERS[0], upload));
                 }
-                if let Some(upload) = comparison.pending_mosaic.take() {
+                if let Some(upload) = comparison.mosaic_upload.as_mut()
+                    .and_then(|mosaic| mosaic.take_update(&self.palettes))
+                {
                     uploads.push((DISPLAY_LAYERS[1], upload));
                 }
             }
@@ -540,7 +547,7 @@ impl HookEchoApp {
             if let Some(result) = comparison.mosaic_job.as_ref().and_then(Job::result) {
                 comparison.mosaic_job = None;
                 comparison.mosaic = Some(result.map(|(time, upload, assessment)| {
-                    comparison.pending_mosaic = Some(upload);
+                    comparison.mosaic_upload = Some(upload);
                     comparison.assessment = Some(assessment);
                     time
                 }));

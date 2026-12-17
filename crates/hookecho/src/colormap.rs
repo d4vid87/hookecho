@@ -13,7 +13,6 @@
 use std::sync::LazyLock;
 use wxdata::level2::Moment;
 
-const VALUE_ALPHA: u8 = 217; // ~0.85, matches pre-U3 built-in opacity
 const FOLD_ALPHA: u8 = 179; // ~0.70
 const DEFAULT_RF: [u8; 3] = [128, 128, 128];
 
@@ -60,16 +59,14 @@ impl ColorTable {
         if s.solid {
             return Some(s.rgba);
         }
-        let next = self.stops.get(idx + 1);
-        let (hi_val, hi_col) = match (s.end, next) {
-            (Some(e), Some(n)) => (n.value, e), // two-color line: hard break at next stop
-            (Some(e), None) => return Some(e),  // top stop, clamp to its end color
-            (None, Some(n)) => (n.value, n.rgba),
-            (None, None) => return Some(s.rgba), // lone top stop
+        // A second color describes the ramp to the next stop. The last stop
+        // has no such interval, so its primary color applies from here on.
+        let Some(next) = self.stops.get(idx + 1) else {
+            return Some(s.rgba);
         };
-        let span = (hi_val - s.value).abs().max(f32::EPSILON);
+        let span = (next.value - s.value).max(f32::EPSILON);
         let t = ((v - s.value) / span).clamp(0.0, 1.0);
-        Some(lerp_rgba(s.rgba, hi_col, t))
+        Some(lerp_rgba(s.rgba, s.end.unwrap_or(next.rgba), t))
     }
 }
 
@@ -94,16 +91,15 @@ pub fn bake_lut_width(table: &ColorTable, range: (f32, f32), threshold: Option<f
     for raw in 2..width {
         let t = (raw as f32 - 2.0) / (width - 3) as f32;
         let value = vmin + t * span;
-        let Some(rgba) = table.sample(value) else {
+        let Some(mut rgba) = table.sample(value) else {
             continue;
         }; // below floor -> transparent
-        let alpha = if value < cutoff {
-            0
-        } else {
-            (rgba[3] as u16 * VALUE_ALPHA as u16 / 255) as u8
-        };
+        // Preserve the author's alpha. The pane or field applies user opacity once.
+        if value < cutoff {
+            rgba[3] = 0;
+        }
         let base = raw * 4;
-        lut[base..base + 4].copy_from_slice(&[rgba[0], rgba[1], rgba[2], alpha]);
+        lut[base..base + 4].copy_from_slice(&rgba);
     }
     lut
 }
@@ -168,9 +164,10 @@ pub fn parse_pal(text: &str) -> anyhow::Result<ColorTable> {
         if line.is_empty() {
             continue;
         }
-        let mut toks = line.split([' ', '\t', ',']).filter(|t| !t.is_empty());
+        // Some authors omit the space after the colon (e.g. Viper HD's "product:BR").
+        let mut toks = line.split([' ', '\t', ',', ':']).filter(|t| !t.is_empty());
         let Some(key) = toks.next() else { continue };
-        let key = key.trim_end_matches(':').to_ascii_lowercase();
+        let key = key.to_ascii_lowercase();
         let rest: Vec<&str> = toks.collect();
         let nums = |slice: &[&str]| -> Vec<f32> {
             slice.iter().filter_map(|t| t.parse::<f32>().ok()).collect()
@@ -710,11 +707,11 @@ SolidColorRange: 60 70 255 0 0
             &[128, 128, 128, FOLD_ALPHA],
             "index 1 range-fold"
         );
-        assert_eq!(lut[255 * 4 + 3], VALUE_ALPHA, "top opaque");
+        assert_eq!(lut[255 * 4 + 3], 255, "top opaque");
 
         let lut = bake_lut(table, range, Some(40.0));
         assert_eq!(lut[2 * 4 + 3], 0, "below-threshold entry transparent");
-        assert_eq!(lut[255 * 4 + 3], VALUE_ALPHA, "top still opaque");
+        assert_eq!(lut[255 * 4 + 3], 255, "top still opaque");
     }
 
     #[test]
@@ -766,6 +763,46 @@ SolidColorRange: 60 70 255 0 0
         settings.palettes.remove("VEL");
         palettes.reload(&settings.palette_paths());
         assert_eq!(pane.table(&palettes, wind, settings.theme), sam);
+    }
+
+    #[test]
+    fn sparkradar_preserves_fractional_stops_and_alpha() {
+        let table = builtin_alt(Moment::Reflectivity, "SparkRadar").unwrap();
+        assert_eq!(table.stops.len(), 12);
+        for (dbz, rgba) in [
+            (0.0, [0, 126, 168, 0]),
+            (1.0, [0, 171, 219, 89]),
+            (1.71447, [0, 204, 255, 153]),
+            (16.0, [0, 94, 19, 255]),
+            (20.0, [170, 195, 6, 255]),
+            (30.0, [255, 131, 0, 255]),
+            (31.0756, [255, 115, 0, 255]),
+            (35.0, [241, 75, 0, 255]),
+        ] {
+            assert_eq!(table.sample(dbz), Some(rgba), "{dbz} dBZ");
+        }
+    }
+
+    #[test]
+    fn all_bundled_palettes_preserve_stops_and_match_both_lut_resolutions() {
+        for moment in Moment::ALL {
+            let default = BUILTIN_SRC[moment.index()];
+            let (lo, hi) = moment.value_range();
+            for (name, src) in std::iter::once(default).chain(presets(moment).iter().copied()) {
+                let table = parse_pal(src).unwrap();
+                assert!(table.product.is_some(), "{name} missing product");
+                for stop in &table.stops {
+                    assert_eq!(table.sample(stop.value), Some(stop.rgba), "{name} at {}", stop.value);
+                }
+                for width in [256, 1024] {
+                    let lut = bake_lut_width(&table, (lo, hi), None, width);
+                    for (i, rgba) in lut[8..].chunks_exact(4).enumerate() {
+                        let value = lo + i as f32 / (width - 3) as f32 * (hi - lo);
+                        assert_eq!(rgba, table.sample(value).unwrap_or_default(), "{name} at {value}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

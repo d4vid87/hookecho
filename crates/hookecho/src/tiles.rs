@@ -201,6 +201,16 @@ pub enum BasemapStyle {
     Frost,
 }
 
+/// Only these regional grids are colored locally by world_tiles::render_rows.
+/// Frame keys store the style in the low byte and the timestamp above it.
+pub(crate) fn is_palette_tile(frame_key: u64) -> bool {
+    use BasemapStyle::{JmaRadar, KoreaRadar, OperaRadar, TaiwanRadar};
+    static KEYS: std::sync::LazyLock<[u8; 4]> = std::sync::LazyLock::new(|| {
+        [OperaRadar, JmaRadar, TaiwanRadar, KoreaRadar].map(BasemapStyle::key)
+    });
+    KEYS.contains(&(frame_key as u8))
+}
+
 impl BasemapStyle {
     pub fn is_canada_radar(self) -> bool {
         matches!(self, Self::EcccRadarRain | Self::EcccRadarSnow)
@@ -3320,6 +3330,17 @@ mod tests {
             assert!(seen.insert(s.key()), "duplicate style key for {s:?}");
         }
         assert_eq!(seen.len(), BasemapStyle::ALL.len());
+    }
+
+    #[test]
+    fn palette_tiles_are_recognized_across_frames_without_recoloring_basemaps() {
+        use BasemapStyle::{JmaRadar, KoreaRadar, OperaRadar, TaiwanRadar};
+        for style in BasemapStyle::ALL {
+            let local = matches!(style, JmaRadar | KoreaRadar | OperaRadar | TaiwanRadar);
+            for time in [None, Some(chrono::Utc::now())] {
+                assert_eq!(is_palette_tile(TileManager::key_at(style, time)), local, "{style:?}");
+            }
+        }
     }
 
     #[test]

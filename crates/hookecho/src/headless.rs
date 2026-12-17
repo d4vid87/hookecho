@@ -3439,6 +3439,76 @@ mod golden_tests {
 
     #[test]
     #[ignore = "gpu"]
+    fn gpu_sparkradar_matches_authored_colors_on_both_targets() {
+        use crate::render::FieldLayer;
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (device, queue, _) = init_gpu(&rt).expect("no wgpu adapter");
+        let mut sweep = synthetic_sweep();
+        let table = crate::colormap::builtin_alt(Moment::Reflectivity, "SparkRadar").unwrap();
+        let camera = Camera::at_lonlat(-96.7, 35.0, 9.0);
+        let grid = wxdata::mrms::MrmsField {
+            nx: 2, ny: 2, values: vec![0.0; 4],
+            lon_west: -98.0, lon_east: -95.0, lat_north: 36.0, lat_south: 34.0,
+            time: chrono::DateTime::UNIX_EPOCH,
+        };
+        let lut = crate::colormap::bake_lut(&table, (sweep.value_min, sweep.value_max), None);
+        let mut mismatches = Vec::new();
+        for format in [wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureFormat::Rgba8UnormSrgb] {
+            let mut resources = RenderResources::new(&device, format);
+            let target = new_target(&device, format, GOLDEN_SIZE);
+            let view = target.create_view(&Default::default());
+            // Original fractional stops interpolated at 16.19 and 30.25 dBZ.
+            for (raw, expected) in [(98, [1, 93, 19, 255]), (126, [255, 127, 0, 255])] {
+                sweep.data.fill(raw);
+                let mut cb = performance_callback(&sweep, &table, camera, false);
+                for mrms in [false, true] {
+                    if mrms {
+                        cb.radar_upload = None;
+                        cb.draw_radar = false;
+                        let field = crate::app::field_index_upload(&grid, |_| raw, lut.to_vec());
+                        cb.field_uploads.push((FieldLayer::Mrms, field));
+                        cb.field_draws.push((FieldLayer::Mrms, 1.0));
+                    }
+                    resources.render_once(&device, &queue, &view, &cb, wgpu::Color::TRANSPARENT);
+                    let pixels = read_target(&device, &queue, &target, GOLDEN_SIZE);
+                    let center = (GOLDEN_SIZE / 2 * (GOLDEN_SIZE + 1) * 4) as usize;
+                    let pixel = &pixels[center..center + 4];
+                    if pixel.iter().zip(expected).any(|(a, b)| a.abs_diff(b) > 1) {
+                        mismatches.push(format!("MRMS={mrms} {format:?} raw {raw}: {pixel:?} expected {expected:?}"));
+                    }
+                }
+            }
+        }
+        assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+    }
+
+    #[test]
+    #[ignore = "gpu"]
+    fn gpu_volume_respects_palette_color_and_transparency() {
+        use crate::render3d::{Volume3dResources, Volume3dUpload, orbit_uniform};
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (device, queue, _) = init_gpu(&rt).expect("no wgpu adapter");
+        let uniform = orbit_uniform(30.0, 25.0, 3.0, 1.0, 2, 2, 32, Default::default(), false, &[]);
+        // A strong return at index 165 reaches full density in the volume shader.
+        let mut upload = Volume3dUpload { n: 2, nz: 2, data: vec![165; 8], lut: vec![0; 256 * 4] };
+        for format in [wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureFormat::Rgba8UnormSrgb] {
+            let mut resources = Volume3dResources::new(&device, format);
+            let target = new_target(&device, format, 64);
+            let view = target.create_view(&Default::default());
+            for alpha in [255, 0] {
+                upload.lut[165 * 4..166 * 4].copy_from_slice(&[255, 127, 0, alpha]);
+                resources.render_once(&device, &queue, &view, &upload, uniform, wgpu::Color::TRANSPARENT);
+                let pixels = read_target(&device, &queue, &target, 64);
+                let center = (32 * 64 + 32) * 4;
+                let pixel = &pixels[center..center + 4];
+                let expected = if alpha == 0 { [0; 4] } else { [255, 127, 0, 255] };
+                assert!(pixel.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 1), "{format:?}: {pixel:?}");
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "gpu"]
     fn gpu_warning_overlay_is_pane_local_and_clears_independently() {
         use crate::render::{OverlayUpload, OverlayVertex};
         let rt = tokio::runtime::Runtime::new().unwrap();

@@ -229,8 +229,7 @@ impl HookEchoApp {
         // national palette refresh also handles cached frames from an older LUT.
         state.frame = Some(frame.grid.clone());
         state.metadata = Some((frame.grid.grid.clone(), frame.grid.stamp.clone()));
-        state.national_upload = Some((frame.palette_gen, frame.upload.clone()));
-        state.pending = Some(frame.upload.clone());
+        state.queue_field_upload(Hrrr, frame.upload.clone(), frame.palette_gen);
         true
     }
 

@@ -126,7 +126,7 @@ impl HookEchoApp {
             let selection_changed = state.metadata.as_ref().is_none_or(|(_, stamp)| {
                 stamp.source_identity != item.stamp.source_identity || stamp.valid_time != item.stamp.valid_time
             });
-            state.pending = Some(item.upload.clone());
+            state.queue_field_upload(layer, item.upload.clone(), item.palette_gen);
             state.metadata = Some((item.grid.clone(), item.stamp.clone()));
             if selection_changed || replay.paint_token == 0 {
                 replay.paint_token = crate::gpu_metrics::next_upload_token();

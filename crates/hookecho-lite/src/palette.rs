@@ -32,14 +32,11 @@ impl Table {
         if s.solid {
             return Some(s.rgba);
         }
-        let next = self.stops.get(i + 1);
-        let (hi_val, hi_col) = match (s.end, next) {
-            (Some(e), Some(n)) => (n.value, e),
-            (Some(e), None) => return Some(e),
-            (None, Some(n)) => (n.value, n.rgba),
-            (None, None) => return Some(s.rgba),
+        let Some(next) = self.stops.get(i + 1) else {
+            return Some(s.rgba);
         };
-        let span = (hi_val - s.value).abs().max(f32::EPSILON);
+        let hi_col = s.end.unwrap_or(next.rgba);
+        let span = (next.value - s.value).max(f32::EPSILON);
         let t = ((v - s.value) / span).clamp(0.0, 1.0);
         Some([
             lerp(s.rgba[0], hi_col[0], t),
@@ -66,7 +63,7 @@ impl Table {
             };
             let Some(c) = self.sample(v) else { continue };
             let b = (level * 4) as usize;
-            lut[b..b + 4].copy_from_slice(&[c[0], c[1], c[2], (u16::from(c[3]) * 217 / 255) as u8]);
+            lut[b..b + 4].copy_from_slice(&c);
         }
         lut
     }

@@ -3,6 +3,47 @@ use super::{
 };
 
 #[test]
+fn reflectivity_palette_recolors_resident_and_late_frames_without_repacking() {
+    use super::{mrms_upload, uploads::ReflectivityUpload, FieldState, Moment, Palettes};
+    use crate::render::FieldLayer as FL;
+    use std::sync::Arc;
+
+    let grid = wxdata::mrms::MrmsField {
+        values: vec![30.0, f32::NAN], nx: 2, ny: 1,
+        lon_west: -98.0, lon_east: -96.0, lat_north: 35.0, lat_south: 34.0,
+        time: chrono::Utc::now(),
+    };
+    let mut palettes = Palettes::default();
+    let moment = Moment::Reflectivity;
+    let original = mrms_upload(&grid, palettes.table(moment));
+    // An observed mosaic can still be in flight while the forecast is already displayed.
+    let mut late = ReflectivityUpload::new(original.clone(), palettes.gen);
+    let mut paths: [Option<std::path::PathBuf>; Moment::ALL.len()] = Default::default();
+    paths[moment.index()] = Some("builtin:SparkRadar".into());
+    palettes.reload(&paths);
+    let expected = mrms_upload(&grid, palettes.table(moment));
+    assert_ne!(original.lut, expected.lut);
+    assert_eq!(late.take_update(&palettes).unwrap().lut, expected.lut);
+    assert!(late.take_update(&palettes).is_none());
+
+    let initial = Palettes::default();
+    for layer in [FL::Mrms, FL::MrmsLowLevel, FL::MrmsReflectivityTrail, FL::Mosaic, FL::Hrrr, FL::CompositeLocal] {
+        let mut state = FieldState::default();
+        state.queue_field_upload(layer, original.clone(), initial.gen);
+        let shown = state.reflectivity_upload.as_mut().unwrap();
+        assert_eq!(shown.take_update(&initial).unwrap().lut, original.lut);
+        assert!(shown.take_update(&initial).is_none());
+        let updated = shown.take_update(&palettes).unwrap();
+        assert!(Arc::ptr_eq(&updated.data, &original.data));
+        assert_eq!(updated.lut, expected.lut, "{layer:?}");
+        assert!(shown.take_update(&palettes).is_none());
+    }
+    let mut fixed = FieldState::default();
+    fixed.queue_field_upload(FL::Cape, super::field_upload_indexed(FL::Cape, &grid), initial.gen);
+    assert!(fixed.pending.is_some() && fixed.reflectivity_upload.is_none());
+}
+
+#[test]
 fn distinct_tilts_skips_sails_repeats() {
     // A VCP 212 style list: 0.5 appears three times (SAILS), 0.9 twice (MRLE).
     let els = [0.5, 0.5, 0.9, 0.5, 0.9, 1.3, 1.8, 2.4];

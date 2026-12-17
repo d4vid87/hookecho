@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::{FieldLayer, MrmsUpload};
 
 /// The reference app's NORMAL radius is 230 km for the observed KFWS reflectivity and velocity sweeps;
 /// their FULL radii differ with gate depth. Keep the source texture intact and clip only the
@@ -418,6 +419,49 @@ pub(crate) fn field_upload_indexed_filtered(
     field_index_upload(f, |v| if threshold_mm.is_some_and(|minimum| v < minimum) { 0 } else { r.index(v) }, lut)
 }
 
+// Local column maxima are computed from a scan, so unlike the registered
+// MRMS products they have no descriptor. They share the same dBZ encoding.
+fn uses_reflectivity_palette(layer: FieldLayer) -> bool {
+    layer == FieldLayer::CompositeLocal
+        || layer.descriptor().is_some_and(|d| d.palette_key == "reflectivity")
+}
+
+/// Retain the displayed indices by Arc. The renderer recognizes the same allocation
+/// and only writes the small LUT when the palette changes.
+pub(super) struct ReflectivityUpload {
+    upload: MrmsUpload,
+    palette_gen: u64,
+    pending: bool,
+}
+
+impl ReflectivityUpload {
+    pub(super) fn new(upload: MrmsUpload, palette_gen: u64) -> Self {
+        Self { upload, palette_gen, pending: true }
+    }
+
+    pub(super) fn take_update(&mut self, palettes: &Palettes) -> Option<MrmsUpload> {
+        // The palette can even change between requesting a frame and its first draw.
+        if self.palette_gen != palettes.gen {
+            self.upload.lut = crate::colormap::bake_lut(
+                palettes.table(Moment::Reflectivity), Moment::Reflectivity.value_range(), None,
+            ).to_vec();
+            self.palette_gen = palettes.gen;
+            self.pending = true;
+        }
+        std::mem::take(&mut self.pending).then(|| self.upload.clone())
+    }
+}
+
+impl FieldState {
+    pub(super) fn queue_field_upload(&mut self, layer: FieldLayer, upload: MrmsUpload, palette_gen: u64) {
+        if uses_reflectivity_palette(layer) {
+            self.reflectivity_upload = Some(ReflectivityUpload::new(upload, palette_gen));
+        } else {
+            self.pending = Some(upload);
+        }
+    }
+}
+
 impl HookEchoApp {
     /// Build the GPU upload for `layer` from its freshly-fetched grid, picking the value→index
     /// mapping and color LUT that suit the product's units.
@@ -426,12 +470,7 @@ impl HookEchoApp {
         layer: crate::render::FieldLayer,
         f: &wxdata::mrms::MrmsField,
     ) -> crate::render::MrmsUpload {
-        use crate::render::FieldLayer as FL;
-        if layer
-            .descriptor()
-            .is_some_and(|descriptor| descriptor.palette_key == "reflectivity")
-            || matches!(layer, FL::Mosaic | FL::Hrrr)
-        {
+        if uses_reflectivity_palette(layer) {
             mrms_upload(f, self.palettes.table(Moment::Reflectivity))
         } else {
             field_upload_indexed_filtered(layer, f, self.hail_threshold_inches)

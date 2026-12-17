@@ -3,7 +3,20 @@
 The reflectivity and velocity tables are the first ten entries in the **Most loved** sort on the
 [Base Reflectivity](https://www.wxtools.org/reflectivity) and
 [Velocity](https://www.wxtools.org/velocity) pages, as listed on December 9, 2026.
-The downloaded tables are unchanged and retain their original credits.
+The files retain the authors’ color stops and credits. Some files use normalized whitespace.
+
+## Source checks
+
+On December 16, 2026, we checked all 837 color entries in the 50 bundled tables.
+We compared 41 files with WxTools downloads, including the original
+[SparkRadar Concept 1](https://www.wxtools.org/files/reflectivity/SparkRadar-concept1.pal).
+For RadarScope we kept the 14-stop edition imported in `56ad4faf`.
+We compared the eight remaining tables with their first revisions in HookEcho.
+
+The [SRRadarLoopsSRV source](https://www.wxtools.org/files/srradarloopssrv-bv.pal)
+labels its velocity stops in mph. We corrected the old knots label and retained
+the original scale of 2.237. The palette files supply the colors and alpha values.
+The viewer applies the selected threshold and opacity separately.
 
 ## Base Reflectivity
 

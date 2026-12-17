@@ -11,6 +11,16 @@ use std::collections::{HashMap, VecDeque};
 use std::num::NonZeroU64;
 use wgpu::util::DeviceExt;
 
+/// Palette bytes are already sRGB. Only decode them when the render target will
+/// encode them again. egui's unorm canvases expect the original display values.
+pub(crate) fn palette_format(target: wgpu::TextureFormat) -> wgpu::TextureFormat {
+    if target.is_srgb() {
+        wgpu::TextureFormat::Rgba8UnormSrgb
+    } else {
+        wgpu::TextureFormat::Rgba8Unorm
+    }
+}
+
 /// XYZ tile id.
 pub type TileId = (u8, u32, u32);
 
@@ -1371,7 +1381,11 @@ impl RenderResources {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            format: if crate::tiles::is_palette_tile(t.style) {
+                palette_format(self.target_format)
+            } else {
+                wgpu::TextureFormat::Rgba8UnormSrgb
+            },
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
@@ -1506,7 +1520,7 @@ impl RenderResources {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            format: palette_format(self.target_format),
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
@@ -2015,7 +2029,7 @@ impl RenderResources {
         let bounds = [m.world_min, m.world_max];
         let mut gpu = existing.filter(|gpu| gpu._tex.size() == size && gpu._tex.format() == format
             && gpu.world_bounds == bounds)
-            .unwrap_or_else(|| self.build_field_layer(device, layer, size, format, bounds));
+            .unwrap_or_else(|| self.build_field_layer(device, size, format, bounds));
         let data = std::sync::Arc::downgrade(&m.data);
         if !gpu.data.ptr_eq(&data) {
             queue.write_texture(
@@ -2053,7 +2067,7 @@ impl RenderResources {
     }
 
     fn build_field_layer(
-        &self, device: &wgpu::Device, layer: FieldLayer, size: wgpu::Extent3d, format: wgpu::TextureFormat,
+        &self, device: &wgpu::Device, size: wgpu::Extent3d, format: wgpu::TextureFormat,
         world_bounds: [[f32; 2]; 2],
     ) -> MrmsGpu {
         let texture = |label, size, format| {
@@ -2069,19 +2083,9 @@ impl RenderResources {
             })
         };
         let tex = texture("mrms_tex", size, format);
-        // On a gamma-space canvas these palettes must reach the framebuffer
-        // in the same space as their egui legends. Converting the dark end to
-        // linear without an sRGB target makes warm IR nearly black.
-        let lut_format = if !self.target_format.is_srgb()
-            && matches!(layer, FieldLayer::Cape | FieldLayer::GoesC13 | FieldLayer::SatelliteBlend)
-        {
-            wgpu::TextureFormat::Rgba8Unorm
-        } else {
-            wgpu::TextureFormat::Rgba8UnormSrgb
-        };
         let lut_tex = texture("mrms_lut",
             wgpu::Extent3d { width: 256, height: 1, depth_or_array_layers: 1 },
-            lut_format,
+            palette_format(self.target_format),
         );
         let uni = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("mrms_uniform"),

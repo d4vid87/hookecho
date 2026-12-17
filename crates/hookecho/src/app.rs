@@ -1104,9 +1104,8 @@ fn retain_zdr_cache(cache: &mut Option<ZdrCache>, key: &TunedKey, has_levels: bo
 #[derive(Default)]
 pub(crate) struct FieldState {
     pub pending: Option<crate::render::MrmsUpload>,
-    /// Share the packed grid while the national layer is resident so a color
-    /// change only sends a new LUT to the GPU, without another download.
-    national_upload: Option<(u64, crate::render::MrmsUpload)>,
+    /// The displayed grid stays available for palette changes, including paused playback.
+    reflectivity_upload: Option<uploads::ReflectivityUpload>,
     /// Native values and provenance for registry-backed products. GPU uploads remain display-only.
     pub frame: Option<wxdata::field::FieldFrame>,
     /// Small common metadata retained for direct-color fields that have no scalar `FieldFrame`.
@@ -1187,6 +1186,7 @@ impl FieldState {
             return false;
         }
         if self.frame.is_none() && self.metadata.is_none() && self.pending.is_none()
+            && self.reflectivity_upload.is_none()
             && self.last_fetch.is_none() && self.mrms_measurement.is_none()
         {
             return false;
@@ -1201,7 +1201,7 @@ impl FieldState {
         self.metadata = None;
         self.mrms_measurement = None;
         self.pending = None;
-        self.national_upload = None;
+        self.reflectivity_upload = None;
         self.last_fetch = None;
         self.off_since = None;
         true
