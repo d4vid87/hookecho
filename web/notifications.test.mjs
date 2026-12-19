@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 
 const rust = await readFile(new URL('../crates/hookecho/src/notify.rs', import.meta.url), 'utf8');
-const source = rust.match(/inline_js = r#"\n(export async function showBrowserNotification[\s\S]*?)"#/)[1].replace('export ', '');
+const source = rust.match(/inline_js = r#"\r?\n(export async function showBrowserNotification[\s\S]*?)"#/)[1].replace('export ', '');
 function browser({permission = 'granted', mobile = false, workers, timers = {setTimeout, clearTimeout}} = {}) {
   const calls = [];
   function Notification(title, options) {
