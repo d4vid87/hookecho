@@ -13,6 +13,8 @@ use std::io::Read;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("Level 3 decompressed data exceeds the size limit")]
+    OutputLimit,
     #[error("message too short: need {need} bytes at {what}, have {have}")]
     Short {
         what: &'static str,
@@ -165,7 +167,7 @@ pub struct Level3Product {
 /// Decode a Level 3 product from raw file bytes (WMO header + optional zlib body).
 pub fn decode(raw: &[u8]) -> Result<Level3Product> {
     let body = strip_wmo(raw);
-    let decompressed = zlib_all(body);
+    let decompressed = zlib_all(body)?;
     // The decompressed body carries a second WMO abbreviated heading before the message
     // header block (mirrors MetPy stripping the WMO header again post-decompression).
     let msg = strip_wmo(decompressed.as_deref().unwrap_or(body));
@@ -222,7 +224,7 @@ pub fn decode(raw: &[u8]) -> Result<Level3Product> {
         // (e.g. tabular-only products like Storm Structure) must not abort decoding.
         let sym_bytes = &msg[(sym_off * 2).min(msg.len())..];
         if sym_bytes.starts_with(b"BZh") {
-            if let Some(dec) = bunzip(sym_bytes) {
+            if let Some(dec) = bunzip(sym_bytes)? {
                 let _ = parse_symbology(
                     &dec,
                     0,
@@ -678,18 +680,38 @@ fn strip_wmo(buf: &[u8]) -> &[u8] {
     &buf[pos..]
 }
 
+// One budget across concatenated frames. Preserve the existing partial-read behavior
+// for trailing transport damage, but never pass an oversized prefix to the parser.
+const MAX_DECODED_BYTES: usize = 64 * 1024 * 1024;
+
+fn append_frame(reader: impl Read, out: &mut Vec<u8>, limit: usize) -> Result<bool> {
+    let remaining = limit.checked_sub(out.len()).ok_or(Error::OutputLimit)?;
+    let complete = reader.take(remaining as u64 + 1).read_to_end(out).is_ok();
+    if out.len() > limit {
+        return Err(Error::OutputLimit);
+    }
+    Ok(complete)
+}
+
+#[test]
+fn frame_limit_is_shared_and_inclusive() {
+    let mut out = vec![1, 2];
+    assert!(append_frame(&[3, 4][..], &mut out, 4).unwrap());
+    assert!(matches!(append_frame(&[5][..], &mut out, 4), Err(Error::OutputLimit)));
+}
+
 /// zlib-decompress `buf` (one or more concatenated frames); `None` if it isn't zlib.
-fn zlib_all(buf: &[u8]) -> Option<Vec<u8>> {
+fn zlib_all(buf: &[u8]) -> Result<Option<Vec<u8>>> {
     if buf.len() < 2 || buf[0] != 0x78 {
-        return None;
+        return Ok(None);
     }
     let mut out = Vec::new();
     let mut cur = buf;
     while cur.len() >= 2 && cur[0] == 0x78 {
         let mut dec = flate2::read::ZlibDecoder::new(cur);
         let before = out.len();
-        if dec.read_to_end(&mut out).is_err() {
-            return (out.len() != before).then_some(out);
+        if !append_frame(&mut dec, &mut out, MAX_DECODED_BYTES)? {
+            return Ok((out.len() != before).then_some(out));
         }
         let consumed = dec.total_in() as usize;
         if consumed == 0 || consumed >= cur.len() {
@@ -697,17 +719,15 @@ fn zlib_all(buf: &[u8]) -> Option<Vec<u8>> {
         }
         cur = &cur[consumed..];
     }
-    (!out.is_empty()).then_some(out)
+    Ok((!out.is_empty()).then_some(out))
 }
 
 /// BZIP2-decompress `buf` (the in-place compressed symbology block of high-res digital products).
-fn bunzip(buf: &[u8]) -> Option<Vec<u8>> {
+fn bunzip(buf: &[u8]) -> Result<Option<Vec<u8>>> {
     let mut out = Vec::new();
     let mut dec = bzip2::read::BzDecoder::new(buf);
-    match dec.read_to_end(&mut out) {
-        _ if !out.is_empty() => Some(out),
-        _ => None,
-    }
+    append_frame(&mut dec, &mut out, MAX_DECODED_BYTES)?;
+    Ok((!out.is_empty()).then_some(out))
 }
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {

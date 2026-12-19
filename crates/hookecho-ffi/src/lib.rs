@@ -5,8 +5,8 @@
 //! extern functions and a lifetime story to match, while one `serde_json` string crosses the
 //! boundary with a single ownership rule: whatever this library returns, this library frees.
 //!
-//! Every entry point is total. Decode failures come back as `{"error": "…"}` rather than a null
-//! pointer, so a caller only has to null-check for out-of-memory.
+//! Decoder errors and unwinding panics are returned as JSON. Abort-on-panic builds
+//! and fatal allocation failures cannot be recovered at the ABI boundary.
 //!
 //! See `include/hookecho.h` for the C declarations.
 
@@ -16,12 +16,13 @@ use std::ffi::{c_char, CString};
 ///
 /// `data` must point to `len` readable bytes, or be null when `len` is zero. The returned string
 /// is NUL-terminated, owned by this library, and must be released with
-/// [`hookecho_string_free`]. It is null only if the allocation itself failed.
+/// [`hookecho_string_free`]. A null result means no JSON could be returned.
 ///
 /// # Safety
 ///
 /// The caller guarantees `data` points to `len` initialised bytes that stay valid for the
-/// duration of the call.
+/// duration of the call, in one allocation, with no concurrent mutation. The length
+/// must fit in `isize`. Null is only permitted with zero length.
 #[no_mangle]
 pub unsafe extern "C" fn hookecho_l3_decode_json(data: *const u8, len: usize) -> *mut c_char {
     let bytes: &[u8] = if data.is_null() {
@@ -31,19 +32,16 @@ pub unsafe extern "C" fn hookecho_l3_decode_json(data: *const u8, len: usize) ->
         unsafe { std::slice::from_raw_parts(data, len) }
     };
 
-    let json = match nexrad_level3::decode(bytes) {
-        Ok(product) => serde_json::to_string(&product)
-            .unwrap_or_else(|e| error_json(&format!("serialize: {e}"))),
-        Err(e) => error_json(&e.to_string()),
-    };
-
-    // A decoded product can carry raw text lifted straight out of the message, which may hold an
-    // interior NUL. Trading it for a space keeps the string printable rather than truncated.
-    let json = json.replace('\0', " ");
-    match CString::new(json) {
-        Ok(s) => s.into_raw(),
-        Err(_) => std::ptr::null_mut(),
-    }
+    std::panic::catch_unwind(|| {
+        let json = match nexrad_level3::decode(bytes) {
+            Ok(product) => serde_json::to_string(&product)
+                .unwrap_or_else(|e| error_json(&format!("serialize: {e}"))),
+            Err(e) => error_json(&e.to_string()),
+        };
+        // JSON escapes NUL characters. Avoid copying the entire serialized product.
+        CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw)
+    })
+    .unwrap_or_else(|_| CString::new(r#"{"error":"decoder panic"}"#).unwrap().into_raw())
 }
 
 /// Free a string returned by this library. Passing null is a no-op; passing anything this library
@@ -52,7 +50,7 @@ pub unsafe extern "C" fn hookecho_l3_decode_json(data: *const u8, len: usize) ->
 /// # Safety
 ///
 /// `s` must be null or a pointer previously returned by [`hookecho_l3_decode_json`], and must not
-/// be freed twice.
+/// be freed twice. The NUL terminator must remain in its original position.
 #[no_mangle]
 pub unsafe extern "C" fn hookecho_string_free(s: *mut c_char) {
     if !s.is_null() {
