@@ -107,19 +107,57 @@ pub fn parse_cmd(suffix: &str, payload: &str) -> Option<Cmd> {
     }
 }
 
-/// Commands parked by the event loop for the app to drain. A bounded channel would drop the
-/// command a user is waiting on; an unbounded one grows only if nobody drains it, which is
-/// exactly why [`spawn`] takes `subscribe`.
-static CMD_RX: std::sync::Mutex<Option<std::sync::mpsc::Receiver<Cmd>>> =
-    std::sync::Mutex::new(None);
+const MAX_PENDING_STRIKES: usize = 2048;
+const STRIKES_PER_FRAME: usize = 128;
 
-/// Take everything the broker has sent since the last frame.
+#[derive(Default)]
+struct Inbox {
+    controls: Vec<Cmd>,
+    strikes: std::collections::VecDeque<Cmd>,
+    dropped: usize,
+}
+
+impl Inbox {
+    fn push(&mut self, cmd: Cmd) {
+        if matches!(cmd, Cmd::Strike { .. }) {
+            if self.strikes.len() == MAX_PENDING_STRIKES {
+                self.strikes.pop_front();
+                self.dropped = self.dropped.saturating_add(1);
+            }
+            self.strikes.push_back(cmd);
+        } else {
+            // Each control sets an absolute value. Keep the latest of each in arrival order.
+            self.controls.retain(|old| std::mem::discriminant(old) != std::mem::discriminant(&cmd));
+            self.controls.push(cmd);
+        }
+    }
+
+    fn take_frame(&mut self) -> Vec<Cmd> {
+        let mut frame = std::mem::take(&mut self.controls);
+        let count = self.strikes.len().min(STRIKES_PER_FRAME);
+        frame.extend(self.strikes.drain(..count));
+        frame
+    }
+}
+
+static INBOX: OnceLock<Mutex<Inbox>> = OnceLock::new();
+
+fn enqueue(cmd: Cmd) {
+    if let Some(inbox) = INBOX.get() {
+        inbox.lock().unwrap_or_else(|e| e.into_inner()).push(cmd);
+    }
+}
+
 pub fn drain() -> Vec<Cmd> {
-    CMD_RX
-        .lock()
-        .ok()
-        .and_then(|g| g.as_ref().map(|rx| rx.try_iter().collect()))
-        .unwrap_or_default()
+    let Some(inbox) = INBOX.get() else { return Vec::new() };
+    let mut inbox = inbox.lock().unwrap_or_else(|e| e.into_inner());
+    let dropped = std::mem::take(&mut inbox.dropped);
+    let frame = inbox.take_frame();
+    drop(inbox);
+    if dropped > 0 {
+        log::debug!("mqtt: dropped {dropped} oldest pending strikes");
+    }
+    frame
 }
 
 /// The Home Assistant discovery configs, as `(topic, payload)` pairs.
@@ -145,6 +183,8 @@ fn discovery_for_identity(prefix: &str, app_id: &str, app_name: &str) -> Vec<(St
                 "name": format!("{app_name} status"),
                 "unique_id": format!("{app_id}_status"),
                 "state_topic": format!("{prefix}/status"),
+                "availability_topic": format!("{prefix}/availability"),
+                "expire_after": POLL.as_secs() * 2,
                 "value_template": "{{ value_json | length }}",
                 "json_attributes_topic": format!("{prefix}/nearest"),
                 "device": device,
@@ -157,6 +197,8 @@ fn discovery_for_identity(prefix: &str, app_id: &str, app_name: &str) -> Vec<(St
                 "name": format!("{app_name} nearest cell"),
                 "unique_id": format!("{app_id}_nearest"),
                 "state_topic": format!("{prefix}/nearest"),
+                "availability_topic": format!("{prefix}/availability"),
+                "expire_after": POLL.as_secs() * 2,
                 // A cell that is not there is `null`, which has no distance — the sensor goes
                 // unavailable rather than reporting a made-up zero.
                 "value_template": "{{ value_json.distance_km | default('unavailable') }}",
@@ -260,13 +302,16 @@ pub fn spawn(settings: &Settings, subscribe: bool) {
         return;
     }
     let prefix = clean_prefix(&settings.mqtt_prefix);
-    // A fixed client id would fight itself if the app and a `--serve` container both published;
-    // the pid keeps two on one machine apart without asking the user for a name.
+    // Containers on different hosts commonly share the same process ID.
+    let nonce = crate::settings::new_marker_id();
     let mut opts = MqttOptions::new(
-        format!("hookecho-{}", std::process::id()),
+        format!("he-{:x}-{nonce}", std::process::id()),
         host,
         settings.mqtt_port,
     );
+    opts.set_last_will(rumqttc::LastWill::new(
+        format!("{prefix}/availability"), "offline", QoS::AtLeastOnce, true,
+    ));
     opts.set_keep_alive(Duration::from_secs(30));
     let user = settings.mqtt_user.trim();
     let credentials = (!user.is_empty()).then_some((user, settings.mqtt_pass.as_str()));
@@ -282,7 +327,6 @@ pub fn spawn(settings: &Settings, subscribe: bool) {
     log::info!("mqtt: publishing under {prefix}/");
 
     let discovery_on = settings.mqtt_discovery;
-    let (tx, rx) = std::sync::mpsc::channel();
     if subscribe && settings.mqtt_local_warnings {
         let _ = LOCAL_WARNINGS.set(Mutex::new(LocalWarningPublisher {
             topic: format!("{prefix}/local_warnings"),
@@ -291,9 +335,7 @@ pub fn spawn(settings: &Settings, subscribe: bool) {
         }));
     }
     if subscribe {
-        if let Ok(mut g) = CMD_RX.lock() {
-            *g = Some(rx);
-        }
+        INBOX.get_or_init(Mutex::default);
     }
     let cmd_prefix = format!("{prefix}/cmd/");
     // Empty means off, and it stays off in a `--serve` process for the same reason commands do:
@@ -357,14 +399,14 @@ pub fn spawn(settings: &Settings, subscribe: bool) {
                         // and warning per message would be thousands of lines an hour.
                         if receive_strikes {
                             if let Some(cmd) = parse_strike(&payload) {
-                                let _ = tx.send(cmd);
+                                enqueue(cmd);
                             }
                         }
                         continue;
                     };
                     match parse_cmd(suffix, &payload) {
                         Some(cmd) => {
-                            let _ = tx.send(cmd);
+                            enqueue(cmd);
                         }
                         None => log::warn!("mqtt: ignoring {} = {payload:?}", p.topic),
                     }
@@ -415,8 +457,12 @@ fn status_loop(client: Client, prefix: String, spots: Vec<Spot>) {
                     None => "null".to_string(),
                 };
                 publish(&client, &format!("{prefix}/nearest"), payload, true);
+                publish(&client, &format!("{prefix}/availability"), "online".into(), true);
             }
-            Err(e) => log::warn!("mqtt: status collect failed: {e}"),
+            Err(e) => {
+                log::warn!("mqtt: status collect failed: {e}");
+                publish(&client, &format!("{prefix}/availability"), "offline".into(), true);
+            }
         }
         std::thread::sleep(POLL);
     }
@@ -646,6 +692,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn strike_bursts_do_not_displace_controls_or_exceed_frame_budget() {
+        let mut inbox = Inbox::default();
+        inbox.push(Cmd::Mute(true));
+        for _ in 0..=MAX_PENDING_STRIKES {
+            inbox.push(Cmd::Strike { lon: 1.0, lat: 2.0, time: Utc::now() });
+        }
+        inbox.push(Cmd::Mute(false));
+        let frame = inbox.take_frame();
+        assert_eq!(frame[0], Cmd::Mute(false));
+        assert_eq!(frame.len(), STRIKES_PER_FRAME + 1);
+        assert_eq!(inbox.dropped, 1);
+        assert_eq!(inbox.strikes.len(), MAX_PENDING_STRIKES - STRIKES_PER_FRAME);
     }
 
     #[test]
