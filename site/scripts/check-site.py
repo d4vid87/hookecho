@@ -12,7 +12,7 @@ class Page(HTMLParser):
         super().__init__()
         self.ids, self.links, self.classes, self.frames, self.media = set(), [], [], [], []
         self.sharing = []
-        self.feed(path.read_text())
+        self.feed(path.read_text(encoding="utf-8"))
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
@@ -45,11 +45,11 @@ class Page(HTMLParser):
 
 
 dist = Path(__file__).resolve().parents[1] / "dist"
-worker = (dist / "_worker.js").read_text()
+worker = (dist / "_worker.js").read_text(encoding="utf-8")
 download_list = re.search(r"const DOWNLOAD_FILES = \[(.*?)\];", worker, re.S)
 assert download_list, "Missing worker download allowlist"
 download_files = set(re.findall(r'"([^"]+)"', download_list.group(1)))
-radar_cases = json.loads((dist / "radar-education.json").read_text())
+radar_cases = json.loads((dist / "radar-education.json").read_text(encoding="utf-8"))
 pages = {p.relative_to(dist).as_posix(): Page(p) for p in dist.rglob("*.html")}
 assert pages, "Build the site before checking it"
 checked = 0
@@ -115,7 +115,7 @@ for filename, page in pages.items():
         assert (dist / unquote(url.path).lstrip("/")).is_file(), f"Missing media on {filename}: {source}"
 
 for css in dist.rglob("*.css"):
-    for source in re.findall(r'url\(["\']?(/(?:shots|showcase|stormfront)/[^)"\']+)', css.read_text()):
+    for source in re.findall(r'url\(["\']?(/(?:shots|showcase|stormfront)/[^)"\']+)', css.read_text(encoding="utf-8")):
         assert (dist / unquote(urlsplit(source).path).lstrip("/")).is_file(), f"Missing background media in {css.name}: {source}"
 
 assert any(src.startswith("https://app.hookecho.io/?embed#goto=") for src in pages["weather/index.html"].frames), "Weather must embed the actual HookEcho radar"
@@ -125,7 +125,7 @@ for filename in ("weather/index.html", "radar/kfws/index.html"):
 watch_path = "watch/moore-2013/index.html"
 watch_url = "https://hookecho.io/watch/moore-2013/"
 assert watch_path in pages, "Missing the dedicated Moore watch page"
-watch_html = (dist / watch_path).read_text()
+watch_html = (dist / watch_path).read_text(encoding="utf-8")
 assert 'rel="canonical" href="' + watch_url + '"' in watch_html
 video = json.loads(re.search(r'<script type="application/ld\+json">([^<]+)</script>', watch_html)[1])
 assert video["@type"] == "VideoObject" and urlsplit(video["contentUrl"]).path.endswith("/moore-2013-single.mp4")
