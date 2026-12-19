@@ -16,6 +16,12 @@ await fs.mkdir(path.join(scratch, 'src'), {recursive: true});
 await fs.mkdir(path.join(scratch, 'pkg'), {recursive: true});
 if (!process.env.HOOKECHO_WEATHER_SKIP_BUILD) {
   const cargo = await fs.readFile(path.join(root, 'Cargo.toml'), 'utf8');
+  // Cargo only applies patches from the workspace root. The audit is its own
+  // workspace and resolves native dependencies even when building for wasm.
+  const patches = cargo.split(/(?=^\[)/m).find(section => section.startsWith('[patch.crates-io]'));
+  assert(patches, 'Missing workspace [patch.crates-io] section');
+  const auditPatches = patches.replace(/\bpath\s*=\s*"([^"]+)"/g,
+    (_, relative) => `path = ${JSON.stringify(path.resolve(root, relative))}`);
   const profiles = cargo.slice(cargo.indexOf('[profile.release]'), cargo.indexOf('[workspace.package]'));
   await fs.writeFile(path.join(scratch, 'Cargo.toml'), `[package]
 name = "hookecho-weather-audit"
@@ -31,11 +37,7 @@ wasm-bindgen-futures = "0.4"
 serde_json = "1"
 chrono = "0.4"
 [workspace]
-[patch.crates-io]
-gribberish = { path = ${JSON.stringify(path.join(root, 'vendor/gribberish'))} }
-nexrad-data = { path = ${JSON.stringify(path.join(root, 'vendor/nexrad-data'))} }
-nexrad-model = { path = ${JSON.stringify(path.join(root, 'vendor/nexrad-model'))} }
-nexrad-decode = { path = ${JSON.stringify(path.join(root, 'vendor/nexrad-decode'))} }
+${auditPatches}
 ${profiles}`);
   await fs.copyFile(path.join(root, 'Cargo.lock'), path.join(scratch, 'Cargo.lock'));
   await fs.copyFile(new URL('./fixtures/offline-weather.rs', import.meta.url), path.join(scratch, 'src/lib.rs'));
