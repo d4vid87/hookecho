@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 dependencies {
@@ -24,7 +25,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303")
+    testImplementation("org.json:json:20260719")
     androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     // Compose pulls older Espresso, whose reflective InputManager API was removed in Android 17.
@@ -43,6 +44,12 @@ val cargoVersion: String =
 // Later patches remain monotonic: 0.12.0 -> 120001, 0.12.1 -> 120002, 1.2.3 -> 1020004.
 val cargoVersionCode: Int = cargoVersion.split(".", "-")
     .let { it[0].toInt() * 1_000_000 + it[1].toInt() * 10_000 + it[2].toInt() + 1 }
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
 
 android {
     namespace = "io.hookecho.HookEcho"
@@ -66,11 +73,6 @@ android {
     }
 
     buildFeatures { compose = true }
-    composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
