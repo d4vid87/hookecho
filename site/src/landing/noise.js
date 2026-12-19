@@ -1,3 +1,4 @@
+/* exported weatherTexture */
 // Build a repeatable 128³ weather texture once. R holds five scales of
 // turbulence, G the large eddies, BA two scales of cellular erosion.
 function weatherTexture() {

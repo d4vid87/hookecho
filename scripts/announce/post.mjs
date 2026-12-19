@@ -2,7 +2,7 @@
 // Public posting is disabled for scheduled/weather work until PROMOTION_ENABLED=true. Stable
 // HookEcho releases keep the behaviour they had before this system existed.
 import { createHash } from "node:crypto";
-import { educationCampaign, educationLink, educationText, educationWinner, PILOT_END, PILOT_START, radarClicks } from "./radar-education.mjs";
+import { educationCampaign, educationLink, educationText, educationWinner, PILOT_START, radarClicks } from "./radar-education.mjs";
 import { DAY, DESK, DESK_APP, SOCIAL, deskLanding, focusFormat, nextDeskEdition, postDay, radarEdition, readEditorialState } from "./editorial.mjs";
 import { DFW_STATE_FILE } from "./dfw-campaign.mjs";
 import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -664,7 +664,6 @@ async function postFacebook(campaign, text, media) {
     body: new URLSearchParams({ upload_phase: "start", access_token: token }),
   });
   const bytes = readFileSync(media);
-  const type = campaign.type || "image/jpeg";
   const upload = await retryingFetch(start.upload_url, {
     method: "POST",
     headers: { authorization: `OAuth ${token}`, offset: "0", file_size: String(bytes.length), "content-type": "application/octet-stream" },
@@ -692,7 +691,6 @@ async function postInstagram(campaign, text, media) {
     body: new URLSearchParams({ media_type: "REELS", upload_type: "resumable", caption: text, access_token: token }),
   });
   const bytes = readFileSync(media);
-  const type = campaign.type || "image/jpeg";
   const uploaded = await retryingFetch(container.uri, {
     method: "POST",
     headers: { authorization: `OAuth ${token}`, offset: "0", file_size: String(bytes.length), "content-type": "application/octet-stream" },
@@ -730,7 +728,7 @@ async function notify(text) {
 
 async function main(args = process.argv.slice(2)) {
   const [command, ...rest] = args;
-  let made = false;
+  let made;
   if (command === "publish-editorial") return publishEditorial(rest[0], rest[1], process.env.DRY_RUN === "true");
   if (command === "verify-education-account") {
     const account = await educationAccount(rest[0]);
