@@ -37,6 +37,8 @@ pub struct AlertBrief {
 /// Everything known about one spot right now.
 #[derive(Debug, Clone, Serialize)]
 pub struct SpotStatus {
+    /// Unix seconds when this report was assembled, independent of observation time.
+    pub collected_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub marker_id: Option<String>,
     pub name: String,
@@ -152,10 +154,8 @@ pub async fn collect(http: &reqwest::Client, spots: &[Spot]) -> anyhow::Result<V
     let sites: HashSet<_> = spots.iter().filter_map(|s| crate::geo::nearest_nexrad_site_id(s.lon, s.lat)).collect();
     let mut observations = vec![None; spots.len()];
     let mut cells = HashMap::new();
-    let mut inline = None;
-    let alerts = wxdata::alerts::fetch_active_with_progress(http, &points, &[], |features| {
-        inline = Some(features.to_vec());
-    });
+    let mut progress = None;
+    let alerts = wxdata::alerts::collect_status_alerts(http, &points, &mut progress);
     let radar = async {
         let mut jobs = stream::iter(sites).map(|site| async move {
             let data = wxdata::level3::fetch_cells(http, &site).await;
@@ -163,19 +163,18 @@ pub async fn collect(http: &reqwest::Client, spots: &[Spot]) -> anyhow::Result<V
         }).buffer_unordered(3);
         while let Some((site, data)) = jobs.next().await { cells.insert(site, data); }
     };
+    let batch = &wxdata::obs::LatestBatch::default();
     let weather = async {
         let mut jobs = stream::iter(spots.iter().enumerate()).map(|(i, spot)| async move {
-            (i, observation(http, spot).await)
+            (i, observation(http, spot, batch).await)
         }).buffer_unordered(4);
         while let Some((i, data)) = jobs.next().await { observations[i] = data; }
     };
     let (result, _, _) = tokio::join!(
         timeout_at(deadline, alerts), timeout_at(deadline, radar), timeout_at(deadline, weather)
     );
-    let (feats, complete) = match result {
-        Ok(result) => result?,
-        Err(_) => (inline.ok_or_else(|| anyhow::anyhow!("alert feed timed out"))?, false),
-    };
+    let complete = result.unwrap_or(Ok(false))?;
+    let feats = progress.ok_or_else(|| anyhow::anyhow!("alert feed timed out"))?;
     let areas = alert_areas(&feats);
     Ok(spots.iter().zip(observations).map(|(spot, ob)| {
         status_for(spot, ob, nearby_alerts(spot, &areas), nearest_cell(spot, &cells), complete)
@@ -260,13 +259,13 @@ fn nearest_cell(
 /// The nearest station's latest observation, or `None` when there isn't one (offshore, OCONUS,
 /// API down) — conditions are worth reporting when available and worth skipping when not.
 ///
-// ponytail: `fetch_nearest` pulls 24 h of obs to use the newest one; trim if this ever feels slow.
 async fn observation(
     http: &reqwest::Client,
     spot: &Spot,
+    batch: &wxdata::obs::LatestBatch,
 ) -> Option<(String, wxdata::obs::Observation)> {
-    match wxdata::obs::fetch_nearest(http, spot.lat, spot.lon).await {
-        Ok(s) => s.obs.first().map(|o| (s.station_id, o.clone())),
+    match batch.fetch(http, spot.lat, spot.lon).await {
+        Ok(s) => s.obs.into_iter().next().map(|o| (s.station_id, o)),
         Err(e) => {
             log::debug!("no observations for {}: {e}", spot.name);
             None
@@ -297,6 +296,7 @@ fn status_for(
         None => (None, None),
     };
     SpotStatus {
+        collected_at: chrono::Utc::now().timestamp(),
         marker_id: spot.marker_id.clone(),
         name: spot.name.clone(),
         lat: spot.lat,

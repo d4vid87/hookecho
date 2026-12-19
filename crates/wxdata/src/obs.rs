@@ -116,6 +116,51 @@ pub async fn fetch_nearest(
     lat: f64,
     lon: f64,
 ) -> anyhow::Result<StationObs> {
+    fetch_nearby(http, lat, lon, None).await
+}
+
+/// One status poll owns a batch. Locations sharing a station also share its in-flight
+/// lookup. The history view bypasses this cache and still requests the full series.
+#[derive(Default)]
+pub struct LatestBatch {
+    stations: std::sync::Mutex<std::collections::HashMap<String, StationSlot>>,
+}
+
+type StationSlot = std::sync::Arc<futures_util::lock::Mutex<Option<Vec<Observation>>>>;
+
+impl LatestBatch {
+    pub async fn fetch(
+        &self,
+        http: &reqwest::Client,
+        lat: f64,
+        lon: f64,
+    ) -> anyhow::Result<StationObs> {
+        fetch_nearby(http, lat, lon, Some(self)).await
+    }
+
+    async fn readings(
+        &self,
+        id: &str,
+        fetch: impl std::future::Future<Output = anyhow::Result<Vec<Observation>>>,
+    ) -> anyhow::Result<Vec<Observation>> {
+        let slot = self.stations.lock().unwrap_or_else(|e| e.into_inner())
+            .entry(id.to_owned()).or_default().clone();
+        let mut readings = slot.lock().await;
+        if let Some(existing) = readings.as_ref() {
+            return Ok(existing.clone());
+        }
+        let data = fetch.await?;
+        *readings = Some(data.clone());
+        Ok(data)
+    }
+}
+
+async fn fetch_nearby(
+    http: &reqwest::Client,
+    lat: f64,
+    lon: f64,
+    batch: Option<&LatestBatch>,
+) -> anyhow::Result<StationObs> {
     let get = |url: String| {
         let http = http.clone();
         async move {
@@ -147,15 +192,22 @@ pub async fn fetch_nearest(
     let mut best: Option<StationObs> = None;
     let mut last_err = None;
     for (station_id, name, location) in candidates {
-        let obs_json = match get(format!("{API}/stations/{station_id}/observations?limit=72")).await
-        {
-            Ok(j) => j,
+        let limit = if batch.is_some() { 1 } else { 72 };
+        let fetch = async {
+            let json = get(format!("{API}/stations/{station_id}/observations?limit={limit}")).await?;
+            parse_observations(&json)
+        };
+        let result = match batch {
+            Some(batch) => batch.readings(&station_id, fetch).await,
+            None => fetch.await,
+        };
+        let obs = match result {
+            Ok(obs) => obs,
             Err(e) => {
                 last_err = Some(e);
                 continue;
             }
         };
-        let obs = parse_observations(&obs_json)?;
         let newest = obs.first().and_then(|o| o.time);
         let candidate = StationObs {
             station_id,
@@ -180,6 +232,23 @@ pub async fn fetch_nearest(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[tokio::test]
+    async fn station_requests_are_shared_only_within_a_poll() {
+        let batch = LatestBatch::default();
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let lookup = || async {
+            calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            tokio::task::yield_now().await;
+            Ok(Vec::new())
+        };
+        let (a, b) = tokio::join!(batch.readings("KOUN", lookup()), batch.readings("KOUN", lookup()));
+        assert!(a.is_ok() && b.is_ok());
+        assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 1);
+        LatestBatch::default().readings("KOUN", lookup()).await.unwrap();
+        assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 2);
+    }
 
     const OBS: &str = r#"{"type":"FeatureCollection","features":[
         {"properties":{"timestamp":"2026-07-18T00:25:00+00:00",
