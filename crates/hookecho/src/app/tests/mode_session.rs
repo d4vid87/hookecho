@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 #[ignore = "requires a wgpu adapter"]
-fn linked_live_comparison_shares_a_scan_without_replacing_a_replay() {
+fn gpu_linked_live_comparison_shares_a_scan_without_replacing_a_replay() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let mut creation = eframe::CreationContext::_new_kittest(egui::Context::default());
     creation.wgpu_render_state = Some(runtime.block_on(egui_wgpu::RenderState::create(

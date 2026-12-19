@@ -42,14 +42,14 @@ pub(super) fn draw_sprite(
 /// Named by a hash of the URL: sheets come from arbitrary hosts and their paths are not safe to
 /// use as filenames.
 pub(super) fn icon_sheet_cache_path(url: &str) -> Option<std::path::PathBuf> {
+    Some(crate::paths::cache_dir()?.join("pficons").join(icon_sheet_cache_name(url)))
+}
+
+pub(super) fn icon_sheet_cache_name(url: &str) -> String {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     url.hash(&mut h);
-    Some(
-        crate::paths::cache_dir()?
-            .join("pficons")
-            .join(format!("{:016x}", h.finish())),
-    )
+    format!("{:016x}", h.finish())
 }
 
 /// Download and decode a placefile icon sheet (PNG/GIF) into an egui image.

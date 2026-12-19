@@ -1001,12 +1001,11 @@ fn temperature_contours_follow_the_selected_unit() {
 
 #[test]
 fn icon_sheet_cache_paths_are_per_url_and_filename_safe() {
-    let Some(a) = super::placefiles::icon_sheet_cache_path("https://example.com/a/icons.png") else {
-        return; // no disk on this platform: nothing to name
-    };
-    let b = super::placefiles::icon_sheet_cache_path("https://example.com/b/icons.png").unwrap();
+    let a = super::placefiles::icon_sheet_cache_name("https://example.com/a/icons.png");
+    let b = super::placefiles::icon_sheet_cache_name("https://example.com/b/icons.png");
     assert_ne!(a, b, "two sheets must not share a file");
-    let name = a.file_name().unwrap().to_str().unwrap();
+    let name = a.as_str();
+    assert_eq!(name.len(), 16);
     assert!(
         name.chars().all(|c| c.is_ascii_hexdigit()),
         "a URL is not a filename: got {name}"
