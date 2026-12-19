@@ -596,40 +596,20 @@ mod tests {
     }
 
     #[test]
-    fn encodes_mp4_when_ffmpeg_present() {
-        // Skip cleanly if ffmpeg isn't installed (CI without it still passes).
-        if std::process::Command::new("ffmpeg")
-            .arg("-version")
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
-        {
-            let mut a = RgbaImage::new(16, 16);
-            for p in a.pixels_mut() {
-                *p = image::Rgba([200, 40, 40, 255]);
-            }
-            let path = std::env::temp_dir().join("hookecho_mp4_test.mp4");
-            encode_mp4(&[a.clone(), a], 5, &path).expect("mp4 encode");
-            let bytes = std::fs::read(&path).expect("mp4 written");
-            // MP4 files carry an 'ftyp' box near the start.
-            assert!(
-                bytes.windows(4).take(64).any(|w| w == b"ftyp"),
-                "looks like an MP4"
-            );
-        }
+    #[ignore = "requires ffmpeg, run in Linux CI"]
+    fn mp4_encode_writes_a_file_type_box() {
+        let frame = RgbaImage::from_pixel(16, 16, image::Rgba([200, 40, 40, 255]));
+        let temporary = ExportDirectory::new(&std::env::temp_dir()).unwrap();
+        let path = temporary.0.join("movie.mp4");
+        encode_mp4(&[frame.clone(), frame], 5, &path).expect("mp4 encode");
+        let bytes = std::fs::read(path).expect("mp4 written");
+        assert!(bytes.windows(4).take(64).any(|w| w == b"ftyp"), "missing MP4 file type box");
     }
 
     #[test]
+    #[ignore = "requires ffmpeg and ffprobe, run in Linux CI"]
     fn mp4_preserves_variable_frame_durations_without_a_duplicate() {
-        use std::process::{Command, Stdio};
-        if !["ffmpeg", "ffprobe"].iter().all(|program| {
-            Command::new(program).arg("-version").stdout(Stdio::null()).stderr(Stdio::null())
-                .status().is_ok_and(|status| status.success())
-        }) {
-            return;
-        }
+        use std::process::Command;
         let temporary = ExportDirectory::new(&std::env::temp_dir()).unwrap();
         let path = temporary.0.join("loop.mp4");
         let frames = [40, 120, 200].map(|red| RgbaImage::from_pixel(16, 16, image::Rgba([red, 0, 0, 255])));

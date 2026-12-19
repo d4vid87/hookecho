@@ -65,6 +65,8 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm run lint
+      - name: Check browser notification coverage
+        run: npm run test:push-coverage
       - run: node --test scripts/announce/*.test.mjs scripts/release/*.test.mjs
       - name: Test the proxy core
         run: node --test web/_worker.js/*.test.mjs
@@ -110,6 +112,20 @@ jobs:
 
       - name: Test
         run: cargo test --locked --workspace
+
+      - name: Test MP4 timing and incident media with FFmpeg
+        if: runner.os == 'Linux'
+        run: |
+          ffmpeg -version
+          ffprobe -version
+          cargo test --locked -p hookecho --lib -- --ignored loopexport::tests::mp4_
+          python3 -B -m unittest discover -s services/incidents
+
+      - name: Test Home Assistant location handling and the advisory gate
+        if: runner.os == 'Linux'
+        run: |
+          python3 -B -m unittest discover -s tests
+          python3 -B -m unittest discover -s scripts/security
 
       # The website ships a committed copy of the NEXRAD site table (its build has no Rust), so
       # check it still matches the registry.
@@ -198,7 +214,7 @@ jobs:
 
       # This includes an ONNX runtime test that needs the generated web assets.
       - name: Test the web viewer and offline shell
-        run: node --test web/*.test.mjs scripts/web/shell-assets.test.mjs
+        run: node --test --experimental-test-coverage --test-coverage-exclude="**/*.test.mjs" --test-coverage-exclude="**/node_modules/**" web/*.test.mjs scripts/web/shell-assets.test.mjs
 
       - name: Cache Chrome for browser tests
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5

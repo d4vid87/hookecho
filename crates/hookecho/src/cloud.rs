@@ -501,14 +501,20 @@ fn client() -> reqwest::Client {
 async fn parse<T: serde::de::DeserializeOwned>(r: reqwest::Response) -> Result<T, String> {
     let status = r.status();
     let body = r.text().await.map_err(|e| e.to_string())?;
+    parse_body(status, body)
+}
+
+fn parse_body<T: serde::de::DeserializeOwned>(status: reqwest::StatusCode, body: String) -> Result<T, String> {
     if !status.is_success() {
         let msg = serde_json::from_str::<serde_json::Value>(&body)
             .ok()
             .and_then(|v| {
-                v.pointer("/error/message")
-                    .or_else(|| v.get("error_description"))
-                    .or_else(|| v.get("error"))
-                    .and_then(|m| m.as_str().map(str::to_string))
+                [v.pointer("/error/message"), v.get("error_description"), v.get("error")]
+                    .into_iter()
+                    .flatten()
+                    .filter_map(serde_json::Value::as_str)
+                    .find(|message| !message.trim().is_empty())
+                    .map(str::to_owned)
             })
             .unwrap_or(body);
         return Err(format!("{status}: {msg}"));
@@ -1034,9 +1040,18 @@ mod tests {
 
     #[test]
     fn error_bodies_become_readable() {
-        // The shape Google returns for a bad client id.
-        let v: serde_json::Value =
-            serde_json::from_str(r#"{"error":{"message":"Invalid Credentials"}}"#).unwrap();
-        assert_eq!(v.pointer("/error/message").unwrap(), "Invalid Credentials");
+        use reqwest::StatusCode;
+        for (body, expected) in [
+            (r#"{"error":{"message":"Invalid Credentials"}}"#, "Invalid Credentials"),
+            (r#"{"error":"bad_client","error_description":"Missing ID"}"#, "Missing ID"),
+            (r#"{"error":{"message":null},"error_description":"Expired"}"#, "Expired"),
+            (r#"{"error":"invalid_grant"}"#, "invalid_grant"),
+            ("upstream unavailable", "upstream unavailable"),
+        ] {
+            let result = parse_body::<serde_json::Value>(StatusCode::BAD_REQUEST, body.into());
+            assert_eq!(result.unwrap_err(), format!("400 Bad Request: {expected}"));
+        }
+        assert_eq!(parse_body::<u32>(StatusCode::OK, "42".into()).unwrap(), 42);
+        assert!(parse_body::<u32>(StatusCode::OK, "invalid".into()).is_err());
     }
 }

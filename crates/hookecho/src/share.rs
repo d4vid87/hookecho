@@ -142,8 +142,12 @@ fn subnet_broadcast() -> Option<String> {
         std::net::SocketAddr::V4(a) => *a.ip(),
         std::net::SocketAddr::V6(_) => return None,
     };
+    Some(broadcast_for(ip))
+}
+
+fn broadcast_for(ip: std::net::Ipv4Addr) -> String {
     let [a, b, c, _] = ip.octets();
-    Some(format!("{a}.{b}.{c}.255"))
+    format!("{a}.{b}.{c}.255")
 }
 
 fn bind() -> Option<UdpSocket> {
@@ -187,11 +191,8 @@ mod tests {
 
     #[test]
     fn subnet_broadcast_ends_in_255() {
-        // Skipped rather than failed on a machine with no route out.
-        if let Some(b) = subnet_broadcast() {
-            assert!(b.ends_with(".255"), "{b}");
-            assert_eq!(b.split('.').count(), 4);
-        }
+        assert_eq!(broadcast_for([192, 168, 1, 25].into()), "192.168.1.255");
+        assert_eq!(broadcast_for([10, 2, 42, 0].into()), "10.2.42.255");
     }
 
     #[test]

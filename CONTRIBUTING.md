@@ -20,6 +20,8 @@ Include the platform, app version or commit, radar site and scan time with time 
 
 ## Checks before sending changes
 
+See the [active test coverage goal](TESTING.md) for the behaviors these checks should protect.
+
 ```sh
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
@@ -27,11 +29,15 @@ cargo fmt --manifest-path scripts/strikes-relay/Cargo.toml -- --check
 cargo clippy --locked --manifest-path scripts/strikes-relay/Cargo.toml --all-targets -- -D warnings
 cargo test --locked --manifest-path scripts/strikes-relay/Cargo.toml
 python3 scripts/security/dependencies.py
+python3 -B -m unittest discover -s scripts/security
+python3 -B -m unittest discover -s tests
+python3 -B -m unittest discover -s services/incidents
 for dir in . site services/web-push scripts/deploy; do
   (cd "$dir" && npm audit --package-lock-only --audit-level=moderate)
 done
 npm ci --ignore-scripts
 npm run lint
+npm run test:push-coverage
 node --test scripts/announce/*.test.mjs scripts/release/*.test.mjs web/_worker.js/*.test.mjs
 ```
 
