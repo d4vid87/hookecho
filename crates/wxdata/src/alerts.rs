@@ -678,15 +678,20 @@ fn missing_zone_ids(active: &serde_json::Value, zones: &[GeoFeature]) -> std::co
     missing
 }
 
-async fn fetch_zone_map(client: &reqwest::Client, active: &str, excluded: &[&str]) -> anyhow::Result<(Vec<GeoFeature>, usize)> {
+async fn fetch_zone_map(
+    client: &reqwest::Client,
+    active: &str,
+    excluded: &[&str],
+    out: &mut Vec<GeoFeature>,
+) -> anyhow::Result<usize> {
     let active: serde_json::Value = serde_json::from_str(active)?;
     if !active["features"].as_array().is_some_and(|features| features.iter()
         .any(|f| f.get("geometry").is_none_or(serde_json::Value::is_null)))
     {
-        return Ok((Vec::new(), 0));
+        return Ok(0);
     }
     let url = zone_map_url(excluded)?;
-    let mut out = Vec::new();
+    let first_zone = out.len();
     let mut offset = 0;
     loop {
         let body = get_alerts(client, &format!("{url}&resultOffset={offset}")).await?;
@@ -701,9 +706,9 @@ async fn fetch_zone_map(client: &reqwest::Client, active: &str, excluded: &[&str
         anyhow::ensure!(count > 0, "nationwide alert geometry pagination made no progress");
         offset += count;
     }
-    anyhow::ensure!(!out.is_empty(), "no matching nationwide alert geometry");
-    let missing = missing_zone_ids(&active, &out).len();
-    Ok((out, missing))
+    let zones = &out[first_zone..];
+    anyhow::ensure!(!zones.is_empty(), "no matching nationwide alert geometry");
+    Ok(missing_zone_ids(&active, zones).len())
 }
 
 /// Fetch all active NWS polygons nationwide, including zone-only watches, advisories and
@@ -742,40 +747,69 @@ pub async fn fetch_active_with_progress(
     excluded: &[&str],
     inline: impl FnOnce(&[GeoFeature]),
 ) -> anyhow::Result<(Vec<GeoFeature>, bool)> {
+    let mut progress = None;
+    let complete = collect_alerts(client, points, excluded, inline, &mut progress, None).await?;
+    Ok((progress.unwrap_or_default(), complete))
+}
+
+/// Keep partial geometry owned by the caller even if its deadline cancels this future.
+/// Reserve time within the status poll's 24 seconds for scoped zone recovery.
+pub async fn collect_status_alerts(
+    client: &reqwest::Client,
+    points: &[(f64, f64)],
+    progress: &mut Option<Vec<GeoFeature>>,
+) -> anyhow::Result<bool> {
+    *progress = None;
+    collect_alerts(client, points, &[], |_| {}, progress, Some(std::time::Duration::from_secs(12))).await
+}
+
+async fn collect_alerts(
+    client: &reqwest::Client,
+    points: &[(f64, f64)],
+    excluded: &[&str],
+    inline: impl FnOnce(&[GeoFeature]),
+    progress: &mut Option<Vec<GeoFeature>>,
+    status_budget: Option<std::time::Duration>,
+) -> anyhow::Result<bool> {
     use crate::task::timeout;
     use std::time::Duration;
 
+    let started = crate::clock::Instant::now();
     let body = filter_events(&get_alerts(client, ALERTS_URL).await?, excluded)?;
-    let mut feats = parse_alerts(&body)?;
-    inline(&feats);
+    let feats = progress.insert(parse_alerts(&body)?);
+    inline(feats);
 
     // Leave room inside the overlay deadline for local recovery. Keep every polygon already
     // resolved if the fallback is interrupted while fetching a later county.
-    match timeout(Duration::from_secs(25), fetch_zone_map(client, &body, excluded)).await.and_then(|r| r) {
-        Ok((zones, missing)) => {
-            feats.extend(zones);
-            if missing == 0 {
-                return Ok((feats, true));
-            }
+    let zone_budget = status_budget.map_or(Duration::from_secs(25), |d| d.saturating_sub(started.elapsed()));
+    let inline_count = feats.len();
+    let resolved = match timeout(zone_budget, fetch_zone_map(client, &body, excluded, feats)).await.and_then(|r| r) {
+        Ok(0) => return Ok(true),
+        Ok(missing) => {
             log::warn!("Missing geometry for {missing} active bulletins");
+            feats.len()
         }
-        Err(e) => log::warn!("nationwide alert geometry failed ({e}); resolving local zones"),
-    }
-    let mut seen: std::collections::HashSet<String> = feats
+        Err(e) => {
+            // Retain completed pages, but a later page may contain more parts of a bulletin.
+            log::warn!("nationwide alert geometry failed ({e}); resolving local zones");
+            inline_count
+        }
+    };
+    let mut seen: std::collections::HashSet<String> = feats[..resolved]
         .iter()
         .filter_map(|f| f.alert.as_ref().map(|a| a.id.clone()))
         .collect();
     let fallback = async {
         if points.is_empty() {
-            resolve_zone_alerts(client, &body, MAX_ZONE_FETCHES, &mut seen, &mut feats).await;
+            resolve_zone_alerts(client, &body, MAX_ZONE_FETCHES, &mut seen, feats).await;
         }
         for (lat, lon) in points.iter().take(MAX_POINTS) {
             let url = format!("{ALERTS_URL}?point={lat:.4},{lon:.4}");
             match get_alerts(client, &url).await.and_then(|b| filter_events(&b, excluded)) {
-                Ok(point) => resolve_zone_alerts(client, &point, 400, &mut seen, &mut feats).await,
+                Ok(point) => resolve_zone_alerts(client, &point, 400, &mut seen, feats).await,
                 Err(e) => {
                     log::warn!("scoped alert fetch failed ({e}); using nationwide zone pass");
-                    resolve_zone_alerts(client, &body, MAX_ZONE_FETCHES, &mut seen, &mut feats).await;
+                    resolve_zone_alerts(client, &body, MAX_ZONE_FETCHES, &mut seen, feats).await;
                 }
             }
         }
@@ -783,7 +817,7 @@ pub async fn fetch_active_with_progress(
     if let Err(e) = timeout(Duration::from_secs(10), fallback).await {
         log::warn!("local alert geometry incomplete ({e})");
     }
-    Ok((feats, false))
+    Ok(false)
 }
 
 #[cfg(test)]

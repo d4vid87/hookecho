@@ -59,7 +59,7 @@ struct Server {
     proxy_cache: Mutex<lru::LruCache<String, ProxyHit>>,
     /// One radar render at a time; a render is seconds long and the JSON routes stay responsive.
     render: Mutex<()>,
-    status_refresh: Mutex<()>,
+    status_refresh: StatusCache,
 }
 
 /// Serve until killed. `bind` is an address like `127.0.0.1` or `0.0.0.0`.
@@ -92,7 +92,7 @@ pub fn run(
             std::num::NonZeroUsize::new(PROXY_CACHE_ENTRIES).unwrap(),
         )),
         render: Mutex::new(()),
-        status_refresh: Mutex::new(()),
+        status_refresh: StatusCache::default(),
     });
     log::info!("serving on http://{bind}:{port}");
     if bind == "0.0.0.0" {
@@ -111,12 +111,14 @@ pub fn run(
                     continue;
                 };
                 let server = Arc::clone(&server);
-                let _ = std::thread::Builder::new().name("http".into()).spawn(move || {
+                if let Err(error) = std::thread::Builder::new().name("http".into()).spawn(move || {
                     let _permit = permit;
                     if let Err(e) = handle(&server, stream) {
                         log::debug!("connection ended: {e}");
                     }
-                });
+                }) {
+                    log::warn!("could not start HTTP worker: {error}");
+                }
             }
             Err(e) => log::warn!("accept failed: {e}"),
         }
@@ -131,8 +133,12 @@ struct ConnectionPermit(Arc<AtomicUsize>);
 
 impl ConnectionPermit {
     fn acquire(active: &Arc<AtomicUsize>) -> Option<Self> {
+        Self::acquire_up_to(active, MAX_CONNECTIONS)
+    }
+
+    fn acquire_up_to(active: &Arc<AtomicUsize>, limit: usize) -> Option<Self> {
         let mut count = active.load(Ordering::Relaxed);
-        while count < MAX_CONNECTIONS {
+        while count < limit {
             match active.compare_exchange_weak(count, count + 1, Ordering::Relaxed, Ordering::Relaxed) {
                 Ok(_) => return Some(Self(Arc::clone(active))),
                 Err(current) => count = current,
@@ -162,6 +168,7 @@ fn read_request_head(stream: TcpStream, timeout: Duration) -> anyhow::Result<(St
                 .filter(|d| !d.is_zero()).ok_or_else(|| anyhow::anyhow!("request header timeout"))?;
             reader.get_ref().set_read_timeout(Some(remaining))?;
             let buf = reader.fill_buf()?;
+            anyhow::ensure!(Instant::now() < deadline, "request header timeout");
             anyhow::ensure!(!buf.is_empty(), "incomplete request headers");
             let n = buf.iter().position(|b| *b == b'\n').map_or(buf.len(), |i| i + 1);
             anyhow::ensure!(n <= budget, "request headers too large");
@@ -598,28 +605,65 @@ fn error_json(e: anyhow::Error) -> (&'static str, &'static str, Vec<u8>) {
     ("503 Service Unavailable", "application/json", body.into())
 }
 
-/// The three JSON views, all built from one status report and cached together.
+/// Keep the shared report separate from the snapshot LRU. Only serialize requested views.
+#[derive(Default)]
+struct StatusCache {
+    readers: Arc<AtomicUsize>,
+    state: Mutex<StatusState>,
+}
+
+#[derive(Default)]
+struct StatusState {
+    report: Option<(Instant, Vec<status::SpotStatus>)>,
+    failed: Option<Instant>,
+    views: std::collections::HashMap<String, Vec<u8>>,
+}
+
+impl StatusCache {
+    fn get(
+        &self,
+        path: &str,
+        collect: impl FnOnce() -> anyhow::Result<Vec<status::SpotStatus>>,
+    ) -> anyhow::Result<Vec<u8>> {
+        // Reserve the other connections for unrelated routes even during a feed outage.
+        let _permit = ConnectionPermit::acquire_up_to(&self.readers, 4)
+            .ok_or_else(|| anyhow::anyhow!("status refresh busy"))?;
+        let mut state = self.state.lock().map_err(|_| anyhow::anyhow!("status cache unavailable"))?;
+        if state.failed.is_some_and(|at| at.elapsed() < Duration::from_secs(10)) {
+            anyhow::bail!("status feed temporarily unavailable");
+        }
+        if state.report.as_ref().is_none_or(|(at, _)| at.elapsed() >= JSON_TTL) {
+            match collect() {
+                Ok(report) => {
+                    state.report = Some((Instant::now(), report));
+                    state.failed = None;
+                    state.views.clear();
+                }
+                Err(error) => {
+                    state.failed = Some(Instant::now());
+                    return Err(error);
+                }
+            }
+        }
+        if let Some(body) = state.views.get(path) {
+            return Ok(body.clone());
+        }
+        let (_, report) = state.report.as_ref().expect("successful refresh");
+        let body = status_json(report, path)?;
+        state.views.insert(path.to_owned(), body.clone());
+        Ok(body)
+    }
+
+    fn age(&self) -> Option<f64> {
+        let state = self.state.try_lock().ok()?;
+        state.report.as_ref().map(|(at, _)| at.elapsed().as_secs_f64())
+    }
+}
+
 fn cached_json(server: &Server, path: &str) -> anyhow::Result<Vec<u8>> {
-    // Serialize status refreshes only. Snapshot and proxy hits stay independent.
-    let _refresh = server.status_refresh.lock().unwrap();
-    if let Some(hit) = server
-        .cache
-        .lock()
-        .unwrap()
-        .get(path)
-        .filter(|(when, _)| when.elapsed() < JSON_TTL)
-    {
-        return Ok(hit.1.clone());
-    }
-    let report = server
-        .rt
-        .block_on(status::collect(&server.http, &server.spots))?;
-    let mut cache = server.cache.lock().unwrap();
-    let now = Instant::now();
-    for route in ["/status.json", "/alerts.json", "/obs.json"] {
-        cache.put(route.to_owned(), (now, status_json(&report, route)?));
-    }
-    Ok(cache.get(path).expect("status route cached").1.clone())
+    server.status_refresh.get(path, || {
+        server.rt.block_on(status::collect(&server.http, &server.spots))
+    })
 }
 
 fn status_json(report: &[status::SpotStatus], path: &str) -> anyhow::Result<Vec<u8>> {
@@ -719,14 +763,6 @@ fn cell_json(c: &wxdata::level3::Cell) -> serde_json::Value {
 /// from the outside, which is the failure worth catching. Ages are in seconds; `null` means that
 /// answer has never been built in this process.
 fn health_json(server: &Server) -> anyhow::Result<Vec<u8>> {
-    let age = |path: &str| -> Option<f64> {
-        server
-            .cache
-            .lock()
-            .unwrap()
-            .peek(path)
-            .map(|(when, _)| when.elapsed().as_secs_f64())
-    };
     // Ask for a status build if nothing has yet, so a fresh container reports on real feeds
     // rather than on never having tried.
     let feeds_ok = cached_json(server, "/status.json").is_ok();
@@ -736,7 +772,7 @@ fn health_json(server: &Server) -> anyhow::Result<Vec<u8>> {
         "uptime_secs": STARTED.get().map(|t| t.elapsed().as_secs()),
         "spots": server.spots.len(),
         "feeds_ok": feeds_ok,
-        "status_age_secs": age("/status.json"),
+        "status_age_secs": server.status_refresh.age(),
         "snapshot_cached": server
             .cache
             .lock()
@@ -1493,13 +1529,7 @@ fn metrics(server: &Server) -> String {
         // A feed being down is not a reason to fail the scrape — the counters above still answer.
         return out;
     };
-    let age = server
-        .cache
-        .lock()
-        .unwrap()
-        .peek("/status.json")
-        .map(|(when, _)| when.elapsed().as_secs_f64())
-        .unwrap_or(0.0);
+    let age = server.status_refresh.age().unwrap_or(0.0);
     let Ok(report) = serde_json::from_slice::<Vec<serde_json::Value>>(&body) else {
         return out;
     };
@@ -2447,6 +2477,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn status_refresh_shares_results_and_backs_off_on_failure() {
+        let cache = StatusCache::default();
+        assert!(cache.get("/status.json", || anyhow::bail!("offline")).is_err());
+        assert!(cache.get("/obs.json", || panic!("duplicate retry")).is_err());
+        cache.state.lock().unwrap().failed = None;
+        assert_eq!(cache.get("/status.json", || Ok(vec![])).unwrap(), b"[]");
+        assert_eq!(cache.get("/alerts.json", || panic!("duplicate fetch")).unwrap(), b"[]");
+        cache.readers.store(4, Ordering::Relaxed);
+        assert!(cache.get("/status.json", || panic!("over capacity")).is_err());
+    }
+
+    #[test]
     fn proxy_retry_after_is_bounded_and_accepts_http_dates() {
         let now = "1994-11-06T08:49:00Z".parse().unwrap();
         for (value, expected) in [(None, 30), (Some(""), 30), (Some("bad"), 30),
@@ -2719,7 +2761,7 @@ mod tests {
                 std::num::NonZeroUsize::new(PROXY_CACHE_ENTRIES).unwrap(),
             )),
             render: Mutex::new(()),
-            status_refresh: Mutex::new(()),
+            status_refresh: StatusCache::default(),
         };
         let page = index(&server);
         assert!(page.contains("KTLX"), "Norman's nearest radar is KTLX");
@@ -2756,7 +2798,7 @@ mod tests {
                 std::num::NonZeroUsize::new(PROXY_CACHE_ENTRIES).unwrap(),
             )),
             render: Mutex::new(()),
-            status_refresh: Mutex::new(()),
+            status_refresh: StatusCache::default(),
         };
         let Reply {
             status,
@@ -2791,7 +2833,7 @@ mod tests {
                 std::num::NonZeroUsize::new(PROXY_CACHE_ENTRIES).unwrap(),
             )),
             render: Mutex::new(()),
-            status_refresh: Mutex::new(()),
+            status_refresh: StatusCache::default(),
         };
         for path in [
             "/../../etc/passwd",
@@ -2842,7 +2884,7 @@ mod tests {
                 std::num::NonZeroUsize::new(PROXY_CACHE_ENTRIES).unwrap(),
             )),
             render: Mutex::new(()),
-            status_refresh: Mutex::new(()),
+            status_refresh: StatusCache::default(),
         };
         let body = route(&server, "/lite/", "", None, None).body;
         assert_eq!(String::from_utf8_lossy(&body), "<!doctype html>lite");
@@ -2984,7 +3026,7 @@ mod tests {
                 std::num::NonZeroUsize::new(PROXY_CACHE_ENTRIES).unwrap(),
             )),
             render: Mutex::new(()),
-            status_refresh: Mutex::new(()),
+            status_refresh: StatusCache::default(),
         };
         for path in [
             "/proxy/evil.example.com/x",
@@ -3054,7 +3096,7 @@ mod tests {
                 std::num::NonZeroUsize::new(PROXY_CACHE_ENTRIES).unwrap(),
             )),
             render: Mutex::new(()),
-            status_refresh: Mutex::new(()),
+            status_refresh: StatusCache::default(),
         };
         let i = ROUTES.iter().position(|r| *r == "index").unwrap();
         let before = REQUESTS[i].load(Ordering::Relaxed);
