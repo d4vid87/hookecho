@@ -2,6 +2,7 @@
   "name": "hookecho-site",
   "private": true,
   "type": "module",
+  "engines": { "node": ">=22.23.4" },
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
@@ -13,16 +14,20 @@
     "test:demo": "node scripts/demo-smoke.mjs",
     "test:station": "node scripts/station-smoke.mjs"
   },
+  "overrides": {
+    "css-what": "^8.1.0",
+    "linkinator": { "glob": "^14.0.6" }
+  },
   "dependencies": {
-    "@astrojs/rss": "^4.0.19",
-    "@astrojs/sitemap": "^3.2.1",
-    "astro": "^5.1.1"
+    "@astrojs/rss": "^4.0.20",
+    "@astrojs/sitemap": "^3.7.8",
+    "astro": "^7.5.2"
   },
   "devDependencies": {
-    "astro-og-canvas": "^0.13.0",
+    "astro-og-canvas": "^0.13.3",
     "canvaskit-wasm": "^0.42.0",
-    "linkinator": "^6.1.2",
-    "pagefind": "^1.5.2",
+    "linkinator": "^8.1.0",
+    "pagefind": "^1.6.0",
     "playwright": "^1.63.0"
   }
 }
