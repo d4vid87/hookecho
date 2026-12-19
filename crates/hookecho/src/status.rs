@@ -14,6 +14,7 @@ use wxdata::overlay::AlertInfo;
 /// A place to report on.
 #[derive(Debug, Clone)]
 pub struct Spot {
+    pub marker_id: Option<String>,
     pub name: String,
     pub lat: f64,
     pub lon: f64,
@@ -36,6 +37,8 @@ pub struct AlertBrief {
 /// Everything known about one spot right now.
 #[derive(Debug, Clone, Serialize)]
 pub struct SpotStatus {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub marker_id: Option<String>,
     pub name: String,
     pub lat: f64,
     pub lon: f64,
@@ -86,8 +89,10 @@ pub enum Mode {
 /// The spots to report on: an explicit `LAT,LON`, else the saved markers (home first), else the
 /// default radar site.
 pub fn spots(settings: &crate::settings::Settings, point: Option<&str>) -> Vec<Spot> {
-    if let Some((lat, lon)) = point.and_then(parse_point) {
+    if let Some(point) = point {
+        let Some((lat, lon)) = parse_point(point) else { return Vec::new() };
         return vec![Spot {
+            marker_id: None,
             name: format!("{lat:.3},{lon:.3}"),
             lat,
             lon,
@@ -100,6 +105,7 @@ pub fn spots(settings: &crate::settings::Settings, point: Option<&str>) -> Vec<S
             .markers
             .iter()
             .map(|m| Spot {
+                marker_id: Some(m.id.clone()),
                 name: m.name.clone(),
                 lat: m.lat,
                 lon: m.lon,
@@ -115,6 +121,7 @@ pub fn spots(settings: &crate::settings::Settings, point: Option<&str>) -> Vec<S
         .or_else(|| wxdata::sites::site_by_id("KTLX"));
     site.map(|s| {
         vec![Spot {
+            marker_id: None,
             name: s.id.to_string(),
             lat: s.latitude as f64,
             lon: s.longitude as f64,
@@ -128,48 +135,96 @@ pub fn spots(settings: &crate::settings::Settings, point: Option<&str>) -> Vec<S
 /// `"35.3,-97.5"` → `(lat, lon)`.
 fn parse_point(s: &str) -> Option<(f64, f64)> {
     let (a, b) = s.split_once(',')?;
-    Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
+    let (lat, lon) = (a.trim().parse::<f64>().ok()?, b.trim().parse::<f64>().ok()?);
+    ((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon)).then_some((lat, lon))
 }
 
 /// Fetch conditions and alerts for every spot.
 ///
-/// The nationwide feed is pulled once and distance-filtered per spot, and each spot also gets a
-/// `?point=` query so its zone-only advisories resolve — the nationwide zone pass is capped and
-/// would otherwise miss them.
+/// Share the alert deadline with independent, bounded optional lookups. Keep
+/// completed observations and inline warnings if zone resolution times out.
 pub async fn collect(http: &reqwest::Client, spots: &[Spot]) -> anyhow::Result<Vec<SpotStatus>> {
-    let points: Vec<(f64, f64)> = spots.iter().map(|s| (s.lat, s.lon)).collect();
-    let (feats, alerts_complete) = wxdata::alerts::fetch_active_with_coverage(http, &points, &[]).await?;
-    let mut out = Vec::with_capacity(spots.len());
-    // One Level 3 fetch per radar, however many spots that radar covers.
-    let mut cells: std::collections::HashMap<String, Vec<wxdata::level3::Cell>> =
-        std::collections::HashMap::new();
-    for spot in spots {
-        let mut alerts: Vec<AlertBrief> = Vec::new();
-        let mut seen = std::collections::HashSet::new();
-        for f in &feats {
-            let Some(a) = f.alert.as_ref() else { continue };
-            let km = f.distance_km(spot.lon, spot.lat);
-            if km > spot.radius_mi * KM_PER_MILE || !seen.insert(a.id.clone()) {
-                continue;
-            }
-            alerts.push(brief(a, km));
+    use futures_util::{stream, StreamExt};
+    use std::collections::{HashMap, HashSet};
+    use tokio::time::{timeout_at, Duration, Instant};
+    let deadline = Instant::now() + Duration::from_secs(24);
+    let points: Vec<_> = spots.iter().map(|s| (s.lat, s.lon)).collect();
+    let sites: HashSet<_> = spots.iter().filter_map(|s| crate::geo::nearest_nexrad_site_id(s.lon, s.lat)).collect();
+    let mut observations = vec![None; spots.len()];
+    let mut cells = HashMap::new();
+    let mut inline = None;
+    let alerts = wxdata::alerts::fetch_active_with_progress(http, &points, &[], |features| {
+        inline = Some(features.to_vec());
+    });
+    let radar = async {
+        let mut jobs = stream::iter(sites).map(|site| async move {
+            let data = wxdata::level3::fetch_cells(http, &site).await;
+            (site, data)
+        }).buffer_unordered(3);
+        while let Some((site, data)) = jobs.next().await { cells.insert(site, data); }
+    };
+    let weather = async {
+        let mut jobs = stream::iter(spots.iter().enumerate()).map(|(i, spot)| async move {
+            (i, observation(http, spot).await)
+        }).buffer_unordered(4);
+        while let Some((i, data)) = jobs.next().await { observations[i] = data; }
+    };
+    let (result, _, _) = tokio::join!(
+        timeout_at(deadline, alerts), timeout_at(deadline, radar), timeout_at(deadline, weather)
+    );
+    let (feats, complete) = match result {
+        Ok(result) => result?,
+        Err(_) => (inline.ok_or_else(|| anyhow::anyhow!("alert feed timed out"))?, false),
+    };
+    let areas = alert_areas(&feats);
+    Ok(spots.iter().zip(observations).map(|(spot, ob)| {
+        status_for(spot, ob, nearby_alerts(spot, &areas), nearest_cell(spot, &cells), complete)
+    }).collect())
+}
+
+struct AlertArea<'a> {
+    feature: &'a wxdata::overlay::GeoFeature,
+    bounds: (f64, f64, f64, f64),
+}
+
+fn alert_areas(features: &[wxdata::overlay::GeoFeature]) -> Vec<AlertArea<'_>> {
+    features.iter().filter_map(|feature| {
+        Some(AlertArea { feature, bounds: feature.bbox()? })
+    }).collect()
+}
+
+fn nearby_alerts(spot: &Spot, areas: &[AlertArea<'_>]) -> Vec<AlertBrief> {
+    let mut nearest = std::collections::HashMap::new();
+    // Conservative padding for the same local projection as distance_km.
+    let dy = spot.radius_mi * KM_PER_MILE / 111.0;
+    let dx = dy / spot.lat.to_radians().cos().max(0.01);
+    for area in areas {
+        let (west, south, east, north) = area.bounds;
+        let lon = wxdata::overlay::longitude_near(spot.lon, (west + east) / 2.0);
+        if spot.lat < south - dy || spot.lat > north + dy || lon < west - dx || lon > east + dx {
+            continue;
         }
-        // Worst first — a status bar with room for one alert should show the tornado warning.
-        alerts.sort_by(|a, b| {
-            b.escalation
-                .cmp(&a.escalation)
-                .then(a.distance_km.total_cmp(&b.distance_km))
-        });
-        let cell = nearest_cell(http, spot, &mut cells).await;
-        out.push(status_for(
-            spot,
-            observation(http, spot).await,
-            alerts,
-            cell,
-            alerts_complete,
-        ));
+        let f = area.feature;
+        let Some(a) = f.alert.as_ref() else { continue };
+        let km = f.distance_km(spot.lon, spot.lat);
+        if km <= spot.radius_mi * KM_PER_MILE {
+            let entry = nearest.entry(&a.id).or_insert_with(|| brief(a, km));
+            entry.distance_km = entry.distance_km.min(km);
+        }
     }
-    Ok(out)
+    let mut alerts: Vec<_> = nearest.into_values().collect();
+    sort_alerts(&mut alerts);
+    alerts
+}
+
+fn sort_alerts(alerts: &mut [AlertBrief]) {
+    use crate::ui::alert_panel::severity_rank;
+    alerts.sort_by(|a, b| {
+        b.escalation.cmp(&a.escalation)
+            .then_with(|| severity_rank(&b.event).cmp(&severity_rank(&a.event)))
+            .then(a.distance_km.total_cmp(&b.distance_km))
+            .then(a.event.cmp(&b.event))
+    });
 }
 
 /// The closest tracked storm to `spot`, from the radar that covers it.
@@ -177,16 +232,11 @@ pub async fn collect(http: &reqwest::Client, spots: &[Spot]) -> anyhow::Result<V
 /// Cells are fetched per radar, not per spot, and memoized in `by_site` for this pass: three
 /// markers in one county share one set of Level 3 round trips. A radar with nothing to say — or a
 /// feed that is down — yields `None` rather than a zero.
-async fn nearest_cell(
-    http: &reqwest::Client,
+fn nearest_cell(
     spot: &Spot,
-    by_site: &mut std::collections::HashMap<String, Vec<wxdata::level3::Cell>>,
+    by_site: &std::collections::HashMap<String, Vec<wxdata::level3::Cell>>,
 ) -> Option<CellBrief> {
     let site = crate::geo::nearest_nexrad_site_id(spot.lon, spot.lat)?;
-    if !by_site.contains_key(&site) {
-        let cells = wxdata::level3::fetch_cells(http, &site).await;
-        by_site.insert(site.clone(), cells);
-    }
     by_site
         .get(&site)?
         .iter()
@@ -247,6 +297,7 @@ fn status_for(
         None => (None, None),
     };
     SpotStatus {
+        marker_id: spot.marker_id.clone(),
         name: spot.name.clone(),
         lat: spot.lat,
         lon: spot.lon,
@@ -338,6 +389,9 @@ pub fn human(report: &[SpotStatus]) -> String {
         }
         out.push_str(&head);
         out.push('\n');
+        if !s.alerts_complete {
+            out.push_str("  Alert coverage incomplete\n");
+        }
         for a in &s.alerts {
             out.push_str(&format!("  {}\n", alert_phrase(a)));
         }
@@ -354,11 +408,16 @@ pub fn line(report: &[SpotStatus]) -> String {
         return String::new();
     };
     let c = conditions(s);
-    match s.alerts.first() {
+    let mut text = match s.alerts.first() {
         Some(a) if c.is_empty() => alert_phrase(a),
         Some(a) => format!("{c} · {}", alert_phrase(a)),
         None => c,
+    };
+    if !s.alerts_complete {
+        if !text.is_empty() { text.push_str(" - "); }
+        text.push_str("Alert coverage incomplete");
     }
+    text
 }
 
 /// Fetch and print. Builds its own runtime — this runs instead of the GUI, not beside it.
@@ -384,6 +443,7 @@ mod tests {
 
     fn spot(name: &str, home: bool) -> Spot {
         Spot {
+            marker_id: None,
             name: name.to_string(),
             lat: 35.5,
             lon: -97.5,
@@ -413,6 +473,36 @@ mod tests {
             distance_km: 0.0,
             escalation: 2,
         }
+    }
+
+    #[test]
+    fn multipart_alert_uses_nearest_polygon_in_either_order() {
+        let mut features = wxdata::alerts::parse_alerts(r#"{
+          "type":"FeatureCollection","features":[{"type":"Feature",
+          "properties":{"id":"alert1","event":"Tornado Warning"},
+          "geometry":{"type":"MultiPolygon","coordinates":[
+            [[[-97.4,35.4],[-97.3,35.4],[-97.3,35.6],[-97.4,35.6],[-97.4,35.4]]],
+            [[[-97.6,35.4],[-97.45,35.4],[-97.45,35.6],[-97.6,35.6],[-97.6,35.4]]]
+          ]}}]}"#).unwrap();
+        assert_eq!(features.len(), 2);
+        for _ in 0..2 {
+            let alerts = nearby_alerts(&spot("Home", true), &alert_areas(&features));
+            assert_eq!(alerts.len(), 1);
+            assert_eq!(alerts[0].distance_km, 0.0);
+            features.reverse();
+        }
+    }
+
+    #[test]
+    fn warning_outranks_nearby_advisory() {
+        let mut entries = [warning(), warning()];
+        entries[0].event = "Wind Advisory".into();
+        entries[0].distance_km = 0.0;
+        entries[0].escalation = 0;
+        entries[1].distance_km = 5.0;
+        entries[1].escalation = 0;
+        sort_alerts(&mut entries);
+        assert_eq!(entries[0].event, "Tornado Warning");
     }
 
     #[test]
@@ -547,8 +637,9 @@ mod tests {
         let s = spots(&settings, Some("35.3,-97.5"));
         assert_eq!(s.len(), 1);
         assert!((s[0].lat - 35.3).abs() < 1e-9 && (s[0].lon + 97.5).abs() < 1e-9);
-        // Garbage falls through to the markers rather than reporting on nowhere.
-        assert_eq!(spots(&settings, Some("not-a-point"))[0].name, "Home");
+        for invalid in ["not-a-point", "91,0", "0,181", "NaN,0", "0,inf"] {
+            assert!(spots(&settings, Some(invalid)).is_empty());
+        }
     }
 
     #[test]

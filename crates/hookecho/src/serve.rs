@@ -59,6 +59,7 @@ struct Server {
     proxy_cache: Mutex<lru::LruCache<String, ProxyHit>>,
     /// One radar render at a time; a render is seconds long and the JSON routes stay responsive.
     render: Mutex<()>,
+    status_refresh: Mutex<()>,
 }
 
 /// Serve until killed. `bind` is an address like `127.0.0.1` or `0.0.0.0`.
@@ -91,6 +92,7 @@ pub fn run(
             std::num::NonZeroUsize::new(PROXY_CACHE_ENTRIES).unwrap(),
         )),
         render: Mutex::new(()),
+        status_refresh: Mutex::new(()),
     });
     log::info!("serving on http://{bind}:{port}");
     if bind == "0.0.0.0" {
@@ -598,6 +600,8 @@ fn error_json(e: anyhow::Error) -> (&'static str, &'static str, Vec<u8>) {
 
 /// The three JSON views, all built from one status report and cached together.
 fn cached_json(server: &Server, path: &str) -> anyhow::Result<Vec<u8>> {
+    // Serialize status refreshes only. Snapshot and proxy hits stay independent.
+    let _refresh = server.status_refresh.lock().unwrap();
     if let Some(hit) = server
         .cache
         .lock()
@@ -610,12 +614,21 @@ fn cached_json(server: &Server, path: &str) -> anyhow::Result<Vec<u8>> {
     let report = server
         .rt
         .block_on(status::collect(&server.http, &server.spots))?;
+    let mut cache = server.cache.lock().unwrap();
+    let now = Instant::now();
+    for route in ["/status.json", "/alerts.json", "/obs.json"] {
+        cache.put(route.to_owned(), (now, status_json(&report, route)?));
+    }
+    Ok(cache.get(path).expect("status route cached").1.clone())
+}
+
+fn status_json(report: &[status::SpotStatus], path: &str) -> anyhow::Result<Vec<u8>> {
     let body = match path {
         "/alerts.json" => serde_json::to_vec(
             &report
                 .iter()
                 .map(|s| serde_json::json!({
-                    "name": s.name, "alerts": s.alerts, "alerts_complete": s.alerts_complete,
+                    "name": s.name, "marker_id": s.marker_id, "alerts": s.alerts, "alerts_complete": s.alerts_complete,
                 }))
                 .collect::<Vec<_>>(),
         )?,
@@ -634,11 +647,6 @@ fn cached_json(server: &Server, path: &str) -> anyhow::Result<Vec<u8>> {
         )?,
         _ => serde_json::to_vec(&report)?,
     };
-    server
-        .cache
-        .lock()
-        .unwrap()
-        .put(path.to_string(), (Instant::now(), body.clone()));
     Ok(body)
 }
 
@@ -2691,6 +2699,7 @@ mod tests {
             token: String::new(),
             public: false,
             spots: vec![Spot {
+                marker_id: None,
                 name: "home".to_string(),
                 lat: 35.22,
                 lon: -97.44,
@@ -2710,6 +2719,7 @@ mod tests {
                 std::num::NonZeroUsize::new(PROXY_CACHE_ENTRIES).unwrap(),
             )),
             render: Mutex::new(()),
+            status_refresh: Mutex::new(()),
         };
         let page = index(&server);
         assert!(page.contains("KTLX"), "Norman's nearest radar is KTLX");
@@ -2746,6 +2756,7 @@ mod tests {
                 std::num::NonZeroUsize::new(PROXY_CACHE_ENTRIES).unwrap(),
             )),
             render: Mutex::new(()),
+            status_refresh: Mutex::new(()),
         };
         let Reply {
             status,
@@ -2780,6 +2791,7 @@ mod tests {
                 std::num::NonZeroUsize::new(PROXY_CACHE_ENTRIES).unwrap(),
             )),
             render: Mutex::new(()),
+            status_refresh: Mutex::new(()),
         };
         for path in [
             "/../../etc/passwd",
@@ -2830,6 +2842,7 @@ mod tests {
                 std::num::NonZeroUsize::new(PROXY_CACHE_ENTRIES).unwrap(),
             )),
             render: Mutex::new(()),
+            status_refresh: Mutex::new(()),
         };
         let body = route(&server, "/lite/", "", None, None).body;
         assert_eq!(String::from_utf8_lossy(&body), "<!doctype html>lite");
@@ -2971,6 +2984,7 @@ mod tests {
                 std::num::NonZeroUsize::new(PROXY_CACHE_ENTRIES).unwrap(),
             )),
             render: Mutex::new(()),
+            status_refresh: Mutex::new(()),
         };
         for path in [
             "/proxy/evil.example.com/x",
@@ -3040,6 +3054,7 @@ mod tests {
                 std::num::NonZeroUsize::new(PROXY_CACHE_ENTRIES).unwrap(),
             )),
             render: Mutex::new(()),
+            status_refresh: Mutex::new(()),
         };
         let i = ROUTES.iter().position(|r| *r == "index").unwrap();
         let before = REQUESTS[i].load(Ordering::Relaxed);

@@ -667,12 +667,23 @@ fn zone_map_url(excluded: &[&str]) -> anyhow::Result<reqwest::Url> {
     Ok(url)
 }
 
-async fn fetch_zone_map(client: &reqwest::Client, active: &str, excluded: &[&str]) -> anyhow::Result<Vec<GeoFeature>> {
+fn missing_zone_ids(active: &serde_json::Value, zones: &[GeoFeature]) -> std::collections::HashSet<String> {
+    let mut missing: std::collections::HashSet<_> = active["features"].as_array().into_iter().flatten()
+        .filter(|f| f.get("geometry").is_none_or(serde_json::Value::is_null))
+        .filter_map(|f| build_alert(f["properties"].as_object()?))
+        .map(|a| cap_id(&a.3.id).to_owned()).collect();
+    for alert in zones.iter().filter_map(|f| f.alert.as_ref()) {
+        missing.remove(cap_id(&alert.id));
+    }
+    missing
+}
+
+async fn fetch_zone_map(client: &reqwest::Client, active: &str, excluded: &[&str]) -> anyhow::Result<(Vec<GeoFeature>, usize)> {
     let active: serde_json::Value = serde_json::from_str(active)?;
     if !active["features"].as_array().is_some_and(|features| features.iter()
         .any(|f| f.get("geometry").is_none_or(serde_json::Value::is_null)))
     {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), 0));
     }
     let url = zone_map_url(excluded)?;
     let mut out = Vec::new();
@@ -691,7 +702,8 @@ async fn fetch_zone_map(client: &reqwest::Client, active: &str, excluded: &[&str
         offset += count;
     }
     anyhow::ensure!(!out.is_empty(), "no matching nationwide alert geometry");
-    Ok(out)
+    let missing = missing_zone_ids(&active, &out).len();
+    Ok((out, missing))
 }
 
 /// Fetch all active NWS polygons nationwide, including zone-only watches, advisories and
@@ -740,9 +752,12 @@ pub async fn fetch_active_with_progress(
     // Leave room inside the overlay deadline for local recovery. Keep every polygon already
     // resolved if the fallback is interrupted while fetching a later county.
     match timeout(Duration::from_secs(25), fetch_zone_map(client, &body, excluded)).await.and_then(|r| r) {
-        Ok(zones) => {
+        Ok((zones, missing)) => {
             feats.extend(zones);
-            return Ok((feats, true));
+            if missing == 0 {
+                return Ok((feats, true));
+            }
+            log::warn!("Missing geometry for {missing} active bulletins");
         }
         Err(e) => log::warn!("nationwide alert geometry failed ({e}); resolving local zones"),
     }
@@ -897,6 +912,17 @@ mod tests {
                 assert_eq!(clause.contains(&format!("'{event}'")), !event_enabled(event, &enabled));
             }
         }
+    }
+
+    #[test]
+    fn incomplete_zone_join_requires_recovery() {
+        let active = serde_json::json!({"features": [
+            {"properties":{"event":"Flood Watch","id":"A"},"geometry":null},
+            {"properties":{"event":"Flood Watch","id":"B"},"geometry":null}
+        ]});
+        let body = r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"cap_id":"A"},"geometry":{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0]]]}}]}"#;
+        let zones = parse_zone_map(body, &active).unwrap();
+        assert_eq!(missing_zone_ids(&active, &zones), ["B".to_owned()].into());
     }
 
     #[test]
