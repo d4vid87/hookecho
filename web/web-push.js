@@ -20,7 +20,7 @@ export function reconcilePlaces(places, markers, revision = () => randomHex(16))
     const marker = byId.get(place.id);
     if (!marker) return [];
     const [, name, lat, lon] = marker;
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [];
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return [];
     if (lat === place.lat && lon === place.lon && name === place.name) return [place];
     return [{...place, name, lat, lon,
       revision: lat === place.lat && lon === place.lon ? place.revision : revision()}];
@@ -149,7 +149,10 @@ if (typeof document !== 'undefined') {
         clearTimeout(timer);
         timer = setTimeout(refresh, 500);
       }
-    }).catch(() => {});
+    }).catch(() => {
+      // A failed cache/storage write must not suppress a retry of this snapshot.
+      if (watchedMarkers === raw) watchedMarkers = undefined;
+    });
   };
 
   globalThis.hookechoPlacePush = async (id, placeName, lat, lon) => {
@@ -224,6 +227,11 @@ if (typeof document !== 'undefined') {
           await closeOldNotifications(ready, selected.id);
         }
         await sync(ready, active);
+        // Permission may have changed while the browser was subscribing. In that
+        // case sync removes the preference even when the server request succeeds.
+        if (permission() !== 'granted' || !state()?.places.some(place => place.id === selected.id)) {
+          throw new Error('The notification preference was not saved.');
+        }
       });
       if (version !== openVersion) return;
       subscription = active;
