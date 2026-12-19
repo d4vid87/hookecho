@@ -17,6 +17,7 @@ UPDATE_INTERVAL = timedelta(seconds=60)
 
 # Server JSON keys.
 KEY_NAME = "name"
+KEY_MARKER_ID = "marker_id"
 KEY_HOME = "home"
 KEY_STATION = "station"
 KEY_ALERTS = "alerts"
@@ -54,3 +55,19 @@ def snapshot_url(host: str, port: int, site: str | None = None) -> str:
     """The radar image endpoint; `site` empty lets the server pick its default."""
     url = f"http://{host}:{port}/snapshot.png"
     return f"{url}?site={site}" if site else url
+
+
+def indexed_spots(spots: list[dict]) -> dict[str, dict]:
+    """Use saved marker IDs, with a distinct namespace for older servers."""
+    result = {}
+    if not isinstance(spots, list):
+        raise ValueError("Expected a list of locations")
+    for spot in spots:
+        if not isinstance(spot, dict) or not isinstance(spot.get(KEY_NAME), str):
+            raise ValueError("Invalid location")
+        marker = spot.get(KEY_MARKER_ID)
+        key = f"id:{marker}" if marker else f"name:{spot[KEY_NAME]}"
+        if key in result:
+            raise ValueError("Ambiguous locations in status report")
+        result[key] = spot
+    return result

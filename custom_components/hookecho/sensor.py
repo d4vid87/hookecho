@@ -12,6 +12,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import HookEchoCoordinator
 from .const import (
     DOMAIN,
+    KEY_NAME,
     KEY_CELL_BEARING,
     KEY_CELL_DISTANCE,
     KEY_CELL_HAIL,
@@ -34,20 +35,20 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator: HookEchoCoordinator = hass.data[DOMAIN][entry.entry_id]
-    entities: list[SensorEntity] = []
-    for spot in coordinator.data:
-        entities += [
-            HookEchoMeasurement(coordinator, spot, *m) for m in MEASUREMENTS
-        ]
-        entities.append(HookEchoAlertCount(coordinator, spot))
-        entities.append(HookEchoNearestStorm(coordinator, spot))
-    async_add_entities(entities)
+
+    def entities(spot):
+        for measurement in MEASUREMENTS:
+            yield HookEchoMeasurement(coordinator, spot, *measurement)
+        yield HookEchoAlertCount(coordinator, spot)
+        yield HookEchoNearestStorm(coordinator, spot)
+
+    coordinator.watch_locations(entry, async_add_entities, entities)
 
 
 def device_info(coordinator: HookEchoCoordinator, spot: str) -> DeviceInfo:
     return DeviceInfo(
         identifiers={(DOMAIN, f"{coordinator.host}:{coordinator.port}:{spot}")},
-        name=f"HookEcho {spot}",
+        name=f"HookEcho {coordinator.data[spot][KEY_NAME]}",
         manufacturer="HookEcho",
         configuration_url=f"http://{coordinator.host}:{coordinator.port}/",
     )
@@ -57,6 +58,11 @@ class HookEchoEntity(CoordinatorEntity[HookEchoCoordinator]):
     """Shared plumbing: which location this entity speaks for."""
 
     _attr_has_entity_name = True
+    registry_domain = "sensor"
+
+    def identify(self, key: str) -> None:
+        self.sensor_key = key
+        self._attr_unique_id = f"hookecho_{self.coordinator.entry_id}_{self._spot}_{key}"
 
     def __init__(self, coordinator: HookEchoCoordinator, spot: str) -> None:
         super().__init__(coordinator)
@@ -90,7 +96,7 @@ class HookEchoMeasurement(HookEchoEntity, SensorEntity):
         super().__init__(coordinator, spot)
         self._json_key = json_key
         self._attr_name = label
-        self._attr_unique_id = f"hookecho_{spot}_{key}"
+        self.identify(key)
         self._attr_native_unit_of_measurement = unit
         self._attr_device_class = device_class
         self._attr_state_class = state_class
@@ -114,7 +120,7 @@ class HookEchoAlertCount(HookEchoEntity, SensorEntity):
 
     def __init__(self, coordinator: HookEchoCoordinator, spot: str) -> None:
         super().__init__(coordinator, spot)
-        self._attr_unique_id = f"hookecho_{spot}_alerts"
+        self.identify("alerts")
 
     @property
     def available(self) -> bool:
@@ -155,7 +161,7 @@ class HookEchoNearestStorm(HookEchoEntity, SensorEntity):
 
     def __init__(self, coordinator: HookEchoCoordinator, spot: str) -> None:
         super().__init__(coordinator, spot)
-        self._attr_unique_id = f"hookecho_{spot}_nearest_storm"
+        self.identify("nearest_storm")
 
     @property
     def _cell(self) -> dict:

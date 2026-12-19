@@ -26,18 +26,21 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator: HookEchoCoordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities(HookEchoAlertActive(coordinator, spot) for spot in coordinator.data)
+    coordinator.watch_locations(
+        entry, async_add_entities, lambda spot: [HookEchoAlertActive(coordinator, spot)]
+    )
 
 
 class HookEchoAlertActive(HookEchoEntity, BinarySensorEntity):
     """On while an NWS alert covers, or comes within the watch radius of, this location."""
 
+    registry_domain = "binary_sensor"
     _attr_name = "alert"
     _attr_device_class = BinarySensorDeviceClass.SAFETY
 
     def __init__(self, coordinator: HookEchoCoordinator, spot: str) -> None:
         super().__init__(coordinator, spot)
-        self._attr_unique_id = f"hookecho_{spot}_alert_active"
+        self.identify("alert_active")
 
     @property
     def available(self) -> bool:
