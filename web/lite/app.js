@@ -165,8 +165,12 @@ async function goToSite(site) {
   await Promise.all([loadLoop(true), loadWarnings()]);
 }
 
+let lastView;
 function applyView() {
   const [w, h] = canvasSize();
+  const key = [w, h, state.site.id, state.site.lat, state.site.lon, state.zoom].join("/");
+  if (key === lastView) return false;
+  lastView = key;
   el("view").style.width = `${w}px`;
   el("view").style.height = `${h}px`;
   for (const id of ["radar", "warn"]) {
@@ -179,6 +183,8 @@ function applyView() {
   viewer.set_view(state.site.lat, state.site.lon, w, h, state.zoom);
   drawTiles(w, h);
   drawMarkers(w, h);
+  drawWarnings();
+  return true;
 }
 
 // How wide the view actually is, which is the thing a zoom control is really setting. Web Mercator
@@ -198,7 +204,6 @@ function setZoom(z) {
   applyView();
   permalink();
   if (ctx) viewer.render(ctx, state.frame);
-  loadWarnings();
 }
 
 function permalink() {
@@ -214,8 +219,10 @@ function permalink() {
 function showTime() {
   const t = state.times[state.frame];
   const total = state.times.length;
+  const age = t ? Math.floor((Date.now() - t) / 60000) : 0;
+  const stale = age >= 15 ? "Stale " + t.toLocaleDateString() + " (" + age + " min ago) " : "";
   el("time").textContent = t
-    ? `${t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${state.frame + 1}/${total}`
+    ? `${stale}${t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${state.frame + 1}/${total}`
     : state.loading
       ? "Loading…"
       : "No scans available";
@@ -283,6 +290,8 @@ async function loadLoop(sourceChanged = false) {
     // An ordinary refresh just appends new scans. Keep the decoded, painted frames in the
     // viewer so the old loop can play while the next scan is downloading.
     const previous = state.keys;
+    const newest = previous.length && keyTime(previous.at(-1));
+    if (newest && keyTime(keys.at(-1)) < newest) return;
     const first = previous.indexOf(keys[0]);
     const suffix = first < 0 ? [] : previous.slice(first);
     const keep = suffix.every((key, i) => key === keys[i]) ? suffix.length : 0;
@@ -310,6 +319,13 @@ async function loadLoop(sourceChanged = false) {
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
     if (request !== loopRequest || loaded.length === 0) return;
+    // The newest download may have failed even when the listing was current.
+    if (newest && keyTime(loaded.at(-1)) < newest) {
+      viewer.trim_frames(0);
+      for (const key of previous) viewer.add_frame(held.get(key));
+      for (const key of held.keys()) if (!previous.includes(key)) held.delete(key);
+      return;
+    }
     const shown = previous[state.frame];
     viewer.trim_frames(loaded.length);
     state.keys = loaded;
@@ -357,40 +373,61 @@ function viewBounds() {
   };
 }
 
+let warningRequest = 0;
+let warningFeed = [];
+let warningChecked = 0;
+let warningFailed = false;
+
+// Clip each edge to the viewport. A polygon with no crossing edges may still
+// surround the entire view, in which case the center's even-odd parity decides.
+function visiblePolygon(poly, b) {
+  const cx = (b.west + b.east) / 2, cy = (b.south + b.north) / 2;
+  let inside = false;
+  for (const ring of poly) {
+    for (let i = 1; i < ring.length; i++) {
+      const [x, y] = ring[i - 1], [u, v] = ring[i];
+      if ((y > cy) !== (v > cy) && cx < x + (u - x) * (cy - y) / (v - y)) inside = !inside;
+      if (Math.max(x,u) < b.west || Math.min(x,u) > b.east ||
+          Math.max(y,v) < b.south || Math.min(y,v) > b.north) continue;
+      if (x === u || y === v) return true;
+      const a = (b.west - x) / (u - x), d = (b.east - x) / (u - x);
+      const e = (b.south - y) / (v - y), f = (b.north - y) / (v - y);
+      if (Math.max(0, Math.min(a,d), Math.min(e,f)) <= Math.min(1, Math.max(a,d), Math.max(e,f))) return true;
+    }
+  }
+  return inside;
+}
+
 async function loadWarnings() {
-  // No Accept header: the proxy's CORS preflight only permits API-Key and User-Agent, and adding
-  // one turns every request into a failed preflight.
+  const request = ++warningRequest;
   const data = await fetch(ALERTS)
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null);
-  if (!data) return;
-  const b = viewBounds();
-  const kept = [];
-  for (const f of data.features ?? []) {
-    // Zone-based alerts carry no geometry; there is nothing to outline.
-    const g = f.geometry;
-    if (!g) continue;
-    const polys = g.type === "MultiPolygon" ? g.coordinates : g.type === "Polygon" ? [g.coordinates] : [];
-    const rings = [];
-    for (const poly of polys) {
-      for (const ring of poly) {
-        const hit = ring.some(
-          ([lon, lat]) => lon >= b.west && lon <= b.east && lat >= b.south && lat <= b.north,
-        );
-        if (hit) rings.push(ring);
-      }
-    }
-    if (rings.length) {
-      const { event, headline, description } = f.properties;
-      const emergency = [headline, description].some((text) => /TORNADO EMERGENCY|FLASH FLOOD EMERGENCY/i.test(text ?? ""));
-      kept.push({ event, rings, paint: emergency ? EMERGENCY_PAINT : WARN_PAINT[event] ?? OTHER_WARN_PAINT });
+  if (request !== warningRequest) return;
+  warningFailed = !Array.isArray(data?.features);
+  if (!warningFailed) {
+    warningChecked = Date.now();
+    warningFeed = [];
+    for (const { geometry: g, properties: p } of data.features) {
+      if (!g || !p || p.messageType === "Cancel") continue;
+      const polygons = g.type === "MultiPolygon" ? g.coordinates : g.type === "Polygon" ? [g.coordinates] : [];
+      const deadlines = [p.ends, p.expires].map(Date.parse).filter(Number.isFinite);
+      const expires = deadlines.length ? Math.min(...deadlines) : warningChecked + 2 * WARN_MS;
+      const emergency = [p.headline, p.description].some((text) => /TORNADO EMERGENCY|FLASH FLOOD EMERGENCY/i.test(text ?? ""));
+      warningFeed.push({ event: p.event, expires, polygons,
+        paint: emergency ? EMERGENCY_PAINT : WARN_PAINT[p.event] ?? OTHER_WARN_PAINT });
     }
   }
-  state.warnings = kept.sort((a, b) => a.paint.order - b.paint.order);
   drawWarnings();
 }
 
 function drawWarnings() {
+  const bounds = viewBounds();
+  const now = Date.now();
+  warningFeed = warningFeed.filter(w => w.expires > now);
+  state.warnings = warningFeed.map(w => ({
+    ...w, rings: w.polygons.filter(poly => visiblePolygon(poly, bounds)).flat(),
+  })).filter(w => w.rings.length).sort((a, b) => a.paint.order - b.paint.order);
   const c = el("warn");
   const g = c.getContext("2d");
   g.clearRect(0, 0, c.width, c.height);
@@ -435,6 +472,9 @@ function drawWarnings() {
     count.textContent = n;
     return [document.createTextNode(i ? " · " : ""), count, document.createTextNode(` ${event.replace(" Warning", "")}`)];
   });
+  if (warningFailed || now - warningChecked > 2 * WARN_MS) {
+    labels.unshift(document.createTextNode(warningChecked ? "Warnings stale " : "Warnings unavailable "));
+  }
   el("warns").replaceChildren(...labels);
 }
 
@@ -570,10 +610,14 @@ async function main() {
   applyView();
   permalink();
   // Expanding the homepage iframe can resize it even while the first scans load.
+  let resizePending = false;
   addEventListener("resize", () => {
-    applyView();
-    if (ctx) viewer.render(ctx, state.frame);
-    drawWarnings();
+    if (resizePending) return;
+    resizePending = true;
+    requestAnimationFrame(() => {
+      resizePending = false;
+      if (applyView() && ctx) viewer.render(ctx, state.frame);
+    });
   });
   await Promise.all([loadLoop(), loadWarnings()]);
 
@@ -610,9 +654,7 @@ async function main() {
     el("full").textContent = on ? "Exit full screen" : "Full screen";
     el("full").setAttribute("aria-pressed", String(on));
     // The element resized, and on some browsers no resize event follows.
-    applyView();
-    if (ctx) viewer.render(ctx, state.frame);
-    drawWarnings();
+    if (applyView() && ctx) viewer.render(ctx, state.frame);
   });
   for (const p of ["ref", "vel"]) {
     el(p).addEventListener("click", async () => {
@@ -637,6 +679,15 @@ async function main() {
 // A hidden tab is a tab nobody is watching: stop asking S3 for scans, and catch up on return.
 function heroRefreshers() {
   setInterval(() => {
+    if (document.hidden) return;
+    showTime();
+    if (warningFeed.some(w => w.expires <= Date.now()) ||
+        (warningChecked && Date.now() - warningChecked > 2 * WARN_MS && !warningFailed)) {
+      if (Date.now() - warningChecked > 2 * WARN_MS) warningFailed = true;
+      drawWarnings();
+    }
+  }, 10000);
+  setInterval(() => {
     if (document.visibilityState === "visible") loadLoop();
   }, REFRESH_MS);
   setInterval(() => {
@@ -647,6 +698,7 @@ function heroRefreshers() {
       stopPlaybackTimer();
       return;
     }
+    drawWarnings();
     schedulePlayback();
     loadLoop();
     loadWarnings();

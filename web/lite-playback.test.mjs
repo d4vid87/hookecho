@@ -42,6 +42,11 @@ test("Lite paints cased warning perimeters in order and only fills the tornado",
   canvas.width = 300;
   vm.runInContext("drawWarnings()", context);
   assert.ok(Math.abs(output.find(([color]) => color === "#e00002")[1] - 5.4) < 0.001);
+  vm.runInContext("warningFeed[0].expires = Date.now() - 1", context);
+  context.fetch = async () => ({ ok: false });
+  await vm.runInContext("loadWarnings()", context);
+  assert.equal(vm.runInContext("state.warnings.length", context), 3);
+  assert(vm.runInContext("warningFailed", context));
 });
 
 test("Lite paints at the scan cadence, holds the newest scan, and retains decoded frames on refresh", async () => {
@@ -99,6 +104,9 @@ test("Lite paints at the scan cadence, holds the newest scan, and retains decode
   keys = [1, 2, 3].map(scan);
   await evaluate("loadLoop()");
   assert.equal(drawn.at(-1), 3);
+  keys = [scan(0)];
+  await evaluate("loadLoop()");
+  assert.deepEqual(decoded, [1, 2, 3]);
   assert.equal(nextTimer()[1].due, 2000);
   wake(2010);
   assert.equal(drawn.at(-1), 1);
@@ -144,4 +152,14 @@ test("a fridge downloads only the three newest scans and ordinary Lite keeps its
     const listed = await vm.runInContext('state.site = { id: "KFWS" }; listKeys()', context);
     assert.deepEqual([...listed], keys.slice(fridge ? -3 : -6));
   }
+});
+
+test("warning visibility handles enclosure, holes, and crossing edges", () => {
+  const ctx = vm.createContext({ URLSearchParams, location: { search: "" } });
+  vm.runInContext(appWithoutBoot, ctx);
+  const box = { west: -1, east: 1, south: -1, north: 1 };
+  const ring = (x, y) => [[-x,-y],[x,-y],[x,y],[-x,y],[-x,-y]];
+  assert(ctx.visiblePolygon([ring(3, 3)], box));
+  assert(ctx.visiblePolygon([ring(3, 0.2)], box));
+  assert(!ctx.visiblePolygon([ring(3, 3), ring(2, 2)], box));
 });
