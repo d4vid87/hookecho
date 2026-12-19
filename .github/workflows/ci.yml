@@ -32,16 +32,20 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: {node-version: "24"}
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
-        with: {toolchain: stable}
+        with: {toolchain: stable, components: "clippy, rustfmt"}
       - name: Check Rust, Android and voice packages against OSV
         run: python3 scripts/security/dependencies.py
       - name: Audit all npm locks
         run: |
-          for dir in site services/web-push scripts/deploy; do
+          for dir in . site services/web-push scripts/deploy; do
             (cd "$dir" && npm audit --package-lock-only --audit-level=moderate)
           done
-      - name: Test the standalone relay
-        run: cargo test --locked --manifest-path scripts/strikes-relay/Cargo.toml
+      - name: Check the standalone relay
+        working-directory: scripts/strikes-relay
+        run: |
+          cargo fmt -- --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
 
   promotion-test:
     name: Promotion logic
@@ -54,7 +58,13 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: services/web-push/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            services/web-push/package-lock.json
+      - name: Lint JavaScript
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run lint
       - run: node --test scripts/announce/*.test.mjs scripts/release/*.test.mjs
       - name: Test the proxy core
         run: node --test web/_worker.js/*.test.mjs
