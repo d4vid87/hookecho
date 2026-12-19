@@ -3,6 +3,7 @@ const API = '/web-push/';
 const day = 86400000;
 const randomHex = size => Array.from(crypto.getRandomValues(new Uint8Array(size)),
   bit => bit.toString(16).padStart(2, '0')).join('');
+// eslint-disable-next-line no-control-regex -- Strip ASCII controls and bidi overrides from notification labels.
 const localName = name => name.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 70);
 
 export function preview(name, showName) {
