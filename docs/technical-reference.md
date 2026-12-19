@@ -617,7 +617,10 @@ saved locations on. Set `serve_token` if that network is not one you control.
 
 If the rest of the house already talks to a broker, hookecho can talk to it too.
 Set the broker under **Settings → Alerts → MQTT** (host, port, optional TLS and
-credentials, and a topic prefix), then restart.
+credentials, and a topic prefix), then restart. New profiles use TLS on port 8883.
+For credentials, enable TLS or use a numeric loopback address such as
+`127.0.0.1` for a local broker. The client refuses remote plaintext logins.
+Add a private broker CA to your system trust store before connecting.
 
 | Topic | Retained | What it carries |
 |---|---|---|

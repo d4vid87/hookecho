@@ -14,6 +14,8 @@
 //! written against that works here unchanged: `blitzortung/1.1/{geohash}` carrying the strike
 //! JSON as received.
 
+#[path = "../../../crates/hookecho/src/mqtt_transport.rs"]
+mod mqtt_transport;
 use futures_util::{SinkExt, StreamExt};
 use std::time::Duration;
 
@@ -101,6 +103,7 @@ fn geohash(lat: f64, lon: f64, precision: usize) -> String {
 struct Args {
     /// Print strikes instead of publishing them — for checking the feed without a broker.
     dry_run: bool,
+    tls: bool,
     broker: String,
     port: u16,
     prefix: String,
@@ -111,6 +114,7 @@ struct Args {
 fn args() -> Args {
     let mut a = Args {
         dry_run: false,
+        tls: false,
         // Loopback by default: the broker this feeds is the one on the same box, and a relay that
         // reaches out to the network by accident is exactly what the policy above forbids.
         broker: "127.0.0.1".into(),
@@ -122,6 +126,7 @@ fn args() -> Args {
         pass: std::env::var("MQTT_PASS").ok(),
     };
     let argv: Vec<String> = std::env::args().collect();
+    let mut explicit_port = false;
     let mut i = 1;
     while i < argv.len() {
         let next = argv.get(i + 1).cloned();
@@ -131,13 +136,18 @@ fn args() -> Args {
                     match v.split_once(':') {
                         Some((h, p)) => {
                             a.broker = h.to_string();
-                            a.port = p.parse().unwrap_or(1883);
+                            a.port = p.parse().unwrap_or_else(|_| {
+                                eprintln!("Invalid MQTT port");
+                                std::process::exit(2);
+                            });
+                            explicit_port = true;
                         }
                         None => a.broker = v,
                     }
                     i += 1;
                 }
             }
+            "--tls" => a.tls = true,
             "--dry-run" => a.dry_run = true,
             "--prefix" => {
                 if let Some(v) = next {
@@ -147,7 +157,7 @@ fn args() -> Args {
             }
             "--help" | "-h" => {
                 println!(
-                    "strikes-relay [--broker HOST[:PORT]] [--prefix TOPIC] [--dry-run]\n\
+                    "strikes-relay [--broker HOST[:PORT]] [--prefix TOPIC] [--tls] [--dry-run]\n\
                      credentials: MQTT_USER / MQTT_PASS in the environment"
                 );
                 std::process::exit(0);
@@ -156,6 +166,7 @@ fn args() -> Args {
         }
         i += 1;
     }
+    if a.tls && !explicit_port { a.port = 8883; }
     a
 }
 
@@ -163,12 +174,23 @@ fn args() -> Args {
 async fn main() {
     // rustls refuses to pick a provider when more than one could be in the graph, and both this
     // program's TLS users pull it in transitively. Choosing here is the whole fix.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let args = args();
     let mut opts = rumqttc::MqttOptions::new("strikes-relay", &args.broker, args.port);
     opts.set_keep_alive(Duration::from_secs(30));
-    if let (Some(u), Some(p)) = (&args.user, &args.pass) {
-        opts.set_credentials(u, p);
+    if !args.dry_run {
+        let credentials = match (args.user.as_deref(), args.pass.as_deref()) {
+            (Some(user), Some(pass)) => Some((user, pass)),
+            (None, None) => None,
+            _ => {
+                eprintln!("Provide both MQTT_USER and MQTT_PASS");
+                std::process::exit(2);
+            }
+        };
+        if let Err(error) = mqtt_transport::configure(&mut opts, args.tls, credentials) {
+            eprintln!("MQTT disabled: {error}");
+            std::process::exit(2);
+        }
     }
     let (client, mut conn) = rumqttc::AsyncClient::new(opts, 256);
     let dry_run = args.dry_run;

@@ -613,7 +613,7 @@ pub struct Settings {
     /// Broker port. 1883 is the plain default, 8883 the TLS one.
     #[serde(default = "default_mqtt_port")]
     pub mqtt_port: u16,
-    /// Connect over TLS. Off by default: a house broker on the same LAN usually is not.
+    /// TLS defaults on for new profiles. Preserve older explicitly saved choices.
     #[serde(default)]
     pub mqtt_tls: bool,
     /// Broker username (empty = anonymous).
@@ -1693,8 +1693,8 @@ impl Default for Settings {
             matrix_room: String::new(),
             matrix_token: String::new(),
             mqtt_host: String::new(),
-            mqtt_port: default_mqtt_port(),
-            mqtt_tls: false,
+            mqtt_port: 8883,
+            mqtt_tls: true,
             mqtt_user: String::new(),
             mqtt_pass: String::new(),
             mqtt_prefix: default_mqtt_prefix(),
