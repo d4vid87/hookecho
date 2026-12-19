@@ -44,13 +44,16 @@ jobs:
           name: hookecho-web-${{ github.sha }}
           path: web/
           retention-days: 14
+      - name: Install locked deployment tools
+        run: npm ci --prefix scripts/deploy --ignore-scripts --no-audit --no-fund
+
       - name: Deploy non-production Cloudflare preview
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           branch="preview-${GITHUB_SHA::12}"
-          npx --yes wrangler@3 pages deploy web --project-name=hookecho --branch="$branch"
+          scripts/deploy/node_modules/.bin/wrangler pages deploy web --project-name=hookecho --branch="$branch"
 
   native:
     name: Linux preview artifact

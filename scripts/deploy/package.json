@@ -1,0 +1,7 @@
+{
+  "name": "hookecho-deploy",
+  "private": true,
+  "dependencies": {
+    "wrangler": "4.176.0"
+  }
+}
