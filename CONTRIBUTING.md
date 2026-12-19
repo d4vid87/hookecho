@@ -23,14 +23,19 @@ Include the platform, app version or commit, radar site and scan time with time 
 ```sh
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
+cargo fmt --manifest-path scripts/strikes-relay/Cargo.toml -- --check
+cargo clippy --locked --manifest-path scripts/strikes-relay/Cargo.toml --all-targets -- -D warnings
 cargo test --locked --manifest-path scripts/strikes-relay/Cargo.toml
 python3 scripts/security/dependencies.py
-for dir in site services/web-push scripts/deploy; do
+for dir in . site services/web-push scripts/deploy; do
   (cd "$dir" && npm audit --package-lock-only --audit-level=moderate)
 done
+npm ci --ignore-scripts
+npm run lint
 node --test scripts/announce/*.test.mjs scripts/release/*.test.mjs web/_worker.js/*.test.mjs
 ```
 
+- **JavaScript** — run `npm run lint` from the repository root with Node 24. ESLint checks authored JS, MJS and CJS files, including tests. Generated output and bundled third-party code are excluded. Use `npm run lint:fix` for automatic fixes and review the diff. Install optional Puppeteer after `npm ci`, which replaces the root `node_modules`.
 - **Web app** — build with `bash scripts/web/build.sh` before running `node --test web/*.test.mjs scripts/web/shell-assets.test.mjs`. The [CI workflow](.github/workflows/ci.yml) exercises the workbench and [Demo](.github/workflows/demo.yml) tests the default viewer before promotion.
 - **Site and guides** — in `site/` run `npm ci`, `npm test`, `npm run build` and `npm run test:site`. Check new screenshots at phone width. Record the source, event date and capture date in [the media guide](site/DEMO_CAPTURE.md).
 - **Workflows** — run `actionlint` with ShellCheck installed. Keep write permissions limited to the jobs that publish.
