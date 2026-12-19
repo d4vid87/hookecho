@@ -3,7 +3,8 @@
   "private": true,
   "scripts": {
     "lint": "eslint . --max-warnings 0",
-    "lint:fix": "npm run lint -- --fix"
+    "lint:fix": "npm run lint -- --fix",
+    "test:push-coverage": "node --test --experimental-test-coverage --test-coverage-include=web/web-push.js --test-coverage-lines=90 web/web-push.test.mjs web/web-push-browser.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
