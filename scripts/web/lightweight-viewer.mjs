@@ -349,6 +349,16 @@ try {
       const checkGateFilter = async mode => {
         await click('Map & colors');
         await click('Rain intensity palette');
+        const targets = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
+        const back = targets['Back to map controls'][0], done = targets['Close controls'][0];
+        const first = targets['Basemap'][0], last = targets['Alert polygons'][0];
+        const rail = targets['Gate filter'][0];
+        assert(back.w >= 44 && back.h >= 44 && back.h === done.h && back.y === done.y,
+          'color navigation buttons share a full-height row');
+        assert(Math.abs(back.x - first.x) <= 1 && Math.abs(done.x + done.w - last.x - last.w) <= 1,
+          'the first and last color tabs line up with the header');
+        assert(Math.abs(rail.x - back.x) <= 1 && Math.abs(rail.x + rail.w - done.x - done.w) <= 1,
+          'gate filter uses the full panel width');
         const expectFilter = expected => where((mode, expected) => {
           const scene = readTestScene();
           const pane = scene?.workspace.panes[0];
@@ -840,10 +850,12 @@ try {
       // Sample the color strip just below each product header on the same paused scan.
       const analysisLegend = async n => {
         await afterPaint();
-        const [{x, w}] = headers[`Analysis map ${n}`];
-        const [{y, h}] = headers[`Change product in pane ${n}`];
+        const current = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
+        const [{x, w}] = current[`Analysis map ${n}`];
+        const [{y, h}] = current[`Change product in pane ${n}`];
         const clip = {x: Math.round(x + 65), y: Math.round(y + h + 10), width: Math.floor(w - 70), height: 3};
-        return page.screenshot({clip, encoding: 'base64'});
+        // A beyond-viewport capture can move the mobile canvas during the crop.
+        return page.screenshot({clip, captureBeyondViewport: false, encoding: 'base64'});
       };
       const dualPolChoice = async (picker, option, cc, zdr) => {
         await click('Map & colors');
@@ -1062,7 +1074,7 @@ try {
       }
       const legend = async () => {
         await afterPaint();
-        return page.screenshot({clip: {x: 65, y: 17, width: width - 130, height: 3}, encoding: 'base64'});
+        return page.screenshot({clip: {x: 65, y: 17, width: width - 130, height: 3}, captureBeyondViewport: false, encoding: 'base64'});
       };
       const defaultLegend = await legend();
       await displayChoice('Rain intensity palette', 'Colorblind-safe (viridis)');

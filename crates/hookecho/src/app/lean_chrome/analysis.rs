@@ -696,6 +696,8 @@ impl HookEchoApp {
                 .min(screen.bottom() - height)
                 .max(screen.top()),
         );
+        let frame = super::national::surface().inner_margin(glacier::PANEL_PADDING);
+        let content = vec2(width, height) - frame.total_margin().sum();
         if let Some(menu) = egui::Popup::from_toggle_button_response(&picker)
             .at_position(origin)
             .align_alternatives(&[])
@@ -703,8 +705,8 @@ impl HookEchoApp {
             .align(egui::RectAlign::BOTTOM_START)
             .gap(0.)
             .width(width)
-            .frame(super::national::surface().inner_margin(10))
-            .show(|ui| self.analysis_picker(ui, pane, width - 22., height - 90.))
+            .frame(frame)
+            .show(|ui| self.analysis_picker(ui, pane, content.x, content.y))
         {
             self.mobile_occlusion.push(menu.response.rect);
         }
@@ -715,11 +717,12 @@ impl HookEchoApp {
 
         ui.set_width(width);
         glacier::apply(ui);
+        let top = ui.cursor().top();
         let view = &self.views[pane];
         let selected = analysis_field(view).is_none() && view.custom_product.is_none();
         let selected =
             selected.then_some((view.moment, view.moment == Moment::Velocity && view.srv));
-        ui.horizontal(|ui| {
+        ui.allocate_ui_with_layout(vec2(width, glacier::TARGET), egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.label(
                 RichText::new(format!("Pane {}  ·  Radar product", pane + 1))
                     .size(16.)
@@ -728,11 +731,7 @@ impl HookEchoApp {
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
-                    .add(
-                        egui::Button::new(ph::X)
-                            .min_size(vec2(36., 36.))
-                            .frame_when_inactive(false),
-                    )
+                    .add(glacier::header_button(ph::X))
                     .named("Close product picker")
                     .clicked()
                 {
@@ -740,11 +739,12 @@ impl HookEchoApp {
                 }
             });
         });
-        ui.spacing_mut().item_spacing.y = 3.;
+        ui.spacing_mut().item_spacing.y = crate::ui::m3::SP_1;
         let (status, ink) = self.pane_time(pane, false);
         ui.label(RichText::new(status).color(ink).size(12.));
         ui.add_space(4.);
 
+        let height = height - (ui.cursor().top() - top);
         egui::ScrollArea::vertical()
             .id_salt(("analysis_products", pane))
             .min_scrolled_height(height.max(70.))

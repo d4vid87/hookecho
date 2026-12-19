@@ -13,7 +13,6 @@ impl HookEchoApp {
     ) {
         let national = self.lean_national_active();
         let analysis = self.analyst_open;
-        ui.spacing_mut().item_spacing = vec2(8., 8.);
         ui.horizontal(|ui| {
             let width = ui.available_width();
             let half = (width - ui.spacing().item_spacing.x) * 0.5;
@@ -161,10 +160,12 @@ fn shortcut(
     text: Option<&str>,
     tint: Color32,
 ) -> bool {
+    let compact = width < 158.;
     let button = Button::new((
         RichText::new(icon).size(19.).color(tint),
-        RichText::new(text.unwrap_or(name)).size(if width < 150. { 13. } else { 14. }),
+        RichText::new(text.unwrap_or(name)).size(if compact { 13. } else { 14. }),
     ))
+    .gap(if compact { 4. } else { 8. })
     .wrap()
     .corner_radius(10);
     ui.add_sized([width, 46.], button).named(name).clicked()

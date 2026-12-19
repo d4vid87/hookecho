@@ -14,7 +14,7 @@ pub(crate) const MINT: Color32 = Color32::from_rgb(103, 225, 188);
 
 pub(crate) fn apply(ui: &mut Ui) {
     glacier::apply(ui);
-    ui.spacing_mut().item_spacing = vec2(7., 7.);
+    ui.spacing_mut().item_spacing = egui::Vec2::splat(glacier::GAP);
     ui.spacing_mut().interact_size.y = 32.;
     let v = ui.visuals_mut();
     v.dark_mode = true;
@@ -47,7 +47,11 @@ pub(crate) fn card<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
         .fill(PANEL)
         .stroke(Stroke::new(1., EDGE))
         .corner_radius(11)
-        .inner_margin(if ui.available_width() < 365. { 9 } else { 12 })
+        .inner_margin(if ui.available_width() < 365. {
+            super::m3::SP_2 as i8
+        } else {
+            glacier::PANEL_PADDING
+        })
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             body(ui)

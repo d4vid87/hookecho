@@ -21,6 +21,7 @@ them. `fonts.rs` mirrors epaint's family order and `FontTweak` scales; both live
 The browser embeds the Phosphor icons used by HookEcho in
 `crates/hookecho/data/fonts/Phosphor-subset.ttf`. After adding icons or updating
 `egui-phosphor`, run `uv run scripts/web/subset-icons.py` from the workspace root
-after fetching Cargo dependencies. Use `--check` to verify coverage without
-writing the font. The generator uses the pinned dependency's regular face
+after fetching Cargo dependencies. Use `--check` to verify coverage, icon positions
+and advance widths against the native font without writing the subset.
+The generator uses the pinned dependency's regular face
 and the Rust icon names. Its MIT license sits beside the subset.

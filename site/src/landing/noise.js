@@ -10,7 +10,8 @@ function weatherTexture() {
     return (state >>> 0) * (1/4294967296)
   }
   for(let n=8, amp=116; n<=N; n*=2,amp*=0.54) {
-    const field = Float32Array.from({length:n*n*n},()=>rand()-.5)
+    const field = new Float32Array(n*n*n)
+    for(let i=0;i<field.length;i++) field[i]=rand()-.5
     const idx = new Int32Array(N), next = new Int32Array(N)
     for(let k=0;k<N;k++) {
       const p=k*n/N, t=p-Math.floor(p)

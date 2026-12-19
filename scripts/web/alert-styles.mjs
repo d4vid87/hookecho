@@ -133,6 +133,16 @@ try {
       await click('Close alert panel');
       await open();
       await snapshot('default');
+      const controls = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
+      const fill = controls[slider][0], fade = controls[fadeSlider][0];
+      const reset = controls['Reset alert appearance'][0], mapZoom = controls['Use current map zoom'][0];
+      const done = controls['Close controls'][0];
+      assert.equal(fill.x, fade.x, 'the two slider rails start together');
+      assert.equal(fill.w, fade.w, 'the two slider rails have the same length');
+      for (const button of [reset, mapZoom]) {
+        assert(Math.abs(button.x + button.w - done.x - done.w) <= 1,
+          'alert actions line up with the edge of the header');
+      }
       // Saving an unrelated setting exposes the defaults without touching the alert controls.
       await click('Radar site marker');
       await click('Site marker: Diamond');

@@ -16,6 +16,7 @@ pub const ACCENT: Color32 = Color32::from_rgb(191, 206, 214); // Graphite Silver
 /// Glacier blue belongs to the menus. Radar palettes, markers and warning
 /// severity keep their own colors.
 pub(crate) mod glacier {
+    use crate::ui::m3;
     use egui::{Color32, Stroke};
 
     pub const ACCENT: Color32 = Color32::from_rgb(152, 197, 255);
@@ -23,6 +24,18 @@ pub(crate) mod glacier {
     pub const ON_ACCENT: Color32 = Color32::from_rgb(7, 19, 31);
     pub const TINT: Color32 = Color32::from_rgb(25, 45, 69);
     pub const EDGE: Color32 = Color32::from_rgb(63, 98, 137);
+
+    // Floating panels share an inset, a gap between groups and square navigation targets.
+    pub const PANEL_PADDING: i8 = m3::SP_3 as i8;
+    pub const GAP: f32 = m3::SP_2;
+    pub const TARGET: f32 = 44.;
+
+    pub fn header_button(glyph: &str) -> egui::Button<'static> {
+        egui::Button::new(egui::RichText::new(glyph).size(m3::T_TITLE))
+            .min_size(egui::Vec2::splat(TARGET))
+            .frame_when_inactive(false)
+            .corner_radius(9)
+    }
 
     pub fn apply(ui: &mut egui::Ui) {
         let visuals = ui.visuals_mut();

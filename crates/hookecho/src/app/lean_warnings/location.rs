@@ -76,11 +76,7 @@ fn header(ui: &mut Ui, state: &mut LeanWarnings) -> bool {
     ui.horizontal(|ui| {
         if (state.draft.is_some() || state.show_styles)
             && ui
-                .add(
-                    Button::new(icon(ph::CARET_LEFT))
-                        .min_size(vec2(44., 44.))
-                        .frame_when_inactive(false),
-                )
+                .add(glacier::header_button(ph::CARET_LEFT))
                 .named("Back to locations")
                 .clicked()
         {
@@ -94,14 +90,10 @@ fn header(ui: &mut Ui, state: &mut LeanWarnings) -> bool {
         } else {
             "Places"
         };
-        ui.heading(RichText::new(title).size(21.).strong());
+        ui.heading(RichText::new(title).size(19.).strong());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let close = ui
-                .add(
-                    Button::new(RichText::new(ph::X).size(20.))
-                        .min_size(vec2(44., 44.))
-                        .frame_when_inactive(false),
-                )
+                .add(glacier::header_button(ph::X))
                 .named("Done")
                 .clicked();
             if state.draft.is_none()
@@ -293,40 +285,42 @@ impl HookEchoApp {
         }
         let screen = ctx.content_rect();
         let side = screen.width() >= 1000.;
-        let margin = if screen.width() < 400. { 12 } else { 18 };
-        let width = (screen.width() - 2. * f32::from(margin) - 24.).clamp(180., 426.);
         let id = egui::Id::new("lightweight_location");
         let area = egui::Modal::default_area(id);
         let area = if side {
-            area.anchor(egui::Align2::RIGHT_CENTER, vec2(-22., 0.))
+            area.anchor(egui::Align2::RIGHT_CENTER, vec2(-12., 0.))
         } else {
             area
         };
         let frame = Frame::new()
-            .inner_margin(margin)
+            .inner_margin(glacier::PANEL_PADDING)
             .corner_radius(16)
             .fill(PANEL)
             .stroke(Stroke::new(1., BORDER))
             .shadow(ctx.global_style().visuals.window_shadow);
+        let room =
+            screen.size() - frame.total_margin().sum() - egui::Vec2::splat(2. * glacier::GAP);
         let modal = egui::Modal::new(id)
             .area(area)
             .frame(frame)
             .backdrop_color(Color32::from_black_alpha(if side { 35 } else { 98 }))
             .show(ctx, |ui| {
-                ui.set_width(width);
-                let height = (screen.height() - 2. * f32::from(margin) - 32.).max(112.);
+                ui.set_width(room.x.clamp(180., 440.));
+                let height = room.y.max(112.);
                 ui.set_max_height(height);
-                ui.spacing_mut().interact_size.y = 44.;
-                ui.spacing_mut().item_spacing = vec2(8., 9.);
+                ui.spacing_mut().interact_size.y = glacier::TARGET;
+                ui.spacing_mut().item_spacing = egui::Vec2::splat(glacier::GAP);
                 glacier::apply(ui);
+                let top = ui.cursor().top();
                 let close = header(ui, &mut self.lean_warnings);
                 ui.separator();
+                let header_height = ui.cursor().top() - top;
                 let editing = self.lean_warnings.draft.is_some();
                 let style = self.lean_warnings.show_styles;
                 let body = egui::ScrollArea::vertical()
                     .id_salt((editing, style))
                     .auto_shrink([false, true])
-                    .max_height((height - 70.).max(42.))
+                    .max_height((height - header_height).max(42.))
                     .show(ui, |ui| {
                         if editing {
                             self.lean_edit_location(ui, ctx)
@@ -469,6 +463,9 @@ impl HookEchoApp {
 
         ui.horizontal(|ui| {
             let w = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
+            if w < 150. {
+                ui.spacing_mut().button_padding.x = 4.;
+            }
             let locate = action(ph::CROSSHAIR, "Use my location", w)
                 .fill(glacier::TINT)
                 .stroke(Stroke::new(1., glacier::EDGE));

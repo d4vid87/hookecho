@@ -3,8 +3,8 @@ use super::*;
 use crate::theme::glacier;
 use egui::{Align2, Button, FontId, Sense, Stroke, StrokeKind};
 
-const GAP: f32 = 4.;
-const HIT: f32 = 44.;
+const GAP: f32 = m3::SP_1;
+const HIT: f32 = glacier::TARGET;
 
 struct Choice {
     name: &'static str,
@@ -130,9 +130,12 @@ impl Choice {
 
 impl HookEchoApp {
     pub(super) fn map_tool_palette(&mut self, ui: &mut Ui, arrival: f32) {
-        ui.spacing_mut().item_spacing = vec2(GAP, 6.);
+        ui.spacing_mut().item_spacing = vec2(GAP, glacier::GAP);
         ui.spacing_mut().button_padding.x = 3.;
-        self.palette_header(ui);
+        ui.scope(|ui| {
+            ui.spacing_mut().interact_size.y = HIT;
+            self.palette_header(ui);
+        });
         let cols = if ui.available_width() < 344. { 3 } else { 6 };
         for row in CHOICES.chunks(cols) {
             let (_, strip) = ui.allocate_space(vec2(ui.available_width(), 54.));
@@ -257,7 +260,7 @@ impl HookEchoApp {
             } else {
                 "Map tools"
             };
-            ui.label(RichText::new(title).strong().size(17.));
+            ui.label(RichText::new(title).strong().size(19.));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let mut action = |glyph: &str, name: &str, enabled: bool| {
                     let button = Button::new(RichText::new(glyph).size(20.).color(fs::MUTED))

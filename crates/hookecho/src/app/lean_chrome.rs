@@ -128,7 +128,6 @@ impl HookEchoApp {
             return;
         }
         let national = self.lean_national_active();
-        let width = (map.width() - 36.0).clamp(1.0, 440.0);
         let id = egui::Id::new("lightweight_controls_drawer");
         let previous = ctx.data(|data| data.get_temp::<ControlsPage>(id));
         let mut page = previous.filter(|page| !national || *page != ControlsPage::RadarDetail);
@@ -166,21 +165,26 @@ impl HookEchoApp {
             let picker = matches!(current, ControlsPage::MapColors { .. });
             // Leave the storm in the center visible while comparing styles.
             let beside = picker && map.width() >= 980.0;
-            let offset_x = if beside { (map.width() - width) * 0.5 - 24.0 } else { 0.0 };
-            let height = toolbar.response.rect.top() - map.top() - if beside { 110.0 } else { 30.0 };
+            let frame = national::surface().inner_margin(glacier::PANEL_PADDING);
+            let padding = frame.total_margin().sum();
+            let width = (map.width() - padding.x - 2. * glacier::GAP).clamp(1., 440.);
+            let offset_x = if beside { (map.width() - width - padding.x) * 0.5 - 12. } else { 0. };
+            let bottom = toolbar.response.rect.top() - glacier::GAP;
+            // Leave the station and warning buttons exposed when there is room.
+            let available = bottom - map.top();
+            let height = available - padding.y - if available >= 560. { 98. } else { glacier::GAP };
             let drawer = egui::Area::new(id)
                 .order(egui::Order::Foreground)
                 .constrain_to(map)
                 .anchor(egui::Align2::CENTER_BOTTOM,
-                    egui::vec2(offset_x, toolbar.response.rect.top() - map.bottom() - 6.0))
+                    egui::vec2(offset_x, bottom - map.bottom()))
                 .show(ctx, |ui| {
-                    national::surface().inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+                    frame.show(ui, |ui| {
                         ui.set_width(width);
                         crate::ui::forecast_style::apply(ui);
                         // The Area's last measured height can be shorter than the next page.
                         ui.set_max_height(height.max(70.0));
-                        ui.spacing_mut().interact_size.y = 44.0;
-                        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+                        ui.spacing_mut().interact_size.y = glacier::TARGET;
                         let top = ui.cursor().top();
                         ui.horizontal(|ui| {
                             let root_page = matches!(current, ControlsPage::Home | ControlsPage::RadarDetail);
@@ -190,22 +194,25 @@ impl HookEchoApp {
                                     ControlsPage::Settings | ControlsPage::MapColors { .. } => (ControlsPage::Home, "Back to map controls"),
                                     _ => (ControlsPage::Settings, "Back to settings"),
                                 };
-                                let back = ui.add(egui::Button::new(egui::RichText::new(ph::CARET_LEFT).size(18.0))
-                                    .corner_radius(8).min_size(egui::vec2(44.0, 44.0))).named(name);
+                                let back = ui.add(glacier::header_button(ph::CARET_LEFT).frame_when_inactive(true)).named(name);
                                 if entering { back.request_focus(); }
                                 if back.clicked() { page = Some(parent); }
                             }
                             if current == ControlsPage::Home {
                                 ui.label(egui::RichText::new(ph::SLIDERS_HORIZONTAL).size(23.0).color(glacier::ACCENT));
                             }
-                            ui.heading(egui::RichText::new(current.title()).size(19.0).strong());
+                            let title = if current == ControlsPage::WarningPreferences && width < 300. {
+                                "Warnings"
+                            } else {
+                                current.title()
+                            };
+                            ui.heading(egui::RichText::new(title).size(19.0).strong());
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 let close = if picker || current == ControlsPage::RadarDetail {
                                     egui::Button::new(egui::RichText::new("Done").strong().color(glacier::ON_ACCENT))
-                                        .fill(glacier::ACCENT).corner_radius(9).min_size(egui::vec2(66.0, 44.0))
+                                        .fill(glacier::ACCENT).corner_radius(9).min_size(egui::vec2(66.0, glacier::TARGET))
                                 } else {
-                                    egui::Button::new(egui::RichText::new(ph::X).size(19.))
-                                        .frame_when_inactive(false).corner_radius(9).min_size(egui::vec2(44.0, 44.0))
+                                    glacier::header_button(ph::X)
                                 };
                                 let close = ui.add(close).named("Close controls");
                                 if entering && root_page { close.request_focus(); }
@@ -253,7 +260,7 @@ impl HookEchoApp {
             return;
         }
         let national = self.lean_national_active();
-        let inset = if national { 12.0 } else { 28.0 };
+        let inset = if national { 12.0 } else { 32.0 };
         let alerts = egui::Area::new(egui::Id::new("lightweight_warning_button"))
             .order(egui::Order::Foreground)
             .constrain_to(map)
@@ -275,13 +282,14 @@ impl HookEchoApp {
         // occupy the entire left side, so stack the switch below Warnings.
         let wide = map.width() >= 890.0;
         let stacked = national && map.width() < 380.0;
-        if page.is_none() || (wide && map.height() >= 720.0) {
+        let short_drawer = self.drawer.is_open() && toolbar.response.rect.top() - map.top() < 400.;
+        if !short_drawer && (page.is_none() || (wide && map.height() >= 720.0)) {
             let (anchor, offset) = if wide {
                 (egui::Align2::CENTER_TOP, egui::vec2(0.0, inset))
             } else if stacked {
                 (egui::Align2::LEFT_TOP, egui::vec2(12.0, inset))
             } else {
-                (egui::Align2::RIGHT_TOP, egui::vec2(-12.0, alerts.response.rect.bottom() - map.top() + 6.0))
+                (egui::Align2::RIGHT_TOP, egui::vec2(-12.0, alerts.response.rect.bottom() - map.top() + glacier::GAP))
             };
             let projection = egui::Area::new("lightweight_projection".into())
                 .order(egui::Order::Foreground)
@@ -296,7 +304,7 @@ impl HookEchoApp {
             }
         }
         if !self.analyst_open {
-            let status_y = if stacked { alerts.response.rect.bottom() - map.top() + 6.0 } else { inset };
+            let status_y = if stacked { alerts.response.rect.bottom() - map.top() + glacier::GAP } else { inset };
             let status = egui::Area::new(egui::Id::new("lightweight_status"))
                 .order(egui::Order::Foreground)
                 .constrain_to(map)
@@ -313,7 +321,8 @@ impl HookEchoApp {
                                 || (page.is_none() && self.perspective_expanded(ctx) && map.height() < 800.);
                             self.lean_national_panel(ui, map, available, compact);
                         } else {
-                            ui.set_max_width((map.width() - 150.0).clamp(88.0, 330.0));
+                            let available = alerts.response.rect.left() - ui.cursor().left() - glacier::GAP;
+                            ui.set_max_width((available - frame.total_margin().right).clamp(88., 330.));
                             self.lean_radar_status(ui);
                             self.radar_recovery(ui);
                             self.lean_mrms_status(ui);
@@ -585,25 +594,25 @@ impl HookEchoApp {
         ui.horizontal(|ui| {
             let label = egui::RichText::new(format!("{displayed} {}", egui_phosphor::regular::CARET_DOWN))
                 .size(15.0).strong().color(glacier::ACCENT);
-            let station = egui::Button::new(label).min_size(egui::vec2(0.0, 44.0));
+            let station = egui::Button::new(label).min_size(egui::vec2(0.0, glacier::TARGET));
             if ui.add(station).named("Choose radar station").clicked() {
                 self.site_dialog = Some(Default::default());
             }
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 1.0;
-                if let Some(clock) = clock {
-                    ui.spacing_mut().interact_size.y = 17.0;
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing.x = 6.0;
-                        ui.label(egui::RichText::new(clock).strong().size(15.0));
-                        if let Some(level) = level {
-                            let label = egui::RichText::new(level.label()).strong().size(13.0).color(glacier::ACCENT);
-                            ui.add(egui::Label::new(label).extend());
-                        }
-                    });
+            // One multiline label lets the horizontal layout center the whole
+            // readout beside the station, including the one-line loading state.
+            let mut status = egui::text::LayoutJob::default();
+            let style = |size, color| egui::TextFormat::simple(egui::FontId::proportional(size), color);
+            if let Some(clock) = clock {
+                let size = if ui.available_width() < 100. { 12. } else if ui.available_width() < 155. { 14. } else { 15. };
+                status.append(&clock, 0., style(size, ui.visuals().strong_text_color()));
+                if let Some(level) = level {
+                    let label = level.label().replace(' ', "\u{a0}");
+                    status.append(&format!("  {label}"), 0., style(13., glacier::ACCENT));
                 }
-                ui.label(egui::RichText::new(detail).size(12.0).color(secondary));
-            });
+                status.append("\n", 0., style(12., secondary));
+            }
+            status.append(&detail, 0., style(12., secondary));
+            ui.add(egui::Label::new(status).wrap());
         });
     }
 }
@@ -613,7 +622,7 @@ fn lean_surface() -> egui::Frame {
         .fill(egui::Color32::from_rgb(21, 26, 32))
         .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(81, 97, 107)))
         .corner_radius(10)
-        .inner_margin(egui::Margin::symmetric(6, 4))
+        .inner_margin(6)
 }
 
 #[test]

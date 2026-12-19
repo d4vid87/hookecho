@@ -13,26 +13,27 @@
 //! scrolling body and the frame — the drawer only takes over the chrome and the ordering. If
 //! pages ever need transitions of their own, that's the seam to cut at.
 
+use crate::theme::glacier;
 use crate::ui::{a11y::Named as _, forecast_style as fs};
 use egui::{pos2, vec2, Rect};
 use egui_phosphor::regular as ph;
 
 /// The drawer's geometry on a desktop-sized screen. On a phone it takes the whole content rect,
 /// which is Material 3's answer for the compact width class and what the old `phone_surface` did.
-const X: f32 = 10.0;
+const X: f32 = crate::ui::m3::SP_3;
 // Minimum clearance; grouped radar controls can reserve more space for this pass.
 const TOP: f32 = 120.0;
 const WIDTH: f32 = 380.0;
 /// Room along the bottom edge for the floating scrubber.
 const BOTTOM_CLEARANCE: f32 = 96.0;
-const HEADER_H: f32 = 44.0;
+const HEADER_H: f32 = glacier::TARGET + 12.;
 
 /// Keep drawer controls below the actual navigation, including retained-scan explanations.
 pub(crate) fn avoid_toolbar(ctx: &egui::Context, toolbar: Rect) {
     let pass = ctx.cumulative_pass_nr();
     ctx.data_mut(|data| data.insert_temp(
         egui::Id::new("drawer_toolbar_bottom"),
-        (pass, toolbar.bottom() + 8.0),
+        (pass, toolbar.bottom() + glacier::GAP),
     ));
 }
 
@@ -41,7 +42,7 @@ pub(crate) fn avoid_footer(ctx: &egui::Context, toolbar: Rect) {
     let pass = ctx.cumulative_pass_nr();
     ctx.data_mut(|data| data.insert_temp(
         egui::Id::new("drawer_footer_top"),
-        (pass, toolbar.top() - 24.0),
+        (pass, toolbar.top() - glacier::GAP),
     ));
 }
 
@@ -203,13 +204,15 @@ impl Drawer {
                     fs::apply(ui);
                     egui::Frame::new().fill(fs::PANEL)
                         .stroke(egui::Stroke::new(1., fs::EDGE))
-                        .inner_margin(egui::Margin::symmetric(12, 5))
                         .corner_radius(egui::CornerRadius { nw: 14, ne: 14, sw: 0, se: 0 })
                 } else {
                     crate::ui::style::glass(ui, 250)
-                };
+                }.inner_margin(egui::Margin::symmetric(glacier::PANEL_PADDING, 5));
+                let content = head.size() - header.total_margin().sum();
                 header.show(ui, |ui| {
-                    ui.set_width(head.width() - if forecast_icon.is_some() { 26. } else { 24. });
+                    ui.set_width(content.x);
+                    ui.spacing_mut().interact_size.y = content.y;
+                    ui.spacing_mut().item_spacing.x = glacier::GAP;
                     ui.horizontal(|ui| {
                         // One button, two meanings: with a page underneath it goes back, without
                         // one it closes the drawer. Both leave this page, so both clear `open`.
@@ -220,22 +223,16 @@ impl Drawer {
                         };
                         let mut close_button = |ui: &mut egui::Ui| {
                             if ui
-                                .add(
-                                    egui::Button::new(
-                                        egui::RichText::new(glyph).size(crate::ui::style::FONT_LG),
-                                    )
-                                    .fill(egui::Color32::TRANSPARENT)
-                                    .stroke(egui::Stroke::NONE),
-                                )
+                                .add(glacier::header_button(glyph))
                                 .named(hint)
                                 .clicked()
                             {
                                 close = true;
                             }
                         };
-                        if let Some(icon) = forecast_icon {
+                        if let Some(icon) = forecast_icon.filter(|_| content.x >= 270.) {
                             ui.label(egui::RichText::new(icon).size(22.).color(fs::ACCENT));
-                        } else if !close_right {
+                        } else if forecast_icon.is_none() && !close_right {
                             close_button(ui);
                         }
                         ui.label(
@@ -246,9 +243,9 @@ impl Drawer {
                         if forecast_icon.is_some() {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 close_button(ui);
-                                if can_expand && ui.add_sized([32., 32.], egui::Button::new(
+                                if can_expand && ui.add(glacier::header_button(
                                     if expanded { ph::ARROWS_IN } else { ph::ARROWS_OUT }
-                                ).frame_when_inactive(false))
+                                ))
                                     .named_toggle("Expand analysis workspace", expanded).clicked() {
                                     expanded = !expanded;
                                 }
@@ -319,7 +316,7 @@ impl Drawer {
             frame.fill(fs::BASE)
                 .stroke(egui::Stroke::new(1., fs::EDGE))
                 .corner_radius(egui::CornerRadius { nw: 0, ne: 0, sw: 14, se: 14 })
-                .inner_margin(egui::Margin::symmetric(12, 12))
+                .inner_margin(glacier::PANEL_PADDING)
         } else {
             frame
         };
@@ -356,10 +353,14 @@ impl Drawer {
 /// Header and body rectangles for the current screen.
 fn rects(ctx: &egui::Context, width: f32, expanded: bool) -> (Rect, Rect) {
     let full = ctx.content_rect();
+    let footer = footer_limit(ctx);
+    // A landscape phone can have less than 300 points above its wrapped bar.
+    // Leave a gap below the single line of map controls in that case.
+    let inset = if footer.is_some_and(|y| y - full.top() < 320.) { 98. } else { TOP };
     let chrome_top = ctx.data(|data| data.get_temp::<(u64, f32)>(egui::Id::new("drawer_toolbar_bottom")))
         .filter(|(pass, _)| *pass == ctx.cumulative_pass_nr())
-        .map_or(full.top() + TOP, |(_, bottom)| bottom.max(full.top() + TOP));
-    let inline_bottom = footer_limit(ctx)
+        .map_or(full.top() + inset, |(_, bottom)| bottom.max(full.top() + inset));
+    let inline_bottom = footer
         .map(|top| top.max(chrome_top + HEADER_H + 80.0).min(full.bottom()));
     let (x, w, top, bottom) = if cfg!(target_os = "android") || expanded {
         let top = if cfg!(target_os = "android") && inline_bottom.is_none() { full.top() } else { chrome_top };
@@ -411,7 +412,7 @@ mod tests {
                 avoid_toolbar(ui.ctx(), toolbar);
                 for expanded in [false, true] {
                     let (header, body) = rects(ui.ctx(), 460.0, expanded);
-                    assert!(header.top() >= toolbar.bottom() + 8.0);
+                    assert!(header.top() >= toolbar.bottom() + glacier::GAP);
                     assert!(body.top() > header.bottom());
                     assert!(body.bottom() <= size.y);
                 }
@@ -448,7 +449,7 @@ mod tests {
                 if reserved {
                     avoid_footer(ui.ctx(), Rect::from_min_max(pos2(4., 702.), pos2(389., 840.)));
                 }
-                assert_eq!(footer_limit(ui.ctx()), reserved.then_some(678.));
+                assert_eq!(footer_limit(ui.ctx()), reserved.then_some(694.));
                 let (_, body) = rects(ui.ctx(), 448., false);
                 assert_eq!(body.bottom() < 702., reserved);
             });

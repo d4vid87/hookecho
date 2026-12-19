@@ -29,6 +29,8 @@ Release notes for the browser, desktop, and Android apps. See the
 
 ### Performance and distribution
 
+- Skip the storm intro on hookecho.io even while the clouds are loading. The animation adjusts to your device, pauses offscreen and uses a still image when you prefer reduced motion.
+- Radar menus now share consistent spacing and centered icons. On phones, forecast actions and navigation buttons stay clear of the toolbar when you turn the screen.
 - Browser scripts and the radar engine load in parallel. Supported devices share large scans across workers. Lower-memory devices retain the smaller decoder.
 - Map labels and road shields take less work to place. Desktop and Android can use multiple CPU cores to prepare 3D volumes and radar products.
 - Windows packaging now extracts the verified speech runtime without depending on a separate unzip utility. Release notes identify the version and commit. Older downloads are retained for rollback.

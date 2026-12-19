@@ -230,54 +230,57 @@ impl HookEchoApp {
                 }
             }
         }
-        let room = (bottom - top - 68.).clamp(74., 510.);
+        let frame = national::surface().inner_margin(if compact {
+            egui::Margin::symmetric(12, 4)
+        } else {
+            egui::Margin::same(super::glacier::PANEL_PADDING)
+        });
+        let room = (bottom - top - frame.total_margin().sum().y - 48.).clamp(74., 510.);
         let area = egui::Area::new(Id::new(("3d_camera", current)))
             .order(egui::Order::Foreground)
             .constrain_to(map)
             .anchor(Align2::LEFT_BOTTOM, vec2(12., bottom - map.bottom()))
             .show(ctx, |ui| {
-                national::surface()
-                    .inner_margin(egui::Margin::symmetric(11, if compact { 4 } else { 9 }))
-                    .show(ui, |ui| {
-                        fs::apply(ui);
-                        ui.set_width(width);
-                        // The scroll viewport otherwise inherits the last frame's
-                        // height and clips the last action even when there's room.
-                        ui.set_max_height(room + 48.);
-                        ui.spacing_mut().item_spacing = vec2(4., 4.);
-                        if current == Panel::Profile {
-                            let pass = ctx.cumulative_pass_nr();
-                            ctx.data_mut(|d| d.insert_temp(Id::new("3d_sampling"), pass));
-                            ui.horizontal(|ui| {
-                                if icon(ui, ph::CARET_LEFT, "Back to 3D controls") {
-                                    next = Panel::Camera;
-                                }
-                                ui.label(RichText::new("Storm profile").size(16.).strong());
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        if icon(ui, ph::CARET_DOWN, "Collapse 3D controls") {
-                                            next = Panel::Compact;
-                                        }
-                                    },
-                                );
-                            });
-                            egui::ScrollArea::vertical()
-                                .min_scrolled_height(60.)
-                                .max_height(room)
-                                .auto_shrink([false, true])
-                                .show(ui, |ui| self.storm_profile(ui));
-                            return;
-                        }
-                        self.camera_header(ui, compact, rain, &mut next);
-                        if !compact {
-                            egui::ScrollArea::vertical()
-                                .min_scrolled_height(60.)
-                                .max_height(room)
-                                .auto_shrink([false, true])
-                                .show(ui, |ui| self.camera_body(ui, rain, &mut next));
-                        }
-                    });
+                frame.show(ui, |ui| {
+                    fs::apply(ui);
+                    ui.set_width(width);
+                    // The scroll viewport otherwise inherits the last frame's
+                    // height and clips the last action even when there's room.
+                    ui.set_max_height(room + 48.);
+                    ui.spacing_mut().item_spacing = vec2(4., 4.);
+                    if current == Panel::Profile {
+                        let pass = ctx.cumulative_pass_nr();
+                        ctx.data_mut(|d| d.insert_temp(Id::new("3d_sampling"), pass));
+                        ui.horizontal(|ui| {
+                            if icon(ui, ph::CARET_LEFT, "Back to 3D controls") {
+                                next = Panel::Camera;
+                            }
+                            ui.label(RichText::new("Storm profile").size(16.).strong());
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if icon(ui, ph::CARET_DOWN, "Collapse 3D controls") {
+                                        next = Panel::Compact;
+                                    }
+                                },
+                            );
+                        });
+                        egui::ScrollArea::vertical()
+                            .min_scrolled_height(60.)
+                            .max_height(room)
+                            .auto_shrink([false, true])
+                            .show(ui, |ui| self.storm_profile(ui));
+                        return;
+                    }
+                    self.camera_header(ui, compact, rain, &mut next);
+                    if !compact {
+                        egui::ScrollArea::vertical()
+                            .min_scrolled_height(60.)
+                            .max_height(room)
+                            .auto_shrink([false, true])
+                            .show(ui, |ui| self.camera_body(ui, rain, &mut next));
+                    }
+                });
             });
         self.mobile_occlusion.push(area.response.rect);
         if next != current {
@@ -293,7 +296,9 @@ impl HookEchoApp {
                 view.camera_motion.cancel();
                 camera.set_orientation(camera.pitch_deg, 0.);
             }
-            let size = vec2(ui.available_width() - if compact { 46. } else { 94. }, 44.);
+            let actions = if compact { 1. } else { 2. };
+            let reserved = actions * (super::glacier::TARGET + ui.spacing().item_spacing.x);
+            let size = vec2(ui.available_width() - reserved, super::glacier::TARGET);
             let (rect, action) = ui.allocate_exact_size(size, Sense::click());
             let pos = rect.left_center() + vec2(3., 0.);
             let (title, sub) = if compact {

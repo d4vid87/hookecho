@@ -243,7 +243,7 @@ impl HookEchoApp {
             return;
         }
         self.map_tools.open = true;
-        let width = bar.width().min(424.);
+        let width = bar.width().min(map.width() - 2. * m3::SP_2).min(424.);
         let room = (bar.top() - map.top() - 92.).max(60.);
         let area = egui::Area::new(egui::Id::new("quick_tools"))
             .fade_in(!motion::reduced())
@@ -251,13 +251,16 @@ impl HookEchoApp {
             .constrain_to(map)
             .anchor(
                 egui::Align2::RIGHT_BOTTOM,
-                vec2(bar.right() - map.right(), bar.top() - map.bottom() - 8.),
+                vec2(
+                    (bar.right() - map.right()).min(-m3::SP_2),
+                    bar.top() - map.bottom() - m3::SP_2,
+                ),
             )
             .show(ctx, |ui| {
                 fs::apply(ui);
                 ui.set_width(width);
                 ui.set_max_height(room);
-                egui::Frame::new()
+                let frame = egui::Frame::new()
                     .fill(fs::BASE)
                     .corner_radius(15)
                     .stroke(egui::Stroke::new(1., crate::theme::glacier::EDGE))
@@ -267,13 +270,13 @@ impl HookEchoApp {
                         spread: 0,
                         color: Color32::from_black_alpha(105),
                     })
-                    .inner_margin(egui::Margin::symmetric(10, 8))
-                    .show(ui, |ui| {
-                        egui::ScrollArea::vertical()
-                            .max_height(room - 18.)
-                            .auto_shrink([false, true])
-                            .show(ui, |ui| self.map_tool_palette(ui, arrival));
-                    });
+                    .inner_margin(crate::theme::glacier::PANEL_PADDING);
+                frame.show(ui, |ui| {
+                    egui::ScrollArea::vertical()
+                        .max_height(room - frame.total_margin().sum().y)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| self.map_tool_palette(ui, arrival));
+                });
             });
         self.mobile_occlusion.push(area.response.rect);
     }

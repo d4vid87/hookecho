@@ -1,6 +1,7 @@
 ---
 import '../landing/landing.css'
 import noise from '../landing/noise.js?raw'
+import renderer from '../landing/renderer.js?raw'
 import shader from '../landing/wall-cloud.frag?raw'
 import intro from '../landing/intro.js?raw'
 
@@ -180,7 +181,7 @@ const jsonld = {
       </nav>
     </footer>
   </main>
-  <script is:inline id="stormVolume" type="text/plain" set:html={noise} />
+  <script is:inline id="stormVolume" type="text/plain" set:html={noise + '\n' + renderer} />
   <script is:inline id="stormFragment" type="x-shader/x-fragment" set:html={shader} />
   <script is:inline set:html={intro} />
 </body>

@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 
 from fontTools import subset
+from fontTools.pens.boundsPen import BoundsPen
 from fontTools.ttLib import TTFont
 
 root = Path(__file__).resolve().parents[2]
@@ -35,13 +36,43 @@ for path in (app / "src").rglob("*.rs"):
         used.update(re.findall(rf"\b{prefix}::([A-Z][A-Z_0-9]*)\b", source))
 
 points = {int(icons[name], 16) for name in used}
+original = package / "res/Phosphor.ttf"
 if not args.check:
-    font = TTFont(package / "res/Phosphor.ttf", recalcTimestamp=False)
+    font = TTFont(original, recalcTimestamp=False)
     glyphs = subset.Subsetter()
     glyphs.populate(unicodes=points)
     glyphs.subset(font)
+    # Phosphor includes left padding in its glyph bounds. Saving a subset
+    # tightens those bounds. Move that padding into the left side bearing
+    # so the rasterizer keeps each outline in its original position.
+    outlines = font["glyf"]
+    for name in font.getGlyphOrder():
+        glyph = outlines[name]
+        if glyph.numberOfContours:
+            advance, bearing = font["hmtx"][name]
+            left = glyph.xMin
+            glyph.recalcBounds(outlines)
+            font["hmtx"][name] = advance, bearing + glyph.xMin - left
     font.save(dest)
-missing = points.difference(TTFont(dest).getBestCmap())
+
+
+def icon_metrics(font):
+    cmap, glyphs = font.getBestCmap(), font.getGlyphSet()
+    metrics = {}
+    for point in points.intersection(cmap):
+        glyph = glyphs[cmap[point]]
+        pen = BoundsPen(glyphs)
+        glyph.draw(pen)
+        metrics[point] = glyph.width, pen.bounds
+    return metrics
+
+
+web = icon_metrics(TTFont(dest))
+missing = points.difference(web)
 if missing:
     raise SystemExit(f"Missing glyphs {sorted(missing)}. Run uv run scripts/web/subset-icons.py")
+native = icon_metrics(TTFont(original))
+shifted = sorted(name for name in used if web[int(icons[name], 16)] != native[int(icons[name], 16)])
+if shifted:
+    raise SystemExit(f"Icon spacing differs from Phosphor for {shifted}. Run uv run scripts/web/subset-icons.py")
 print(f"Checked {len(used)} Phosphor icons in {dest.name}")

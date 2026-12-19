@@ -133,6 +133,9 @@ impl HookEchoApp {
         let initial = initial_tab(self.lean_national_active(), self.views[self.active].moment);
         let mut tab = if entering { initial } else { ui.data(|d| d.get_temp::<Tab>(id)).unwrap_or(initial) };
         let before = tab;
+        if height < 300. {
+            ui.spacing_mut().item_spacing.y = crate::ui::m3::SP_1;
+        }
         color_tabs(ui, &mut tab);
         ui.data_mut(|d| d.insert_temp(id, tab));
         let (current, hint) = match tab {
@@ -159,10 +162,12 @@ impl HookEchoApp {
                 ui.add(egui::Label::new(RichText::new(current).size(13.0).strong().color(glacier::ACCENT)).truncate());
             });
         });
-        let pin_gate = height - (ui.cursor().top() - top) >= 216.;
-        if tab == Tab::Alerts {
+        // Keep sliders with the scrolling choices on short screens so they
+        // never push the choices or the toolbar off screen.
+        let pin_sliders = height - (ui.cursor().top() - top) >= 216.;
+        if tab == Tab::Alerts && pin_sliders {
             self.alert_fill_controls(ui);
-        } else if tab == Tab::Palette(Moment::Reflectivity) && pin_gate {
+        } else if tab == Tab::Palette(Moment::Reflectivity) && pin_sliders {
             self.gate_controls(ui);
         }
         let space = (height - (ui.cursor().top() - top)).clamp(52.0, 338.0);
@@ -171,6 +176,9 @@ impl HookEchoApp {
             .auto_shrink([false, false])
             .min_scrolled_height(52.0)
             .max_height(space);
+        if !pin_sliders {
+            scroll = scroll.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible);
+        }
         if entering || before != tab {
             scroll = scroll.vertical_scroll_offset(0.0);
         }
@@ -182,13 +190,16 @@ impl HookEchoApp {
                 self.lean_map_choices(ui);
             }
             Tab::Palette(moment) => {
-                if moment == Moment::Reflectivity && !pin_gate {
+                if moment == Moment::Reflectivity && !pin_sliders {
                     self.gate_controls(ui);
                 }
                 self.lean_palette_choices(ui, moment);
             }
             Tab::Site => self.lean_site_markers(ui),
-            Tab::Alerts => self.alert_choices(ui),
+            Tab::Alerts => {
+                if !pin_sliders { self.alert_fill_controls(ui); }
+                self.alert_choices(ui);
+            }
         });
         identify
     }
@@ -325,7 +336,7 @@ impl HookEchoApp {
                 self.settings_checked = None;
             }
             let in_range = AlertStyle::FADE_ZOOM_RANGE.contains(&zoom);
-            let set = ui.add_enabled(in_range, egui::Button::new("Use map").min_size(vec2(64., 34.)))
+            let set = ui.add_enabled(in_range, egui::Button::new(RichText::new("Use map").size(13.)).min_size(vec2(64., 34.)))
                 .named_hint("Use current map zoom", "Hide fills at the current zoom and closer");
             if set.on_disabled_hover_text("Zoom the map between 4 and 16 first").clicked() {
                 // Round down so the fill is already clear at the chosen map scale.
@@ -495,12 +506,17 @@ fn alert_slider(
     range: std::ops::RangeInclusive<f64>, percent: bool,
 ) -> bool {
     let width = ui.available_width();
-    ui.spacing_mut().item_spacing.x = 5.;
+    let compact = width < 300.;
+    let caption_width = if compact { 68. } else { 100. };
+    let caption = if !compact { caption } else if percent { "Fill" } else { "Fade zoom" };
+    ui.spacing_mut().item_spacing.x = 4.;
+    ui.spacing_mut().button_padding.x = 3.;
     ui.spacing_mut().interact_size.y = 34.;
-    ui.spacing_mut().slider_width = (width - 212.).max(54.);
+    // Caption, rail, value and action button share the same columns in both rows.
+    ui.spacing_mut().slider_width = (width - caption_width - 40. - 64. - 3. * ui.spacing().item_spacing.x).max(54.);
     ui.spacing_mut().slider_rail_height = 5.;
     ui.visuals_mut().selection.bg_fill = glacier::ACCENT;
-    let (label, _) = ui.allocate_exact_size(vec2(93., 34.), egui::Sense::hover());
+    let (label, _) = ui.allocate_exact_size(vec2(caption_width, 34.), egui::Sense::hover());
     ui.painter().text(label.left_center(), Align2::LEFT_CENTER, caption, FontId::proportional(13.), INK);
     let slider = ui.add(egui::Slider::new(value, range)
         .fixed_decimals(if percent { 0 } else { 2 })
@@ -557,13 +573,12 @@ fn choice_with_hint(ui: &mut Ui, size: egui::Vec2, selected: bool, name: &str, h
 pub(in crate::app) fn choice_label(ui: &Ui, rect: Rect, y: f32, text: &str, selected: bool) {
     let painter = ui.painter_at(rect);
     let size = if rect.width() < 160.0 { 13.0 } else { 15.0 };
-    painter.text(
-        pos2(rect.left() + 11.0, y),
-        Align2::LEFT_CENTER,
-        text,
-        FontId::proportional(size),
-        if selected { glacier::ACCENT } else { INK },
-    );
+    let ink = if selected { glacier::ACCENT } else { INK };
+    let room = rect.width() - 11. - if selected { 32. } else { 11. };
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), FontId::proportional(size), ink);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(room.max(1.));
+    let label = painter.layout_job(job);
+    painter.galley(pos2(rect.left() + 11., y - label.size().y / 2.), label, ink);
     if selected {
         let center = pos2(rect.right() - 18.0, y);
         painter.circle_filled(center, 9.0, glacier::ACCENT);

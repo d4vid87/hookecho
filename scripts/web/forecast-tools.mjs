@@ -98,8 +98,24 @@ try {
       await wait(400);
       const top = await visible('Close');
       const bottom = await visible('Forecast briefing');
+      const controls = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
+      assert.equal(controls['Forecast briefing'][0].h, controls['Local forecast'][0].h,
+        'the final forecast row should fit without clipping');
       assert(top.y - (await visible('3D map')).y >= 44, 'Map mode must clear the close button');
       assert((await visible('Map controls')).y - bottom.y >= 48, 'Briefing must clear the toolbar');
+      // Rotate with the menu open. Even in the short drawer the first action
+      // should be fully tappable without scrolling past the caption.
+      await page.setViewport({...viewport, width: 844, height: 390});
+      await page.waitForFunction(() => {
+        const c = globalThis.__hookechoUiTargets.controls;
+        return c['Map controls']?.[0].y < 390 && c['Local forecast']?.length;
+      });
+      const landscape = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
+      const first = landscape['Local forecast'][0];
+      assert(first.h >= 44 && first.y + first.h <= landscape['Map controls'][0].y,
+        'landscape must leave room for the first forecast action above the toolbar');
+      await page.setViewport(viewport);
+      await visible('Forecast briefing');
     }
     // Drawer navigation and data-source controls stay usable even if none
     // of the external feeds respond. Tabs must fit inside the phone drawer.

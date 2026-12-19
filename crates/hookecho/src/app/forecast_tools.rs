@@ -90,7 +90,7 @@ impl HookEchoApp {
                 if let Some((icon, title)) = subpage {
                     ui.horizontal(|ui| {
                         if ui
-                            .add_sized([34., 34.], egui::Button::new(ph::CARET_LEFT))
+                            .add(glacier::header_button(ph::CARET_LEFT))
                             .named("All forecast tools")
                             .clicked()
                         {
@@ -116,12 +116,19 @@ impl HookEchoApp {
                     }
                     fs::caption(ui, "ProbSevere tracks storms independently. Check the distance and time before comparing.");
                 }
+                // On short landscape screens put the caption after the choices
+                // so the location and the first full action fit together.
+                let caption = "Latest forecast, independent of playback";
+                let menu = matches!(tools.page, Page::Menu);
+                let short = ui.clip_rect().height() < 180.;
+                if menu && !short { fs::caption(ui, caption); }
                 tools.location(self, ui);
                 match tools.page {
                     Page::Menu => tools.menu(self, ui),
                     Page::Storms => tools.storms.show(self, ui, tools.point),
                     Page::Hazards => tools.hazards.show(self, ui, tools.point),
                 }
+                if menu && short { fs::caption(ui, caption); }
             });
         }
         if open && tools.open {
@@ -131,8 +138,8 @@ impl HookEchoApp {
 }
 
 fn menu_item(ui: &mut Ui, icon: &str, title: &str, subtitle: &str) -> bool {
-    let height = if ui.available_width() < 380. {
-        51.
+    let height = if ui.available_width() < 380. || ui.clip_rect().height() < 180. {
+        50.
     } else {
         62.
     };
@@ -176,13 +183,14 @@ fn menu_item(ui: &mut Ui, icon: &str, title: &str, subtitle: &str) -> bool {
         egui::FontId::proportional(16.),
         Color32::WHITE,
     );
-    p.text(
-        center + vec2(47., 11.),
-        egui::Align2::LEFT_CENTER,
-        subtitle,
-        egui::FontId::proportional(12.5),
-        Color32::from_rgb(186, 207, 229),
+    let ink = Color32::from_rgb(186, 207, 229);
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        subtitle.to_owned(), egui::FontId::proportional(12.5), ink,
     );
+    // Leave the same gutters for the leading icon and trailing chevron at all widths.
+    job.wrap = egui::text::TextWrapping::truncate_at_width((rect.width() - 47. - 28.).max(1.));
+    let line = p.layout_job(job);
+    p.galley(center + vec2(47., 11. - line.size().y / 2.), line, ink);
     p.text(
         rect.right_center() - vec2(17., 0.),
         egui::Align2::CENTER_CENTER,
@@ -197,9 +205,6 @@ impl Tools {
     fn location(&mut self, app: &HookEchoApp, ui: &mut Ui) {
         let (here, label) = app.forecast_target();
         let [lon, lat] = self.point;
-        if matches!(self.page, Page::Menu) {
-            fs::caption(ui, "Latest guidance  ·  Independent of radar playback");
-        }
         let mut choice = None;
         ui.scope(|ui| {
             ui.spacing_mut().interact_size.y = 38.;
@@ -239,7 +244,9 @@ impl Tools {
     }
     fn menu(&mut self, app: &mut HookEchoApp, ui: &mut Ui) {
         let [lon, lat] = self.point;
-        ui.spacing_mut().item_spacing.y = if ui.available_width() < 380. { 4. } else { 7. };
+        if ui.available_width() < 380. {
+            ui.spacing_mut().item_spacing.y = crate::ui::m3::SP_1;
+        }
         if menu_item(
             ui,
             ph::CLOUD_RAIN,
@@ -303,7 +310,6 @@ impl Tools {
                 self.open = false;
             }
         }
-        ui.separator();
         if menu_item(
             ui,
             ph::CLOCK,

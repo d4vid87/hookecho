@@ -224,7 +224,13 @@ impl HookEchoApp {
 
     pub(super) fn show_weather_layers(&mut self, ctx: &egui::Context, map: Rect, toolbar: Rect) {
         let phone = map.width() < 630.;
-        let width = (map.width() - 40.).clamp(120., if phone { 390. } else { 324. });
+        let frame = egui::Frame::new()
+            .fill(fs::BASE)
+            .stroke(Stroke::new(1., glacier::EDGE))
+            .corner_radius(14)
+            .inner_margin(glacier::PANEL_PADDING);
+        let width = (map.width() - frame.total_margin().sum().x - 2. * glacier::GAP)
+            .clamp(120., if phone { 390. } else { 324. });
         let room = toolbar.top() - map.top() - if phone { 42. } else { 115. };
         let height = if phone {
             room.min(map.height() * 0.56)
@@ -251,15 +257,11 @@ impl HookEchoApp {
                 align,
                 vec2(
                     if phone { 0. } else { -12. },
-                    toolbar.top() - map.bottom() - 8.,
+                    toolbar.top() - map.bottom() - glacier::GAP,
                 ),
             )
             .show(ctx, |ui| {
-                egui::Frame::new()
-                    .fill(fs::BASE)
-                    .stroke(Stroke::new(1., glacier::EDGE))
-                    .corner_radius(14)
-                    .inner_margin(10)
+                frame
                     .shadow(egui::Shadow {
                         offset: [0, 4],
                         blur: 18,
@@ -272,22 +274,18 @@ impl HookEchoApp {
                         // height. Let the scroll viewport expand with layer details.
                         ui.set_max_height(height.max(70.));
                         fs::apply(ui);
-                        ui.spacing_mut().item_spacing.y = 5.;
+                        ui.spacing_mut().interact_size.y = glacier::TARGET;
+                        let top = ui.cursor().top();
                         ui.horizontal(|ui| {
-                            fs::section(ui, ph::STACK, "Layers");
+                            ui.label(egui::RichText::new(ph::STACK).size(20.).color(fs::ACCENT));
+                            ui.heading(egui::RichText::new("Layers").size(19.).strong());
                             if self.analyst_open {
                                 fs::caption(ui, format!("Pane {}", self.active + 1));
                             }
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    let x = ui
-                                        .add_sized(
-                                            [44., 44.],
-                                            egui::Button::new(egui::RichText::new(ph::X).size(17.))
-                                                .frame(false),
-                                        )
-                                        .named("Close Layers");
+                                    let x = ui.add(glacier::header_button(ph::X)).named("Close Layers");
                                     if entering {
                                         x.request_focus();
                                     }
@@ -296,10 +294,12 @@ impl HookEchoApp {
                             );
                         });
                         ui.separator();
+                        let header = ui.cursor().top() - top;
+                        ui.spacing_mut().interact_size.y = 32.;
                         let mut scroller = egui::ScrollArea::vertical()
                             .id_salt("layers_scroll")
                             .auto_shrink([false, !phone || self.first_active_layer().is_none()])
-                            .max_height((height - 62.).max(40.));
+                            .max_height((height - header).max(40.));
                         if entering {
                             scroller = scroller.vertical_scroll_offset(0.);
                         }
@@ -403,7 +403,7 @@ impl HookEchoApp {
         };
         self.weather_layers.focus = layer;
         ui.push_id(layer, |ui| {
-            ui.spacing_mut().item_spacing.y = 7.;
+            ui.spacing_mut().item_spacing.y = glacier::GAP;
             ui.spacing_mut().interact_size.y = 36.;
             match layer {
                 Layer::Storm => self.layers_storm_detail(ui),
