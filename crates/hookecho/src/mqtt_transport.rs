@@ -2,7 +2,8 @@
 use rumqttc::{tokio_rustls::rustls, Transport};
 
 pub fn plaintext_credentials_allowed(host: &str) -> bool {
-    host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+    host.parse::<std::net::IpAddr>()
+        .is_ok_and(|ip| ip.is_loopback())
 }
 
 /// Keep local plaintext brokers usable without trusting DNS names for the exception.
@@ -40,7 +41,12 @@ mod tests {
 
     #[test]
     fn remote_credentials_require_tls() {
-        for host in ["broker.lan", "192.168.1.20", "127.0.0.1.example", "localhost"] {
+        for host in [
+            "broker.lan",
+            "192.168.1.20",
+            "127.0.0.1.example",
+            "localhost",
+        ] {
             let mut opts = rumqttc::MqttOptions::new("test", host, 1883);
             assert!(configure(&mut opts, false, Some(("user", "password"))).is_err());
             assert!(opts.credentials().is_none());

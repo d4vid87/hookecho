@@ -31,6 +31,8 @@ cargo run --release -- --dry-run     # print strikes instead, no broker needed
 For a remote broker use `--tls --broker mqtt.example.org`. TLS defaults to port 8883
 and verifies the broker against the system certificate store. Credentials over
 plaintext require a numeric loopback address such as `127.0.0.1`.
+For IPv6 with a port, use brackets, for example `--broker [::1]:1883`.
+Invalid options and missing values cause the relay to exit with code 2.
 
 Flags: `--broker HOST[:PORT]` (default `127.0.0.1:1883`), `--prefix TOPIC` (default
 `blitzortung/1.1`), `--dry-run`. Broker credentials come from `MQTT_USER` and `MQTT_PASS` in the
@@ -44,14 +46,17 @@ Then in HookEcho: **Settings → MQTT → Strikes topic**, `blitzortung/1.1/#`.
 `blitzortung/1.1/{geohash}` (4-character geohash, so a subscriber can take a region with a
 wildcard), payload `{"time": <nanoseconds>, "lat": <deg>, "lon": <deg>}`. The per-station
 detections in the upstream frame are dropped: they are most of the payload and nothing downstream
-reads them.
+reads them. If the MQTT queue fills, the relay skips incoming strikes and logs
+the count so the live feed can keep up. Frames larger than 1 MiB before or
+after decompression are ignored.
 
 ## Not part of the workspace
 
 This crate is excluded from the HookEcho workspace and keeps its own `Cargo.lock`, so its
-dependencies cannot move the app's. It is not built by any of the app's CI gates; build and test
-it here:
+dependencies cannot move the app's. CI checks the relay separately. To reproduce the checks locally, run
 
 ```sh
-cargo build && cargo test
+cargo fmt -- --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
 ```
