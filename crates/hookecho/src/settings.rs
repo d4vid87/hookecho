@@ -2252,11 +2252,32 @@ fn local_storage() -> Option<web_sys::Storage> {
 /// alert service reads this file while we write it.
 pub fn atomic_write(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    let tmp = path.with_extension("tmp");
-    let mut f = std::fs::File::create(&tmp)?;
-    f.write_all(bytes)?;
-    f.sync_all()?;
-    replace_file(&tmp, path)
+    // Each writer owns a distinct sibling, even across processes and file extensions.
+    let mut nonce = [0u8; 16];
+    getrandom::fill(&mut nonce).map_err(|e| std::io::Error::other(e.to_string()))?;
+    let tmp = path.with_file_name(format!(".hookecho-{:032x}.tmp", u128::from_le_bytes(nonce)));
+    let mut options = std::fs::OpenOptions::new();
+    options.create_new(true).write(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(&tmp)?;
+    let result = (|| {
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        // Overlapping MoveFileExW calls on one destination can fail with access denied.
+        // Keep the expensive write and flush outside this critical section.
+        #[cfg(windows)]
+        let _rename = {
+            static RENAME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+            RENAME.lock().unwrap_or_else(|e| e.into_inner())
+        };
+        replace_file(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(tmp);
+    }
+    result
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -2518,6 +2539,15 @@ mod tests {
         atomic_write(&path, b"second").unwrap();
 
         assert_eq!(std::fs::read(&path).unwrap(), b"second");
+        std::thread::scope(|scope| {
+            for value in 0..8u8 {
+                let path = &path;
+                scope.spawn(move || atomic_write(path, &vec![value; 8192]).unwrap());
+            }
+        });
+        let saved = std::fs::read(&path).unwrap();
+        assert_eq!(saved, vec![saved[0]; 8192]);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
