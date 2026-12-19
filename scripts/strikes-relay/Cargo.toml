@@ -11,10 +11,14 @@ publish = false
 # it owns its own lockfile so its dependencies can never move the app's.
 
 [dependencies]
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal"] }
+tokio = { version = "1.53.3", features = ["rt-multi-thread", "macros", "time", "signal"] }
 tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
-rumqttc = "0.24"
-serde_json = "1"
+rustls-native-certs = "0.8"
+rumqttc = { version = "0.25.1", default-features = false, features = ["use-rustls-no-provider"] }
+serde_json = "1.0.157"
 # Already in the graph via both TLS users; named so the process-level provider can be chosen.
-rustls = { version = "0.23", default-features = false, features = ["ring"] }
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+
+[patch.crates-io]
+rumqttc = { path = "../../vendor/rumqttc" }
