@@ -281,7 +281,11 @@ self.addEventListener("push", (event) => {
     if (!matched?.length || Math.min(warning.expires, warning.validUntil) <= Date.now()) return;
     const tag = "hookecho-push-" + warning.tag;
     const shown = await self.registration.getNotifications({ tag });
-    if (shown.some(item => item.data?.bulletin === warning.bulletin)) return;
+    // A second delivery of the same bulletin may cover a newly added place.
+    const revisions = matched.map(p => JSON.stringify([p.id, p.revision]));
+    if (shown.some(({data}) => data?.bulletin === warning.bulletin &&
+        (Array.isArray(data.revisions) ? revisions.every(key => data.revisions.includes(key))
+          : warning.change !== "Newly covered place"))) return;
     const label = matched.map(p => p.nickname).filter(Boolean).join(", ") || "one of your saved places";
     const until = new Date(warning.expires).toLocaleTimeString([], {
       hour: "numeric", minute: "2-digit", timeZoneName: "short",
@@ -293,7 +297,7 @@ self.addEventListener("push", (event) => {
       icon: "/icon-192.png",
       tag,
       renotify: Boolean(change),
-      data: { hookechoPush: true, bulletin: warning.bulletin, places: matched.map(p => p.id) },
+      data: { hookechoPush: true, bulletin: warning.bulletin, revisions, places: matched.map(p => p.id) },
     });
   })().catch(() => { /* Malformed, stale, or offline: no weather message can be confirmed. */ }));
 });

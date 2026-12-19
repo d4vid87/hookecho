@@ -153,7 +153,7 @@ export function matchingPlaces(warning, places) {
 }
 
 export function planNotification(warning, places, old) {
-  const matches = places.map(p => p.id);
+  const matches = places.map(p => JSON.stringify([p.id, p.revision]));
   const state = {matches, instruction: warning.instruction, threat: warning.threat};
   let change = null;
   if (matches.length) {

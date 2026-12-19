@@ -64,6 +64,7 @@ export async function sendPush(delivery, keys, fetcher = fetch) {
 export class PushStore {
   constructor(ctx, env) {
     this.env = env;
+    this.storage = ctx.storage;
     this.db = ctx.storage.sql;
     this.checking = false;
     this.db.exec(`
@@ -143,7 +144,23 @@ export class PushStore {
     return empty(404);
   }
 
+  // Continue a burst in a fresh invocation with its own subrequest budget.
+  // A cold start or an old snapshot always goes through the normal feed check.
+  async alarm() {
+    const keys = vapid(this.env);
+    if (!keys || this.checking) return;
+    this.checking = true;
+    try {
+      if (this.snapshot && Date.now() - this.snapshot.checked < 60000) {
+        await this.dispatch(keys, this.snapshot.warnings);
+      } else {
+        await this.poll(keys);
+      }
+    } finally { this.checking = false; }
+  }
+
   async poll(keys) {
+    this.snapshot = null;
     const now = Date.now();
     for (const {owner} of this.db.exec('SELECT owner FROM devices WHERE expires <= ?', now).toArray()) this.deleteDevice(owner);
     this.db.exec('DELETE FROM deliveries WHERE expires <= ?', now);
@@ -167,9 +184,18 @@ export class PushStore {
 
     const checked = Date.now();
     this.db.exec('DELETE FROM active');
-    const groups = new Map();
+
     for (const warning of warnings) {
       this.db.exec('INSERT INTO active VALUES (?, ?, ?, ?)', warning.incident, warning.id, warning.expires, checked);
+    }
+    this.snapshot = {warnings, checked};
+    await this.dispatch(keys, warnings);
+  }
+
+  async dispatch(keys, warnings) {
+    const checked = Date.now();
+    const groups = new Map();
+    for (const warning of warnings) {
       if (!groups.has(warning.incident)) groups.set(warning.incident, []);
       groups.get(warning.incident).push(warning);
     }
@@ -182,39 +208,42 @@ export class PushStore {
     let remaining = MAX_DELIVERIES;
     let batch = [];
     for (const [incident, parts] of groups) {
-      const tag = (await hexHash(incident)).slice(0, 32);
-      const expires = Math.max(...parts.map(part => part.expires));
-      const record = {incident, expires};
-      for (const device of devices) {
-        const old = delivered.get(device.owner + ':' + incident);
-        const oldState = old?.state ? JSON.parse(old.state) : undefined;
-        const matches = parts.map(part => ({part, places: matchingPlaces(part, device.places)}))
-          .filter(item => item.places.length);
-        const places = [...new Map(matches.flatMap(({places}) => places.map(place => [place.id, place]))).values()];
-        if (!places.length && !old) continue;
-        const instructions = [...new Set(matches.map(({part}) => part.instruction).filter(Boolean))].sort().join('\n');
-        const threat = Math.max(0, ...matches.map(({part}) => part.threat));
-        const plan = planNotification({instruction: instructions, threat}, places, oldState);
-        if (!plan.change) {
-          const state = JSON.stringify(plan.state);
-          if ((state !== old?.state || expires !== old?.expires) && this.currentDevice(device)) {
-            this.saveDelivery(device, record, state, 0, 0);
+      for (const part of parts) {
+        if (part.expires <= checked) continue;
+        // Sibling bulletins may cover different places and expire independently.
+        // Preserve the incident key for ordinary single-bulletin updates.
+        const key = parts.length === 1 ? incident : JSON.stringify([incident, part.id]);
+        const tag = (await hexHash(key)).slice(0, 32);
+        const record = {incident: key, expires: part.expires};
+        for (const device of devices) {
+          const old = delivered.get(device.owner + ':' + key);
+          const oldState = old?.state ? JSON.parse(old.state) : undefined;
+          const places = matchingPlaces(part, device.places);
+          if (!places.length && !old) continue;
+          const plan = planNotification(part, places, oldState);
+          if (!plan.change) {
+            const state = JSON.stringify(plan.state);
+            if ((state !== old?.state || part.expires !== old?.expires) && this.currentDevice(device)) {
+              this.saveDelivery(device, record, state, 0, 0);
+            }
+            continue;
           }
-          continue;
-        }
-        if (!remaining || old?.retry_at > checked || !this.currentDevice(device)) continue;
-        const selected = matches.find(({part, places}) =>
-          (plan.change === 'Increased damage threat' && part.threat === threat) ||
-          (plan.change === 'Newly covered place' && places.some(place => !oldState.matches.includes(place.id)))) ?? matches[0];
-        remaining--;
-        const delivery = {subscription: JSON.parse(device.browser), payload: {
-          incident, bulletin: selected.part.id, tag, expires: selected.part.expires, hazard: selected.part.event,
-          places: selected.places.map(({id, revision}) => ({id, revision})), change: plan.change,
-        }};
-        batch.push(this.deliver(device, record, plan.state, old, delivery, keys));
-        if (batch.length === 6) {
-          await Promise.all(batch);
-          batch = [];
+          if (old?.retry_at > checked || !this.currentDevice(device)) continue;
+          if (!remaining) {
+            await Promise.all(batch);
+            await this.storage.setAlarm(Date.now() + 1000);
+            return;
+          }
+          remaining--;
+          const delivery = {subscription: JSON.parse(device.browser), payload: {
+            incident, bulletin: part.id, tag, expires: part.expires, hazard: part.event,
+            places: places.map(({id, revision}) => ({id, revision})), change: plan.change,
+          }};
+          batch.push(this.deliver(device, record, plan.state, old, delivery, keys));
+          if (batch.length === 6) {
+            await Promise.all(batch);
+            batch = [];
+          }
         }
       }
     }

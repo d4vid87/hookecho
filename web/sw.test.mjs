@@ -288,6 +288,15 @@ test('closed-tab push validates the current official message, consent and expiry
   assert.equal(deliveries[1][0], 'Tornado Warning — Cabin');
   w.context.self.registration.getNotifications = async () => [{data: {bulletin: value.bulletin}}];
   await push(value);
+  w.context.self.registration.getNotifications = async () => [{data: deliveries.at(-1)[1].data}];
+  await push(value);
+  assert.equal(deliveries.length, 2);
+  await policy.put('/web-push/local-state', Response.json([{id: 'somewhere', revision: 'v2', nickname: 'Home'}]));
+  const updated = {...value, places: [{id: 'somewhere', revision: 'v2'}], change: 'Newly covered place'};
+  await push(updated);
+  await push(updated);
+  assert.equal(deliveries.length, 3);
+  await policy.put('/web-push/local-state', Response.json([{id: 'somewhere', revision: 'v1', nickname: 'Cabin'}]));
   w.context.self.registration.getNotifications = async () => [];
   await push({...value, validUntil: Date.now() - 1});
   await push({...value, places: [{id: 'somewhere', revision: 'old'}]});
@@ -296,7 +305,7 @@ test('closed-tab push validates the current official message, consent and expiry
   w.context.Notification.permission = 'granted';
   current = null;
   await push(value);
-  assert.equal(deliveries.length, 2);
+  assert.equal(deliveries.length, 3);
   assert.equal(w.intercepts('https://app.test/web-push/local-state'), false);
   assert.equal(w.intercepts('https://app.test/web-push/config'), false);
 });
