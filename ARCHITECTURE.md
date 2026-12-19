@@ -31,7 +31,9 @@ Desktop, Android and the full browser bundle start `HookEchoApp` through platfor
 - **Desktop** — `main.rs` dispatches any `--headless-*` verifier or `--serve`, then `run_desktop()`.
 - **Android** — `android_main()` takes the `AndroidApp` handle, points `paths` at the app-private dir, stashes the handle in `platform` for insets.
 - **Web/PWA** — `start(canvas_id)` from `web/index.html`. Rust/WASM runs egui on WebGPU or WebGL; transferable jobs run in a second WASM instance in a Web Worker. Live chunks run here too. IndexedDB holds optional offline objects; the same-origin feed proxy supplies CORS for allowlisted sources.
-- **Headless** — `headless.rs` drives the real pipelines to a PNG with no window. These are the smoke tests.
+- **Headless** commands enter through `headless.rs`, which owns shared render options. Add radar, volume, gridded field and overlay commands in the corresponding `headless/` modules. Put text and data exports in `reports.rs`. The renderers share offscreen setup and image encoding in `gpu.rs`.
+- **HTTP** requests enter through `serve.rs`, which handles connection limits, authentication and routing. Under `serve/`, `api.rs` serves JSON and `images.rs` renders frames and loops. The JSON and metrics endpoints share one refresh through `status_cache.rs`. The dashboard and upstream proxy each have their own module.
+- **MQTT** connection and subscription handling lives in `mqtt.rs`. Under `mqtt/`, `inbox.rs` validates commands and bounds strike processing per frame, `discovery.rs` builds Home Assistant messages, and `local_warnings.rs` retains warning snapshots across reconnects.
 
 ## The frame loop
 
@@ -95,7 +97,7 @@ pass:
 - **The Android field-name contract.** `AlertService.kt` parses `settings.json` by hand in another language. The test `kotlin_alert_service_field_names_survive` is the only compiler that sees both sides.
 - **`cfg` fences are load-bearing.** Web has no filesystem or process spawning; Android has neither `serve` nor ffmpeg. Check `lib.rs` — the module list documents which is which.
 - **`// ponytail:` comments** are the ledger of deliberate ceilings. `grep -rn "ponytail:" crates/` is where [ROADMAP.md](ROADMAP.md) gets restocked.
-- **No telemetry or accounts.** Native data requests generally go directly to the public source. The browser uses `net::fetch_url`, `web/feed-fetch.js` and the allowlisted Cloudflare worker in `web/_worker.js`; local `--serve` has a matching proxy in `serve.rs`. New hosted infrastructure still changes the product and requires an explicit operating decision.
+- **No telemetry or accounts.** Native data requests generally go directly to the public source. The browser uses `net::fetch_url`, `web/feed-fetch.js` and the allowlisted Cloudflare worker in `web/_worker.js`; local `--serve` has a matching proxy in `serve/proxy.rs`. New hosted infrastructure still changes the product and requires an explicit operating decision.
 
 ## Radar timing and delivery evidence
 

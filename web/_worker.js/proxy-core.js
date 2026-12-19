@@ -3,14 +3,14 @@
 // The wasm build rewrites every feed URL to `{origin}/proxy/{host}/{path}` (crates/wxdata/src/
 // net.rs), because NOAA's buckets and the NWS API send no `Access-Control-Allow-Origin`. A static
 // host alone therefore serves a demo that draws nothing. This is the same trust boundary the
-// native `--serve` proxy enforces (crates/hookecho/src/serve.rs): the host must be in the
+// native `--serve` proxy enforces (crates/hookecho/src/serve/proxy.rs): the host must be in the
 // allowlist exactly, only GET is issued upstream, only validated model byte ranges are forwarded,
 // and the response is capped and stripped down to a known content type.
 //
 // web/_worker.js/index.js (Cloudflare Pages) imports this. It is kept separate from the wiring so
 // another host's function can reuse the same allowlist and checks rather than restating them.
 //
-// The ALLOWED_HOSTS list below is checked against serve.rs by .github/workflows/demo.yml — the two
+// The ALLOWED_HOSTS list below is checked against serve/proxy.rs by .github/workflows/demo.yml — the two
 // must stay identical, and the deploy fails if they drift.
 
 export const ALLOWED_HOSTS = [
@@ -247,7 +247,7 @@ function capped(body, limit) {
 }
 
 // This shared S3 host also serves unrelated buckets. Allow only hourly OPERA
-// listings and the corresponding ODIM files. Keep in sync with serve.rs.
+// listings and the corresponding ODIM files. Keep in sync with serve/proxy.rs.
 function operaRequest(path, search) {
   const listing = path === "/openradar-24h" && search.startsWith("?list-type=2&prefix=");
   const key = listing ? search.slice("?list-type=2&prefix=".length)
