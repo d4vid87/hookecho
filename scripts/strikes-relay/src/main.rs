@@ -12,7 +12,7 @@
 //!
 //! Topics match what the Home Assistant Blitzortung integration publishes, so anything already
 //! written against that works here unchanged: `blitzortung/1.1/{geohash}` carrying the strike
-//! JSON as received.
+//! time and coordinates. Extra station metadata is discarded.
 
 #[path = "../../../crates/hookecho/src/mqtt_transport.rs"]
 mod mqtt_transport;
@@ -29,6 +29,8 @@ const HOSTS: [&str; 3] = [
 /// The handshake. Undocumented, unchanged for years, and the connection stays silent without it.
 const SUBSCRIBE: &str = r#"{"a":111}"#;
 
+const MAX_FRAME_BYTES: usize = 1024 * 1024;
+
 /// Undo the dictionary compression every frame arrives in.
 ///
 /// Straight LZW over UTF-16-ish code units: anything under 256 is a literal, anything above is an
@@ -36,29 +38,56 @@ const SUBSCRIBE: &str = r#"{"a":111}"#;
 /// exactly, including the "not in the table yet" case that a run of one repeated character
 /// produces.
 fn decompress(input: &str) -> Option<String> {
-    let chars: Vec<char> = input.chars().collect();
-    let first = *chars.first()?;
-    let mut dict: std::collections::HashMap<u32, String> = std::collections::HashMap::new();
-    let mut prev = first.to_string();
-    let mut out = prev.clone();
-    let mut next_code = 256u32;
-    let mut ch = first;
-    for &c in &chars[1..] {
-        let code = c as u32;
-        let entry = if code < 256 {
-            c.to_string()
-        } else if let Some(e) = dict.get(&code) {
-            e.clone()
+    if input.len() > MAX_FRAME_BYTES {
+        return None;
+    }
+    let mut chars = input.chars();
+    let mut out = chars.next()?.to_string();
+    // Each dictionary entry is the previous phrase plus the next character,
+    // already contiguous in the output. Store byte ranges instead of cloned strings.
+    let mut dict: Vec<std::ops::Range<usize>> = Vec::new();
+    let mut previous = 0;
+    for c in chars {
+        let start = out.len();
+        let code = c as usize;
+        if code < 256 {
+            out.push(c);
+        } else if let Some(range) = dict.get(code - 256) {
+            out.extend_from_within(range.clone());
+        } else if code - 256 == dict.len() {
+            let first = out[previous..].chars().next()?;
+            out.extend_from_within(previous..);
+            out.push(first);
         } else {
-            format!("{prev}{ch}")
-        };
-        out.push_str(&entry);
-        ch = entry.chars().next()?;
-        dict.insert(next_code, format!("{prev}{ch}"));
-        next_code += 1;
-        prev = entry;
+            return None;
+        }
+        if out.len() > MAX_FRAME_BYTES {
+            return None;
+        }
+        let first_len = out[start..].chars().next()?.len_utf8();
+        dict.push(previous..start + first_len);
+        previous = start;
     }
     Some(out)
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct Strike {
+    #[serde(default)]
+    time: serde_json::Value,
+    lat: f64,
+    lon: f64,
+}
+
+fn parse_strike(text: &str) -> Option<Strike> {
+    if text.len() > MAX_FRAME_BYTES {
+        return None;
+    }
+    let strike: Strike = serde_json::from_str(text)
+        .ok()
+        .or_else(|| serde_json::from_str(&decompress(text)?).ok())?;
+    ((-90.0..=90.0).contains(&strike.lat) && (-180.0..=180.0).contains(&strike.lon))
+        .then_some(strike)
 }
 
 /// Geohash of a position, `precision` characters. The integration keys its topics by geohash so a
@@ -111,7 +140,47 @@ struct Args {
     pass: Option<String>,
 }
 
-fn args() -> Args {
+fn broker(value: &str) -> Result<(String, Option<u16>), &'static str> {
+    if let Ok(addr) = value.parse::<std::net::Ipv6Addr>() {
+        return Ok((addr.to_string(), None));
+    }
+    let (host, port) = if let Some(rest) = value.strip_prefix('[') {
+        let (ip, tail) = rest
+            .split_once(']')
+            .ok_or("invalid bracketed IPv6 address")?;
+        let ip = ip
+            .parse::<std::net::Ipv6Addr>()
+            .map_err(|_| "invalid IPv6 address")?;
+        let port = if tail.is_empty() {
+            None
+        } else {
+            Some(tail.strip_prefix(':').ok_or("invalid broker")?)
+        };
+        (ip.to_string(), port)
+    } else {
+        let (host, port) = value
+            .split_once(':')
+            .map_or((value, None), |(h, p)| (h, Some(p)));
+        if host.is_empty()
+            || host.starts_with('-')
+            || host.contains(['/', '[', ']'])
+            || host.contains(char::is_whitespace)
+        {
+            return Err("invalid MQTT host");
+        }
+        (host.to_owned(), port)
+    };
+    let port = port
+        .map(|p| {
+            p.parse::<std::num::NonZeroU16>()
+                .map(|p| p.get())
+                .map_err(|_| "invalid MQTT port")
+        })
+        .transpose()?;
+    Ok((host, port))
+}
+
+fn parse_args(mut argv: impl Iterator<Item = String>) -> Result<Args, &'static str> {
     let mut a = Args {
         dry_run: false,
         tls: false,
@@ -125,49 +194,29 @@ fn args() -> Args {
         user: std::env::var("MQTT_USER").ok(),
         pass: std::env::var("MQTT_PASS").ok(),
     };
-    let argv: Vec<String> = std::env::args().collect();
-    let mut explicit_port = false;
-    let mut i = 1;
-    while i < argv.len() {
-        let next = argv.get(i + 1).cloned();
-        match argv[i].as_str() {
-            "--broker" => {
-                if let Some(v) = next {
-                    match v.split_once(':') {
-                        Some((h, p)) => {
-                            a.broker = h.to_string();
-                            a.port = p.parse().unwrap_or_else(|_| {
-                                eprintln!("Invalid MQTT port");
-                                std::process::exit(2);
-                            });
-                            explicit_port = true;
-                        }
-                        None => a.broker = v,
-                    }
-                    i += 1;
-                }
-            }
+    let mut port = None;
+    while let Some(flag) = argv.next() {
+        match flag.as_str() {
+            "--broker" => (a.broker, port) = broker(&argv.next().ok_or("missing broker")?)?,
             "--tls" => a.tls = true,
             "--dry-run" => a.dry_run = true,
             "--prefix" => {
-                if let Some(v) = next {
-                    a.prefix = v;
-                    i += 1;
+                let prefix = argv.next().ok_or("missing prefix")?;
+                if prefix.is_empty() || prefix.starts_with('-') || prefix.contains(['#', '+', '\0'])
+                {
+                    return Err("invalid topic prefix");
                 }
+                a.prefix = prefix;
             }
             "--help" | "-h" => {
-                println!(
-                    "strikes-relay [--broker HOST[:PORT]] [--prefix TOPIC] [--tls] [--dry-run]\n\
-                     credentials: MQTT_USER / MQTT_PASS in the environment"
-                );
+                println!("strikes-relay [--broker HOST[:PORT]] [--prefix TOPIC] [--tls] [--dry-run]\ncredentials: MQTT_USER / MQTT_PASS in the environment");
                 std::process::exit(0);
             }
-            other => eprintln!("ignoring unknown argument {other}"),
+            _ => return Err("unknown option (see --help)"),
         }
-        i += 1;
     }
-    if a.tls && !explicit_port { a.port = 8883; }
-    a
+    a.port = port.unwrap_or(if a.tls { 8883 } else { 1883 });
+    Ok(a)
 }
 
 #[tokio::main]
@@ -175,7 +224,10 @@ async fn main() {
     // rustls refuses to pick a provider when more than one could be in the graph, and both this
     // program's TLS users pull it in transitively. Choosing here is the whole fix.
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let args = args();
+    let args = parse_args(std::env::args().skip(1)).unwrap_or_else(|error| {
+        eprintln!("{error}");
+        std::process::exit(2);
+    });
     let mut opts = rumqttc::MqttOptions::new("strikes-relay", &args.broker, args.port);
     opts.set_keep_alive(Duration::from_secs(30));
     if !args.dry_run {
@@ -193,21 +245,16 @@ async fn main() {
         }
     }
     let (client, mut conn) = rumqttc::AsyncClient::new(opts, 256);
-    let dry_run = args.dry_run;
-    // rumqttc only makes progress while someone polls the event loop.
-    tokio::spawn(async move {
-        loop {
-            if dry_run {
-                // Nothing to drive: --dry-run never connects to a broker at all.
-                tokio::time::sleep(Duration::from_secs(3600)).await;
-                continue;
+    if !args.dry_run {
+        tokio::spawn(async move {
+            loop {
+                if let Err(e) = conn.poll().await {
+                    eprintln!("mqtt: {e}");
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                }
             }
-            if let Err(e) = conn.poll().await {
-                eprintln!("mqtt: {e}");
-                tokio::time::sleep(Duration::from_secs(5)).await;
-            }
-        }
-    });
+        });
+    }
 
     let mut host = 0usize;
     loop {
@@ -234,47 +281,35 @@ async fn relay(
         SUBSCRIBE.into(),
     ))
     .await?;
+    let mut dropped = 0u64;
     while let Some(msg) = ws.next().await {
         let text = match msg? {
-            tokio_tungstenite::tungstenite::Message::Text(t) => t.to_string(),
+            tokio_tungstenite::tungstenite::Message::Text(t) => t,
             tokio_tungstenite::tungstenite::Message::Close(_) => break,
             _ => continue,
         };
-        // A compressed frame still *starts* with readable JSON — the dictionary only kicks in a
-        // few dozen characters along — so the shape of the first byte proves nothing. Parse it
-        // as-is, and decompress only when that fails.
-        let v = match serde_json::from_str::<serde_json::Value>(&text) {
-            Ok(v) => v,
-            Err(_) => match decompress(&text).and_then(|j| serde_json::from_str(&j).ok()) {
-                Some(v) => v,
-                None => continue,
-            },
-        };
-        let (Some(lat), Some(lon)) = (v["lat"].as_f64(), v["lon"].as_f64()) else {
+        let Some(strike) = parse_strike(&text) else {
             continue;
         };
-        // Strip the per-station detections: they are most of the payload and nothing downstream
-        // reads them, and a broker should not carry a megabyte a minute for nobody.
-        let strike = serde_json::json!({
-            "time": v["time"],
-            "lat": lat,
-            "lon": lon,
-        });
-        let topic = format!("{prefix}/{}", geohash(lat, lon, 4));
+        let topic = format!("{prefix}/{}", geohash(strike.lat, strike.lon, 4));
         if dry_run {
-            println!("{topic} {strike}");
+            println!("{topic} {}", serde_json::to_string(&strike)?);
             continue;
         }
-        if let Err(e) = client
-            .publish(
+        // A delayed strike loses its value. Keep servicing WebSocket control frames.
+        if client
+            .try_publish(
                 &topic,
                 rumqttc::QoS::AtMostOnce,
                 false,
-                strike.to_string().into_bytes(),
+                serde_json::to_vec(&strike)?,
             )
-            .await
+            .is_err()
         {
-            eprintln!("publish to {topic} failed: {e}");
+            dropped = dropped.saturating_add(1);
+            if dropped.is_power_of_two() {
+                eprintln!("MQTT queue unavailable, skipped {dropped} strikes this session");
+            }
         }
     }
     Ok(())
@@ -292,6 +327,33 @@ mod tests {
         assert_eq!(decompress("abc\u{100}\u{102}").unwrap(), "abcabca");
         assert_eq!(decompress("plain").unwrap(), "plain");
         assert_eq!(decompress(""), None);
+    }
+
+    #[test]
+    fn validates_brokers_and_rejects_missing_values() {
+        let parse = |args: &[&str]| parse_args(args.iter().map(|v| v.to_string()));
+        assert_eq!(broker("[::1]:1883").unwrap(), ("::1".into(), Some(1883)));
+        assert_eq!(broker("::1").unwrap(), ("::1".into(), None));
+        assert_eq!(parse(&["--broker", "example", "--tls"]).unwrap().port, 8883);
+        for args in [
+            &["--broker"][..],
+            &["--prefix", "--dry-run"],
+            &["--broker", "host:0"],
+            &["--dryrun"],
+        ] {
+            assert!(parse(args).is_err());
+        }
+    }
+
+    #[test]
+    fn validates_coordinates_and_bounds_output() {
+        assert!(parse_strike(r#"{"lat":90,"lon":-180}"#).is_some());
+        assert!(parse_strike(r#"{"lat":91,"lon":0}"#).is_none());
+        assert!(parse_strike(r#"{"lat":0,"lon":181}"#).is_none());
+        assert!(decompress("a\u{101}").is_none());
+        let mut compressed = String::from("a");
+        compressed.extend((256..1800).filter_map(char::from_u32));
+        assert!(decompress(&compressed).is_none());
     }
 
     #[test]
