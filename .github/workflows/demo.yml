@@ -64,11 +64,11 @@ jobs:
       - name: Check the proxy allowlist has not drifted
         run: |
           hosts() { awk '/^(export )?const ALLOWED_HOSTS/,/^\];?$/' "$1" | grep -oE '"[a-z0-9.-]+\.[a-z]+"' | sort; }
-          hosts crates/hookecho/src/serve.rs > "$RUNNER_TEMP/native-hosts"
+          hosts crates/hookecho/src/serve/proxy.rs > "$RUNNER_TEMP/native-hosts"
           hosts web/_worker.js/proxy-core.js > "$RUNNER_TEMP/web-hosts"
           test -s "$RUNNER_TEMP/native-hosts"
           diff -u "$RUNNER_TEMP/native-hosts" "$RUNNER_TEMP/web-hosts" || {
-            echo "::error::ALLOWED_HOSTS differs between serve.rs and web/_worker.js/proxy-core.js"
+            echo "::error::ALLOWED_HOSTS differs between serve/proxy.rs and web/_worker.js/proxy-core.js"
             exit 1
           }
 
