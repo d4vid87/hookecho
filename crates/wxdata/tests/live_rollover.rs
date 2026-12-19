@@ -54,7 +54,14 @@ async fn rollover_starts_at_metadata_before_newer_published_chunks() {
                 )
                 .await
                 .unwrap();
-            socket.write_all(body).await.unwrap();
+            // The test client shares this single-threaded runtime. Let it drain each
+            // chunk before the next write and close first after reading Content-Length.
+            for chunk in body.chunks(16 * 1024) {
+                socket.write_all(chunk).await.unwrap();
+                tokio::task::yield_now().await;
+            }
+            let mut eof = [0u8; 1];
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(10), socket.read(&mut eof)).await;
         }
     });
     let id = ChunkIdentifier::from_name(

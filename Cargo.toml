@@ -71,6 +71,13 @@ edition = "2021"
 license = "GPL-3.0-only"
 repository = "https://github.com/d4vid87/hookecho"
 
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+await_holding_lock = "deny"
+
 [workspace.dependencies]
 anyhow = "1"
 thiserror = "2"

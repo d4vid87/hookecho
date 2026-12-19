@@ -13,3 +13,6 @@ crate-type = ["cdylib", "staticlib"]
 [dependencies]
 nexrad-level3 = { path = "../nexrad-level3", features = ["serde"] }
 serde_json.workspace = true
+
+[lints]
+workspace = true

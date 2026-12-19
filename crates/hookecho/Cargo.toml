@@ -60,12 +60,10 @@ eframe = { version = "0.35", default-features = false, features = ["wgpu_no_defa
 # is added back native-only below — every other egui in the tree already asks for it without
 # defaults, so this line was the one holding those four faces in the web bundle.
 egui = { version = "0.35", default-features = false, features = ["serde"] }
-egui_extras = "0.35"
 wgpu = { version = "29", default-features = false, features = ["wgsl", "std"] }
 bytemuck.workspace = true
 anyhow.workspace = true
 log.workspace = true
-env_logger = "0.11"
 # Browser and desktop loop exports share GIF encoding; ICO and WebP remain native-only.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif"] }
 chrono.workspace = true
@@ -75,7 +73,6 @@ percent-encoding = "2.3"
 reqwest = { workspace = true, features = ["stream"] }
 serde.workspace = true
 serde_json.workspace = true
-directories.workspace = true
 lru.workspace = true
 lyon = "1.0.19"
 mvt-reader = "2.4"
@@ -95,6 +92,8 @@ getrandom = "0.3"
 # and none on the web, where there is no winit; tokio is a native runtime and simply does not
 # build for wasm (the browser's event loop is the runtime there — see `rt.rs`).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+directories.workspace = true
+env_logger = "0.11"
 # The archive date picker is native-only. The widget plus its `jiff` date type cost ~120 KB
 # gzipped of wasm, which is real money on a first visit for a convenience the web build can
 # get from a typed date instead. `default-features = false` keeps jiff's bundled IANA
@@ -216,3 +215,6 @@ assets = [
     ["../../target/deb-assets/hookecho-128.png", "usr/share/icons/hicolor/128x128/apps/hookecho.png", "644"],
     ["../../target/deb-assets/piper/*", "usr/lib/hookecho/piper/", "755"],
 ]
+
+[lints]
+workspace = true

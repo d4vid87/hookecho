@@ -7376,7 +7376,6 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "criterion",
- "directories",
  "flate2",
  "futures-util",
  "geojson",
