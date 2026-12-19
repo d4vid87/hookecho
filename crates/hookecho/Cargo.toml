@@ -33,7 +33,7 @@ lightweight-viewer = []
 profiling = ["dep:puffin", "dep:puffin_http"]
 
 [dependencies]
-postcard = { version = "1", features = ["alloc"] }
+postcard = { version = "1", default-features = false, features = ["alloc"] }
 # Already in the lockfile; imports need a self-describing worker format for settings/GeoJSON.
 ciborium = "0.2.2"
 wxdata = { path = "../wxdata" }
@@ -143,6 +143,7 @@ rfd = "0.15"
 # MQTT publishing (`mqtt.rs`). No Android (its alerts go through the foreground service) and no
 # wasm (no TCP socket). Its default `use-rustls` is kept: a broker password must not cross a
 # network in the clear, and rustls is already in the graph via reqwest.
+rustls-native-certs = "0.8"
 rumqttc = "0.25"
 
 # One wgpu backend set per platform, feature-unioned onto the base wgpu above.
