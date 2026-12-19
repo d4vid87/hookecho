@@ -1774,7 +1774,13 @@ fn alert_delivery_settings(ui: &mut egui::Ui, settings: &mut Settings) {
                         .hint_text("mqtt.lan"),
                 );
                 ui.add(egui::DragValue::new(&mut settings.mqtt_port).range(1..=65535));
-                ui.checkbox(&mut settings.mqtt_tls, "TLS");
+                if ui.checkbox(&mut settings.mqtt_tls, "TLS").changed() {
+                    match (settings.mqtt_tls, settings.mqtt_port) {
+                        (true, 1883) => settings.mqtt_port = 8883,
+                        (false, 8883) => settings.mqtt_port = 1883,
+                        _ => {}
+                    }
+                }
             });
             ui.horizontal_wrapped(|ui| {
                 ui.label("User:");
@@ -1791,6 +1797,13 @@ fn alert_delivery_settings(ui: &mut egui::Ui, settings: &mut Settings) {
                 );
             });
             ui.horizontal_wrapped(|ui| {
+                #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+                if !settings.mqtt_tls && !settings.mqtt_user.trim().is_empty()
+                    && !crate::mqtt::transport::plaintext_credentials_allowed(settings.mqtt_host.trim())
+                {
+                    ui.colored_label(ui.visuals().warn_fg_color,
+                        "MQTT disabled. Enable TLS or use a numeric loopback address for credentials.");
+                }
                 ui.label("Topic prefix:");
                 ui.add(
                     egui::TextEdit::singleline(&mut settings.mqtt_prefix).hint_text("home/weather"),

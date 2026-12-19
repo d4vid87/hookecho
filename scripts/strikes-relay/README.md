@@ -28,6 +28,10 @@ cargo run --release -- --broker 127.0.0.1:1883
 cargo run --release -- --dry-run     # print strikes instead, no broker needed
 ```
 
+For a remote broker use `--tls --broker mqtt.example.org`. TLS defaults to port 8883
+and verifies the broker against the system certificate store. Credentials over
+plaintext require a numeric loopback address such as `127.0.0.1`.
+
 Flags: `--broker HOST[:PORT]` (default `127.0.0.1:1883`), `--prefix TOPIC` (default
 `blitzortung/1.1`), `--dry-run`. Broker credentials come from `MQTT_USER` and `MQTT_PASS` in the
 environment — never from a flag, because argv is visible in every process listing. The systemd

@@ -22,7 +22,9 @@
 use crate::settings::{Marker, Settings};
 use crate::status::Spot;
 use chrono::{DateTime, Utc};
-use rumqttc::{Client, MqttOptions, QoS, Transport};
+use rumqttc::{Client, MqttOptions, QoS};
+#[path = "mqtt_transport.rs"]
+pub(crate) mod transport;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use wxdata::overlay::GeoFeature;
@@ -250,7 +252,7 @@ fn alert_payload(title: &str, body: &str, urgent: bool) -> String {
 
 /// Start publishing, if a broker is configured and one is not running already.
 ///
-/// Two threads: rumqttc's event loop must be driven by someone, and the status poll blocks on
+/// Separate workers: rumqttc's event loop must be driven by someone, and the status poll blocks on
 /// feeds for seconds at a time, so it cannot be the same one.
 pub fn spawn(settings: &Settings, subscribe: bool) {
     let host = settings.mqtt_host.trim().to_string();
@@ -266,12 +268,11 @@ pub fn spawn(settings: &Settings, subscribe: bool) {
         settings.mqtt_port,
     );
     opts.set_keep_alive(Duration::from_secs(30));
-    if settings.mqtt_tls {
-        opts.set_transport(Transport::tls_with_default_config());
-    }
-    let (user, pass) = (settings.mqtt_user.trim(), settings.mqtt_pass.trim());
-    if !user.is_empty() {
-        opts.set_credentials(user, pass);
+    let user = settings.mqtt_user.trim();
+    let credentials = (!user.is_empty()).then_some((user, settings.mqtt_pass.as_str()));
+    if let Err(error) = transport::configure(&mut opts, settings.mqtt_tls, credentials) {
+        log::error!("MQTT disabled: {error}");
+        return;
     }
     // Capacity is the publish queue, not a message history: an outbreak is a few dozen alerts.
     let (client, mut conn) = Client::new(opts, 64);
@@ -302,8 +303,35 @@ pub fn spawn(settings: &Settings, subscribe: bool) {
     } else {
         String::new()
     };
+    // Blocking control sends must never run on the sole connection consumer.
+    // Coalesce repeated reconnects while the control worker is still busy.
+    let (reconnect, connections) = std::sync::mpsc::sync_channel(1);
+    let receive_strikes = !strikes_topic.is_empty();
+    let control = client.clone();
     let sub_client = client.clone();
     let sub_prefix = prefix.clone();
+    std::thread::spawn(move || {
+        while connections.recv().is_ok() {
+            if subscribe {
+                let topic = format!("{sub_prefix}/cmd/#");
+                if let Err(e) = control.subscribe(&topic, QoS::AtLeastOnce) {
+                    log::warn!("mqtt: subscribing to {topic} failed: {e}");
+                }
+            }
+            if !strikes_topic.is_empty() {
+                // At most once: a strike that arrives late is worth less than the
+                // bandwidth of redelivering it, and there are thousands an hour.
+                if let Err(e) = control.subscribe(&strikes_topic, QoS::AtMostOnce) {
+                    log::warn!("mqtt: subscribing to {strikes_topic} failed: {e}");
+                }
+            }
+            if discovery_on {
+                for (topic, payload) in discovery(&sub_prefix) {
+                    publish(&control, &topic, payload, true);
+                }
+            }
+        }
+    });
     std::thread::spawn(move || {
         // Iterating the connection *is* the reconnect loop — rumqttc yields the error and then
         // tries again, so this only ends when the process does.
@@ -318,24 +346,7 @@ pub fn spawn(settings: &Settings, subscribe: bool) {
                         warnings.connected = true;
                         warnings.publish_latest(&sub_client);
                     }
-                    if subscribe {
-                        let topic = format!("{sub_prefix}/cmd/#");
-                        if let Err(e) = sub_client.subscribe(&topic, QoS::AtLeastOnce) {
-                            log::warn!("mqtt: subscribing to {topic} failed: {e}");
-                        }
-                    }
-                    if !strikes_topic.is_empty() {
-                        // At most once: a strike that arrives late is worth less than the
-                        // bandwidth of redelivering it, and there are thousands an hour.
-                        if let Err(e) = sub_client.subscribe(&strikes_topic, QoS::AtMostOnce) {
-                            log::warn!("mqtt: subscribing to {strikes_topic} failed: {e}");
-                        }
-                    }
-                    if discovery_on {
-                        for (topic, payload) in discovery(&sub_prefix) {
-                            publish(&sub_client, &topic, payload, true);
-                        }
-                    }
+                    let _ = reconnect.try_send(());
                 }
                 Ok(rumqttc::Event::Incoming(rumqttc::Packet::Publish(p))) => {
                     let payload = String::from_utf8_lossy(&p.payload);
@@ -344,7 +355,7 @@ pub fn spawn(settings: &Settings, subscribe: bool) {
                         // is the only other thing subscribed. Unparseable ones are silent: a
                         // wildcard topic carries the network's own housekeeping messages too,
                         // and warning per message would be thousands of lines an hour.
-                        if !strikes_topic.is_empty() {
+                        if receive_strikes {
                             if let Some(cmd) = parse_strike(&payload) {
                                 let _ = tx.send(cmd);
                             }
@@ -426,7 +437,9 @@ pub fn publish_alert(settings: &Settings, title: &str, body: &str, urgent: bool)
         return;
     };
     let topic = format!("{}/alerts", clean_prefix(&settings.mqtt_prefix));
-    publish(client, &topic, alert_payload(title, body, urgent), false);
+    if let Err(error) = client.try_publish(&topic, QoS::AtLeastOnce, false, alert_payload(title, body, urgent)) {
+        log::warn!("mqtt: could not queue alert for {topic}: {error}");
+    }
 }
 
 fn local_warnings_payload(

@@ -18,14 +18,14 @@ COPY . .
 # .git stays out of the build context; CI supplies immutable build provenance instead.
 ARG HOOKECHO_BUILD_REVISION
 ARG SOURCE_DATE_EPOCH
-RUN cargo build --release -p hookecho --bin hookecho
+RUN cargo build --locked --release -p hookecho --bin hookecho
 
 FROM debian:bookworm-slim
 
 # Runtime halves of the build dependencies, plus lavapipe (mesa-vulkan-drivers) for the renderer.
-# No ca-certificates: the app uses rustls with webpki-roots compiled in.
+# MQTT uses the platform trust store for broker certificates.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        libasound2 libxkbcommon0 libwayland-client0 libxcb1 libgtk-3-0 \
+        ca-certificates libasound2 libxkbcommon0 libwayland-client0 libxcb1 libgtk-3-0 \
         mesa-vulkan-drivers libvulkan1 \
     && rm -rf /var/lib/apt/lists/*
 
