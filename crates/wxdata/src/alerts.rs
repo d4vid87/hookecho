@@ -678,8 +678,8 @@ fn missing_zone_ids(active: &serde_json::Value, zones: &[GeoFeature]) -> std::co
     missing
 }
 
-async fn fetch_zone_map(
-    client: &reqwest::Client,
+async fn fetch_zone_map<Fut: std::future::Future<Output = anyhow::Result<String>>>(
+    fetch: &impl Fn(String) -> Fut,
     active: &str,
     excluded: &[&str],
     out: &mut Vec<GeoFeature>,
@@ -694,7 +694,7 @@ async fn fetch_zone_map(
     let first_zone = out.len();
     let mut offset = 0;
     loop {
-        let body = get_alerts(client, &format!("{url}&resultOffset={offset}")).await?;
+        let body = fetch(format!("{url}&resultOffset={offset}")).await?;
         let page: serde_json::Value = serde_json::from_str(&body)?;
         out.extend(parse_zone_map(&body, &active)?);
         if page["exceededTransferLimit"].as_bool() != Some(true)
@@ -748,7 +748,8 @@ pub async fn fetch_active_with_progress(
     inline: impl FnOnce(&[GeoFeature]),
 ) -> anyhow::Result<(Vec<GeoFeature>, bool)> {
     let mut progress = None;
-    let complete = collect_alerts(client, points, excluded, inline, &mut progress, None).await?;
+    let complete = collect_alerts(client, points, excluded, inline, &mut progress, None,
+        |url: String| async move { get_alerts(client, &url).await }).await?;
     Ok((progress.unwrap_or_default(), complete))
 }
 
@@ -760,22 +761,26 @@ pub async fn collect_status_alerts(
     progress: &mut Option<Vec<GeoFeature>>,
 ) -> anyhow::Result<bool> {
     *progress = None;
-    collect_alerts(client, points, &[], |_| {}, progress, Some(std::time::Duration::from_secs(12))).await
+    collect_alerts(client, points, &[], |_| {}, progress, Some(STATUS_ZONE_BUDGET),
+        |url: String| async move { get_alerts(client, &url).await }).await
 }
 
-async fn collect_alerts(
+const STATUS_ZONE_BUDGET: std::time::Duration = std::time::Duration::from_secs(12);
+
+async fn collect_alerts<Fut: std::future::Future<Output = anyhow::Result<String>>>(
     client: &reqwest::Client,
     points: &[(f64, f64)],
     excluded: &[&str],
     inline: impl FnOnce(&[GeoFeature]),
     progress: &mut Option<Vec<GeoFeature>>,
     status_budget: Option<std::time::Duration>,
+    fetch: impl Fn(String) -> Fut,
 ) -> anyhow::Result<bool> {
     use crate::task::timeout;
     use std::time::Duration;
 
     let started = crate::clock::Instant::now();
-    let body = filter_events(&get_alerts(client, ALERTS_URL).await?, excluded)?;
+    let body = filter_events(&fetch(ALERTS_URL.into()).await?, excluded)?;
     let feats = progress.insert(parse_alerts(&body)?);
     inline(feats);
 
@@ -783,7 +788,7 @@ async fn collect_alerts(
     // resolved if the fallback is interrupted while fetching a later county.
     let zone_budget = status_budget.map_or(Duration::from_secs(25), |d| d.saturating_sub(started.elapsed()));
     let inline_count = feats.len();
-    let resolved = match timeout(zone_budget, fetch_zone_map(client, &body, excluded, feats)).await.and_then(|r| r) {
+    let resolved = match timeout(zone_budget, fetch_zone_map(&fetch, &body, excluded, feats)).await.and_then(|r| r) {
         Ok(0) => return Ok(true),
         Ok(missing) => {
             log::warn!("Missing geometry for {missing} active bulletins");
@@ -805,7 +810,7 @@ async fn collect_alerts(
         }
         for (lat, lon) in points.iter().take(MAX_POINTS) {
             let url = format!("{ALERTS_URL}?point={lat:.4},{lon:.4}");
-            match get_alerts(client, &url).await.and_then(|b| filter_events(&b, excluded)) {
+            match fetch(url).await.and_then(|b| filter_events(&b, excluded)) {
                 Ok(point) => resolve_zone_alerts(client, &point, 400, &mut seen, feats).await,
                 Err(e) => {
                     log::warn!("scoped alert fetch failed ({e}); using nationwide zone pass");
@@ -946,6 +951,49 @@ mod tests {
                 assert_eq!(clause.contains(&format!("'{event}'")), !event_enabled(event, &enabled));
             }
         }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[tokio::test(start_paused = true)]
+    async fn stalled_second_page_keeps_inline_and_resolved_alerts_and_attempts_local_recovery() {
+        use std::time::Duration;
+        let client = reqwest::Client::new();
+        let polygon = serde_json::json!({"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0]]]});
+        let feed = serde_json::json!({"type":"FeatureCollection","features":[
+            {"type":"Feature","geometry":polygon,"properties":{"id":"A","event":"Tornado Warning"}},
+            {"type":"Feature","geometry":null,"properties":{"id":"B","event":"Flood Watch"}},
+            {"type":"Feature","geometry":null,"properties":{"id":"C","event":"Flood Watch"}}
+        ]}).to_string();
+        let page = serde_json::json!({"type":"FeatureCollection","exceededTransferLimit":true,"features":[
+            {"type":"Feature","geometry":polygon,"properties":{"cap_id":"B"}}
+        ]}).to_string();
+        let requests = std::cell::RefCell::new(Vec::new());
+        let mut progress = None;
+        let future = collect_alerts(&client, &[(35.0, -97.0)], &[], |inline| {
+            assert_eq!(inline.len(), 1);
+            assert_eq!(inline[0].alert.as_ref().unwrap().id, "A");
+        }, &mut progress, Some(STATUS_ZONE_BUDGET), |url| {
+            requests.borrow_mut().push(url.clone());
+            let response = if url == ALERTS_URL { Some(feed.clone()) }
+                else if url.ends_with("resultOffset=0") { Some(page.clone()) }
+                else { None };
+            async move {
+                match response {
+                    Some(body) => Ok(body),
+                    None => std::future::pending().await,
+                }
+            }
+        });
+        let complete = tokio::time::timeout(Duration::from_secs(24), future).await
+            .expect("fallback must fit within the status deadline").unwrap();
+        assert!(!complete);
+        let requests = requests.into_inner();
+        assert_eq!(requests.len(), 4);
+        assert!(requests[2].ends_with("resultOffset=1"));
+        assert_eq!(requests[3], format!("{ALERTS_URL}?point=35.0000,-97.0000"));
+        let features = progress.unwrap();
+        let ids: Vec<_> = features.iter().map(|f| f.alert.as_ref().unwrap().id.as_str()).collect();
+        assert_eq!(ids, ["A", "B"]);
     }
 
     #[test]

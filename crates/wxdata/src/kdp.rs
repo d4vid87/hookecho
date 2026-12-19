@@ -128,24 +128,39 @@ mod tests {
     /// The same ramp, but wrapping past 360 — the wrap must not read as a cliff.
     #[test]
     fn a_wrapped_phase_ramp_does_not_read_as_a_cliff() {
-        let phi: Vec<Option<f32>> = (0..80)
-            .map(|g| Some((g as f32 * 6.0).rem_euclid(360.0)))
-            .collect();
-        let kdp = from_differential_phase(&phi, 1, 80, 0.25);
-        // 6 deg/gate at 0.25 km = 24 deg/km of ΦDP = 12 deg/km of KDP, everywhere it is defined.
-        for (g, v) in kdp.iter().enumerate() {
-            if let Some(v) = v {
-                assert!((v - 12.0).abs() < 1e-2, "gate {g} read {v}");
+        for step in [6.0_f32, -6.0] {
+            let phi: Vec<_> = (0..80)
+                .map(|g| Some(((g as f32 - 60.0) * step).rem_euclid(360.0)))
+                .collect();
+            let kdp = from_differential_phase(&phi, 1, 80, 0.25);
+            assert_eq!(kdp.len(), 80);
+            for (gate, value) in kdp.iter().enumerate() {
+                if (4..76).contains(&gate) {
+                    let measured = value.unwrap_or_else(|| panic!("missing gate {gate} for step {step}"));
+                    assert!((measured - step * 2.0).abs() < 1e-2, "gate {gate} read {measured}");
+                } else {
+                    assert_eq!(*value, None, "partial window at gate {gate}");
+                }
             }
         }
-        assert!(kdp.iter().filter(|v| v.is_some()).count() > 60);
+    }
+
+    #[test]
+    fn five_measurements_are_required_for_a_fit() {
+        let mut row = [None; 9];
+        for gate in [0, 2, 4, 6] {
+            row[gate] = Some(gate as f32);
+        }
+        assert_eq!(from_differential_phase(&row, 1, 9, 0.25)[4], None);
+        row[8] = Some(8.0);
+        assert_eq!(from_differential_phase(&row, 1, 9, 0.25)[4], Some(2.0));
     }
 
     /// Gates with no measurement nearby produce no KDP rather than a fabricated one.
     #[test]
     fn an_empty_radial_produces_nothing() {
         let kdp = from_differential_phase(&vec![None; 40], 1, 40, 0.25);
-        assert!(kdp.iter().all(|v| v.is_none()));
+        assert_eq!(kdp, vec![None; 40]);
     }
 
     /// Rows are independent: one radial's phase must not leak into the next one's fit.

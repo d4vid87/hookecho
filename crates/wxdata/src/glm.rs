@@ -782,9 +782,7 @@ mod tests {
     fn decodes_a_real_granule() {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../hdf5lite/tests/data/g19_day.nc");
-        let Ok(bytes) = std::fs::read(&p) else {
-            return; // the fixture lives in a sibling crate; skip if it moved
-        };
+        let bytes = std::fs::read(&p).expect("required GLM fixture g19_day.nc");
         let flashes = decode(bytes).expect("decode");
         assert!(!flashes.is_empty(), "granule had flashes");
         for f in &flashes {

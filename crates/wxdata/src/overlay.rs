@@ -643,11 +643,16 @@ mod dedupe_tests {
     }
 
     #[test]
-    fn an_upgrade_announces_once_and_only_once() {
+    fn upgrade_keys_distinguish_new_bulletins_from_repeated_deliveries() {
         let new = alert("urn:a", "/O.NEW.KOUN.TO.W.0071.130520T2012Z-130520T2045Z/");
         let upg = alert("urn:c", "/O.UPG.KOUN.TO.W.0071.000000T0000Z-130520T2045Z/");
         assert_ne!(new.dedupe_key(), upg.dedupe_key());
-        assert_eq!(upg.dedupe_key(), upg.dedupe_key());
+        let repeated = alert("urn:c", "/O.UPG.KOUN.TO.W.0071.000000T0000Z-130520T2045Z/");
+        let later = alert("urn:d", "/O.UPG.KOUN.TO.W.0071.000000T0000Z-130520T2100Z/");
+        let mut seen = std::collections::HashSet::new();
+        for (message, announce) in [(&new, true), (&upg, true), (&repeated, false), (&later, true)] {
+            assert_eq!(seen.insert(message.dedupe_key()), announce, "{}", message.id);
+        }
     }
 
     #[test]
