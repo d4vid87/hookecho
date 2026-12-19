@@ -12,18 +12,17 @@
     windows_subsystem = "windows"
 )]
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
 use hookecho::{audio, headless, icon, settings, tiles, tray};
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
 use wxdata::level2::Moment;
 
-/// The bin target is desktop-only (Android enters through `android_main` in the lib, and never
-/// runs this executable), but `cargo build` for the Android target still compiles it — so it
-/// needs to at least link there.
-#[cfg(target_os = "android")]
+/// Android and browser builds start in the library. Keep the binary target
+/// buildable for Cargo commands that check all package targets.
+#[cfg(any(target_os = "android", target_arch = "wasm32"))]
 fn main() {}
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
 fn main() -> eframe::Result<()> {
     // GUI-subsystem exes start with no stdout; borrow the parent terminal's if we were launched
     // from one. Fails harmlessly from Explorer.
@@ -82,6 +81,10 @@ fn main() -> eframe::Result<()> {
             .find(|a| !a.starts_with("--"))
             .map(String::as_str);
         let spots = status::spots(&settings::Settings::load(), point);
+        if point.is_some() && spots.is_empty() {
+            eprintln!("Invalid --status point. Expected LAT,LON within [-90,90] and [-180,180].");
+            std::process::exit(2);
+        }
         if let Err(e) = status::run(&spots, mode) {
             eprintln!("status failed: {e}");
             std::process::exit(1);
@@ -1059,12 +1062,12 @@ fn main() -> eframe::Result<()> {
     hookecho::run_desktop()
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
 fn snapshot_needs_refresh(last: Option<&str>, current: &str, output_exists: bool) -> bool {
     !output_exists || last != Some(current)
 }
 
-#[cfg(all(test, not(target_os = "android")))]
+#[cfg(all(test, not(any(target_os = "android", target_arch = "wasm32"))))]
 mod snapshot_tests {
     use super::snapshot_needs_refresh;
 
@@ -1080,7 +1083,7 @@ mod snapshot_tests {
 /// Write `link` into the drop box the running instance polls, if there is one.
 ///
 /// Returns whether it was handed over; false means this process is the instance.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
 fn hand_link_to_running_instance(link: &str) -> bool {
     if !single_instance::another_is_running() {
         return false;
@@ -1102,7 +1105,7 @@ fn hand_link_to_running_instance(link: &str) -> bool {
 /// ponytail: a fixed port and a plain greeting, no payload over the wire (the link goes through
 /// the same `goto.txt` drop box Android already uses). If the port is taken by something else,
 /// the link opens a second instance, which is exactly today's behavior.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
 mod single_instance {
     use std::io::{Read, Write};
     use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
@@ -1167,7 +1170,7 @@ mod single_instance {
 
 /// Write a multi-resolution Windows `.ico` of the app logo (16/32/48/256 px, the sizes Explorer,
 /// the taskbar and the installer ask for).
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
 fn write_ico(out: &str) -> anyhow::Result<()> {
     use image::codecs::ico::{IcoEncoder, IcoFrame};
 
@@ -1187,7 +1190,7 @@ fn write_ico(out: &str) -> anyhow::Result<()> {
 }
 
 /// The token following `flag` on the command line, if present.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
 fn flag_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
     args.iter()
         .position(|a| a == flag)
@@ -1195,7 +1198,7 @@ fn flag_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
         .map(String::as_str)
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
 const CLI_OPTIONS: &[&str] = &[
     "--help", "-h", "--version", "-V", "--radar-workspace", "--decorated",
     "--status", "--json", "--line", "--serve", "--bind", "--web-root", "--serve-token", "--public",
@@ -1214,13 +1217,13 @@ const CLI_OPTIONS: &[&str] = &[
     "--headless-tds", "--headless-tropical", "--headless-verify", "--headless-vwp", "--headless-xsection",
 ];
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
 fn unknown_option(args: &[String]) -> Option<&str> {
     args.iter().find(|arg| arg.starts_with('-') && arg.as_str() != "-"
         && !arg.split(',').all(|part| part.parse::<f64>().is_ok()) && !CLI_OPTIONS.contains(&arg.as_str())).map(String::as_str)
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
 fn print_help() {
     println!("HookEcho — NEXRAD weather radar
 Usage: hookecho [--radar-workspace] [hookecho://goto/…]
@@ -1239,7 +1242,7 @@ Diagnostic commands: {}", CLI_OPTIONS.iter().copied().filter(|arg| arg.starts_wi
         .collect::<Vec<_>>().join(" "));
 }
 
-#[cfg(all(test, not(target_os = "android")))]
+#[cfg(all(test, not(any(target_os = "android", target_arch = "wasm32"))))]
 mod cli_tests {
     use super::*;
 

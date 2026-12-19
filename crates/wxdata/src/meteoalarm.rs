@@ -603,6 +603,7 @@ pub fn alerts_in_view(body: &str, bounds: (f64, f64, f64, f64)) -> Vec<(String, 
 }
 
 /// How many pages a locations response says it has. One when it does not say.
+#[cfg(not(target_arch = "wasm32"))]
 fn total_pages(body: &str) -> usize {
     serde_json::from_str::<serde_json::Value>(body)
         .ok()
