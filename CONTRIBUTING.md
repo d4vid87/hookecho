@@ -23,6 +23,11 @@ Include the platform, app version or commit, radar site and scan time with time 
 ```sh
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
+cargo test --locked --manifest-path scripts/strikes-relay/Cargo.toml
+python3 scripts/security/dependencies.py
+for dir in site services/web-push scripts/deploy; do
+  (cd "$dir" && npm audit --package-lock-only --audit-level=moderate)
+done
 node --test scripts/announce/*.test.mjs scripts/release/*.test.mjs web/_worker.js/*.test.mjs
 ```
 

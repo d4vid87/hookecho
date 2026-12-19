@@ -22,6 +22,27 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
+  dependency-security:
+    name: Dependency advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: {node-version: "24"}
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with: {toolchain: stable}
+      - name: Check Rust, Android and voice packages against OSV
+        run: python3 scripts/security/dependencies.py
+      - name: Audit all npm locks
+        run: |
+          for dir in site services/web-push scripts/deploy; do
+            (cd "$dir" && npm audit --package-lock-only --audit-level=moderate)
+          done
+      - name: Test the standalone relay
+        run: cargo test --locked --manifest-path scripts/strikes-relay/Cargo.toml
+
   promotion-test:
     name: Promotion logic
     runs-on: ubuntu-latest
