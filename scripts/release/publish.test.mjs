@@ -41,7 +41,7 @@ test('failed uploads remain drafts, retry finishes, and published packages are n
     await fs.writeFile(path.join(root, 'CHANGELOG.md'), '## 0.13.0 - 2026-12-16\n\n- New tools\n\n## Older\nold content');
     const state = path.join(root, 'state.json');
     const log = path.join(root, 'commands.jsonl');
-    await fs.writeFile(path.join(bin, 'gh'), `#!/usr/bin/env node
+    await fs.writeFile(path.join(bin, 'gh.cjs'), `
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(args) + '\\n');
@@ -60,11 +60,28 @@ if (args[0] === 'api') {
   const release = JSON.parse(fs.readFileSync(state)); release.draft = false;
   fs.writeFileSync(state, JSON.stringify(release));
 } else throw new Error('unexpected command');
-`, {mode: 0o755});
-    const env = {...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, GITHUB_REF: 'refs/heads/main', GITHUB_SHA: 'a'.repeat(40), GITHUB_REPOSITORY: 'owner/repo', FAKE_STATE: state, FAKE_LOG: log};
+`);
+    const env = {...process.env, GITHUB_REF: 'refs/heads/main', GITHUB_SHA: 'a'.repeat(40), GITHUB_REPOSITORY: 'owner/repo', FAKE_STATE: state, FAKE_LOG: log};
     const script = fileURLToPath(new URL('./publish.mjs', import.meta.url));
-    const run = extra => spawnSync(process.execPath, [script, artifacts], {cwd: root, env: {...env, ...extra}, encoding: 'utf8'});
-    assert.notEqual(run({FAKE_FAIL: '1'}).status, 0);
+    // Intercept child_process before importing the release script, including on Windows.
+    const runner = path.join(bin, 'run.mjs');
+    await fs.writeFile(runner, `
+      import cp from 'node:child_process';
+      import {syncBuiltinESMExports} from 'node:module';
+      import {pathToFileURL, fileURLToPath} from 'node:url';
+      const exec = cp.execFileSync;
+      cp.execFileSync = (cmd, args, opts) => {
+        if (cmd !== 'gh') throw new Error('unexpected executable');
+        return exec(process.execPath, [fileURLToPath(new URL('./gh.cjs', import.meta.url)), ...args], opts);
+      };
+      syncBuiltinESMExports();
+      process.argv.splice(1, 1);
+      await import(pathToFileURL(process.argv[1]));
+    `);
+    const run = extra => spawnSync(process.execPath, [runner, script, artifacts], {cwd: root, env: {...env, ...extra}, encoding: 'utf8'});
+    const failed = run({FAKE_FAIL: '1'});
+    assert.notEqual(failed.status, 0);
+    assert.match(await fs.readFile(log, 'utf8'), /"release","upload"/, failed.stderr);
     assert.equal(JSON.parse(await fs.readFile(state)).draft, true);
     const retry = run({}); assert.equal(retry.status, 0, retry.stderr);
     assert.equal(JSON.parse(await fs.readFile(state)).draft, false);
