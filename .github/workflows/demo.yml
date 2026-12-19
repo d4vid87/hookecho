@@ -100,6 +100,9 @@ jobs:
       # `web/` is the deploy directory: index.html, dist/ and _worker.js, which Pages picks up as
       # advanced mode and puts in front of every request.
       # Preview first: no public alias changes until this exact bundle passes its smoke checks.
+      - name: Install locked deployment tools
+        run: npm ci --prefix scripts/deploy --ignore-scripts --no-audit --no-fund
+
       - name: Deploy preview
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -110,7 +113,7 @@ jobs:
         # two merges earlier, and nothing here noticed.
         run: |
           set -o pipefail
-          npx --yes wrangler@3 pages deploy web --project-name=hookecho --branch=verify-${{ github.sha }} \
+          scripts/deploy/node_modules/.bin/wrangler pages deploy web --project-name=hookecho --branch=verify-${{ github.sha }} \
             | tee /tmp/deploy.log
           url=$(grep -oE 'https://[0-9a-f]+\.hookecho\.pages\.dev' /tmp/deploy.log | tail -1)
           test -n "$url" || { echo "::error::wrangler printed no deployment URL"; exit 1; }
@@ -206,7 +209,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-          npx --yes wrangler@3 pages deploy web --project-name=hookecho --branch=main
+          scripts/deploy/node_modules/.bin/wrangler pages deploy web --project-name=hookecho --branch=main
 
       # The Pages domain and the custom domain can propagate at different times. Require both
       # to advertise this build and serve all of its startup assets.
