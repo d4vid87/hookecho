@@ -20,7 +20,7 @@ Tests use synthetic NWS data and an intercepted push provider. For the page and 
 
 ## Cloudflare setup
 
-The production app’s Pages project, `hookecho`, calls a separate, private Worker. Deploy the sender only when ready to start a pilot. Keep the Worker’s public routes and preview URLs disabled. Each poll makes up to one NWS request and 40 delivery attempts, within the Workers Free subrequest limit. A single Durable Object supports up to 1,200 browser subscriptions and 20 places per browser. [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
+The production app’s Pages project, `hookecho`, calls a separate, private Worker. Deploy the sender only when ready to start a pilot. Keep the Worker’s public routes and preview URLs disabled. Each invocation makes up to one NWS request and 40 delivery attempts. A Durable Object alarm continues pending deliveries after one second and refreshes snapshots older than a minute. This keeps each invocation within the Workers Free subrequest limit. A single Durable Object supports up to 1,200 browser subscriptions and 20 places per browser. [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
 
 1. Generate a persistent VAPID key pair on a trusted machine. This prints the public key first and the private key second. Keep the private key out of logs and source control.
 

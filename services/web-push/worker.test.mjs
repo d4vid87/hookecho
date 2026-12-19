@@ -100,3 +100,44 @@ test('registry keeps opt-ins private, sends once, serves current bulletin state,
     database.close();
   }
 });
+
+test('sibling bulletins acknowledge only their places and alarms drain bursts', async t => {
+  const database = new DatabaseSync(':memory:');
+  const config = await env();
+  const ctx = context(database);
+  let alarms = 0;
+  ctx.storage.setAlarm = async () => { alarms++; };
+  const store = new PushStore(ctx, config);
+  const places = [{id: 'a', lat: 35, lon: -97, revision: '11'.repeat(16)},
+    {id: 'b', lat: 35, lon: -93, revision: '22'.repeat(16)}];
+  const insert = database.prepare('INSERT INTO devices VALUES (?, ?, ?, ?, ?, ?)');
+  for (let i = 0; i < 41; i++) {
+    insert.run(String(i), 'endpoint' + i, '{}', JSON.stringify(places), 'v1', Date.now() + 600000);
+  }
+  const clock = offset => new Date(Date.now() + offset).toISOString();
+  const feature = (id, lon) => ({type: 'Feature', properties: {
+    id, event: 'Tornado Warning', status: 'Actual', messageType: 'Update',
+    references: [{identifier: 'parent', sent: clock(-60000)}],
+    sent: clock(-30000), effective: clock(-30000), expires: clock(600000)},
+    geometry: {type: 'Polygon', coordinates: [[[lon-1,34],[lon+1,34],[lon+1,36],[lon-1,36],[lon-1,34]]]}});
+  const realFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = realFetch; database.close(); });
+  globalThis.fetch = async () => Response.json({features: [feature('west', -97), feature('east', -93)]});
+  const delivered = new Set();
+  store.deliver = async (device, record, state, old, {payload}) => {
+    assert.deepEqual(payload.places.map(p => p.id), [payload.bulletin === 'west' ? 'a' : 'b']);
+    const key = device.owner + payload.tag;
+    assert(!delivered.has(key));
+    delivered.add(key);
+    store.saveDelivery(device, record, JSON.stringify(state), 0, 0);
+  };
+  await store.poll(config);
+  assert.equal(delivered.size, 40);
+  await store.alarm();
+  assert.equal(delivered.size, 80);
+  await store.alarm();
+  assert.equal(delivered.size, 82);
+  assert.equal(alarms, 2);
+  await store.poll(config);
+  assert.equal(delivered.size, 82);
+});
