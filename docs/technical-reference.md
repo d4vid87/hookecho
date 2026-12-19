@@ -624,7 +624,8 @@ Add a private broker CA to your system trust store before connecting.
 
 | Topic | Retained | What it carries |
 |---|---|---|
-| `<prefix>/status` | yes | the whole `--status` report as JSON, every five minutes |
+| `<prefix>/status` | yes | the whole `--status` report as JSON, every five minutes, with Unix seconds in `collected_at` |
+| `<prefix>/availability` | yes | `online` after a successful status poll, `offline` on feed failure or an unexpected broker disconnect |
 | `<prefix>/nearest` | yes | the closest tracked cell to your home location, or `null` |
 | `<prefix>/alerts` | no | one message per alert as it is delivered — title, body, urgency, time |
 | `<prefix>/local_warnings` | yes | desktop's latest verified NWS tornado and severe thunderstorm warnings covering Home, when **Publish local warning state** is enabled |
