@@ -485,7 +485,9 @@ impl HookEchoApp {
             // decide whether the head advanced — otherwise every poll re-downloads the head.
             let (site, current_name, due) = {
                 let v = &self.views[idx];
-                let due = v
+                // A cached playhead can clear `loading` during a live download. Do not
+                // restart that same request when the next poll falls due.
+                let due = v.head_request.pending_name().is_none() && v
                     .last_poll
                     .is_none_or(|t| t.elapsed().as_secs() >= if v.preview_base_product.is_some() { 25 } else { self.poll_interval_secs() });
                 let current_name = if looping {

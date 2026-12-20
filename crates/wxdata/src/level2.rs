@@ -1491,6 +1491,41 @@ pub fn bin_sweep_opts(
     bin_sweep_display(sweep, moment, radar_lat, radar_lon, dealias, false)
 }
 
+/// Process each azimuth independently, pairing the optional high-precision row
+/// with its byte row. Keep scratch storage local to a batch (one batch on web).
+fn display_rows<S>(
+    data: &mut [u8],
+    data16: Option<&mut [u16]>,
+    gates: usize,
+    parallel: bool,
+    init: impl Fn() -> S + Send + Sync,
+    fill: impl Fn(&mut S, usize, &mut [u8], Option<&mut [u16]>) + Send + Sync,
+) {
+    #[cfg(target_arch = "wasm32")]
+    let _ = parallel;
+    #[cfg(not(target_arch = "wasm32"))]
+    if parallel {
+        use rayon::prelude::*;
+        let rows = data.par_chunks_mut(gates);
+        if let Some(precise) = data16 {
+            rows.zip(precise.par_chunks_mut(gates))
+                .with_min_len(8)
+                .enumerate()
+                .for_each_init(init, |state, (bin, (row, hi))| fill(state, bin, row, Some(hi)));
+        } else {
+            rows.with_min_len(8)
+                .enumerate()
+                .for_each_init(init, |state, (bin, row)| fill(state, bin, row, None));
+        }
+        return;
+    }
+    let mut state = init();
+    let mut precise = data16.unwrap_or_default().chunks_mut(gates);
+    for (bin, row) in data.chunks_mut(gates).enumerate() {
+        fill(&mut state, bin, row, precise.next());
+    }
+}
+
 pub fn bin_sweep_display(sweep: &Sweep, moment: Moment, radar_lat: f32, radar_lon: f32, dealias: bool, precision: bool) -> anyhow::Result<BinnedSweep> {
     let radials = sweep.radials();
     // Azimuth resolution: 0.5-degree (720 bins) covers both super-res and legacy;
@@ -1503,6 +1538,7 @@ pub fn bin_sweep_display(sweep: &Sweep, moment: Moment, radar_lat: f32, radar_lo
         .find_map(|r| moment.select(r))
         .ok_or_else(|| anyhow::anyhow!("no radial carries the requested moment"))?;
     let gate_count = sample.gate_count() as usize;
+    anyhow::ensure!(gate_count > 0, "the selected moment contains no gates");
     let first_gate_km = sample.first_gate_range_km() as f32;
     let gate_interval_km = sample.gate_interval_km() as f32;
 
@@ -1531,17 +1567,14 @@ pub fn bin_sweep_display(sweep: &Sweep, moment: Moment, radar_lat: f32, radar_lo
         // the bin under its centre leaves every other row transparent, which draws a sweep of
         // stripes rather than a field.
         for bin in azimuth_bins(radial) {
-            by_bin[bin].push(radial);
+            by_bin[bin].push(m);
         }
     }
 
     // Gather one radial's worth of raw f32 values into `row`. Below-threshold and range-folded
     // gates stay `None` — derived moments must not read them as measurements.
-    let gather_row = |bin: usize, row: &mut [Option<f32>], by_bin: &Vec<Vec<&_>>| {
-        for radial in &by_bin[bin] {
-            let Some(m) = moment.select(radial) else {
-                continue;
-            };
+    let gather_row = |bin: usize, row: &mut [Option<f32>]| {
+        for m in &by_bin[bin] {
             for (g, value) in m.iter().enumerate().take(gate_count) {
                 if let MomentValue::Value(v) = value {
                     row[g] = Some(v);
@@ -1557,25 +1590,29 @@ pub fn bin_sweep_display(sweep: &Sweep, moment: Moment, radar_lat: f32, radar_lo
         // the u8 band quantizes 0..360 deg into 253 steps (~1.4 deg), which is the same order
         // as the per-gate phase change being measured. Differentiating that reads mostly
         // quantization staircase.
-        let mut phi = vec![None; AZ_BINS * gate_count];
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            use rayon::prelude::*;
-            phi.par_chunks_mut(gate_count)
-                .enumerate()
-                .for_each(|(bin, row)| gather_row(bin, row, &by_bin));
-        }
-        #[cfg(target_arch = "wasm32")]
-        for (bin, row) in phi.chunks_mut(gate_count).enumerate() {
-            gather_row(bin, row, &by_bin);
-        }
-        let kdp = crate::kdp::from_differential_phase(&phi, AZ_BINS, gate_count, gate_interval_km);
-        for (i, v) in kdp.iter().enumerate() {
-            if let Some(v) = v {
-                data[i] = normalize(*v);
-                if let Some(precise) = &mut data16 { precise[i] = encode_display16(*v, value_min, value_max); }
-            }
-        }
+        display_rows(
+            &mut data,
+            data16.as_deref_mut(),
+            gate_count,
+            true,
+            || (vec![None; gate_count], vec![None; gate_count]),
+            |(phi, kdp), bin, row, mut precise| {
+                if by_bin[bin].is_empty() {
+                    return;
+                }
+                phi.fill(None);
+                gather_row(bin, phi);
+                crate::kdp::derive_row(phi, gate_interval_km, kdp);
+                for (g, &v) in kdp.iter().enumerate() {
+                    if let Some(v) = v {
+                        row[g] = normalize(v);
+                        if let Some(hi) = &mut precise {
+                            hi[g] = encode_display16(v, value_min, value_max);
+                        }
+                    }
+                }
+            },
+        );
     } else if dealias && moment == Moment::Velocity {
         // Gather the raw velocity field (m/s) into the az×gate grid, unfold it region-based,
         // then normalize. Below-threshold/range-folded gates stay None → code 0.
@@ -1585,11 +1622,11 @@ pub fn bin_sweep_display(sweep: &Sweep, moment: Moment, radar_lat: f32, radar_lo
             use rayon::prelude::*;
             vel.par_chunks_mut(gate_count)
                 .enumerate()
-                .for_each(|(bin, row)| gather_row(bin, row, &by_bin));
+                .for_each(|(bin, row)| gather_row(bin, row));
         }
         #[cfg(target_arch = "wasm32")]
         for (bin, row) in vel.chunks_mut(gate_count).enumerate() {
-            gather_row(bin, row, &by_bin);
+            gather_row(bin, row);
         }
         let nyq = sweep_nyquist_velocity(sweep).ok_or_else(|| anyhow::anyhow!(
             "Velocity correction unavailable: missing or mixed instrument Nyquist limits. Select raw velocity."
@@ -1633,6 +1670,11 @@ pub fn bin_sweep_display(sweep: &Sweep, moment: Moment, radar_lat: f32, radar_lo
             MomentValue::RangeFolded => 1,
             MomentValue::Value(v) => normalize(v),
         };
+        let encode16 = |value| match value {
+            MomentValue::BelowThreshold => 0,
+            MomentValue::RangeFolded => 1,
+            MomentValue::Value(v) => encode_display16(v, value_min, value_max),
+        };
         // Decode each possible byte once per sweep. Use the same decoder for folded,
         // below-threshold and unscaled levels as for radials with other encodings.
         let lookup = (sample.data_word_size() == 8 && gate_count >= 256).then(|| {
@@ -1640,58 +1682,52 @@ pub fn bin_sweep_display(sweep: &Sweep, moment: Moment, radar_lat: f32, radar_lo
                 256, 0, 1, 8, sample.scale(), sample.offset(), (0..=255).collect(),
             );
             let mut codes = [0; 256];
-            for (code, value) in codes.iter_mut().zip(levels.iter()) {
-                *code = encode(value);
-            }
-            codes
-        });
-        let fill_row = |bin: usize, row: &mut [u8]| {
-            for radial in &by_bin[bin] {
-                let Some(m) = moment.select(radial) else {
-                    continue;
-                };
-                if let Some(codes) = lookup.as_ref().filter(|_| m.data_word_size() == 8
-                    && m.scale() == sample.scale() && m.offset() == sample.offset())
-                {
-                    for (dst, &raw) in row.iter_mut().zip(m.raw_values()) {
-                        *dst = codes[raw as usize];
-                    }
-                } else {
-                    for (dst, value) in row.iter_mut().zip(m.iter()) {
-                        *dst = encode(value);
-                    }
+            let mut codes16 = [0; 256];
+            for (i, value) in levels.iter().enumerate() {
+                codes[i] = encode(value);
+                if precision {
+                    codes16[i] = encode16(value);
                 }
             }
-        };
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            use rayon::prelude::*;
-            data.par_chunks_mut(gate_count)
-                .enumerate()
-                .for_each(|(bin, row)| fill_row(bin, row));
-        }
-        #[cfg(target_arch = "wasm32")]
-        for (bin, row) in data.chunks_mut(gate_count).enumerate() {
-            fill_row(bin, row);
-        }
-    }
-
-    if moment != Moment::SpecificDifferentialPhase && !(dealias && moment == Moment::Velocity) {
-        if let Some(precise) = &mut data16 {
-            for (bin, row) in precise.chunks_mut(gate_count).enumerate() {
-                for radial in &by_bin[bin] {
-                    if let Some(m) = moment.select(radial) {
+            (codes, codes16)
+        });
+        // Both encodings come directly from native levels, never from each other.
+        display_rows(
+            &mut data,
+            data16.as_deref_mut(),
+            gate_count,
+            // A normal 8-bit lookup is memory-bound. Waking the whole CPU
+            // pool costs more than filling a NEXRAD sweep on the decode thread.
+            precision || lookup.is_none() || gate_count > 2048,
+            || (),
+            |_, bin, row, mut precise| {
+                for m in &by_bin[bin] {
+                    if let Some((codes, codes16)) = lookup.as_ref().filter(|_| {
+                        m.data_word_size() == 8
+                            && m.scale() == sample.scale()
+                            && m.offset() == sample.offset()
+                    }) {
+                        if let Some(hi) = precise.as_deref_mut() {
+                            for ((dst, dst16), &raw) in row.iter_mut().zip(hi).zip(m.raw_values()) {
+                                *dst = codes[raw as usize];
+                                *dst16 = codes16[raw as usize];
+                            }
+                        } else {
+                            for (dst, &raw) in row.iter_mut().zip(m.raw_values()) {
+                                *dst = codes[raw as usize];
+                            }
+                        }
+                    } else {
                         for (g, value) in m.iter().enumerate().take(gate_count) {
-                            row[g] = match value {
-                                MomentValue::BelowThreshold => 0,
-                                MomentValue::RangeFolded => 1,
-                                MomentValue::Value(v) => encode_display16(v, value_min, value_max),
-                            };
+                            row[g] = encode(value);
+                            if let Some(hi) = &mut precise {
+                                hi[g] = encode16(value);
+                            }
                         }
                     }
                 }
-            }
-        }
+            },
+        );
     }
     Ok(BinnedSweep {
         data16,
@@ -2168,6 +2204,15 @@ mod tests {
     }
 
     #[test]
+    fn zero_gate_radials_return_an_error_before_chunking() {
+        let data = MomentData::from_fixed_point(0, 2125, 250, 8, 2.0, 66.0, vec![]);
+        let radial = Radial::new(0, 1, 0.0, 0.5, nexrad_model::data::RadialStatus::ScanStart, 1, 0.5,
+            Some(data), None, None, None, None, None, None);
+        let sweep = Sweep::new(1, vec![radial]);
+        assert!(bin_sweep(&sweep, Moment::Reflectivity, 35.33, -97.28).is_err());
+    }
+
+    #[test]
     fn byte_lookup_matches_native_decoding_across_mixed_radials() {
         let radial = |angle: f32, bits, scale, offset| {
             let bytes = if bits == 8 {
@@ -2190,6 +2235,48 @@ mod tests {
             assert_eq!(&grid.data[..256], &grid.data[256..512]);
             assert_eq!(&grid.data[512..768], &grid.data[768..1024]);
             assert_ne!(&grid.data[..256], &grid.data[512..768]);
+            let precise = bin_sweep_display(&sweep, Moment::Reflectivity, 35.33, -97.28, false, true).unwrap();
+            assert_eq!(precise.data, grid.data);
+            let hi = precise.data16.unwrap();
+            for (i, ray) in sweep.radials().iter().enumerate() {
+                let expected: Vec<_> = ray.reflectivity().unwrap().iter().map(|gate| match gate {
+                    MomentValue::BelowThreshold => 0,
+                    MomentValue::RangeFolded => 1,
+                    MomentValue::Value(v) => encode_display16(v, grid.value_min, grid.value_max),
+                }).collect();
+                assert_eq!(&hi[i * 256..(i + 1) * 256], expected);
+            }
+        }
+    }
+
+    #[test]
+    fn streamed_kdp_keeps_overlaps_and_gaps_local_to_each_radial() {
+        let radial = |angle, gates: [u16; 12]| {
+            let bytes = gates.into_iter().flat_map(u16::to_be_bytes).collect();
+            let phase = MomentData::from_fixed_point(12, 2125, 250, 16, 1.0, 0.0, bytes);
+            Radial::new(0, 1, angle, 0.5, nexrad_model::data::RadialStatus::ScanStart, 1, 0.5,
+                None, None, None, None, Some(phase), None, None)
+        };
+        let sweep = Sweep::new(1, vec![
+            radial(0.0, [354,355,356,357,358,359,0,1,4,3,4,5]),
+            // The second ray repairs the ninth gate but its non-measurements must
+            // leave the other gates intact, including the wrap across a gap.
+            radial(0.0, [0,1,0,1,0,1,0,1,2,0,1,0]),
+            radial(0.5, [0,1,0,1,0,1,0,1,0,1,0,1]),
+            radial(1.5, [20; 12]),
+        ]);
+        let moment = Moment::SpecificDifferentialPhase;
+        let grid = bin_sweep_display(&sweep, moment, 35.33, -97.28, false, true).unwrap();
+        assert_eq!(grid.data, bin_sweep(&sweep, moment, 35.33, -97.28).unwrap().data);
+        let hi = grid.data16.unwrap();
+        for (index, &code) in hi.iter().enumerate() {
+            let expected = match index {
+                4..=7 => Some(2.0),
+                40..=43 => Some(0.0),
+                _ => None,
+            };
+            assert_eq!(code, expected.map_or(0, |v| encode_display16(v, -2.0, 8.0)));
+            assert_eq!(grid.data[index], expected.map_or(0, |v| 2 + ((v + 2.0) / 10.0 * 253.0) as u8));
         }
     }
 

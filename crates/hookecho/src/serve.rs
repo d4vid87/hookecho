@@ -447,7 +447,7 @@ fn route(server: &Server, path: &str, query: &str, if_none_match: Option<&str>, 
         _ => "other",
     });
     match path {
-        "/" if server.web_root.is_some() => static_file(server, "/index.html").into(),
+        "/" if server.web_root.is_some() => static_file(server, "/index.html"),
         "/" => (
             "200 OK",
             "text/html; charset=utf-8",
@@ -531,7 +531,7 @@ fn route(server: &Server, path: &str, query: &str, if_none_match: Option<&str>, 
             .into(),
         _ if path.starts_with("/regional-radar/") => regional_radar(server, path, query, if_none_match),
         _ if path.starts_with("/proxy/") => proxy(server, path, query, if_none_match, range),
-        _ if server.web_root.is_some() => static_file(server, path).into(),
+        _ if server.web_root.is_some() => static_file(server, path),
         _ => not_found().into(),
     }
 }
@@ -563,14 +563,14 @@ fn not_found() -> (&'static str, &'static str, Vec<u8>) {
 
 /// Serve a file from `--web-root`. This is the trust boundary: a request path is attacker-chosen
 /// text, so anything containing `..` is refused outright rather than normalized and hoped about.
-fn static_file(server: &Server, path: &str) -> (&'static str, &'static str, Vec<u8>) {
+fn static_file(server: &Server, path: &str) -> Reply {
     let Some(root) = &server.web_root else {
-        return not_found();
+        return not_found().into();
     };
     let rel = path.trim_start_matches('/');
     if rel.contains("..") || rel.starts_with('/') || rel.contains('\\') {
         log::warn!("refused traversal attempt: {path}");
-        return not_found();
+        return not_found().into();
     }
     // A directory has an index.html or it has nothing — `--web-root web` could not serve /lite/
     // at all before this, because reading a directory is an error and that read as a 404.
@@ -578,10 +578,29 @@ fn static_file(server: &Server, path: &str) -> (&'static str, &'static str, Vec<
         true => root.join(rel).join("index.html"),
         false => root.join(rel),
     };
-    match std::fs::read(&file) {
-        Ok(body) => ("200 OK", content_type(&file), body),
-        Err(_) => not_found(),
+    let Ok(body) = std::fs::read(&file) else {
+        return not_found().into();
+    };
+    let mut reply = Reply::from(("200 OK", content_type(&file), body));
+    // Workers and the PWA installer request the same bundle as the page.
+    // Match the hosted viewer's caching only for versioned build artifacts.
+    // Keep authenticated responses and all mutable paths revalidated.
+    if server.token.is_empty() && versioned_asset(rel) {
+        reply.headers.push(("Cache-Control", "private, max-age=31536000, immutable".into()));
     }
+    reply
+}
+
+fn versioned_asset(rel: &str) -> bool {
+    let Some(name) = rel.strip_prefix("dist/").filter(|s| !s.contains('/')) else {
+        return false;
+    };
+    let Some((stem, "js" | "wasm" | "ttf" | "woff2" | "mp3" | "jpg")) = name.rsplit_once('.') else {
+        return false;
+    };
+    stem.rsplit_once('-').is_some_and(|(prefix, hash)| {
+        !prefix.is_empty() && hash.len() == 8 && hash.bytes().all(|b| b.is_ascii_hexdigit())
+    })
 }
 
 /// Extension to content type. `application/wasm` is the load-bearing one — browsers refuse to
@@ -769,6 +788,28 @@ mod tests {
 #[cfg(test)]
 mod cache_hygiene_tests {
     use super::*;
+
+    #[test]
+    fn only_hashed_assets_are_immutable_and_only_on_open_servers() {
+        for path in ["dist/hookecho_bg-a1b2c3d4.wasm", "dist/volume-app-67890abc.js", "dist/font-Hack-Regular-12345678.ttf"] {
+            assert!(versioned_asset(path));
+        }
+        for path in ["sw.js", "dist/lite.js", "dist/bad-0123456z.js", "dist/nested/a-12345678.js",
+                     "dist/index-12345678.html", "proxy/tile-12345678.jpg", "dist/short-1234567.js"] {
+            assert!(!versioned_asset(path));
+        }
+        let dir = std::env::temp_dir().join(format!("hookecho-static-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("dist")).unwrap();
+        let path = "dist/app-12345678.js";
+        let mut server = Server { web_root: Some(dir.clone()), ..test_server() };
+        assert!(static_file(&server, path).headers.is_empty());
+        std::fs::write(dir.join(path), b"script").unwrap();
+        assert!(static_file(&server, path).headers.iter().any(|(name, value)|
+            *name == "Cache-Control" && value.contains("immutable")));
+        server.token = "example".into();
+        assert!(static_file(&server, path).headers.is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     /// A render is reusable for its whole TTL, and the answer says so — without this header a CDN
     /// in front of the server treats every view as a fresh origin request.

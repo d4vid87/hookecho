@@ -136,12 +136,17 @@ function axes(ctx, cam, state, w) {
 // Shoot a parallel ray through each pixel center inside a cell's projected
 // bounding box. Intersect three pairs of slabs and retain the front face.
 // Coordinates are in km, independent of the displayed height exaggeration.
-export function raster(data, cells, cam, w, h, ratio, buffer) {
+export function raster(data, cells, cam, w, h, ratio, buffer, scratch = {}) {
   const { c, s, u, v, k, scale } = cam;
   const width = Math.round(w * ratio),
     height = Math.round(h * ratio);
-  const ids = new Int32Array(width * height).fill(-1);
-  const depths = new Float64Array(ids.length).fill(-Infinity);
+  const size = width * height;
+  if (scratch.ids?.length !== size) {
+    scratch.ids = new Int32Array(size);
+    scratch.depths = new Float64Array(size);
+  }
+  const ids = scratch.ids.fill(-1);
+  const depths = scratch.depths.fill(-Infinity);
   const px = k * ratio,
     ox = (w * ratio) / 2,
     oy = (h / 2 - 6) * ratio;
@@ -154,10 +159,17 @@ export function raster(data, cells, cam, w, h, ratio, buffer) {
     iy = Math.abs(dy) < 1e-12 ? 0 : 1 / dy,
     iz = Math.abs(dz) < 1e-12 ? 0 : 1 / dz;
   const { n, nz } = data.meta;
-  for (const id of cells) {
+  const plane = n * n;
+  // Reverse the source order so closer cells populate depth early. Equal
+  // depths still favor the first ID in the original list.
+  const columns = !ix && !iy && iz > 0
+    ? (scratch.columns ??= new Float64Array(plane)).fill(NaN) : null;
+  const reach = 0.25 * ((Math.abs(s) + Math.abs(c)) * u + scale * v);
+  for (let index = cells.length - 1; index >= 0; index--) {
+    const id = cells[index];
     const i = id % n,
       j = Math.floor(id / n) % n,
-      l = Math.floor(id / (n * n));
+      l = Math.floor(id / plane);
     // At the boundary, clip the outer half cell to the requested window.
     const x = (i - 80) * 0.5,
       y = (j - 80) * 0.5,
@@ -170,18 +182,31 @@ export function raster(data, cells, cam, w, h, ratio, buffer) {
       zmax = l === nz - 1 ? 0 : 0.25;
     const cx = ox + px * (x * c - y * s),
       cy = oy - px * ((x * s + y * c) * v + z * scale * u);
+    // Plan view sees only the highest sample. Compare exact projected
+    // centers since cos(π/2) can shift one edge across a pixel boundary.
+    if (columns) {
+      if (columns[id % plane] === cy) continue;
+      columns[id % plane] = cy;
+    }
     const front = -(x * s + y * c) * u + z * scale * v;
     const left = Math.max(0, Math.ceil(cx - ex - 0.5)),
       right = Math.min(width - 1, Math.floor(cx + ex - 0.5));
     const bottom = Math.min(height - 1, Math.floor(cy + ey - 0.5));
+    const first = Math.max(0, Math.ceil(cy - ey - 0.5));
+    if (left > right || first > bottom) continue;
     const col = palette[Math.max(0, Math.min(255, Math.round(data.values[id] * 2) + 64))];
-    for (let py = Math.max(0, Math.ceil(cy - ey - 0.5)); py <= bottom; py++) {
+    // A parallel ray cannot reach farther forward than the frontmost
+    // corner of the cell. Test this bound before the full slab intersection.
+    const maxDepth = front + reach + 1e-9;
+    for (let py = first; py <= bottom; py++) {
       const b = (cy - py - 0.5) / px,
         rz = (b * u) / scale;
       if (!iz && (rz < zmin || rz >= zmax)) continue;
       const tz = iz ? (zmax - rz) * iz : Infinity,
         ntz = iz ? (zmin - rz) * iz : -Infinity;
       for (let xx = left; xx <= right; xx++) {
+        const pos = py * width + xx;
+        if (maxDepth < depths[pos]) continue;
         const a = (xx + 0.5 - cx) / px,
           rx = a * c + b * s * v,
           ry = -a * s + b * c * v;
@@ -195,8 +220,7 @@ export function raster(data, cells, cam, w, h, ratio, buffer) {
           (iy && t <= ((iy > 0 ? ymin : ymax) - ry) * iy)
         )
           continue;
-        const pos = py * width + xx;
-        if (front + t <= depths[pos]) continue;
+        if (front + t < depths[pos]) continue;
         ids[pos] = id;
         depths[pos] = front + t;
         const light = cam.row !== null ? 1 : t === tz ? 1 : t === tx ? 0.73 : 0.88;
@@ -211,6 +235,10 @@ export function raster(data, cells, cam, w, h, ratio, buffer) {
   return ids;
 }
 
+// Selecting a different gate only moves the inspection marker. Keep one
+// backing image and picking surface per layer until the camera or data change.
+// The pixel cap in prepare bounds the RGBA + ID + depth buffers to ~37 MiB.
+const layers = new WeakMap();
 export function render(canvas, layer, state, fast) {
   const { data, visible, selected } = state;
   const { w, h, r, ctx } = prepare(canvas, fast ? 0.7 : 1.65);
@@ -218,11 +246,24 @@ export function render(canvas, layer, state, fast) {
   axes(ctx, cam, state, w);
   if (layer.width !== canvas.width) layer.width = canvas.width;
   if (layer.height !== canvas.height) layer.height = canvas.height;
-  const lc = layer.getContext('2d'),
-    im = lc.createImageData(layer.width, layer.height);
-  const ids = raster(data, visible.cells, cam, w, h, r, im.data);
-  lc.putImageData(im, 0, 0);
+  let cache = layers.get(layer);
+  if (!cache) {
+    cache = {};
+    layers.set(layer, cache);
+  }
+  const { angle, tilt, zoom, scale, slice, view } = state;
+  const key = [data, visible, w, h, r, angle, tilt, zoom, scale, slice, view];
+  if (!cache.key || key.some((value, i) => value !== cache.key[i])) {
+    const lc = layer.getContext('2d');
+    if (cache.image?.width !== layer.width || cache.image.height !== layer.height)
+      cache.image = lc.createImageData(layer.width, layer.height);
+    else cache.image.data.fill(0);
+    raster(data, visible.cells, cam, w, h, r, cache.image.data, cache);
+    lc.putImageData(cache.image, 0, 0);
+    cache.key = key;
+  }
   ctx.drawImage(layer, 0, 0, canvas.width / r, canvas.height / r);
+  const ids = cache.ids;
   const pick = (x, y) => ids[Math.floor(y * r) * layer.width + Math.floor(x * r)] ?? -1;
   if (selected >= 0) {
     const [x, y] = cam.project(...data.xy(selected));

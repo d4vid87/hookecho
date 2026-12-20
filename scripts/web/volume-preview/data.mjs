@@ -20,6 +20,7 @@ export function decode(meta, buffer) {
     : new DataView(buffer);
   const records = new Int32Array(n * n * nz).fill(-1);
   const values = new Float32Array(records.length).fill(-Infinity);
+  const sorted = new Uint32Array(count);
   const windows = new Map(cuts.map(([cut, a, b]) => [cut, [a, b]]));
   let peak = -1,
     prev = -1;
@@ -39,6 +40,7 @@ export function decode(meta, buffer) {
     )
       throw Error('Invalid source record');
     prev = i;
+    sorted[offset / 32] = i;
     records[i] = offset;
     values[i] = dbz;
     if (peak < 0 || dbz > values[peak]) peak = i;
@@ -81,8 +83,6 @@ export function decode(meta, buffer) {
       cut: v.getUint8(o + 30),
     };
   }
-  // Preserve an actual winning gate at every threshold. No interpolated gates.
-  const sorted = Uint32Array.from({ length: count }, (_, j) => v.getUint32(j * 32, true));
   return { meta, values, records, peak, xy, beam, sorted };
 }
 
@@ -92,13 +92,28 @@ export function visibleCells(data, floor, slice) {
     sorted,
     meta: { n },
   } = data;
-  const cells = [];
-  let peak = -1;
   const cut = slice == null ? -1 : Math.round((slice + 40) * 2);
-  for (const i of sorted) {
-    if (values[i] < floor || (cut >= 0 && Math.floor(i / n) % n !== cut)) continue;
-    cells.push(i);
-    if (peak < 0 || values[i] > values[peak]) peak = i;
+  // A section visits only its 161 × 37 nodes. Keep the same source order
+  // (including tied maxima) as the full volume and skip all unmeasured nodes.
+  if (cut >= 0) {
+    const cells = [];
+    let peak = -1;
+    if (cut < n) {
+      for (let start = cut * n; start < values.length; start += n * n) {
+        for (let i = start; i < start + n; i++) {
+          if (values[i] === -Infinity || values[i] < floor) continue;
+          cells.push(i);
+          if (peak < 0 || values[i] > values[peak]) peak = i;
+        }
+      }
+    }
+    return { cells, peak };
   }
-  return { cells, peak };
+  const cells = new Uint32Array(sorted.length);
+  let count = 0;
+  for (let j = 0; j < sorted.length; j++) {
+    const i = sorted[j];
+    if (values[i] >= floor) cells[count++] = i;
+  }
+  return { cells: cells.subarray(0, count), peak: count ? data.peak : -1 };
 }

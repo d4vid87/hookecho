@@ -131,7 +131,7 @@
     </dialog>
     <script type="module" src="./web-push.js"></script>
     <script type="module" src="./video-player.js"></script>
-    <script src="./video-export.js"></script>
+    <script type="module" src="./video-export.js"></script>
     <!-- Which radar to open on comes from the edge, and nothing about it depends on the app being
          loaded. Fired here, before the module graph is even parsed, it is almost always already
          resolved by the time Rust asks — the app's opening site costs no round trip at all. -->
@@ -148,9 +148,7 @@
     <script>
       globalThis.__geo = fetch("/geo.json").then((r) => r.text()).catch(() => null);
     </script>
-    <!-- The app shell offline, and an installable app on Android/desktop Chromium. Registered
-         after load so the worker's install never competes with the wasm for bandwidth, and
-         skipped on file:// and any insecure origin, where it would only throw. -->
+    <!-- The offline shell and install prompt share the same service worker. -->
     <script>
       // Keep app shortcuts in the canvas: Escape otherwise blurs it and Space scrolls the page.
       addEventListener("keydown", (e) => {
@@ -159,9 +157,20 @@
         if (e.key === " " && e.target?.id === "hookecho") e.preventDefault();
       }, { capture: true });
       if ("serviceWorker" in navigator) {
-        addEventListener("load", () => {
+        // "load" can fire while graphics and the first scan are still starting.
+        // Avoid precaching the entire shell during that burst. A hidden tab
+        // or failed renderer may never paint, so bound the wait as well.
+        let pending;
+        const install = () => {
+          if (!pending) return;
+          clearTimeout(pending);
+          pending = null;
           navigator.serviceWorker.register("/sw.js").catch((e) => console.warn("sw:", e));
-        });
+        };
+        pending = setTimeout(install, 5000);
+        addEventListener("hookecho-ready", () => {
+          requestAnimationFrame(() => requestAnimationFrame(install));
+        }, {once: true});
       }
       // Chromium fires this instead of showing its own install UI; Safari and Firefox never do,
       // which is exactly why the button starts hidden rather than starting shown and hiding.
@@ -313,6 +322,7 @@
         await start("hookecho");
         performance.mark("hookecho-started");
         boot.remove();
+        window.dispatchEvent(new Event("hookecho-ready"));
         // A recovery reload leaves ?relaunched in the URL, which is our one retry spent. 60s of
         // healthy running earns it back.
         if (new URL(location.href).searchParams.has("relaunched")) {

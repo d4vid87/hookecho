@@ -648,7 +648,9 @@ status and nearest-cell snapshots.
 
 ### In a browser
 
-[Open the hosted viewer](https://app.hookecho.io/) or build the WebAssembly bundle from this checkout. Match the CLI version to the `wasm-bindgen` crate in `Cargo.lock`. The build uses Bash and GNU command-line utilities. Install Binaryen for the optimized bundle.
+See [Radar performance](radar-performance.md) for measured startup, playback and volume rendering costs and how to repeat the checks.
+
+[Open the hosted viewer](https://app.hookecho.io/) or build the WebAssembly bundle from this checkout. Match the CLI version to the `wasm-bindgen` crate in `Cargo.lock`. The build uses Bash, GNU command-line utilities, Node.js and npm. The first build installs the pinned esbuild package under `scripts/web/bundler` to bundle the browser and worker modules. Install Binaryen for the optimized bundle.
 
 ```sh
 rustup target add wasm32-unknown-unknown

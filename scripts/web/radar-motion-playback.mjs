@@ -1,6 +1,6 @@
 // Run against a local build or the deployed app. HEADFUL=1 uses the desktop GPU.
 // Set RADAR_FRAME_DIR to replay the same downloaded archive objects across builds.
-// EXERCISE_MODES=1 checks live updates, radar cuts, linked panes, MRMS, and touch input.
+// EXERCISE_MODES=1 checks the full workbench. Use EXERCISE_MODES=sweep for the default viewer.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -24,12 +24,16 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 await fs.mkdir(cache, {recursive: true});
 await fs.mkdir(output, {recursive: true});
 
-const latest = new Date(Math.floor(Date.now() / 60000) * 60000 - 60000);
+// The viewer checks the observation inside the scan, independent of its listing.
+// Set only this test tab's clock to just after the last recorded volume.
+const latest = new Date('2013-05-20T' + archiveTimes.at(-1).match(/../g).join(':') + 'Z');
+const nextTime = longLoop ? '210330' : '203800';
+const epoch = +latest + 5 * 60_000;
 const slots = archiveTimes.map((_, index) =>
   new Date(+latest - (archiveTimes.length - 1 - index) * 60000).toISOString());
 const times = slots.map(slot => slot.slice(11, 19).replaceAll(':', ''));
 const recordedDates = Object.fromEntries(slots.map((slot, index) => [times[index], slot.slice(0, 10)]));
-const records = await Promise.all(archiveTimes.map(async (time, index) => {
+async function fetchScan(time, slot = time) {
   const key = `KTLX20130520_${time}_V06.gz`;
   const file = path.join(cache, key);
   const compressed = await fs.readFile(file).catch(async error => {
@@ -40,18 +44,20 @@ const records = await Promise.all(archiveTimes.map(async (time, index) => {
     await fs.writeFile(file, bytes);
     return bytes;
   });
-  return {time: times[index], bytes: gunzipSync(compressed), key,
+  return {time: slot, bytes: gunzipSync(compressed), key,
     sha256: createHash('sha256').update(compressed).digest('hex')};
-}));
+}
+const records = await Promise.all(archiveTimes.map((time, i) => fetchScan(time, times[i])));
 assert.equal(new Set(records.map(record => record.sha256)).size, archiveTimes.length);
 const volumes = Object.fromEntries(records.map(record => [record.time, record.bytes]));
 const missing = process.env.MISSING_SCAN === '1' ? records[2].time : null;
 const coldStart = longLoop || process.env.COLD_START === '1';
 const headful = process.env.HEADFUL === '1';
-const exerciseModes = process.env.EXERCISE_MODES === '1' && !missing;
+const sweep = process.env.EXERCISE_MODES === 'sweep';
+const exerciseModes = (sweep || process.env.EXERCISE_MODES === '1') && !missing;
 const mrmsProduct = 'HAWAII/MergedReflectivityQCComposite_00.50';
 const mrmsFiles = new Map();
-if (exerciseModes) {
+if (exerciseModes && !sweep) {
   for (const [index, time] of ['000057', '000258', '000458'].entries()) {
     const file = `MRMS_MergedReflectivityQCComposite_00.50_20261206-${time}.grib2.gz`;
     const saved = path.join(cache, file);
@@ -77,10 +83,13 @@ if (exerciseModes) {
     mrmsFiles.set(`${mrmsProduct}/${day}/${file.replace(`20261206-${time}`, `${day}-${stamp}`)}`, gzipSync(grib));
   }
 }
+const headlessFlags = process.env.HOOKECHO_VULKAN === '1'
+  ? ['--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface']
+  : ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'];
 const browser = await puppeteer.launch({headless: !headful,
   executablePath: process.env.CHROME_BIN ?? '/usr/bin/chromium',
   args: headful ? ['--no-sandbox', ...(process.env.WAYLAND_DISPLAY ? ['--ozone-platform=wayland'] : [])]
-    : ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader']});
+    : ['--no-sandbox', ...headlessFlags]});
 const system = await browser.target().createCDPSession();
 const {gpu} = await system.send('SystemInfo.getInfo');
 const report = {base, browser: await browser.version(), headful, gpu, scenarios: [],
@@ -97,11 +106,13 @@ try {
       await cdp.send('Performance.enable');
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
+      const networkState = {failFrame: missing,
+        slowFrame: coldStart ? {time: times[longLoop ? 9 : 2], delayMs: 4000} : null};
       const requests = await fixtureRadar(page, {recordedVolumes: volumes, recordedDates,
         emptyOverlays: true,
         warningArchiveResponse: () => ({status: 200, contentType: 'application/geo+json',
           body: JSON.stringify({type: 'FeatureCollection', features: []})}),
-        mrmsResponse: exerciseModes ? url => {
+        mrmsResponse: exerciseModes && !sweep ? url => {
           if (url.searchParams.has('list-type')) {
             const prefix = url.searchParams.get('prefix');
             const keys = [...mrmsFiles.keys()].filter(key => key.startsWith(prefix));
@@ -112,18 +123,26 @@ try {
           const body = mrmsFiles.get(key);
           return {status: body ? 200 : 404, contentType: 'application/octet-stream', body};
         } : undefined,
-        networkState: {failFrame: missing, slowFrame: coldStart ? {time: times[longLoop ? 9 : 2], delayMs: 4000} : null}, alertsResponse: () => ({
+        networkState, alertsResponse: () => ({
         status: 200, contentType: 'application/geo+json', body: JSON.stringify({type: 'FeatureCollection', features: [{
           type: 'Feature', geometry: {type: 'Polygon', coordinates: [[[-97.69, 35.5], [-97.2, 35.49],
             [-97.25, 35.14], [-97.64, 35.18], [-97.69, 35.5]]]},
           properties: {id: 'urn:fixture:radar-motion', event: 'Tornado Warning', areaDesc: 'Playback fixture',
-            sent: new Date(Date.now() - 1800000).toISOString(), expires: new Date(Date.now() + 1800000).toISOString(),
+            sent: new Date(epoch - 1800000).toISOString(), expires: new Date(epoch + 1800000).toISOString(),
             status: 'Actual', urgency: 'Immediate', severity: 'Extreme', certainty: 'Observed'},
         }]}),
       })});
-      await page.evaluateOnNewDocument(({speed, count, longLoop, exerciseModes}) => {
+      await page.evaluateOnNewDocument(({speed, count, longLoop, exerciseModes, epoch}) => {
+        const OriginalDate = Date;
+        const offset = epoch - OriginalDate.now();
+        globalThis.Date = class extends OriginalDate {
+          static now() { return OriginalDate.now() + offset; }
+          constructor(...args) { super(...(args.length ? args : [OriginalDate.now() + offset])); }
+        };
         localStorage.setItem('hookecho-settings', JSON.stringify({setup_done: true, seeded_workspaces: true,
-          default_site: 'KTLX', radar_feed: 'ArchiveOnly', live_loop_frames: count, pause_while_panning: false,
+          // The fixtures contain Level II volumes only. Auto may select a Level III feed.
+          default_site: 'KTLX', radar_data_level: 'LevelII', radar_feed: 'ArchiveOnly',
+          live_loop_frames: count, pause_while_panning: false,
           ...(longLoop ? {web_radar_memory_mib: 768} : {}),
           ...(exerciseModes ? {poll_interval_secs: 2} : {}),
           source_animation_speeds: {radar: speed}, mute_alerts: true}));
@@ -131,7 +150,7 @@ try {
         globalThis.motionInputs = [];
         addEventListener('wheel', () => motionInputs.push([performance.now(), globalThis.__hookechoMapTrace?.frames.at(-1)?.[3]]),
           {capture: true, passive: true});
-      }, {speed, count: records.length, longLoop, exerciseModes});
+      }, {speed, count: records.length, longLoop, exerciseModes, epoch});
       await page.goto(new URL('#goto=KTLX,-97.28,35.33,8', base).href, {waitUntil: 'domcontentloaded'});
       await page.waitForFunction(() => !document.getElementById('boot') && globalThis.__hookechoMapTrace?.frames.length,
         {timeout: 90000});
@@ -315,13 +334,15 @@ try {
         await page.waitForFunction(({object, since}) => radarPaints().some(paint =>
           paint.drawn > since && paint.object?.includes(object)),
         {timeout: 15000}, {object: times[1], since: readyPaints});
+        // One slow volume must survive the next poll, even as cache hits clear
+        // the foreground loading flag. Use a distinct observation for the new head.
+        const {time: addedKey, bytes} = await fetchScan(nextTime);
         const recordedAt = await page.evaluate(() => radarPaints().at(-1).drawn);
-        const added = new Date(+latest + 30_000).toISOString();
-        const addedKey = added.slice(11, 19).replaceAll(':', '');
-        volumes[addedKey] = records.at(-1).bytes;
-        recordedDates[addedKey] = added.slice(0, 10);
+        networkState.slowFrame = {time: addedKey, delayMs: 3500};
+        volumes[addedKey] = bytes;
+        recordedDates[addedKey] = slots.at(-1).slice(0, 10);
         await page.waitForFunction(({key, since}) => radarPaints().some(paint =>
-          paint.drawn > since && paint.object?.includes(key)), {timeout: 30000}, {key: addedKey, since: recordedAt});
+          paint.drawn > since && paint.object?.includes(key)), {timeout: 90000}, {key: addedKey, since: recordedAt});
         const afterInsert = await page.evaluate(({since, key}) => {
           const paints = radarPaints().filter(frame => frame.drawn > since && frame.pane === 0);
           return paints.slice(0, paints.findIndex(frame => frame.object?.includes(key)) + 1)
@@ -330,7 +351,26 @@ try {
         assert(afterInsert.some((object, index) => object?.includes(times.at(-1))
           && afterInsert[index + 1]?.includes(times[1])),
         'the old head must reach its rewind before a newly arrived scan joins playback');
-        report.scenarios.push('new live scan joins the next lap');
+        assert.equal(requests.radarRequests.filter(url => url.includes(`_${addedKey}_`)).length, 1,
+          'a poll must not replace an in-flight volume during playback');
+        networkState.slowFrame = null;
+        report.scenarios.push('slow new live scan downloads once and joins the next lap');
+
+        if (sweep) {
+          await clickTarget(page, 'Pause radar loop');
+          await clickTarget(page, 'Loop speed');
+          await clickTarget(page, '30 min');
+          await page.waitForFunction(() => JSON.parse(localStorage.getItem('hookecho-settings'))
+            ?.live_loop_minutes === 30, {timeout: 15000});
+          await clickTarget(page, 'Close controls');
+          report.scenarios.push('Sweep saves a 30-minute loop');
+          await clickTarget(page, 'Dual panes');
+          const linkStart = await page.evaluate(() => radarPaints().at(-1).drawn);
+          if (await available('Play radar loop')) await clickTarget(page, 'Play radar loop');
+          await waitForLinkedPlayback(page, linkStart);
+          await checkMapGestures(page, cdp, cursor);
+          continue;
+        }
 
         if (await available('Pause')) await clickTarget(page, 'Pause');
         await expand('Open radar history and playback settings');
@@ -422,11 +462,7 @@ try {
         await page.waitForFunction(since => radarPaints().some(frame => frame.pane === 1 && frame.drawn > since),
           {timeout: 45000}, linkStart);
         await playButton('Play');
-        await page.waitForFunction(since => {
-          const recent = radarPaints().filter(frame => frame.drawn > since);
-          return [0, 1].every(pane => new Set(recent.filter(scan => scan.pane === pane).map(scan => scan.object)).size >= 2);
-        }, {timeout: 45000}, linkStart);
-        report.scenarios.push('both linked panes advance through multiple painted volumes');
+        await waitForLinkedPlayback(page, linkStart);
 
         // Restore a single regional mosaic from a real app-generated share scene.
         const layer = 'mrms-hawaii-reflectivity';
@@ -447,28 +483,7 @@ try {
         }, {timeout: 45000});
         report.scenarios.push('three distinct MRMS mosaics recorded in the map draw');
 
-        const camera = () => page.evaluate(() => __hookechoMapTrace.frames.at(-1).slice(3, 6));
-        const [zoomBeforeDrag, xBeforeDrag] = await camera();
-        await page.mouse.move(cursor.x, cursor.y);
-        await page.mouse.down();
-        await page.mouse.move(cursor.x + 64, cursor.y + 18, {steps: 8});
-        await page.waitForFunction(x => __hookechoMapTrace.frames.at(-1)[4] !== x,
-          {timeout: 15000}, xBeforeDrag);
-        await page.mouse.up();
-        await cdp.send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 2});
-        const fingers = spread => [{x: 1010 - spread, y: 405, id: 1}, {x: 1110 + spread, y: 405, id: 2}];
-        await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: fingers(0).slice(0, 1)});
-        await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: fingers(0)});
-        for (const spread of [8, 20, 32]) {
-          await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: fingers(spread)});
-          await wait(100);
-        }
-        await page.waitForFunction(zoom => Math.abs(__hookechoMapTrace.frames.at(-1)[3] - zoom) > 0.01,
-          {timeout: 15000}, zoomBeforeDrag);
-        await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
-        await cdp.send('Emulation.setTouchEmulationEnabled', {enabled: false});
-        report.scenarios.push('drag and pinch move the map before release during playback');
-
+        await checkMapGestures(page, cdp, cursor);
       }
     } catch (error) {
       if (exerciseModes) {
@@ -486,4 +501,36 @@ try {
 } finally {
   await fs.writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2));
   await browser.close();
+}
+
+async function waitForLinkedPlayback(page, linkStart) {
+  await page.waitForFunction(since => {
+    const recent = radarPaints().filter(frame => frame.drawn > since);
+    return [0, 1].every(pane => new Set(recent.filter(scan => scan.pane === pane).map(scan => scan.object)).size >= 2);
+  }, {timeout: 45000}, linkStart);
+  report.scenarios.push('both linked panes advance through multiple painted volumes');
+}
+
+async function checkMapGestures(page, cdp, cursor) {
+  const camera = () => page.evaluate(() => __hookechoMapTrace.frames.at(-1).slice(3, 6));
+  const [zoomBeforeDrag, xBeforeDrag] = await camera();
+  await page.mouse.move(cursor.x, cursor.y);
+  await page.mouse.down();
+  await page.mouse.move(cursor.x + 64, cursor.y + 18, {steps: 8});
+  await page.waitForFunction(x => __hookechoMapTrace.frames.at(-1)[4] !== x,
+    {timeout: 15000}, xBeforeDrag);
+  await page.mouse.up();
+  await cdp.send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 2});
+  const fingers = spread => [{x: 1010 - spread, y: 405, id: 1}, {x: 1110 + spread, y: 405, id: 2}];
+  await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: fingers(0).slice(0, 1)});
+  await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: fingers(0)});
+  for (const spread of [8, 20, 32]) {
+    await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: fingers(spread)});
+    await wait(100);
+  }
+  await page.waitForFunction(zoom => Math.abs(__hookechoMapTrace.frames.at(-1)[3] - zoom) > 0.01,
+    {timeout: 15000}, zoomBeforeDrag);
+  await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+  await cdp.send('Emulation.setTouchEmulationEnabled', {enabled: false});
+  report.scenarios.push('drag and pinch move the map before release during playback');
 }

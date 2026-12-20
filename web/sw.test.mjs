@@ -9,6 +9,7 @@ const page = (body = html, status = 200) => new Response(body, {status, headers:
 function worker(fetch) {
   const listeners = {};
   const stores = new Map();
+  const storedKeys = new WeakMap();
   const key = value => typeof value === 'string' ? value : value.url;
   const caches = {
     open: async name => {
@@ -16,8 +17,12 @@ function worker(fetch) {
       const store = stores.get(name);
       return {
         match: async request => store.get(key(request))?.clone(),
-        put: async (request, response) => store.set(key(request), response.clone()),
-        keys: async () => [...store.keys()].map(url => ({url})),
+        put: async (request, response) => {
+          const copy = response.clone();
+          storedKeys.set(copy, typeof request === 'string' ? {url: request, headers: new Headers()} : request);
+          store.set(key(request), copy);
+        },
+        keys: async () => [...store.values()].map(response => storedKeys.get(response)),
         delete: async request => store.delete(key(request)),
         addAll: async paths => {
           for (const path of paths) {
@@ -39,7 +44,7 @@ function worker(fetch) {
   const context = vm.createContext({
     __SHELL__: ['/', '/dist/hookecho-12345678.js?boot=2'],
     __PAGE_ASSETS__: ['/', '/dist/hookecho-12345678.js?boot=2'], __VERSION__: 'test',
-    caches, fetch, Response, Headers, URL, URLSearchParams, TextDecoder,
+    caches, fetch, Request, Response, Headers, URL, URLSearchParams, TextDecoder,
     self: {location: new URL('https://app.test/'), addEventListener: (name, callback) => listeners[name] = callback},
   });
   vm.runInContext(source, context);
@@ -149,6 +154,26 @@ test('slow storage admits a bounded number of copies without delaying map respon
   await (await w.tile(200)).text();
   await finishWrites(w);
   assert.equal(w.stores.get('tiles-v3').size, 9);
+});
+
+test('restarting over new tiles needs no response reads and only legacy tiles need a lookup', async () => {
+  const w = worker(async () => new Response('data'));
+  const cache = await w.caches.open('tiles-v3');
+  const sizes = () => vm.runInContext('[...tileSizes.values()]', w.context);
+  const index = async expected => {
+    const reads = [];
+    await w.context.indexTiles({...cache, match: key => { reads.push(key.url); return cache.match(key); }});
+    assert.deepEqual(reads, expected);
+  };
+  await w.tile(1);
+  await finishWrites(w);
+  await index([]);
+  await cache.put('legacy', new Response('old', {headers: {'x-hookecho-cache-bytes': '3'}}));
+  await w.tile(2);
+  await finishWrites(w);
+  await index(['legacy']);
+  assert.deepEqual([...sizes()], [4, 3, 4]);
+  assert.equal(vm.runInContext('tileBytesUsed', w.context), 11);
 });
 
 test('tile metadata loads in bounded batches and eviction follows storage order', async () => {

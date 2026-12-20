@@ -171,14 +171,16 @@ pub(crate) async fn sleep_ms(ms: u32) {
 #[cfg(target_arch = "wasm32")]
 async fn load() -> Result<Fetched, String> {
     let urls = font_urls().ok_or("page published no __fontUrls")?;
-    let mut out: Vec<Vec<u8>> = Vec::with_capacity(FILES.len());
-    for url in &urls {
+    // These four immutable faces are independent. Keep FILES order even if the
+    // last request finishes first, and only install a complete set.
+    let out = futures_util::future::try_join_all(urls.iter().map(|url| async move {
         let resp = reqwest::get(url).await.map_err(|e| e.to_string())?;
         if !resp.status().is_success() {
             return Err(format!("{url}: HTTP {}", resp.status()));
         }
-        out.push(resp.bytes().await.map_err(|e| e.to_string())?.to_vec());
-    }
+        Ok(resp.bytes().await.map_err(|e| e.to_string())?.to_vec())
+    }))
+    .await?;
     let n = out.len();
     out.try_into()
         .map_err(|_| format!("expected {} faces, got {n}", FILES.len()))

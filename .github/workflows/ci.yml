@@ -37,7 +37,7 @@ jobs:
         run: python3 scripts/security/dependencies.py
       - name: Audit all npm locks
         run: |
-          for dir in . site services/web-push scripts/deploy; do
+          for dir in . site services/web-push scripts/deploy scripts/web/bundler; do
             (cd "$dir" && npm audit --package-lock-only --audit-level=moderate)
           done
       - name: Check the standalone relay
@@ -214,7 +214,7 @@ jobs:
 
       # This includes an ONNX runtime test that needs the generated web assets.
       - name: Test the web viewer and offline shell
-        run: node --test --experimental-test-coverage --test-coverage-exclude="**/*.test.mjs" --test-coverage-exclude="**/node_modules/**" web/*.test.mjs scripts/web/shell-assets.test.mjs scripts/web/volume-preview/{live,host}.test.mjs
+        run: node --test --experimental-test-coverage --test-coverage-exclude="**/*.test.mjs" --test-coverage-exclude="**/node_modules/**" web/*.test.mjs scripts/web/shell-assets.test.mjs scripts/web/volume-preview/{live,host,validation}.test.mjs
 
       - name: Cache Chrome for browser tests
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5

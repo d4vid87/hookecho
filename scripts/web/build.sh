@@ -16,14 +16,25 @@ if ! command -v wasm-bindgen >/dev/null; then
   exit 1
 fi
 
+# Keep the bundler isolated from the optional developer and Puppeteer installs.
+bundler=scripts/web/bundler
+esbuild="$bundler/node_modules/.bin/esbuild"
+if [[ "$("$esbuild" --version 2>/dev/null || true)" != "$(node -p "require('./$bundler/package.json').dependencies.esbuild")" ]]; then
+  npm ci --prefix "$bundler" --ignore-scripts --no-audit --no-fund
+fi
+# Bundle each entry separately so worker, window and Lite keep independent scopes.
+bundle() {
+  "$esbuild" --log-level=warning --bundle --format=esm --target=es2020 --minify "$@"
+}
+
 # getrandom 0.3 needs this to pick its browser backend; the feature alone isn't enough.
 export RUSTFLAGS="${RUSTFLAGS:-} --cfg getrandom_backend=\"wasm_js\""
 
-# `--profile web` is release + opt-level="s", with the decode crates pinned back to 3. See the
+# `--profile web` is release + opt-level="z", with faster settings for decoding. See the
 # `[profile.web]` block in the workspace Cargo.toml.
 viewer_features=()
-# Seven live interfaces and the switcher measure 5,769,611 bytes gzip
-# with Binaryen 130. Gallery previews are separate hashed shell assets.
+# Seven live interfaces, Harbor and the switcher share the existing size budget.
+# Gallery previews are separate hashed shell assets.
 viewer_budget=5790000
 if [ "${HOOKECHO_LIGHTWEIGHT:-1}" = 0 ]; then
   viewer_features+=(--no-default-features)
@@ -38,17 +49,10 @@ wasm-bindgen --target web --no-typescript \
 wasm="web/dist/hookecho_bg.wasm"
 glue="web/dist/hookecho.js"
 
-# wasm-bindgen names inline snippets by crate, so their URLs stay the same even when their
-# exports change. Give each snippet a content-addressed URL before hashing the glue; otherwise
-# a browser can pair a new glue file with an old, immutable inline0.js.
-find web/dist/snippets -type f -name 'inline*-*.js' -delete
-find web/dist/snippets -type f -name 'inline*.js' ! -name 'inline*-*.js' | while read -r snippet; do
-  hash="$(sha256sum "$snippet" | cut -c1-8)"
-  hashed="${snippet%.js}-$hash.js"
-  mv "$snippet" "$hashed"
-  # Only the JS import URL changes. The wasm import-map key below it is part of the ABI.
-  sed -i "/^import .* from /s#${snippet#web/dist/}#${hashed#web/dist/}#" "$glue"
-done
+# Fold wasm-bindgen's tiny modules into the glue itself, including the worker
+# imports. Preserve the WebAssembly import keys verbatim. One content hash
+# now covers the complete module graph and no nested fetches are needed.
+bundle "$glue" --outfile="$glue" --allow-overwrite
 
 # wasm-opt takes another ~15% off what LTO leaves behind. Convergence saves another ~6 KB gzip
 # on the main build, keeping room under the existing cap for analyst controls.
@@ -79,17 +83,15 @@ sed -i "s/hookecho_bg\.wasm/hookecho_bg-$wasm_hash.wasm/g" "$glue"
 glue_hash="$(hash_of "$glue")"
 mv "$glue" "web/dist/hookecho-$glue_hash.js"
 
-# The browser video recorder is optional, but it must update with the shell rather than stay in
-# an old offline cache when only its JavaScript changes.
-rm -f web/dist/video-export-*.js
-video_export_hash="$(hash_of web/video-export.js)"
-cp web/video-export.js "web/dist/video-export-$video_export_hash.js"
-
-# Keep startup helpers tied to their app shell when an older worker still controls a tab.
-for name in decode-worker decode-bridge video-player amy-bootstrap feed-fetch web-push; do
+# Hash the delivered JS, so helpers can be cached across source-only changes.
+helpers=(video-export decode-worker decode-bridge video-player amy-bootstrap feed-fetch web-push)
+sources=()
+for name in "${helpers[@]}"; do sources+=("web/$name.js"); done
+bundle "${sources[@]}" --outdir=web/dist
+for name in "${helpers[@]}"; do
   rm -f "web/dist/$name-"*.js
-  hash="$(hash_of "web/$name.js")"
-  cp "web/$name.js" "web/dist/$name-$hash.js"
+  hash="$(hash_of "web/dist/$name.js")"
+  mv "web/dist/$name.js" "web/dist/$name-$hash.js"
   printf -v "${name//-/_}_hash" '%s' "$hash"
 done
 
@@ -164,6 +166,9 @@ sed \
   -e "s#__STORM_CHIME_URL__#$chime_url#" \
   web/index.src.html > web/index.html
 
+# Keep the previous entry point's imports available during wasm optimization.
+rm -rf web/dist/snippets
+
 # Derive the complete offline shell (including wasm-bindgen imports) from the generated page.
 # Its version includes HTML and helper bytes, so a JS-only fix also installs a new shell.
 node scripts/web/shell-assets.mjs web
@@ -206,6 +211,7 @@ lite_wasm_hash="$(hash_of "$lite_wasm")"
 mv "$lite_wasm" "web/dist/lite_bg-$lite_wasm_hash.wasm"
 sed -i "s/lite_bg\.wasm/lite_bg-$lite_wasm_hash.wasm/g" "$lite_glue"
 
+bundle "$lite_glue" --outfile="$lite_glue" --allow-overwrite
 lite_glue_hash="$(hash_of "$lite_glue")"
 mv "$lite_glue" "web/dist/lite-$lite_glue_hash.js"
 
@@ -214,8 +220,9 @@ mv "$lite_glue" "web/dist/lite-$lite_glue_hash.js"
 # runs code that expects controls the page no longer has. Pages serves /lite/* with a four-hour
 # max-age, so that window was real.
 rm -f web/dist/lite-app-*.js
-lite_app_hash="$(hash_of web/lite/app.js)"
-cp web/lite/app.js "web/dist/lite-app-$lite_app_hash.js"
+bundle web/lite/app.js --outfile=web/dist/lite-app.js
+lite_app_hash="$(hash_of web/dist/lite-app.js)"
+mv web/dist/lite-app.js "web/dist/lite-app-$lite_app_hash.js"
 
 # Generated like web/index.html: the committed source keeps plain names, the deployed copy names
 # the hashed glue and the hashed page script.

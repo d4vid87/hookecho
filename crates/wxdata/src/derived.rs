@@ -15,6 +15,7 @@ use crate::mrms::MrmsField;
 use crate::task::for_each_row;
 use crate::xsection::{dist_bearing, ColumnSampler};
 use chrono::{DateTime, Utc};
+use futures_util::future::AbortHandle;
 
 /// Grid spacing of every derived product, in degrees — same as the L3 radial projection.
 const RES_DEG: f64 = 0.01;
@@ -178,6 +179,12 @@ fn etop_of(samples: &[(f64, f32)], thresh: f32) -> Option<f64> {
 /// `sweeps` must all be the same moment (reflectivity) — pass `Volume::reflectivity_tilts()`.
 /// Returns `None` when there is nothing to integrate.
 pub fn derive(sweeps: &[BinnedSweep], opts: &DerivedOpts) -> Option<Derived> {
+    derive_cancellable(sweeps, opts, None)
+}
+
+/// Stop between grid rows when playback supersedes the volume. Never publish a partial grid.
+pub fn derive_cancellable(sweeps: &[BinnedSweep], opts: &DerivedOpts, job: Option<&AbortHandle>) -> Option<Derived> {
+    if job.is_some_and(AbortHandle::is_aborted) { return None; }
     let g = Grid::for_sweeps(sweeps)?;
     let n = g.nx * g.ny;
     let (mut vil, mut vild, mut etop) = (vec![f32::NAN; n], vec![f32::NAN; n], vec![f32::NAN; n]);
@@ -189,6 +196,7 @@ pub fn derive(sweeps: &[BinnedSweep], opts: &DerivedOpts) -> Option<Derived> {
         .zip(composite.chunks_exact_mut(g.nx));
     let sampler = ColumnSampler::new(sweeps);
     for_each_row(rows, |(gy, (((vil, vild), etop), composite))| {
+        if job.is_some_and(AbortHandle::is_aborted) { return; }
         let mut samples = Vec::with_capacity(sweeps.len() + 1);
         for gx in 0..g.nx {
             let (ground_km, az) = g.ground_az(gx, gy);
@@ -232,6 +240,7 @@ pub fn derive(sweeps: &[BinnedSweep], opts: &DerivedOpts) -> Option<Derived> {
         }
     });
 
+    if job.is_some_and(AbortHandle::is_aborted) { return None; }
     Some(Derived {
         composite: g.field(composite, opts.time),
         vil: g.field(vil, opts.time),
@@ -292,6 +301,14 @@ pub struct Hail {
 /// the app takes them from the HRRR `HGT:0C isotherm` and `HGT:253 K level` fields so nobody has
 /// to hand-enter a freezing level the way GR2Analyst makes you.
 pub fn hail(sweeps: &[BinnedSweep], h0_m: f64, hm20_m: f64, opts: &DerivedOpts) -> Option<Hail> {
+    hail_cancellable(sweeps, h0_m, hm20_m, opts, None)
+}
+
+/// Like [`hail`], with the same per-row cancellation as [`derive_cancellable`].
+pub fn hail_cancellable(
+    sweeps: &[BinnedSweep], h0_m: f64, hm20_m: f64, opts: &DerivedOpts, job: Option<&AbortHandle>,
+) -> Option<Hail> {
+    if job.is_some_and(AbortHandle::is_aborted) { return None; }
     let g = Grid::for_sweeps(sweeps)?;
     let (h0_km, hm20_km) = (h0_m / 1000.0, hm20_m / 1000.0);
     // Witt's warning threshold: the SHI that means "severe hail is as likely as not here".
@@ -301,6 +318,7 @@ pub fn hail(sweeps: &[BinnedSweep], h0_m: f64, hm20_m: f64, opts: &DerivedOpts) 
     let rows = mehs.chunks_exact_mut(g.nx).zip(posh.chunks_exact_mut(g.nx));
     let sampler = ColumnSampler::new(sweeps);
     for_each_row(rows, |(gy, (mehs, posh))| {
+        if job.is_some_and(AbortHandle::is_aborted) { return; }
         let mut samples = Vec::with_capacity(sweeps.len());
         for gx in 0..g.nx {
             let (ground_km, az) = g.ground_az(gx, gy);
@@ -317,6 +335,7 @@ pub fn hail(sweeps: &[BinnedSweep], h0_m: f64, hm20_m: f64, opts: &DerivedOpts) 
         }
     });
 
+    if job.is_some_and(AbortHandle::is_aborted) { return None; }
     Some(Hail {
         mehs: g.field(mehs, opts.time),
         posh: g.field(posh, opts.time),
@@ -348,6 +367,18 @@ mod tests {
                 value_max: 95.0,
             })
             .collect()
+    }
+
+    #[test]
+    fn cancelled_products_do_not_publish_grids() {
+        let (job, _) = AbortHandle::new_pair();
+        let sweeps = uniform_sweeps(50.0, &[0.5, 1.5, 2.5]);
+        let opts = DerivedOpts::default();
+        assert!(derive_cancellable(&sweeps, &opts, Some(&job)).is_some());
+        assert!(hail_cancellable(&sweeps, 3000.0, 6400.0, &opts, Some(&job)).is_some());
+        job.abort();
+        assert!(derive_cancellable(&sweeps, &opts, Some(&job)).is_none());
+        assert!(hail_cancellable(&sweeps, 3000.0, 6400.0, &opts, Some(&job)).is_none());
     }
 
     fn profile(sweeps: &[BinnedSweep], ground_km: f64) -> Vec<(f64, f32)> {

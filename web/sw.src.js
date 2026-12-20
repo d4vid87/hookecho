@@ -34,6 +34,7 @@ const PUSH_PREFERENCES = "hookecho-web-push-v1";
 const TILE_BYTES = 250 * 1024 * 1024;
 const MAX_TILE_BYTES = 8 * 1024 * 1024;
 const MAX_TILE_WRITES = 8;
+const TILE_SIZE = "x-hookecho-cache-bytes";
 let pendingTileWrites = 0;
 let tileWrites = Promise.resolve();
 let tileSizes = null;
@@ -117,21 +118,30 @@ function queueTile(request, response, path) {
   }).catch(() => {}).finally(() => { pendingTileWrites--; });
 }
 
-// Read a bounded number of headers together, retaining FIFO order even if reads
-// finish out of order. A storage error must not publish a partial quota index.
+// Cache.keys() carries request headers. Read the size there on worker restart,
+// without opening every tile. Older entries only have the response header.
 async function indexTiles(cache) {
   const keys = await cache.keys();
   const sizes = new Map();
-  for (let i = 0; i < keys.length; i += MAX_TILE_WRITES) {
-    const batch = keys.slice(i, i + MAX_TILE_WRITES);
+  const legacy = [];
+  for (const key of keys) {
+    const size = Number(key.headers.get(TILE_SIZE));
+    // Reserve the slot before any async reads so eviction stays FIFO.
+    sizes.set(key.url, size);
+    if (!Number.isSafeInteger(size) || size <= 0 || size > MAX_TILE_BYTES) legacy.push(key);
+  }
+  for (let i = 0; i < legacy.length; i += MAX_TILE_WRITES) {
+    const batch = legacy.slice(i, i + MAX_TILE_WRITES);
     const lengths = await Promise.all(batch.map(async key => {
       const stored = await cache.match(key);
-      return Number(stored?.headers.get("x-hookecho-cache-bytes"));
+      return Number(stored?.headers.get(TILE_SIZE));
     }));
     for (const [j, key] of batch.entries()) {
       const size = lengths[j];
-      if (!Number.isSafeInteger(size) || size <= 0) await cache.delete(key);
-      else sizes.set(key.url, size);
+      if (!Number.isSafeInteger(size) || size <= 0) {
+        await cache.delete(key);
+        sizes.delete(key.url);
+      } else sizes.set(key.url, size);
     }
   }
   tileBytesUsed = 0;
@@ -144,7 +154,11 @@ async function storeTile(request, responseHeaders, bytes) {
   const c = await caches.open(TILES);
   if (!tileSizes) await indexTiles(c);
   const headers = new Headers(responseHeaders);
-  headers.set("x-hookecho-cache-bytes", String(bytes.byteLength));
+  headers.set(TILE_SIZE, String(bytes.byteLength));
+  // Only the local cache key receives the metadata. Preserve request headers
+  // used by Vary and keep the response header for older app versions.
+  const key = new Request(request.url, {headers: request.headers});
+  key.headers.set(TILE_SIZE, String(bytes.byteLength));
   // Stored bytes are already decoded by fetch; don't retain transport compression metadata.
   headers.delete("content-encoding");
   headers.delete("content-length");
@@ -158,7 +172,7 @@ async function storeTile(request, responseHeaders, bytes) {
       if (tileBytesUsed + growth <= TILE_BYTES) break;
     }
   }
-  await c.put(request, new Response(bytes, { headers }));
+  await c.put(key, new Response(bytes, { headers }));
   tileBytesUsed += growth;
   tileSizes.delete(request.url);
   tileSizes.set(request.url, bytes.byteLength);

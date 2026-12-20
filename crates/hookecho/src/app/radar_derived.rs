@@ -115,6 +115,9 @@ impl HookEchoApp {
             hash.finish()
         };
         // Binning is cached on the volume; the integral is the expensive half and runs off-thread.
+        if vol.elevations.len() < 2 {
+            return;
+        }
         let sweeps = vol.reflectivity_tilts();
         if sweeps.len() < 2 {
             return;
@@ -127,18 +130,21 @@ impl HookEchoApp {
         self.derived_key = Some(key);
         let tx = self.overlay_tx.clone();
         let lane = RequestLane::Feed("Derived radar fields");
-        let Some(generation) = self
-            .overlay_requests
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .start(lane.clone(), derived_identity)
-        else { return; };
+        // Unlike a network future, a running CPU job can't be dropped. Let it
+        // observe cancellation when the selection changes or the layer closes.
+        let (job, _) = futures_util::future::AbortHandle::new_pair();
+        let generation = {
+            let mut requests = self.overlay_requests.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let Some(generation) = requests.start(lane.clone(), derived_identity) else { return; };
+            requests.attach_abort(&lane, generation, job.clone());
+            generation
+        };
         let cap = self.field_texture_cap();
         let ctx = ctx.clone();
         self.spawner.spawn_blocking(move || {
             let mut out: Vec<(FL, wxdata::mrms::MrmsField)> = Vec::new();
             if mask & !DERIVED_HAIL_BITS != 0 {
-                if let Some(d) = wxdata::derived::derive(&sweeps, &opts) {
+                if let Some(d) = wxdata::derived::derive_cancellable(&sweeps, &opts, Some(&job)) {
                     out.extend([
                         (FL::CompositeLocal, d.composite),
                         (FL::VilLocal, d.vil),
@@ -148,11 +154,14 @@ impl HookEchoApp {
                 }
             }
             if let Some(levels) = levels.filter(|_| mask & DERIVED_HAIL_BITS != 0) {
-                if let Some(h) = wxdata::derived::hail(&sweeps, levels.h0 - radar_m, levels.hm20 - radar_m, &opts)
+                if let Some(h) = wxdata::derived::hail_cancellable(
+                    &sweeps, levels.h0 - radar_m, levels.hm20 - radar_m, &opts, Some(&job),
+                )
                 {
                     out.extend([(FL::HailMehs, h.mehs), (FL::HailPosh, h.posh)]);
                 }
             }
+            if job.is_aborted() { return; }
             if out.is_empty() {
                 let _ = tx.send(OverlayDelivery::Fetched {
                     lane: lane.clone(), generation,

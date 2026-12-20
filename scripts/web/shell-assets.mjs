@@ -2,6 +2,7 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {gzipSync} from 'node:zlib';
 
 const origin = 'https://shell.invalid';
 const localPath = value => {
@@ -57,7 +58,33 @@ export async function buildShell(root) {
   return assets;
 }
 
+// Measure exactly the offline manifest, including lazy assets. Compress each
+// resource separately, as a server would, and ignore unrelated files in dist.
+export async function shellSize(root) {
+  const worker = await readFile(path.join(root, 'sw.js'), 'utf8');
+  const manifest = worker.match(/^const SHELL = (\[.*?\]);/m);
+  if (!manifest) throw new Error('Missing offline manifest in sw.js. Build the web app first.');
+  const assets = JSON.parse(manifest[1]);
+  const total = {files: 0, raw: 0, gzip: 0};
+  const scripts = {...total};
+  for (const asset of assets) {
+    const file = asset === '/' ? 'index.html' : new URL(localPath(asset), origin).pathname;
+    const body = await readFile(path.join(root, file));
+    const compressed = gzipSync(body, {level: 9}).length;
+    for (const group of file.endsWith('.js') ? [total, scripts] : [total]) {
+      group.files++;
+      group.raw += body.length;
+      group.gzip += compressed;
+    }
+  }
+  return {total, scripts};
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const assets = await buildShell(process.argv[2] ?? 'web');
-  console.log(`Offline shell: ${assets.length} assets verified`);
+  if (process.argv[2] === '--size') {
+    console.log(JSON.stringify(await shellSize(process.argv[3] ?? 'web')));
+  } else {
+    const assets = await buildShell(process.argv[2] ?? 'web');
+    console.log(`Offline shell: ${assets.length} assets verified`);
+  }
 }

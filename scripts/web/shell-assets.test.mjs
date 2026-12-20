@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, writeFile, readFile, rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {pageAssets, shellAssets, buildShell} from './shell-assets.mjs';
+import {pageAssets, shellAssets, buildShell, shellSize} from './shell-assets.mjs';
 
 const html = `<link href="./dist/hookecho-12345678.js?boot=2">
 <link href="./dist/hookecho_bg-abcdef01.wasm">
@@ -45,7 +45,12 @@ test('generation fails for a missing dependency and versions HTML/helper-only ch
       await writeFile(file, asset === '/' ? html : asset.includes('hookecho-12345678.js') ? glue : 'asset');
     }
     await writeFile(path.join(root, 'sw.src.js'), 'const SHELL = __SHELL__; const CACHE = __VERSION__;');
-    await buildShell(root);
+    const manifest = await buildShell(root);
+    const {total, scripts} = await shellSize(root);
+    assert.equal(total.files, manifest.length);
+    assert.equal(scripts.files, manifest.filter(asset => asset.includes('.js')).length);
+    assert.equal(scripts.raw, glue.length + (scripts.files - 1) * 'asset'.length);
+    assert.ok(scripts.gzip > 0 && scripts.gzip < total.gzip);
     const first = await readFile(path.join(root, 'sw.js'), 'utf8');
     await writeFile(path.join(root, 'index.html'), html + '<!-- copy change -->');
     await buildShell(root);

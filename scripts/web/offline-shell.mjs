@@ -9,6 +9,11 @@ let failNavigation = false;
 const types = {'.html': 'text/html', '.js': 'application/javascript', '.wasm': 'application/wasm', '.ttf': 'font/ttf', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json'};
 const server = createServer(async (request, response) => {
   const pathname = new URL(request.url, 'http://local.test').pathname;
+  if (pathname === '/test/1/2/3.pbf') {
+    response.writeHead(200, {'content-type': 'application/x-protobuf', vary: 'Accept'})
+      .end(request.headers['x-hookecho-cache-bytes'] ? 'leaked' : 'tile');
+    return;
+  }
   if (failNavigation && pathname === '/') {
     response.writeHead(503, {'content-type': 'text/html'}).end('<html>temporary outage</html>');
     return;
@@ -48,7 +53,19 @@ try {
     const name = (await caches.keys()).find(name => name.startsWith('shell-'));
     return (await (await caches.open(name)).keys()).map(request => new URL(request.url).pathname);
   });
-  assert(shellKeys.some(path => path.includes('/snippets/')), 'inline modules must be persisted');
+  assert(shellKeys.some(path => /^\/dist\/hookecho-[a-f0-9]+\.js$/.test(path)), 'missing engine glue');
+  assert(!shellKeys.some(path => path.includes('/snippets/')), 'engine must include all inline modules');
+  // A real Cache Storage round trip checks that the key carries the size on
+  // restart, and cache lookup with the original request still honors Vary.
+  assert.equal(await online.evaluate(async () =>
+    (await fetch('/test/1/2/3.pbf', {headers: {Accept: 'application/x-protobuf'}})).text()), 'tile');
+  await online.waitForFunction(async () => {
+    const cache = await caches.open('tiles-v3');
+    const path = '/test/1/2/3.pbf';
+    const [key] = await cache.keys(new Request(path, {headers: {Accept: 'application/x-protobuf'}}));
+    return key?.headers.get('x-hookecho-cache-bytes') === '4' &&
+      await (await cache.match(key)).text() === 'tile' && !await cache.match(path);
+  }, {timeout: 5000});
   failNavigation = true;
   await online.reload({waitUntil: 'load'});
   await online.waitForFunction(() => !document.getElementById('boot'), {timeout: 90000});

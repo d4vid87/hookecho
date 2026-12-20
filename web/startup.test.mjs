@@ -13,6 +13,7 @@ function boot({gpu, scripts, compileStreaming, response = () => new Response('wa
   const overlay = {remove: () => events.push('ready'), appendChild() {}, addEventListener() {}};
   const context = {
     performance, navigator: {gpu}, URL, setTimeout, clearTimeout, AbortController, familyHub, addEventListener() {},
+    window: new EventTarget(), Event,
     Worker: class { postMessage(message) { workerMessages.push(message); } },
     document: {getElementById: () => overlay, createElement: () => ({})},
     location: new URL('https://app.test/'), console: {warn() {}, error() {}},
@@ -32,6 +33,31 @@ function boot({gpu, scripts, compileStreaming, response = () => new Response('wa
   const done = vm.runInNewContext(`(async () => { ${script} })()`, context);
   return {events, done, overlay, workerMessages, context};
 }
+
+test('offline installation waits for paint and registers once even if startup stalls', async () => {
+  const installer = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+    .find(([, source]) => source.includes('navigator.serviceWorker.register'))[1];
+  for (const stalled of [false, true]) {
+    const {context, done} = boot();
+    const frames = [], registrations = [];
+    let deadline;
+    vm.runInNewContext(installer, {
+      navigator: {serviceWorker: {async register(url) { registrations.push(url); }}},
+      addEventListener: context.window.addEventListener.bind(context.window),
+      requestAnimationFrame: fn => frames.push(fn),
+      setTimeout(fn, ms) { assert.equal(ms, 5000); deadline = fn; return 1; },
+      clearTimeout() {},
+    });
+    assert.deepEqual(registrations, []);
+    if (stalled) deadline();
+    await done;
+    frames.shift()();
+    assert.equal(registrations.length, Number(stalled));
+    frames.shift()();
+    deadline();
+    assert.deepEqual(registrations, ['/sw.js']);
+  }
+});
 
 test('regular startup enables adaptive decoding and Family Hub opts out', async () => {
   for (const familyHub of [false, true]) {

@@ -33,36 +33,37 @@ pub fn from_differential_phase(
     if gate_count < WINDOW || gate_interval_km <= 0.0 {
         return out;
     }
-    let mut unwrapped = vec![None; gate_count];
+    let mut scratch = vec![None; gate_count];
     for (row, dst) in phi.chunks(gate_count).zip(out.chunks_mut(gate_count)) {
-        unwrap_into(row, &mut unwrapped);
-        slopes_into(&unwrapped, gate_interval_km, dst);
+        scratch.copy_from_slice(row);
+        derive_row(&mut scratch, gate_interval_km, dst);
     }
     out
 }
 
-/// Undo the modulo-360 wrapping along one radial, writing into `out` (same length as `row`).
-fn unwrap_into(row: &[Option<f32>], out: &mut [Option<f32>]) {
+/// Unwrap one radial in place and write every output gate, so the display path
+/// can reuse both buffers without materializing two full floating-point grids.
+pub(crate) fn derive_row(row: &mut [Option<f32>], gate_interval_km: f32, out: &mut [Option<f32>]) {
+    debug_assert_eq!(row.len(), out.len());
+    if row.len() < WINDOW || gate_interval_km <= 0.0 {
+        out.fill(None);
+        return;
+    }
     let mut turns = 0.0f32;
     let mut previous: Option<f32> = None;
-    for (slot, raw) in out.iter_mut().zip(row) {
-        *slot = match raw {
-            None => None,
-            Some(v) => {
-                if let Some(p) = previous {
-                    // Compare against the *raw* previous value, so a run of gaps does not
-                    // invent a wrap out of two unrelated readings.
-                    if v - p < -WRAP_THRESHOLD {
-                        turns += 360.0;
-                    } else if v - p > WRAP_THRESHOLD {
-                        turns -= 360.0;
-                    }
-                }
-                previous = Some(*v);
-                Some(v + turns)
+    for v in row.iter_mut().flatten() {
+        if let Some(p) = previous {
+            // Compare against the previous raw phase, before adding full turns.
+            if *v - p < -WRAP_THRESHOLD {
+                turns += 360.0;
+            } else if *v - p > WRAP_THRESHOLD {
+                turns -= 360.0;
             }
-        };
+        }
+        previous = Some(*v);
+        *v += turns;
     }
+    slopes_into(row, gate_interval_km, out);
 }
 
 /// Least-squares slope of `phi` over a sliding [`WINDOW`], halved into KDP.

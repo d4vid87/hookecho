@@ -298,6 +298,21 @@ fn a_field_is_cancelled_only_after_its_last_consumer_leaves() {
 }
 
 #[test]
+fn only_superseded_derived_grids_are_stopped() {
+    let mut book = RequestBook::default();
+    let lane = RequestLane::Feed("Derived radar fields");
+    let first = book.start(lane.clone(), 1).unwrap();
+    let (job, _) = futures_util::future::AbortHandle::new_pair();
+    book.attach_abort(&lane, first, job.clone());
+    assert!(book.start(lane.clone(), 1).is_none());
+    assert!(!job.is_aborted());
+    let second = book.start(lane.clone(), 2).unwrap();
+    assert!(job.is_aborted());
+    assert!(!book.finish(&lane, first, None, None));
+    assert!(book.finish(&lane, second, None, None));
+}
+
+#[test]
 fn health_classifies_every_visible_state() {
     let cadence = std::time::Duration::from_secs(60);
     let health = |

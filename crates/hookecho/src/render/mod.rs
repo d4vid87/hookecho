@@ -810,7 +810,10 @@ struct RadarGpu {
     dims: (u32, u32),
     flag_dims: (u32, u32),
     precision: bool,
-    lut_width: u32,
+    lut_bytes: Vec<u8>,
+    uniform: [f32; 20],
+    sector_opacity: Option<Box<[f32; 720]>>,
+    /// Live sweeps use row diffs. Shared loop frames already have an immutable identity.
     gate_bytes: Vec<u8>,
     flag_bytes: Vec<u8>,
 }
@@ -819,16 +822,18 @@ const RADAR_GPU_CACHE_ENTRIES: usize = 24;
 const RADAR_GPU_CACHE_BYTES: usize = 32 * 1024 * 1024;
 
 impl RadarGpu {
-    fn shadow_bytes(&self) -> usize {
-        self.gate_bytes.len() + self.flag_bytes.len() + self.lut_width as usize * 12
-            + self.smooth.as_ref().map_or(0, |_| self.dims.0 as usize * self.dims.1 as usize * 4)
+    fn texture_bytes(&self) -> usize {
+        // Eviction must still budget the entire GPU texture even without a CPU shadow.
+        let gates = self.dims.0 as usize * self.dims.1 as usize;
+        gates * (1 + usize::from(self.precision) + 4 * usize::from(self.smooth.is_some()))
+            + self.flag_bytes.len() + self.lut_bytes.len()
     }
 
     fn matches_upload(&self, r: &RadarUpload, gates: &[u8], flags: &[u8]) -> bool {
         self.dims == (r.gate_count, r.az_bins)
             && self.flag_dims == flag_dims(r)
             && self.precision == r.precision()
-            && self.lut_width as usize * 12 == r.lut.len()
+            && self.lut_bytes.len() == r.lut.len()
             && match (&self.shared_sweep, &r.shared_sweep) {
                 (Some(old), Some(new)) => std::ptr::eq(old.as_ptr(), std::sync::Arc::as_ptr(new)),
                 _ => self.gate_bytes == gates,
@@ -869,6 +874,8 @@ struct PaneGpu {
     id: u32,
     upload_token: u64,
     camera_buf: wgpu::Buffer,
+    camera: Option<CameraUniform>,
+    radar_bounds: Option<[[f32; 2]; 2]>,
     camera_bg: wgpu::BindGroup,
     tile_vbuf: wgpu::Buffer,
     tile_capacity: u64,
@@ -901,11 +908,11 @@ impl PaneGpu {
     /// Keep recent sweeps for animation; return an evicted texture that can be rewritten.
     fn cache_radar(&mut self, radar: RadarGpu) -> Option<RadarGpu> {
         self.radar_cache.push_back(radar);
-        let mut bytes: usize = self.radar_cache.iter().map(RadarGpu::shadow_bytes).sum();
+        let mut bytes: usize = self.radar_cache.iter().map(RadarGpu::texture_bytes).sum();
         let mut reusable = None;
         while self.radar_cache.len() > RADAR_GPU_CACHE_ENTRIES || bytes > RADAR_GPU_CACHE_BYTES {
             let old = self.radar_cache.pop_front().unwrap();
-            bytes = bytes.saturating_sub(old.shadow_bytes());
+            bytes = bytes.saturating_sub(old.texture_bytes());
             reusable = Some(old);
         }
         reusable
@@ -1344,6 +1351,8 @@ impl RenderResources {
                 id,
                 upload_token: 0,
                 camera_buf,
+                camera: None,
+                radar_bounds: None,
                 camera_bg,
                 tile_vbuf,
                 tile_capacity: 512 * 6,
@@ -1446,22 +1455,47 @@ impl RenderResources {
         let bytes_per_gate = if precision { 2 } else { 1 };
         let gate_data = r.gate_bytes();
         let lut_width = (r.lut.len() / (3 * 4)) as u32;
-        // Same shape: write into the retained textures and keep the bind group. Dimensions are
-        // the only thing a bind group depends on here, so nothing else can go stale.
+        let keep_gates = !r.cache_loop || r.shared_sweep.is_none();
+        // Revisit a cached scan without restaging its palette or rewriting unmodified uniforms.
         if let Some(mut g) = existing {
-            if g.dims == (r.gate_count, r.az_bins) && g.flag_dims == flag_dims && g.precision == precision && g.lut_width == lut_width {
-                // Matched REF and its minimum participate in smoothing.
-                if r.uniform[10] < 0.0 { g.smooth_dirty = true; }
+            if g.dims == (r.gate_count, r.az_bins) && g.flag_dims == flag_dims
+                && g.precision == precision && g.lut_bytes.len() == r.lut.len()
+            {
+                let mut flags_changed = false;
                 if !r.lut_only && !cached_data {
-                    g.smooth_dirty |= g.gate_bytes != gate_data;
-                    write_texture_changes(queue, &g.tex, g.dims, bytes_per_gate, &mut g.gate_bytes, gate_data);
-                    write_texture_changes(queue, &g.flag, g.flag_dims, 1, &mut g.flag_bytes, &flag_bytes(r, g.flag_dims));
+                    g.smooth_dirty |= write_texture_changes(
+                        queue, &g.tex, g.dims, bytes_per_gate, &mut g.gate_bytes, gate_data, keep_gates,
+                    );
+                    flags_changed = write_texture_changes(
+                        queue, &g.flag, g.flag_dims, 1, &mut g.flag_bytes, flag_bytes(r, g.flag_dims), true,
+                    );
                 }
-                if !r.lut_only { g.shared_sweep = r.shared_sweep.as_ref().map(std::sync::Arc::downgrade); }
-                queue.write_buffer(&g.uni, 0, bytemuck::cast_slice(&r.uniform));
-                queue.write_buffer(&g.uni, 80, bytemuck::cast_slice(&r.sector_opacity.unwrap_or([1.0; 720])));
-                queue.write_buffer(&g.uni, 80 + 720 * 4, bytemuck::cast_slice(&geographic_origin(r.uniform[1], r.uniform[0])));
-                write_lut(queue, &g.lut, &r.lut);
+                if !r.lut_only {
+                    g.shared_sweep = r.shared_sweep.as_ref().map(std::sync::Arc::downgrade);
+                    if !keep_gates { g.gate_bytes = Vec::new(); }
+                }
+                // Only the matched REF gate mask participates in filtering (passes_ref in radar.wgsl).
+                if g.uniform[10] < 0.0 || r.uniform[10] < 0.0 {
+                    g.smooth_dirty |= flags_changed || g.uniform[2..4] != r.uniform[2..4]
+                        || g.uniform[10..16] != r.uniform[10..16];
+                }
+                if g.uniform != r.uniform {
+                    queue.write_buffer(&g.uni, 0, bytemuck::cast_slice(&r.uniform));
+                    if g.uniform[..2] != r.uniform[..2] {
+                        let origin = geographic_origin(r.uniform[1], r.uniform[0]);
+                        queue.write_buffer(&g.uni, 80 + 720 * 4, bytemuck::cast_slice(&origin));
+                    }
+                    g.uniform = r.uniform;
+                }
+                if g.sector_opacity.as_deref() != r.sector_opacity.as_ref() {
+                    let sectors = r.sector_opacity.as_ref().unwrap_or(&[1.0; 720]);
+                    queue.write_buffer(&g.uni, 80, bytemuck::cast_slice(sectors));
+                    g.sector_opacity = r.sector_opacity.map(Box::new);
+                }
+                if g.lut_bytes != r.lut {
+                    write_lut(queue, &g.lut, &r.lut);
+                    g.lut_bytes.clone_from(&r.lut);
+                }
                 if r.uniform[19] > 0.5 { self.smooth_radar(device, queue, &mut g); }
                 return Some(g);
             }
@@ -1573,7 +1607,7 @@ impl RenderResources {
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
             },
-            &flag_data,
+            flag_data,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
                 bytes_per_row: Some(fnx),
@@ -1621,9 +1655,11 @@ impl RenderResources {
             dims: (r.gate_count, r.az_bins),
             flag_dims,
             precision,
-            lut_width,
-            gate_bytes: gate_data.to_vec(),
-            flag_bytes: flag_bytes(r, flag_dims),
+            lut_bytes: r.lut.clone(),
+            uniform: r.uniform,
+            sector_opacity: r.sector_opacity.map(Box::new),
+            gate_bytes: if keep_gates { gate_data.to_vec() } else { Vec::new() },
+            flag_bytes: flag_data.to_vec(),
         };
         if r.uniform[19] > 0.5 { self.smooth_radar(device, queue, &mut gpu); }
         Some(gpu)
@@ -1851,11 +1887,11 @@ impl RenderResources {
                     } else {
                         let gates = r.gate_bytes();
                         let flags = flag_bytes(r, flag_dims(r));
-                        if pane.radar.as_ref().is_some_and(|gpu| gpu.matches_upload(r, gates, &flags)) {
+                        if pane.radar.as_ref().is_some_and(|gpu| gpu.matches_upload(r, gates, flags)) {
                             (pane.radar.take(), true)
                         } else {
                             let hit = pane.radar_cache.iter()
-                                .position(|gpu| gpu.matches_upload(r, gates, &flags))
+                                .position(|gpu| gpu.matches_upload(r, gates, flags))
                                 .and_then(|idx| pane.radar_cache.remove(idx));
                             let recycled = pane.radar.take().and_then(|gpu| pane.cache_radar(gpu));
                             let cached_data = hit.is_some();
@@ -1876,8 +1912,8 @@ impl RenderResources {
             let needs_upload = self.panes.get(&cb.pane).is_some_and(|pane| {
                 let gates = r.gate_bytes();
                 let flags = flag_bytes(r, flag_dims(r));
-                !pane.radar.iter().chain(pane.radar_cache.iter()).any(|gpu| gpu.matches_upload(r, gates, &flags))
-                    && !new_radar.as_ref().is_some_and(|gpu| gpu.matches_upload(r, gates, &flags))
+                !pane.radar.iter().chain(pane.radar_cache.iter()).any(|gpu| gpu.matches_upload(r, gates, flags))
+                    && !new_radar.as_ref().is_some_and(|gpu| gpu.matches_upload(r, gates, flags))
             });
             if needs_upload {
                 if let Some(gpu) = self.build_radar(device, queue, r, None, false) {
@@ -1937,8 +1973,12 @@ impl RenderResources {
             alert_opacity: cb.alert_opacity,
             _pad: [0.; 2],
         };
-        queue.write_buffer(&pane.camera_buf, 0, bytemuck::bytes_of(&camera));
-        if let Some(r) = &cb.radar_upload {
+        if pane.camera != Some(camera) {
+            queue.write_buffer(&pane.camera_buf, 0, bytemuck::bytes_of(&camera));
+            pane.camera = Some(camera);
+        }
+        if let Some(r) = cb.radar_upload.as_ref().filter(|r| pane.radar_bounds != Some([r.world_min, r.world_max])) {
+            pane.radar_bounds = Some([r.world_min, r.world_max]);
             let [x0, y0] = r.world_min;
             let [x1, y1] = r.world_max;
             let verts = [
@@ -2390,7 +2430,9 @@ impl RenderResources {
                     + texture(&radar.flag)
                     + texture(&radar.lut)
                     + radar.uni.size();
-                shadows += (radar.gate_bytes.len() + radar.flag_bytes.len()) as u64;
+                shadows += (radar.gate_bytes.len() + radar.flag_bytes.len() + radar.lut_bytes.len()
+                    + std::mem::size_of_val(&radar.uniform)
+                    + radar.sector_opacity.as_deref().map_or(0, std::mem::size_of_val)) as u64;
             }
         }
         (gpu, shadows)
@@ -2831,11 +2873,8 @@ fn flag_dims(r: &RadarUpload) -> (u32, u32) {
 }
 
 /// The precipitation-flag bytes to write for `dims` (the dummy grid is a single zero).
-fn flag_bytes(r: &RadarUpload, dims: (u32, u32)) -> Vec<u8> {
-    match dims == (1, 1) && r.precip_flag.len() != 1 {
-        true => vec![0u8],
-        false => r.precip_flag.clone(),
-    }
+fn flag_bytes(r: &RadarUpload, dims: (u32, u32)) -> &[u8] {
+    if dims == (1, 1) && r.precip_flag.len() != 1 { &[0] } else { &r.precip_flag }
 }
 
 /// Coalesce dirty radial rows. Dense or fragmented changes use one full write;
@@ -2857,24 +2896,34 @@ fn changed_rows(previous: &[u8], next: &[u8], width: usize) -> Vec<std::ops::Ran
     if ranges.len() > 32 || changed * 2 > height { std::iter::once(0..height).collect() } else { ranges }
 }
 
-fn write_texture_changes(queue: &wgpu::Queue, tex: &wgpu::Texture, dims: (u32, u32), bytes_per_pixel: u32, previous: &mut Vec<u8>, next: &[u8]) {
+fn write_texture_changes(
+    queue: &wgpu::Queue, tex: &wgpu::Texture, dims: (u32, u32), bytes_per_pixel: u32,
+    previous: &mut Vec<u8>, next: &[u8], keep_shadow: bool,
+) -> bool {
     let (width, height) = dims;
     let row_bytes = width * bytes_per_pixel;
-    if next.len() != row_bytes as usize * height as usize { return; }
+    if next.len() != row_bytes as usize * height as usize { return false; }
     let ranges = changed_rows(previous, next, row_bytes as usize);
-    if ranges.is_empty() { return; }
+    if ranges.is_empty() { return false; }
     for rows in ranges {
         let bytes = rows.start * row_bytes as usize..rows.end * row_bytes as usize;
         wxdata::stats::add(wxdata::stats::Counter::RadarUploadBytes, bytes.len() as u64);
         queue.write_texture(
             wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d { x: 0, y: rows.start as u32, z: 0 }, aspect: wgpu::TextureAspect::All },
-            &next[bytes],
+            &next[bytes.clone()],
             wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row_bytes), rows_per_image: Some(rows.len() as u32) },
             wgpu::Extent3d { width, height: rows.len() as u32, depth_or_array_layers: 1 },
         );
+        if keep_shadow {
+            if previous.len() == next.len() {
+                previous[bytes.clone()].copy_from_slice(&next[bytes]);
+            } else {
+                // No shadow after leaving playback. changed_rows always uploads all rows here.
+                *previous = next.to_vec();
+            }
+        }
     }
-    previous.clear();
-    previous.extend_from_slice(next);
+    true
 }
 
 /// Write the 256×3 RGBA color LUT.
@@ -3046,6 +3095,61 @@ mod smoothing_tests {
         assert!(reference(&gates, 3, 2, 0) >= 2.0);
     }
 
+    /// Run with --test-threads=1 for isolated process-wide upload counters.
+    #[test]
+    #[ignore = "gpu"]
+    fn gpu_cached_shared_loop_preparation() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let instance = wgpu::Instance::default();
+        let adapter = rt.block_on(instance.request_adapter(&Default::default())).unwrap();
+        let (device, queue) = rt.block_on(adapter.request_device(&Default::default())).unwrap();
+        let mut resources = RenderResources::new(&device, wgpu::TextureFormat::Rgba8UnormSrgb);
+        let frames: Vec<_> = (0..6).map(|i| {
+            let sweep = std::sync::Arc::new(wxdata::level2::BinnedSweep {
+                moment: wxdata::level2::Moment::Reflectivity, az_bins: 720, gate_count: 1832,
+                data: vec![20 + i; 720 * 1832], data16: None, first_gate_km: 0.0,
+                gate_interval_km: 0.25, radar_lat: 35.0, radar_lon: -97.0,
+                elevation_deg: 0.5, value_min: -32.0, value_max: 95.0,
+            });
+            let table = crate::colormap::default_table(sweep.moment);
+            let mut upload = crate::app::to_upload(&sweep, table, None, false, None, None, false);
+            upload.cache_loop = true;
+            upload.shared_sweep = Some(sweep);
+            upload.data = Vec::new();
+            MapCallback {
+                pane: 0, retain_only_pane: None, live_pane_count: None, radar_preload: None, field_paint: None,
+                camera_center: [0.23, 0.39], camera_scale: [100.0, -100.0],
+                globe: [0.0; 4], planar: [1.0, 0.0, 1.0, 0.0],
+                world_per_pixel: 0.00001, basemap_key: 0, vector_over_raster: false,
+                new_tiles: Vec::new(), visible: Vec::new(), radar_upload: Some(upload),
+                radar_relief: 1.0, radar_surface: false, draw_radar: true,
+                overlay_upload: None, draw_overlay: false, warning_overlay: None, alert_opacity: 1.0,
+                field_uploads: Vec::new(), field_draws: Vec::new(),
+                clear_tiles: false, drop_tiles: Vec::new(), drop_fields: Vec::new(),
+                new_vector_tiles: Vec::new(), visible_vector: Vec::new(),
+                clear_vector: false, drop_vector_tiles: Vec::new(),
+                wind_upload: None, wind: None,
+            }
+        }).collect();
+        for cb in &frames { resources.prepare_pane(&device, &queue, cb); }
+        queue.submit(None);
+        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        let uploaded = || wxdata::stats::snapshot().into_iter()
+            .find(|(name, _)| *name == "radar_upload_bytes").unwrap().1;
+        let before = uploaded();
+        let start = std::time::Instant::now();
+        for _ in 0..120 {
+            for cb in &frames { resources.prepare_pane(&device, &queue, cb); }
+        }
+        let elapsed = start.elapsed();
+        let (_, shadows) = resources.memory_bytes();
+        let bytes = uploaded() - before;
+        eprintln!("720 cached sweep preparations in {elapsed:?}, {shadows} shadow bytes, {bytes} radar texture upload bytes");
+        assert_eq!(resources.panes[&0].radar_cache.len(), 5);
+        assert_eq!(bytes, 0, "a warm loop should not rewrite any radar textures");
+        assert!(shadows < 32 * 1024, "loop frames should only keep small metadata and palettes");
+    }
+
     #[test]
     #[ignore = "gpu"]
     fn gpu_cached_smoothing_preserves_precision_classification_and_reuse() {
@@ -3078,18 +3182,18 @@ mod smoothing_tests {
                 if gates[i] < 2 { assert_eq!(actual.to_bits(), (gates[i] as f32).to_bits()); }
             }
             assert!(!gpu.smooth_dirty);
-            let bytes = gpu.shadow_bytes();
+            let bytes = gpu.texture_bytes();
             upload.uniform[8] = 42.0;
             upload.lut[8] = 0;
             gpu = resources.build_radar(&device, &queue, &upload, Some(gpu), false).unwrap();
             assert_eq!(first, read_cache(&device, &queue, &gpu), "palette and motion keep data cache");
-            assert_eq!(bytes, gpu.shadow_bytes());
+            assert_eq!(bytes, gpu.texture_bytes());
             gates[2] = 150; upload.data[2] = 150;
             if let Some(data) = &mut upload.data16 { data[2] = 150; }
             upload.lut_only = false;
             gpu = resources.build_radar(&device, &queue, &upload, Some(gpu), false).unwrap();
             assert_ne!(first, read_cache(&device, &queue, &gpu), "changed gates rebuild smoothing");
-            assert_eq!(gpu.shadow_bytes(), gpu.gate_bytes.len() + gpu.flag_bytes.len() + 256 * 12 + gates.len() * 4);
+            assert_eq!(gpu.texture_bytes(), gpu.gate_bytes.len() + gpu.flag_bytes.len() + 256 * 12 + gates.len() * 4);
             // Two REF gates per radial cover four target gates. A missing,
             // folded or weak REF neighbor cannot bleed into a retained gate.
             upload.uniform[2..4].copy_from_slice(&[0.,0.25]);

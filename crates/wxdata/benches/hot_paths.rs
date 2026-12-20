@@ -1,12 +1,12 @@
 //! Benchmarks for the per-volume hot paths: the derived-product integrals and the sweep binning
 //! every product goes through.
 //!
-//! Synthetic sweeps, because no Level 2 volume is committed to this repo (they are tens of MB).
-//! That makes these a regression tripwire on the *algorithms* — a change that doubles the cost of
-//! `derive` shows up here — rather than a claim about any real storm. Point
-//! `HOOKECHO_BENCH_VOLUME` at a downloaded volume to bench decode + bin on real data.
+//! Synthetic sweeps exercise the derived algorithms. To benchmark decode and
+//! binning on real data, point `HOOKECHO_BENCH_VOLUME` at a downloaded volume
+//! or the committed single-sweep KDMX fixture (relative to the crate root).
 //!
 //!   cargo bench -p wxdata
+//!   HOOKECHO_BENCH_VOLUME=tests/data/kdmx-one-sweep.bin cargo bench -p wxdata --bench hot_paths -- volume/bin
 
 use criterion::{criterion_group, criterion_main, Criterion};
 use wxdata::derived::DerivedOpts;
@@ -134,7 +134,7 @@ fn bench_product_dsl(c: &mut Criterion) {
 }
 
 /// Decode + bin a real volume, when one is pointed at: `HOOKECHO_BENCH_VOLUME=/path/to/volume`.
-/// Silently skipped otherwise — this repo commits no Level 2 fixture.
+/// Silently skipped when no input path is set.
 fn bench_real_volume(c: &mut Criterion) {
     let Ok(path) = std::env::var("HOOKECHO_BENCH_VOLUME") else {
         return;
@@ -148,9 +148,20 @@ fn bench_real_volume(c: &mut Criterion) {
     g.bench_function("decode", |b| {
         b.iter(|| wxdata::level2::decode_volume(std::hint::black_box(bytes.clone())))
     });
-    if let Ok(scan) = wxdata::level2::decode_volume(bytes) {
+    let scan = wxdata::level2::decode_volume(bytes).expect("decode HOOKECHO_BENCH_VOLUME");
+    if wxdata::level2::bin_scan(&scan, Moment::Reflectivity, 0).is_ok() {
         g.bench_function("bin_sweep", |b| {
             b.iter(|| wxdata::level2::bin_scan(&scan, Moment::Reflectivity, 0))
+        });
+        g.bench_function("bin_sweep_precise", |b| {
+            b.iter(|| {
+                wxdata::level2::bin_scan_display_at(&scan, Moment::Reflectivity, 0, false, None, true)
+            })
+        });
+    }
+    if wxdata::level2::bin_scan(&scan, Moment::SpecificDifferentialPhase, 0).is_ok() {
+        g.bench_function("bin_sweep_kdp", |b| {
+            b.iter(|| wxdata::level2::bin_scan(&scan, Moment::SpecificDifferentialPhase, 0))
         });
     }
     g.finish();

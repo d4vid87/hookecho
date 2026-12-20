@@ -104,6 +104,9 @@ try {
         if (i >= 3) samples.push(performance.now() - start);
       }
       return {
+        engineReadyMs: performance.getEntriesByName('hookecho-engine-ready')[0]?.startTime,
+        initializedMs: performance.getEntriesByName('hookecho-initialized')[0]?.startTime,
+        startedMs: performance.getEntriesByName('hookecho-started')[0]?.startTime,
         firstMapFrameMs: globalThis.__hookechoMapTrace.frames[0][0],
         decodeJobMs: at('worker_received', 'decode') - at('worker_queued', 'decode'),
         downloadToDrawMs: at('paint_recorded') - at('download_complete'),
