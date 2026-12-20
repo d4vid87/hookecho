@@ -350,6 +350,9 @@ impl HookEchoApp {
                             let available = alerts.response.rect.left() - ui.cursor().left() - glacier::GAP;
                             ui.set_max_width((available - frame.total_margin().right).clamp(88., 330.));
                             self.lean_radar_status(ui);
+                            // Keep the clock visible, but the expanded recovery buttons
+                            // would cover the drawer's location picker on a short screen.
+                            if short_drawer { return; }
                             self.radar_recovery(ui);
                             if let Some(filter) = self.mask_caption(self.active) {
                                 if ui.link(filter).clicked() { open_colors(ui.ctx(),self.views[self.active].moment); }

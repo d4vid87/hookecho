@@ -111,6 +111,10 @@ try {
         // Wait for both the bar and the drawer to leave the 393px portrait layout.
         return c['Map controls']?.[0].y < 390 && c['Local forecast']?.[0].w > 393;
       });
+      // The anchored area uses its previous measured height on the resize pass.
+      // Sample the settled drawer, after egui has placed the new toolbar.
+      await page.evaluate(() => new Promise(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const landscape = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
       const first = landscape['Local forecast'][0];
       assert(first.h >= 44 && first.y + first.h <= landscape['Map controls'][0].y,
