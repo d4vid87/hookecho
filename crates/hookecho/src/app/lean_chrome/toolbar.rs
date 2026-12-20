@@ -309,7 +309,11 @@ impl HookEchoApp {
         let go_live = !national && (!timeline.following || timeline.cut_playback);
         let day = self.filters.outlook_day;
         let (size, keys) = layout(width, national, self.analyst_open && !national, day != 0, go_live);
-        if !national {
+        // Keep the dock anchored. Give the phone's drawing canvas and forecast
+        // sheet back the shortcut row while those tools own the map.
+        let tight = width < 600. || ui.ctx().content_rect().height() < 520.;
+        let using_tools = self.map_tools_active() || self.forecast_tools.open;
+        if !(national || tight && using_tools) {
             self.transport(ui, size.x, page);
         }
         let (_, bar) = ui.allocate_space(size);
@@ -603,6 +607,9 @@ impl HookEchoApp {
                     Key::Analysis => self.open_lean_analysis(&ctx),
                     _ => unreachable!(),
                 }
+                // The permalink is captured immediately after this pass. Switch
+                // overlays with the view, before a stale scene can be shared.
+                self.sync_weather_layers(&ctx);
             }
             ctx.request_repaint();
         }
