@@ -222,7 +222,7 @@ impl HookEchoApp {
         }
     }
 
-    fn station_clock(&mut self, ui: &mut Ui) {
+    pub(super) fn station_clock(&mut self, ui: &mut Ui) {
         let view = &self.views[self.active];
         let selected = view.site.as_deref().unwrap_or("Radar");
         let displayed = view

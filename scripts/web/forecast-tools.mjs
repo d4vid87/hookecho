@@ -130,6 +130,14 @@ try {
     await click('Flood');
     await click('Day 2');
     await visible('Refresh outlook');
+    const hazards = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
+    const back = hazards['All forecast tools'][0];
+    for (const label of ['Choose radar station', 'Adjust station gate filter', 'Retry radar', 'Use nearby radar']) {
+      for (const item of hazards[label] ?? []) {
+        assert(item.y + item.h <= back.y || item.x >= back.x + back.w,
+          `${label} must leave the forecast back button accessible during an outage`);
+      }
+    }
     await click('All forecast tools');
     await click('Storm trends');
     await visible('Refresh storm trends');

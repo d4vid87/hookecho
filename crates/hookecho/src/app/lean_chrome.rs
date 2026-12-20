@@ -334,7 +334,8 @@ impl HookEchoApp {
         // occupy the entire left side, so stack the switch below Warnings.
         let wide = map.width() >= 890.0 && !modern;
         let stacked = national && map.width() < 380.0;
-        let short_drawer = self.drawer.is_open() && toolbar.response.rect.top() - map.top() < 400.;
+        let drawer_open = self.drawer.is_open() || self.forecast_tools.open;
+        let short_drawer = drawer_open && toolbar.response.rect.top() - map.top() < 400.;
         if !short_drawer && (page.is_none() || (wide && map.height() >= 720.0)) {
             let (anchor, offset) = if modern {
                 (egui::Align2::RIGHT_TOP, egui::vec2(-10., inset))
@@ -357,8 +358,10 @@ impl HookEchoApp {
                 crate::ui::drawer::avoid_toolbar(ctx, projection.response.rect);
             }
         }
-        // A full-height picker owns this space until Done is tapped.
-        let covered = controls_top.is_some_and(|y| y - map.top() < 90.);
+        // The drawer uses the same left edge as the station card. Keep its
+        // navigation and the drawing canvas clear even during a feed outage.
+        let clock_only = drawer_open || (self.map_tools_active() && map.width() < 600.);
+        let covered = short_drawer || controls_top.is_some_and(|y| y - map.top() < 90.);
         if !self.analyst_open && !covered {
             let status_y = if stacked { alerts_rect.bottom() - map.top() + glacier::GAP } else { inset };
             let status = egui::Area::new(egui::Id::new("lightweight_status"))
@@ -373,21 +376,24 @@ impl HookEchoApp {
                             let available = if stacked { map.width() - 24.0 } else {
                                 alerts_rect.left() - map.left() - 20.0
                             };
-                            let compact = self.drawer.is_open() || (page.is_some() && (map.width() < 1160.0 || map.height() < 710.0))
+                            let compact = drawer_open || (page.is_some() && (map.width() < 1160.0 || map.height() < 710.0))
                                 || (page.is_none() && self.perspective_expanded(ctx) && map.height() < 800.);
                             self.lean_national_panel(ui, map, available, compact);
                         } else {
                             // Leave room for both the view switch and Warnings on narrow maps.
                             let edge = if wide { map.center().x - 82. } else { map.right() - 120. };
-                            let available = edge.min(alerts_rect.left()) - ui.cursor().left() - glacier::GAP;
+                            let available = edge.min(alerts_rect.left()) - ui.cursor().left() - glacier::GAP - frame.total_margin().right;
+                            if clock_only {
+                                ui.set_width(available.clamp(88., 252.));
+                                self.station_clock(ui);
+                                return;
+                            }
                             let room = controls_top.unwrap_or(toolbar.response.rect.top()) - ui.cursor().top();
                             let compact = short_drawer || room < 185.
                                 || (page.is_some() && (map.width() < 980. || map.height() < 710.))
                                 || (room < 385. && (self.perspective_expanded(ctx) || self.interrupted_station()));
-                            self.lean_radar_status(ui, available - frame.total_margin().right, compact, room);
-                            // Keep the clock visible, but the expanded recovery buttons
-                            // would cover the drawer's location picker on a short screen.
-                            if short_drawer || controls_top.is_some() { return; }
+                            self.lean_radar_status(ui, available, compact, room);
+                            if controls_top.is_some() { return; }
                             self.radar_recovery(ui);
                             if let Some(filter) = self.mask_caption(self.active) {
                                 if ui.link(filter).clicked() { open_colors(ui.ctx(),self.views[self.active].moment); }
@@ -412,6 +418,9 @@ impl HookEchoApp {
                     });
                 });
             self.mobile_occlusion.push(status.response.rect);
+            if drawer_open && !national {
+                crate::ui::drawer::avoid_toolbar(ctx, status.response.rect);
+            }
         }
         if modern && page.is_none() && !self.weather_layers.open && !self.drawer.is_open() && !self.map_tools_active() && !self.forecast_tools.open {
             self.interface_map_controls(ctx, map, toolbar.response.rect);

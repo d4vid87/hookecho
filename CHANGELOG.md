@@ -14,7 +14,7 @@ Release notes for the browser, desktop, and Android apps. See the
 - Tap the interface name in the top bar or press **I** to open the gallery. **Shift+I** returns to the previous interface in this session. **Original** opens Harbor. All 20 earlier layouts remain available alongside the new seven in **Controls → Layout & theme**.
 - On the new local radar maps, switch products from the legend beside **Play** and reach **GPS** and **Archive** from the top bar.
 - Switch between one, two and four panes. Compare radar with satellite or MRMS and check the time on each map.
-- On small screens the shortcut row folds away while you draw or browse forecasts. In landscape, the scan clock stays visible while the retry panel gives the location picker room. Each view keeps its own weather layers when you switch maps.
+- On small screens the shortcut row folds away while you draw or browse forecasts. The station card makes room for map tools and forecast navigation, even when radar is delayed. Each view keeps its own weather layers when you switch maps.
 
 - The web app now opens the latest completed Level II storm volume from **Rain → 3D** on live NEXRAD stations. Inspect a return, compare its source time and beam height, or take a vertical slice. The viewer keeps unsampled gaps empty and flags aging scans.
 - **Map** brings back the camera controls and storm profile. Archive playback and linked maps keep their existing time and view controls.

@@ -146,6 +146,7 @@ try {
       await snap('identify');
       await click('Done drawing');
       await targetPoint(page,'Quick map tools');
+      await targetPoint(page,'Adjust station gate filter');
       await click('Layers');
       for(const name of ['Storm tracks','Cameras','Surface obs','Satellite','Tropical','Rotation signatures']) await targetPoint(page,name);
       await click('Storm tracks'); await snap('storm');
