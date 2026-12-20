@@ -32,6 +32,10 @@ fn label(ui: &Ui, r: Rect, s: &str, font: f32, color: Color32) {
 
 // Only the gallery and setup ever draw these offline design previews.
 pub(super) fn thumbnail(ui: &Ui, layout: Layout, rect: Rect, cover: bool) -> bool {
+    workspace_photo(ui, layout, rect, cover, false)
+}
+
+pub(super) fn workspace_photo(ui: &Ui, layout: Layout, rect: Rect, cover: bool, crop_bar: bool) -> bool {
     let name = match layout {
         Sweep => "sweep",
         Almanac => "brief",
@@ -49,7 +53,9 @@ pub(super) fn thumbnail(ui: &Ui, layout: Layout, rect: Rect, cover: bool) -> boo
     let Some(image) = super::artwork::image(ui, name) else {
         return false;
     };
-    let ratio = rect.aspect_ratio() / image.aspect_ratio();
+    // The bottom 7% of the archived desktop shots contains the original bar.
+    let height = if crop_bar { 0.93 } else { 1. };
+    let ratio = rect.aspect_ratio() * height / image.aspect_ratio();
     let (r, uv) = if cover {
         (
             rect,
@@ -62,7 +68,7 @@ pub(super) fn thumbnail(ui: &Ui, layout: Layout, rect: Rect, cover: bool) -> boo
         );
         (
             Rect::from_center_size(rect.center(), size),
-            Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
+            Rect::from_min_max(pos2(0., 0.), pos2(1., height)),
         )
     };
     ui.painter()
@@ -70,7 +76,7 @@ pub(super) fn thumbnail(ui: &Ui, layout: Layout, rect: Rect, cover: bool) -> boo
     true
 }
 
-fn logo(ui: &Ui, r: Rect, color: Color32) {
+pub(super) fn logo(ui: &Ui, r: Rect, color: Color32) {
     let image = crate::icon::texture(ui.ctx(), 64);
     ui.painter().image(
         image.id(),
@@ -88,12 +94,17 @@ fn gallery_order(previous: Option<Layout>) -> Vec<Layout> {
         .collect()
 }
 
-fn gallery(ctx: &Context, current: Layout, previous: Option<Layout>) -> Option<Layout> {
+fn gallery(
+    ctx: &Context,
+    current: Layout,
+    previous: Option<Layout>,
+    prefs: &crate::settings::ToolbarPrefs,
+) -> Option<Layout> {
     let c = active();
     let screen = ctx.content_rect();
     let width = (screen.width() - 52.).clamp(215., 1000.);
     let cols = if width >= 710. { 4 } else { 2 };
-    let max_h = (screen.height() - 112.).max(68.);
+    let max_h = (screen.height() - 168.).max(68.);
     let mut pick = None;
     let modal = egui::Modal::new(Id::new(PICKER))
         .area(
@@ -117,7 +128,7 @@ fn gallery(ctx: &Context, current: Layout, previous: Option<Layout>) -> Option<L
             let rows = Layout::PRIMARY.len().div_ceil(cols) as f32;
             let fit = ((max_h + gap) / rows - gap).max(110.);
             let h = ((card_width * 0.61).min(152.) + if brief { 37. } else { 58. }).min(fit);
-            ui.set_height((h * rows + gap * (rows - 1.)).min(max_h) + 50.);
+            ui.set_height((h * rows + gap * (rows - 1.)).min(max_h) + 106.);
             let (_, heading) = ui.allocate_space(vec2(width, 42.));
             label(ui, heading, "Switch interface", 22., c.text);
             if key(
@@ -140,6 +151,11 @@ fn gallery(ctx: &Context, current: Layout, previous: Option<Layout>) -> Option<L
                     c.muted(),
                 );
             }
+            if toolbar::editor::shortcut(ui, prefs, c) {
+                toolbar::editor::request(ctx);
+                ui.close();
+            }
+            ui.add_space(5.);
             egui::ScrollArea::vertical()
                 .max_height(max_h)
                 .id_salt(PICKER)
@@ -346,6 +362,8 @@ impl HookEchoApp {
                 }
             } else if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::I)) {
                 set(&ctx, PICKER, true);
+            } else if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::T)) {
+                toolbar::editor::request(&ctx);
             }
         }
         let l = self.settings.layout;
@@ -544,7 +562,7 @@ impl HookEchoApp {
             });
         self.mobile_occlusion.push(bar.response.rect);
         if flag(&ctx, PICKER) {
-            if let Some(next) = gallery(&ctx, l, previous) {
+            if let Some(next) = gallery(&ctx, l, previous, &self.settings.toolbar) {
                 self.change_interface(&ctx, next);
                 return;
             }

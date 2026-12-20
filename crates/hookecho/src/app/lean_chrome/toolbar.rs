@@ -1,6 +1,7 @@
 //! The bottom toolbar uses the same labeled targets for mouse, touch and keyboard.
 use super::{lean_surface, ControlsPage, HookEchoApp, Moment, PaletteAction};
 use crate::app::lean_modes::elevation_volume;
+use crate::settings::ToolbarKey as Key;
 use crate::theme::glacier;
 use crate::workspace_style::active as paint;
 use crate::ui::a11y::Named as _;
@@ -8,28 +9,8 @@ use egui::{pos2, vec2, Align2, Color32, FontId, Rect, Response, Sense, Stroke, S
 use egui_phosphor::regular as ph;
 use wxdata::sites::Network;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Key {
-    Radar,
-    National,
-    Analysis,
-    Controls,
-    Detail,
-    Previous,
-    Play,
-    Next,
-    Rain,
-    Velocity,
-    Mrms,
-    Spc,
-    Day,
-    Live,
-    Layers,
-    Forecast,
-    Places,
-    Colors,
-    MapTools,
-}
+mod custom;
+pub(super) mod editor;
 
 impl Key {
     // Minimum and preferred widths. The feed needs room for "Level III" even before it loads.
@@ -226,6 +207,9 @@ fn button(ui: &Ui, key: Key, rect: Rect, selected: bool) -> Response {
     let response = ui
         .interact(rect, ui.id().with(key), Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
+    if response.secondary_clicked() {
+        editor::request(ui.ctx());
+    }
     let hot = response.hovered() || response.is_pointer_button_down_on();
     let (fill, border) = if key == Key::Live || (selected && (key == Key::Layers || VIEWS.contains(&key))) {
         (
@@ -330,21 +314,38 @@ impl HookEchoApp {
         let day = self.filters.outlook_day;
         let modern = self.settings.layout.experience() && !self.embed;
         let player = self.floating_legend();
-        let (size, keys) = layout(width, national, self.analyst_open && !national, day != 0, go_live, player);
+        let analysis = self.analyst_open && !national;
+        // Embeds don't have the top interface picker to restore hidden buttons.
+        let prefs = &self.settings.toolbar;
+        let standard = self.embed || (!prefs.hidden && prefs.is_standard());
+        let (size, keys) = if standard {
+            layout(width, national, analysis, day != 0, go_live, player)
+        } else {
+            custom::layout(width, national, analysis, day != 0, go_live, player, prefs)
+        };
         // Keep the dock anchored. Give the phone's drawing canvas and forecast
         // sheet back the shortcut row while those tools own the map.
         let tight = width < 600. || ui.ctx().content_rect().height() < 520.;
         let using_tools = self.map_tools_active() || self.forecast_tools.open;
-        if player && !(tight && using_tools) {
-            self.interface_player(ui, size.x, page);
-        } else if !national && !(tight && using_tools) && !modern {
-            self.transport(ui, size.x, page);
+        // A short or hidden shortcut row must never squeeze the separate player.
+        let mut span = size.x;
+        if !(tight && using_tools) && (player || (!national && !modern)) {
+            if !standard {
+                span = span.max((width - 8.).clamp(1., if player { 788. } else { 980. }));
+            }
+            if player {
+                self.interface_player(ui, span, page);
+            } else {
+                self.transport(ui, span, page);
+            }
         }
-        let (_, bar) = ui.allocate_space(size);
+        if keys.is_empty() { return; }
+        let (_, bounds) = ui.allocate_space(vec2(span, size.y));
+        let bar = Rect::from_center_size(bounds.center(), size);
         surface(ui, bar);
-        let inline = size.y == BUTTON_HEIGHT;
-        let stacked = size.y > 2. * BUTTON_HEIGHT + 3.;
-        if !inline {
+        let inline = standard && size.y == BUTTON_HEIGHT;
+        let stacked = standard && size.y > 2. * BUTTON_HEIGHT + 3.;
+        if standard && !inline {
             let views = keys.iter().filter(|(key, _)| VIEWS.contains(key))
                 .fold(Rect::NOTHING, |bounds, (_, rect)| bounds.union(*rect))
                 .translate(bar.min.to_vec2());
@@ -431,7 +432,7 @@ impl HookEchoApp {
                     }
                 }
                 Key::Layers => {
-                    if !stacked && !compact_player {
+                    if standard && !stacked && !compact_player {
                         ui.painter().vline(
                             rect.left() - LAYER_GAP / 2.,
                             rect.y_range().shrink(5.),

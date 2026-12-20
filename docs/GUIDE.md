@@ -41,6 +41,14 @@ Open **Controls → Layout & theme** for all 27 layouts, including the 20 origin
 | Reel, Magnet | Scrub through recent scans or reposition the floating instruments. |
 | Outlook, Gallery | Launch point guidance or show a larger clock above paired maps. |
 
+### Customize the bottom bar
+
+Choose **Customize bottom bar** on the **Layout** or **Theme** screen during setup. On the live map, tap the interface name at the top and choose **Customize bottom bar**, press **T**, or right-click a shortcut.
+
+- Drag a handle or use the up and down arrows to put your most-used controls first. Tap the eye beside a button to hide or show it.
+- **This view** lists the controls for your current workspace. **All buttons** also includes shortcuts such as **Go live** that appear only in certain modes. Your order carries across layouts and wraps on narrow screens.
+- Turn off **Visible** to hide the entire shortcut bar and keep your custom order. The separate radar legend and player stay available in Sweep. Use the interface name at the top to bring the bar back.
+- Choose **Done** to keep the changes or **Cancel** to discard them. **Reset** followed by **Done** restores the original bar. During setup, your choices are saved when you choose a location.
 
 [![Moore, Oklahoma, radar replay with a historical warning boundary](shots/showcase/radar.webp)](https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z)
 

@@ -184,6 +184,9 @@ impl HookEchoApp {
             .constrain_to(map)
             .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -12.0))
             .show(ctx, |ui| self.lean_toolbar(ui, map.width(), &mut page, restore));
+        if !self.embed && self.edit_toolbar(ctx) {
+            page = None;
+        }
         self.mobile_occlusion.push(toolbar.response.rect);
         crate::ui::drawer::avoid_footer(ctx, toolbar.response.rect);
         if self.weather_layers.open {

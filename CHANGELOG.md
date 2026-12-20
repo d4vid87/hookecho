@@ -6,6 +6,8 @@ Release notes for the browser, desktop, and Android apps. See the
 
 ## Unreleased
 
+- Customize the bottom bar during layout or theme selection. Drag shortcuts, move them with arrows, hide individual buttons or hide the entire bar. Tap the interface name at the top or press **T** to edit or restore it anytime.
+- The radar header now uses the multicolor hook from our social profiles.
 - Added seven radar interfaces. Sweep and the Signal theme are preselected for new users. Saved choices stay in place. Try Almanac for station reports, Pulse for echo history, Dispatch for bulletins, Lookout for saved places, Prism for linked comparisons and Ascent for storm profiles.
 - Tap the interface name in the top bar or press **I** to open the gallery. **Shift+I** returns to the previous interface in this session. **Original** opens Harbor. All 20 earlier layouts remain available alongside the new seven in **Controls → Layout & theme**.
 - On the new local radar maps, switch products from the legend beside **Play** and reach **GPS** and **Archive** from the top bar.

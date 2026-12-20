@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# Regenerate every derived icon from the one brand master, assets/brand/hookecho-logo.png.
+# Regenerate the in-app mark and launcher icons from their checked-in sources.
 #
 # Run it after replacing the master; the outputs are committed, so this is a "make the assets"
-# script rather than a build step — nothing in CI depends on ImageMagick being installed.
+# script rather than a build step. Requires librsvg and ImageMagick.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 src=assets/brand/hookecho-logo.png
 [ -f "$src" ] || { echo "icons.sh: missing $src" >&2; exit 1; }
 
-# The copy compiled into the binary and the wasm. 256 px is the largest size anything asks for
-# (the .ico's top entry), and the palette quantise keeps it ~24 KB instead of ~110 KB — real money
-# on the web build, where this rides in the wasm on a first visit.
+# The same hook used for the social avatar and site header, without a baked-in wordmark.
+rsvg-convert --height 128 --page-width 128 --page-height 128 --left 2 \
+    site/public/stormfront/mark.svg -o crates/hookecho/data/mark.png
+
+# The 256 px launcher artwork is also used for native tray and window icons.
 magick "$src" -resize 256x256 -dither FloydSteinberg -colors 128 -strip \
     PNG8:crates/hookecho/data/logo.png
 

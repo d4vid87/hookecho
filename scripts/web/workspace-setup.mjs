@@ -13,6 +13,7 @@ const browser = await puppeteer.launch({
 try {
   for (const scenario of ['desktop', 'touch phone', 'saved place', 'GPS', 'homepage', 'embed', 'bulletin']) {
     const phone = scenario === 'touch phone';
+    const customize = phone || scenario === 'desktop';
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
     if (scenario === 'GPS') {
@@ -77,6 +78,16 @@ try {
       await visible('Choose theme');
       await settle();
     };
+    const customBar = async hidden => {
+      await page.waitForFunction(hidden => {
+        const bar = JSON.parse(localStorage.getItem('hookecho-settings'))?.toolbar;
+        const targets = globalThis.__hookechoUiTargets.controls;
+        return bar?.hidden === hidden && bar.order.slice(0, 3).join() === 'Controls,National,Radar'
+          && bar.disabled.join() === 'Analysis' && !targets['Analysis mode']
+          && Boolean(targets['Map controls']) !== hidden && targets['Switch interface'];
+      }, {timeout: 15000}, hidden);
+      await visible('Choose radar product');
+    };
     if (scenario === 'embed' || scenario === 'bulletin') {
       await page.goto(base.href + (scenario === 'embed' ? '?embed' : '?bulletin=fixture'), {waitUntil:'domcontentloaded'});
       await expectMap();
@@ -107,9 +118,41 @@ try {
         await click('Analysis');
         await click('Tandem');
       }
+      if (customize) {
+        await click('Customize bottom bar');
+        await visible('Save bottom bar');
+        await settle();
+        await capture('-editor');
+        await click('All buttons');
+        await visible('Show Previous scan on bottom bar');
+        await click('This view');
+        await click('Move Radar down');
+        await click('Show Analysis on bottom bar');
+        const {x, y} = await visible('Drag Controls');
+        const first = await visible('Drag National Overview');
+        if (phone) await page.touchscreen.touchStart(x, y);
+        else { await page.mouse.move(x, y); await page.mouse.down(); }
+        await settle();
+        for (let i = 1; i <= 5; i++) {
+          const next = y + (first.y - y) * i / 5;
+          if (phone) await page.touchscreen.touchMove(x, next);
+          else await page.mouse.move(x, next);
+          await settle();
+        }
+        if (phone) await page.touchscreen.touchEnd();
+        else await page.mouse.up();
+        await settle();
+        assert((await visible('Drag Controls')).y < (await visible('Drag National Overview')).y);
+        await click('Save bottom bar');
+      }
       await click('Choose theme');
       await visible('Signal');
       await capture('-theme');
+      if (customize) {
+        await click('Customize bottom bar');
+        await click('Reset bottom bar');
+        await click('Cancel bottom bar');
+      }
       if (saved) await click('Dusk');
       await click('Choose location');
       await visible('Use my location');
@@ -134,6 +177,38 @@ try {
       await page.goto('about:blank');
       await page.goto(base.href, {waitUntil:'domcontentloaded'});
       await expectMap();
+      if (customize) {
+        await customBar(false);
+        await click('Switch interface');
+        await click('Customize bottom bar');
+        await click('Show bottom bar');
+        await click('Save bottom bar');
+        await customBar(true);
+        await page.reload({waitUntil:'domcontentloaded'});
+        await customBar(true);
+        await capture('-hidden');
+        await click('Switch interface');
+        await click('Customize bottom bar');
+        await click('Show bottom bar');
+        await click('Save bottom bar');
+        await customBar(false);
+        if (!phone) {
+          const {x, y} = await visible('Map controls');
+          await page.mouse.click(x, y, {button:'right'});
+          await visible('Save bottom bar');
+          await page.keyboard.press('Escape');
+          // Wait for egui to retire the modal before sending another map shortcut.
+          await page.waitForFunction(() => !globalThis.__hookechoUiTargets.controls['Save bottom bar']);
+          await settle();
+          await page.keyboard.press('t');
+        } else {
+          await click('Switch interface');
+          await click('Customize bottom bar');
+        }
+        await click('Reset bottom bar');
+        await click('Save bottom bar');
+        await visible('Analysis mode');
+      }
       if (saved) {
         await page.waitForFunction(() => location.hash.startsWith('#scene=') &&
           JSON.parse(atob(location.hash.slice(7).replaceAll('-', '+').replaceAll('_', '/'))).workspace.panes.length === 2);

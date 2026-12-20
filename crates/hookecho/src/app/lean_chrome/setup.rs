@@ -33,6 +33,8 @@ pub(in crate::app) struct Setup {
     category: usize,
     layout: Layout,
     theme: Colorway,
+    toolbar: crate::settings::ToolbarPrefs,
+    editor: Option<toolbar::editor::Editor>,
     query: String,
     gps: bool,
     search: Option<Receiver<Result<wxdata::geocode::SearchChoices, String>>>,
@@ -126,9 +128,21 @@ impl Setup {
         use Layout::*;
         let c = self.theme.ink();
         let l = self.layout;
-        if self.step == 0 && super::interfaces::thumbnail(ui, l, r, false) { return; }
+        let standard = !self.toolbar.hidden && self.toolbar.is_standard();
         let small = r.height() < 230.;
         let h = if small { 21. } else { 35. };
+        if self.step == 0 {
+            // Keep the real workspace visible while comparing layouts. Clip the
+            // photographed shortcut row when the user's version replaces it.
+            let custom = !standard && !self.toolbar.hidden;
+            let photo = if custom { r.with_max_y(r.bottom() - h - 3.) } else { r };
+            if super::interfaces::workspace_photo(ui, l, photo, false, !standard) {
+                if custom {
+                    toolbar::editor::preview(ui, r.with_min_y(r.bottom() - h), &self.toolbar, toolbar::editor::View::for_layout(l), c);
+                }
+                return;
+            }
+        }
         ui.painter()
             .rect(r, 12, c.bg, Stroke::new(1., c.border), StrokeKind::Inside);
         let inner = r.shrink(6.);
@@ -158,6 +172,7 @@ impl Setup {
             c.warning,
         );
         let mut map = inner.shrink2(vec2(0., h + 3.));
+        if self.toolbar.hidden { map.max.y = inner.bottom(); }
         let side = match l {
             Meridian | Briefing | Watchtower | Vector | Fieldbook | Outlook | Magnet | Section => {
                 0.24
@@ -245,7 +260,10 @@ impl Setup {
             );
         }
         let dock = inner.with_min_y(inner.bottom() - h);
-        if l == Reel {
+        if self.toolbar.hidden { return; }
+        if !standard {
+            toolbar::editor::preview(ui, dock, &self.toolbar, toolbar::editor::View::for_layout(l), c);
+        } else if l == Reel {
             for i in 0..32 {
                 let x = dock.left() + dock.width() * (i as f32 + 0.5) / 32.;
                 ui.painter().vline(
@@ -646,8 +664,21 @@ impl HookEchoApp {
         let mut d = self.setup.take().unwrap_or_else(|| Setup {
             layout: self.settings.layout,
             theme: self.settings.colorway,
+            toolbar: self.settings.toolbar.clone(),
             ..Default::default()
         });
+        // Editing the bar is optional within either of the first two steps.
+        // The draft only becomes a preference when setup finishes.
+        if let Some(editor) = d.editor.as_mut() {
+            if let Some(save) = editor.show(ctx, d.theme.ink()) {
+                if save { d.toolbar = std::mem::take(&mut editor.prefs); }
+                d.editor = None;
+                d.announced = None;
+                ctx.request_repaint();
+            }
+            self.setup = Some(d);
+            return;
+        }
         if d.announced != Some(d.step) {
             announce(HEADINGS[d.step], false);
             d.announced = Some(d.step);
@@ -655,7 +686,8 @@ impl HookEchoApp {
         let mut apply = false;
         let mut choice = None;
         let mut cancel = false;
-        let mut back = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        let mut back = crate::platform::take_back_pressed() ||
+            ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         crate::platform::set_back_consumed(d.step > 0 || self.settings.setup_done);
         let c = d.theme.ink();
         let screen = ctx.content_rect();
@@ -675,7 +707,7 @@ impl HookEchoApp {
                 ui.set_max_size(screen.size());
                 let title = canvas.with_max_y(canvas.top() + if short { 28. } else { 44. });
                 if wide {
-                    text(ui, title, Align2::LEFT_CENTER, "HookEcho", 23., c.text);
+                    super::interfaces::logo(ui, title, c.text);
                 }
                 let span = (canvas.width() / 3.).min(136.);
                 for (i, s) in ["Layout", "Theme", "Location"].iter().enumerate() {
@@ -776,6 +808,14 @@ impl HookEchoApp {
                                     choice = self.setup_location(ui, &mut d, c);
                                 });
                         } else {
+                            if toolbar::editor::shortcut(ui, &d.toolbar, c) {
+                                d.editor = Some(toolbar::editor::Editor::new(
+                                    &d.toolbar,
+                                    toolbar::editor::View::for_layout(d.layout),
+                                ));
+                                announce("Customize bottom bar", false);
+                                ctx.request_repaint();
+                            }
                             d.list(ui, c);
                         }
                     },
@@ -872,6 +912,7 @@ impl HookEchoApp {
                 if self.settings.layout != d.layout { self.record_interface_change(ctx); }
                 self.settings.layout = d.layout;
                 self.settings.colorway = d.theme;
+                self.settings.toolbar = d.toolbar;
                 self.settings.setup_done = true;
                 self.settings.radar_lesson.clear();
                 if reset {

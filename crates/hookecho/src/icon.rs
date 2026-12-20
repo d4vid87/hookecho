@@ -1,11 +1,5 @@
-//! The app logo: the HookEcho mark, bundled as one PNG and resampled to whatever size a caller
-//! wants (window icon, tray, About page, `.ico` frames, hicolor theme export).
-//!
-//! It used to be drawn procedurally — six blobs and a distance field — which scaled to any size
-//! for free but was never going to be the brand. The artwork replaces it. The bundled copy is a
-//! 256 px palette PNG (~24 KB): 256 is the largest size anything asks for, and the quantise keeps
-//! it cheap enough to ride in the wasm as well as the binary. Regenerate it from the master with
-//! `scripts/brand/icons.sh`.
+//! HookEcho's in-app mark and native launcher artwork. Regenerate both with
+//! `scripts/brand/icons.sh`. The web viewer only needs the small in-app mark.
 
 use std::sync::OnceLock;
 
@@ -24,8 +18,11 @@ fn master() -> &'static image::RgbaImage {
 
 /// Render the logo as `size × size` RGBA8 (row-major, straight alpha).
 pub fn rgba(size: usize) -> Vec<u8> {
+    resize(master(), size)
+}
+
+fn resize(m: &image::RgbaImage, size: usize) -> Vec<u8> {
     let size = size.max(1) as u32;
-    let m = master();
     if m.width() == size && m.height() == size {
         return m.as_raw().clone();
     }
@@ -44,7 +41,7 @@ pub fn icon_data() -> egui::IconData {
     }
 }
 
-/// The logo as a texture, drawn once and kept for the session.
+/// The social profile mark, rendered beside the app name on any theme.
 ///
 /// The handle lives in egui's own temp store keyed by size, which is already the right lifetime:
 /// it dies with the context.
@@ -53,7 +50,10 @@ pub fn texture(ctx: &egui::Context, size: usize) -> egui::TextureHandle {
     if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return t;
     }
-    let img = egui::ColorImage::from_rgba_unmultiplied([size, size], &rgba(size));
+    let mark = image::load_from_memory(include_bytes!("../data/mark.png"))
+        .expect("bundled mark.png decodes")
+        .into_rgba8();
+    let img = egui::ColorImage::from_rgba_unmultiplied([size, size], &resize(&mark, size));
     let t = ctx.load_texture("app_logo", img, egui::TextureOptions::LINEAR);
     ctx.data_mut(|d| d.insert_temp(id, t.clone()));
     t
@@ -62,6 +62,21 @@ pub fn texture(ctx: &egui::Context, size: usize) -> egui::TextureHandle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn in_app_mark_is_transparent_and_cached_per_size() {
+        let mark = image::load_from_memory(include_bytes!("../data/mark.png"))
+            .unwrap()
+            .into_rgba8();
+        assert_eq!(mark.dimensions(), (128, 128));
+        assert_eq!(mark.get_pixel(0, 0)[3], 0);
+        assert_eq!(mark.get_pixel(64, 64)[3], 255);
+        let ctx = egui::Context::default();
+        let header = texture(&ctx, 64);
+        assert_eq!(header.size(), [64, 64]);
+        assert_eq!(header.id(), texture(&ctx, 64).id());
+        assert_ne!(header.id(), texture(&ctx, 128).id());
+    }
 
     #[test]
     fn renders_the_mark_at_any_size() {

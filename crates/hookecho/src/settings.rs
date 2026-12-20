@@ -10,6 +10,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use wxdata::level2::Moment;
 
+mod toolbar;
+pub use toolbar::{ToolbarKey, ToolbarPrefs};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum MapQuality {
     #[default]
@@ -410,6 +413,7 @@ pub struct Settings {
     pub theme: Theme,
     pub layout: crate::workspace_style::Layout,
     pub colorway: crate::workspace_style::Colorway,
+    pub toolbar: ToolbarPrefs,
     /// Desktop Radar Zeta layout; compact phone layouts use their responsive UI.
     pub radar_workspace: bool,
     /// Show TDWR station markers. Does not disable the selected station or its radar feed.
@@ -1641,6 +1645,7 @@ impl Default for Settings {
             theme: Theme::Dark,
             layout: Default::default(),
             colorway: Default::default(),
+            toolbar: ToolbarPrefs::default(),
             radar_workspace: true,
             show_tdwr_sites: true,
             site_marker: SiteMarker::default(),
@@ -2798,6 +2803,11 @@ mod tests {
             theme: Theme::Synthwave,
             layout: Default::default(),
             colorway: Default::default(),
+            toolbar: ToolbarPrefs {
+                hidden: true,
+                disabled: vec![ToolbarKey::Mrms, ToolbarKey::Spc],
+                ..ToolbarPrefs::default()
+            },
             radar_workspace: true,
             show_tdwr_sites: true,
             site_marker: SiteMarker::Focus,

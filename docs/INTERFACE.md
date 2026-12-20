@@ -8,6 +8,8 @@ The default HookEcho viewer opens in **Radar**. The three view buttons sit at th
 
 First run opens the layout, theme and location picker. **Sweep** and **Signal** are preselected for new users. Existing users keep their saved choices.
 
+Choose **Customize bottom bar** during layout or theme selection, or press **T** on the map to [reorder or hide shortcuts](GUIDE.md#customize-the-bottom-bar). The interface name at the top opens the same option even when the entire bar is hidden. Button positions below describe the default arrangement.
+
 Tap the interface name in the top bar or press **I** to open the gallery. Choose **Original** for the Harbor layout. **Shift+I** returns to the previous interface in this session. [Compare the seven interfaces](GUIDE.md#choose-your-workspace).
 
 **Controls → Layout & theme** offers all 27 layouts and 10 themes. Choose **Keep current location** to stay on the same area. Radar palettes and alert styles are under **Map & colors**.

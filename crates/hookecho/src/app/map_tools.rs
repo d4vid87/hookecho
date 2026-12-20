@@ -243,7 +243,8 @@ impl HookEchoApp {
             return;
         }
         self.map_tools.open = true;
-        let width = bar.width().min(map.width() - 2. * m3::SP_2).min(424.);
+        // A custom dock may consist of just the Map tools shortcut.
+        let width = bar.width().clamp(320., 424.).min(map.width() - 2. * m3::SP_2);
         let room = (bar.top() - map.top() - 92.).max(60.);
         let area = egui::Area::new(egui::Id::new("quick_tools"))
             .fade_in(!motion::reduced())
