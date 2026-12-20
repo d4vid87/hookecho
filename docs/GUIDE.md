@@ -76,9 +76,17 @@ Open **Map tools** at the far right of the bottom bar. Select the active tool ag
 - Choose **Track**, select 30, 60 or 90 minutes, then tap the storm’s current center and where you expect it to be at that time. The track shows your estimate.
 - Choose **Identify** and tap the map for coordinates and nearby features.
 
+## Explore a live storm volume
+
+Center the live **Rain** map on a storm near a NEXRAD station. In the full web app, tap **3D** to see the latest completed Level II scan in an 80 × 80 km window. Drag to orbit. Tap an echo, then **Slice** to look through it or **Top** to look down. **Find peak** selects the strongest return in the current view. Open **Source ray** to check the measurement.
+
+Each 500 m cell shows its strongest measured return. Heights are estimates above the radar. Blank areas can be gaps in coverage. Tilts may be minutes apart and a moving storm can shift during the scan. Check the scan age and ray times. The live map can show newer partial sweeps.
+
+Tap **Map** to return to the tilted map. Pan to a new location and choose **Live storm volume** to look there. Replay, other products and linked comparisons open the tilt controls directly.
+
 ## Switch between 2D and the tilted map
 
-New maps start in **2D**. Choose **Tilt** at the top of the map to tilt it 45° and open the camera controls. Drag with the right mouse button to tilt or turn the view. On a touchscreen, twist two fingers to turn. You can also use **Map tilt** and **Bearing** in the lower-left corner. Tap the compass to face north while keeping your tilt. Tap **Tilt** again to hide or show the controls. **2D** returns to a flat, north-up map.
+New maps start in **2D**. Choose **3D** (or **Tilt** in the installed app) for the 45° map. If the volume opens, tap **Map** for camera controls. Drag with the right mouse button to tilt or turn the view. On a touchscreen, twist two fingers to turn. You can also use **Map tilt** and **Bearing** in the lower-left corner. Tap the compass to face north while keeping your tilt. Tap the active view button again to hide or show the controls. **2D** returns to a flat, north-up map.
 
 For a station's **Rain** sweep, peaks start at **Flat**. Choose **Normal** or **High** to adjust them. Switching to **2D** and back keeps your choice. **Reset 3D view** restores the 45° tilt, north-up bearing and Flat peaks on Rain.
 
@@ -86,7 +94,7 @@ Taller peaks mean stronger radar returns in the selected sweep. They do not meas
 
 ### Check how a storm changes with height
 
-Choose **Rain → Tilt → Storm profile** at a NEXRAD station. If prompted, switch **Source** to **Level II**. Pan the map until the crosshair sits over the spot you want to sample. The peaks flatten while you inspect the point and return when you close the profile.
+Choose **Storm profile** in the tilted **Rain** map controls at a NEXRAD station. If prompted, switch **Source** to **Level II**. Pan the map until the crosshair sits over the spot you want to sample. The peaks flatten while you inspect the point and return when you close the profile.
 
 The profile reads the tilts available in the displayed scan. Each row pairs the measured reflectivity in dBZ with the estimated height of the beam above the radar site. Different tilts may have been collected minutes apart. The strongest reading applies only to the sampled heights. Weak returns can appear here even when filtered out on the map. **Gap** means the beam did not sample that point, **Below** means the return was below the radar threshold, and **Folded** means the range was ambiguous.
 

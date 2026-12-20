@@ -1,5 +1,5 @@
 # /// script
-# dependencies = ["metpy==1.7.1","numpy>=2,<3"]
+# dependencies = ["metpy==1.7.1","numpy>=2,<3","pyproj>=3,<4","scipy>=1.12,<2"]
 # ///
 """Reconstruct the browser's offset windows directly from Level II rays."""
 
@@ -8,6 +8,8 @@ import json
 from pathlib import Path
 
 import numpy as np
+from pyproj import Geod
+from scipy.spatial import cKDTree
 from metpy.io import Level2File
 from metpy.io.nexrad import END_VOLUME, START_VOLUME
 
@@ -115,12 +117,13 @@ def compare(scan, directory, site, center):
     )
     radius = 6371 * 4 / 3
     edges = (np.arange(160) - 79.5) * 0.5
-    total = 0
+    total = folded = 0
     hits = np.zeros(n, dtype=int)
     sums = np.zeros(n)
     displacement = np.full(len(rec), np.inf)
     for _, rays in chosen.values():
         for h, (g, values) in rays:
+            folded += np.count_nonzero(values == Archive.RANGE_FOLD)
             gate = np.flatnonzero(np.isfinite(values) & (values != Archive.RANGE_FOLD))
             dist = g.first_gate + gate * g.gate_width
             el = np.deg2rad(h.el_angle)
@@ -169,6 +172,11 @@ def compare(scan, directory, site, center):
     angle = np.deg2rad(rec["el"].astype(float))
     z1 = np.hypot(6371 + r * np.sin(angle), r * np.cos(angle)) - 6371
     shift = z1 - rec["height"]
+    # Additional hypothetical stronger downward curvature, not a measured atmosphere.
+    z2 = np.hypot(12742 + r * np.sin(angle), r * np.cos(angle)) - 12742
+    print(site, "excluded folded REF bins in selected sweeps", folded,
+          "2x Earth p95 absolute shift m",
+          round(np.percentile(abs(z2 - rec["height"]), 95) * 1000, 1))
     # Time spread of displayed winners in each profile. Avoid assuming
     # chronological tilt order when the radar revisits low elevations.
     columns = rec["node"] % (161 * 161)
@@ -210,6 +218,8 @@ def compare(scan, directory, site, center):
                 mask.sum(),
                 "samples, median beam depth m",
                 round(np.median(depth[mask]) * 1000, 1),
+                "p95 offset m",
+                round(np.percentile(displacement[mask], 95) * 1000, 1),
                 "p95 max-minus-mean dBZ",
                 round(np.percentile(contrast[mask], 95), 2),
             )
@@ -226,6 +236,45 @@ def compare(scan, directory, site, center):
     )
 
 
+    return rec, meta, scan.sweeps[0][0][1]
+
+
+def colocate(first, second):
+    """Mutual nearest source gates in a common metric frame, no storm advection."""
+    earth = Geod(a=6371000, f=0)
+
+    def points(sample):
+        rec, meta, station = sample
+        r = rec["range"].astype(float) * 1000
+        el = np.deg2rad(rec["el"].astype(float))
+        re = 6371000 * 4 / 3
+        arc = re * np.arctan2(r * np.cos(el), re + r * np.sin(el))
+        lon, lat, _ = earth.fwd(np.full(len(r), station.lon), np.full(len(r), station.lat),
+                                rec["az"].astype(float), arc)
+        # Earth-centered horizontal position on a common sphere, plus altitude MSL.
+        lon, lat = np.radians(lon), np.radians(lat)
+        h = station.site_amsl + station.feedhorn_agl + 1000 * rec["height"].astype(float)
+        return np.column_stack((6371000 * np.cos(lat) * np.cos(lon),
+                                6371000 * np.cos(lat) * np.sin(lon),
+                                6371000 * np.sin(lat), h,
+                                (meta["first"] + rec["time"].astype(np.int64)) / 1000))
+
+    a, b = points(first), points(second)
+    # Dimensionless ellipsoid. Each pair must be within 500 m horizontally,
+    # 250 m vertically and 30 seconds, with a combined scaled distance <= 1.
+    scale = np.array([500, 500, 500, 250, 30])
+    dist, j = cKDTree(b / scale).query(a / scale)
+    i = np.flatnonzero(dist <= 1)
+    i = i[cKDTree(a / scale).query(b[j[i]] / scale)[1] == i]
+    require(len(i) > 0, "no coincident measured gates")
+    delta = first[0]["dbz"][i] - second[0]["dbz"][j[i]]
+    print("mutual pairs", len(i), "median signed dBZ", np.median(delta),
+          "median/p95 absolute dBZ", np.percentile(abs(delta), [50, 95]),
+          "median separation m, vertical m, time s",
+          np.median(np.linalg.norm(a[i,:3] - b[j[i],:3], axis=1)),
+          np.median(abs(a[i,3:] - b[j[i],3:]), axis=0))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path)
@@ -233,7 +282,18 @@ if __name__ == "__main__":
     parser.add_argument(
         "--station", help="Check a live viewer packet using its map center"
     )
+    parser.add_argument("--overlap", nargs=2, metavar=("SITE_A", "SITE_B"),
+                        help="Verify and compare two overlapping exported windows")
+    parser.add_argument("--window", help="Verify an exported window at its stored offset")
     args = parser.parse_args()
+    if args.overlap or args.window:
+        samples = []
+        for site in args.overlap or [args.window]:
+            center = json.loads((args.directory / (site + ".json")).read_text())["center"]
+            samples.append(compare(Archive(str(args.archives / site)), args.directory, site, center))
+        if args.overlap:
+            colocate(*samples)
+        raise SystemExit
     if args.station:
         compare(
             Archive(str(args.archives / args.station)),

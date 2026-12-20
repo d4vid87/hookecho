@@ -25,9 +25,10 @@ export function color(dbz) {
 export const rgb = (d) => 'rgb(' + color(d).join(',') + ')';
 const palette = Array.from({ length: 256 }, (_, i) => color(i / 2 - 32));
 export function prepare(canvas, limit) {
-  const r = Math.min(window.devicePixelRatio || 1, limit);
   const w = canvas.clientWidth,
     h = canvas.clientHeight;
+  // Bound the per-pixel depth, selection and color allocations on HiDPI screens.
+  const r = Math.min(window.devicePixelRatio || 1, limit, Math.sqrt(2400000 / Math.max(1, w * h)));
   const width = Math.max(1, Math.round(w * r)),
     height = Math.max(1, Math.round(h * r));
   if (canvas.width !== width || canvas.height !== height) {
@@ -215,8 +216,8 @@ export function render(canvas, layer, state, fast) {
   const { w, h, r, ctx } = prepare(canvas, fast ? 0.7 : 1.65);
   const cam = camera(state, w, h);
   axes(ctx, cam, state, w);
-  layer.width = canvas.width;
-  layer.height = canvas.height;
+  if (layer.width !== canvas.width) layer.width = canvas.width;
+  if (layer.height !== canvas.height) layer.height = canvas.height;
   const lc = layer.getContext('2d'),
     im = lc.createImageData(layer.width, layer.height);
   const ids = raster(data, visible.cells, cam, w, h, r, im.data);

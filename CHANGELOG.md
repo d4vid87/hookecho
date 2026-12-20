@@ -4,6 +4,11 @@ Release notes for the browser, desktop, and Android apps. See the
 [latest downloads](https://github.com/d4vid87/hookecho/releases/latest) or
 [browse the release history](https://hookecho.io/changelog/).
 
+## Unreleased
+
+- The web app now opens the latest completed Level II storm volume from **Rain → 3D** on live NEXRAD stations. Inspect a return, compare its source time and beam height, or take a vertical slice. The viewer keeps unsampled gaps empty and flags aging scans.
+- **Map** brings back the camera controls and storm profile. Archive playback and linked maps keep their existing time and view controls.
+
 ## 0.13.0 - 2026-12-16
 
 - Practice replaying the 2013 Moore storm and reading its warning with Professor Bolt. Jump to your map, set a warning radius or continue with six optional lessons. Resume from Controls.

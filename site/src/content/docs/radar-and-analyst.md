@@ -24,7 +24,13 @@ If a station falls behind, check the age of the last image and the separate aler
 
 ## Switch between 2D and Tilt
 
-Choose **Tilt** above the map. Station **Rain** starts flat. Optional **Intensity peaks** show the strength of returns on one sweep. Use the profile for estimated beam heights. Velocity and other products stay flat on the tilted map. Adjust **Map tilt** and **Bearing** in the lower-left corner. In a Level II Rain scan, choose **Storm profile** and move the crosshair to compare readings at different beam heights. Select **2D** to return to a flat map with north at the top.
+Center the live **Rain** map on a storm near a NEXRAD station. In the full web app, tap **3D** to see the latest completed Level II scan in an 80 × 80 km window. Drag to orbit. Tap an echo, then **Slice** to look through it or **Top** to look down. **Find peak** selects the strongest return in the current view. Open **Source ray** to check the measurement.
+
+Each 500 m cell shows its strongest measured return. Heights are estimates above the radar. Blank areas can be gaps in coverage. Tilts may be minutes apart and a moving storm can shift during the scan. Check the scan age and ray times. The live map can show newer partial sweeps.
+
+Tap **Map** to return to the tilted map. Pan to a new location and choose **Live storm volume** to look there. Replay, other products and linked comparisons open the tilt controls directly.
+
+In the installed app choose **Tilt** above the map. Station **Rain** starts flat. Optional **Intensity peaks** show the strength of returns on one sweep. Use the profile for estimated beam heights. Velocity and other products stay flat on the tilted map. Adjust **Map tilt** and **Bearing** in the lower-left corner. In a Level II Rain scan, choose **Storm profile** and move the crosshair to compare readings at different beam heights. Select **2D** to return to a flat map with north at the top.
 
 ## Change the map and radar colors
 

@@ -1,4 +1,4 @@
-//! Browser preview. Use the app's shared S3 catalog and object transfers.
+//! Live browser volume. Use the app's shared S3 catalog and object transfers.
 //! Decode and grid in the existing worker, keeping the map thread responsive.
 use wasm_bindgen::prelude::*;
 use wxdata::level2;

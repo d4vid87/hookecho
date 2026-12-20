@@ -30,7 +30,7 @@ Use **Back** and **Next** or the left and right arrow keys to move through the e
 | **Controls → Radar loop** | Play or pause the loop and adjust **Loop length** and **Speed**. The default is six frames at 10 frames per second. |
 | **Controls → Monitor mode** | Cycle through alerts on live Radar or National Overview. Use **Follow** to center the map, **Temperature** for station readings and **Exit** to return. |
 | **Settings → Playback** | Switch to a timed loop or change the two-second hold on the newest scan. |
-| **2D** and **Tilt** above the map | Tilt or turn with the lower-left controls. Tap the compass to face north. **Intensity peaks** are optional and show echo strength on one sweep. **Storm profile** compares Level II readings at estimated beam heights under the crosshair. |
+| **2D** and **3D** above the map | In the full web app, **3D** opens a live NEXRAD Rain volume. Choose **Map** to return. Installed apps show **Tilt**. Tilt or turn with the lower-left controls. Tap the compass to face north. **Intensity peaks** are optional and show echo strength on one sweep. **Storm profile** compares Level II readings at estimated beam heights under the crosshair. |
 | **Map & colors** on the toolbar | Choose a map, station marker, alert style, fill opacity, fade-out zoom, or colors for Rain, Velocity, CC, and ZDR. |
 | **Map tools** at the far right | Draw, measure distance and bearing, project a storm track or identify nearby landmarks. Tap the pencil and ruler again to close the palette. |
 | **Settings → Display** | Open Map & colors, adjust opacity, or reduce motion. Choose **Crisp** to see individual radar gates or **Smooth** to blend neighboring gates. |

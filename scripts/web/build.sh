@@ -124,12 +124,17 @@ cp "$root/target/piper/web/en_US-amy-medium.onnx.json" "$voice_dir/en_US-amy-med
 chunks="$(find "$voice_dir" -name 'model.part-*' -printf '%f\n' | sort | jq -R . | jq -sc .)"
 jq -n --argjson chunks "$chunks" '{voice:"en_US-amy-medium", chunks:$chunks}' > "$voice_dir/manifest.json"
 
+rm -f web/dist/volume-*.{js,woff2}
+volume_host="$(node scripts/web/volume-preview/build.mjs)"
+cp site/public/fonts/Inter-LICENSE.txt web/Inter-LICENSE.txt
+
 # Inline the shared appliance check so it runs before any full-viewer preloads.
 # sed's r command silently ignores missing files.
 test -s web/family-hub.js || { echo "build.sh: missing web/family-hub.js" >&2; exit 1; }
 # web/index.html is generated (gitignored); web/index.src.html is the committed source. Generating
 # it rather than sed-ing in place keeps `git status` clean across builds.
 sed \
+  -e "s#volume/host\.mjs#dist/$volume_host#g" \
   -e "s#dist/hookecho\.js#dist/hookecho-$glue_hash.js#g" \
   -e "s#dist/hookecho_bg\.wasm#dist/hookecho_bg-$wasm_hash.wasm#g" \
   -e "s#video-export\.js#dist/video-export-$video_export_hash.js#g" \

@@ -61,15 +61,17 @@ for (const station of process.env.HOOKECHO_STATIONS?.split(',') ?? ['KTLX', 'KBM
     }
     const w = 497,
       h = 381;
-    for (const [view, angle, tilt, scale, floor] of [
+    for (const [view, angle, tilt, scale, floor, zoom = 1] of [
       ['3d', -0.37, 0.51, 1, 35],
       ['3d', 1.79, 0.1, 2, 30],
       ['3d', -2.7, 1.4, 3, 40],
+      ['3d', 0.01, 0.04, 1, 15, 4],
+      ['3d', 2.86, 1.54, 3, 15, 2],
       ['top', 0, 0, 1, 35],
       ['slice', 0, 0, 2, 20],
     ]) {
       const slice = data.xy(data.peak)[1];
-      const cam = camera({ view, angle, tilt, zoom: 1, scale, slice }, w, h);
+      const cam = camera({ view, angle, tilt, zoom, scale, slice }, w, h);
       const { cells } = visibleCells(data, floor, view === 'slice' ? slice : null);
       const ids = raster(data, cells, cam, w, h, 1, new Uint8ClampedArray(w * h * 4));
       let hits = 0,

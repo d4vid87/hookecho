@@ -91,7 +91,7 @@
 <td><a href="docs/shots/showcase/3d.webp"><img src="docs/shots/showcase/3d.webp" alt="A tilted view of the Moore supercell with raised reflectivity peaks and camera controls"></a></td>
 <td>
 <h3>How does the storm change with height?</h3>
-<p>In <b>Tilt</b>, optional intensity peaks indicate stronger radar returns. For altitude, open <b>Storm profile</b> on a Level II scan and move the crosshair across the storm to compare sampled beam heights.</p>
+<p>Center live NEXRAD <b>Rain</b> on a storm and tap <b>3D</b> in the web app. Orbit the latest Level II volume, cut a slice and inspect the gate behind each return. Heights are estimates above the radar. On the tilted map, optional intensity peaks show the strength of a single sweep.</p>
 <p><a href="docs/GUIDE.md#check-how-a-storm-changes-with-height">Read a storm profile →</a></p>
 </td>
 </tr>

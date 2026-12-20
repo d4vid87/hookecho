@@ -320,7 +320,7 @@ document.fonts.ready.then(() => {
   draw();
   profile();
 });
-if (new URLSearchParams(location.search).has('live')) {
+if (window.frameElement?.liveVolume || new URLSearchParams(location.search).has('live')) {
   const host = window.frameElement?.liveVolume;
   if (!host) {
     $('loading').textContent = 'Open Live storm volume from the radar map.';

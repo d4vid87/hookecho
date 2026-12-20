@@ -8,11 +8,11 @@ const script = [...page.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)]
   .find(([, source]) => source.includes('WebAssembly.compile'))[1]
   .replaceAll('import.meta.url', 'location.href').replaceAll('import(', 'load(');
 
-function boot({scripts, compileStreaming, response = () => new Response('wasm'), familyHub = false} = {}) {
+function boot({gpu, scripts, compileStreaming, response = () => new Response('wasm'), familyHub = false} = {}) {
   const events = [], workerMessages = [];
   const overlay = {remove: () => events.push('ready'), appendChild() {}, addEventListener() {}};
   const context = {
-    performance, navigator: {}, URL, setTimeout, clearTimeout, AbortController, familyHub, addEventListener() {},
+    performance, navigator: {gpu}, URL, setTimeout, clearTimeout, AbortController, familyHub, addEventListener() {},
     Worker: class { postMessage(message) { workerMessages.push(message); } },
     document: {getElementById: () => overlay, createElement: () => ({})},
     location: new URL('https://app.test/'), console: {warn() {}, error() {}},
@@ -30,7 +30,7 @@ function boot({scripts, compileStreaming, response = () => new Response('wasm'),
     },
   };
   const done = vm.runInNewContext(`(async () => { ${script} })()`, context);
-  return {events, done, overlay, workerMessages};
+  return {events, done, overlay, workerMessages, context};
 }
 
 test('regular startup enables adaptive decoding and Family Hub opts out', async () => {
@@ -85,4 +85,19 @@ test('a failed script cancels the engine download and retains the script error',
   await done;
   assert.equal(download.aborted, true);
   assert.match(overlay.textContent, /loading scripts.*script unavailable/);
+});
+
+test('software adapters prefer WebGL without blocking startup on unavailable device info', async () => {
+  for (const [requestAdapter, expected] of [
+    [async () => ({info: {isFallbackAdapter: true}}), true],
+    [async () => ({info: {architecture: 'swiftshader'}}), true],
+    [async () => ({info: {description: 'hardware'}}), false],
+    [async () => { throw Error('denied'); }, false],
+    [() => new Promise(() => {}), false],
+  ]) {
+    const {done, context, events} = boot({gpu: {requestAdapter}});
+    await done;
+    assert.equal(context.hookechoSoftwareGpu, expected);
+    assert.equal(events.at(-1), 'ready');
+  }
 });

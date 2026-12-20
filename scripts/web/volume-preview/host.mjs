@@ -1,7 +1,4 @@
-// Same module instance and worker queue as the map. Only loaded by live.sh.
-import { latest_storm_volume } from '../dist/hookecho.js?boot=2';
-
-globalThis.__openStormVolume = (station, lon, lat) => {
+export function openVolume(latest_storm_volume, station, lon, lat) {
   if (document.querySelector('#storm-volume') || !/^[A-Z0-9]{4}$/.test(station)) return;
   const modal = document.createElement('dialog'),
     frame = document.createElement('iframe');
@@ -25,12 +22,14 @@ globalThis.__openStormVolume = (station, lon, lat) => {
     cancel,
     close: () => modal.close(),
     async read(previous) {
+      if (!modal.open) return null;
       const token = ++generation;
       const bytes = await latest_storm_volume(station, lon, lat, previous);
       if (token !== generation || !modal.open || !bytes.length) return null;
       job = globalThis.__decodeVolume(bytes, 'measured-volume', station);
       try {
-        return await job;
+        const result = await job;
+        return token === generation && modal.open ? result : null;
       } finally {
         if (token === generation) job = null;
       }
@@ -46,4 +45,4 @@ globalThis.__openStormVolume = (station, lon, lat) => {
   document.body.append(modal);
   modal.showModal();
   frame.focus();
-};
+}

@@ -612,9 +612,8 @@ fn recorded_interrupted_volume_preserves_real_gaps() {
 #[ignore = "requires HOOKECHO_VOLUME and HOOKECHO_OBJECT for a completed NEXRAD file"]
 fn recorded_completed() {
     let id = level2::Identifier::new(std::env::var("HOOKECHO_OBJECT").unwrap());
-    let scan =
-        level2::decode_volume(std::fs::read(std::env::var_os("HOOKECHO_VOLUME").unwrap()).unwrap())
-            .unwrap();
+    let bytes = std::fs::read(std::env::var_os("HOOKECHO_VOLUME").unwrap()).unwrap();
+    let scan = level2::decode_volume(bytes.clone()).unwrap();
     let site = scan.site().unwrap();
     let start = id.date_time().unwrap().timestamp_millis();
     let station = id.site().unwrap();
@@ -631,6 +630,13 @@ fn recorded_completed() {
     assert_eq!(records.len(), meta["count"].as_u64().unwrap() as usize * 32);
     assert!(run(&scan, "XXXX", start).is_err());
     assert!(run(&scan, station, start + 60_000).is_err());
+    // Depending on the compression boundary the decoder can either fail
+    // outright or return partial sweeps. Neither can become a live snapshot.
+    for percent in [10, 50, 90] {
+        if let Ok(partial) = level2::decode_volume(bytes[..bytes.len() * percent / 100].to_vec()) {
+            assert!(run(&partial, station, start).is_err());
+        }
+    }
     for sweeps in [
         &scan.sweeps()[1..],
         &scan.sweeps()[..scan.sweeps().len() - 1],

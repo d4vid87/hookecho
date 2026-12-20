@@ -27,7 +27,7 @@ path = "src/main.rs"
 winresource = "0.1"
 
 [features]
-default = ["lightweight-viewer"]
+default = ["lightweight-viewer", "experimental-volume"]
 lightweight-viewer = []
 experimental-volume = ["wxdata/experimental-volume"]
 # Frame profiling over TCP (see `profiling.rs`). Off by default — zero cost when not enabled.

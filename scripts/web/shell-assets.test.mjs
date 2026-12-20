@@ -58,3 +58,16 @@ test('generation fails for a missing dependency and versions HTML/helper-only ch
     await assert.rejects(buildShell(root), /ENOENT/);
   } finally { await rm(root, {recursive: true, force: true}); }
 });
+
+test('cached storm viewer includes all nested modules and the display font once', async () => {
+  const files = {
+    '/dist/volume-host-11111111.js': '/dist/volume-app-22222222.js /dist/volume-inter-33333333.woff2',
+    '/dist/volume-app-22222222.js': "./volume-live-44444444.js ./volume-data-55555555.js",
+    '/dist/volume-inter-33333333.woff2': '',
+    '/dist/volume-live-44444444.js': "import './volume-data-55555555.js'",
+    '/dist/volume-data-55555555.js': '',
+  };
+  const assets = await shellAssets(html + '<script>import("./dist/volume-host-11111111.js")</script>',
+    async path => files[path] ?? glue);
+  assert.deepEqual(assets.filter(path => path.startsWith('/dist/volume-')), Object.keys(files));
+});

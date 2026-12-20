@@ -31,7 +31,16 @@ export function glueImports(glue) {
 export async function shellAssets(html, read) {
   const assets = pageAssets(html);
   const glue = assets.find(asset => /^\/dist\/hookecho-[a-f0-9]+\.js\?boot=2$/.test(asset));
-  return [...new Set([...assets, ...glueImports(await read(glue))])];
+  // Keep the iframe modules paired with the installed shell across deploys.
+  // A previous worker may still be serving the older viewer after a release.
+  const seen = new Set(assets);
+  for (const asset of seen) {
+    if (!asset.startsWith('/dist/volume-') || !asset.endsWith('.js')) continue;
+    for (const [name] of (await read(asset)).matchAll(/volume-[a-z]+-[a-f0-9]{8}\.(?:js|woff2)/g)) {
+      seen.add('/dist/' + name);
+    }
+  }
+  return [...new Set([...seen, ...glueImports(await read(glue))])];
 }
 
 export async function buildShell(root) {

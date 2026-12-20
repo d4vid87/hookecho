@@ -15,6 +15,7 @@ Cargo.lock
 /dist
 # Browser bundle output (scripts/web/build.sh).
 /web/dist/
+/web/Inter-LICENSE.txt
 /web/voice/
 packaging/appimagetool-*.AppImage
 

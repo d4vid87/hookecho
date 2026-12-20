@@ -1,33 +1,34 @@
 # Level II volume validation
 
-**Status — research only.** The default viewer offers a tilted map with optional intensity peaks from one sweep. For a vertical reading, use **Rain → Tilt → Storm profile**. Heights are estimated above the radar. A taller peak in the map effect means stronger reflectivity.
+**Scope.** The full web app uses measured Level II reflectivity by default when opening 3D on live station Rain. Validation covers data identity, sampling, display and inspection. Beam heights and depths are modeled. The separate optional intensity peaks on the tilted map show a single sweep's strength.
 
-## Live 3D preview
+## Live 3D
 
-The opt-in web build adds **Rain → 3D → Live storm volume**. Center the map on nearby echoes and use a live NEXRAD station. The 80 km window stays fixed while the viewer is open. **Map** returns to the original view. Use **Slice** for a vertical section through a selected return and **Source ray** to check the sample time, geometry and estimated beam depth.
+Choose **Rain → 3D**. On the tilted map choose **Live storm volume** to reopen it. Center the map on nearby echoes and use a live NEXRAD station. The 80 km window stays fixed while the viewer is open. **Map** returns to the tilted map. Use **Slice** for a vertical section through a selected return and **Source ray** to check the sample time, geometry and estimated beam depth.
 
-The preview requests the latest published Level II file through the radar catalog. Each minute while visible, it checks for a new object. A map showing streaming sweeps may be ahead of the volume. The age clock uses the last included reflectivity ray, with a stale indication at 15 minutes. A failed update keeps the last good view and shows a retry state. The minimum display filter starts at 35 dBZ or lower for weaker scenes. Changing the display threshold never changes the input gate values.
+The viewer requests the latest published Level II file through the radar catalog. Each minute while visible, it checks for a new object. A map showing streaming sweeps may be ahead of the volume. The age clock uses the last included reflectivity ray, with a stale indication at 15 minutes. A failed update keeps the last good view and shows a retry state. The minimum display filter starts at 35 dBZ or lower for weaker scenes. Changing the display threshold never changes the input gate values.
 
-The [snapshot builder](../crates/wxdata/src/volume3d/native/snapshot.rs) requires a matching station and object start time, exactly one volume start and end, ray times within those boundaries, a span of at most 20 minutes and at least two distinct reflectivity elevations. A delimited file can still have gaps. No data are carried over from earlier sweeps to fill them. The live preview uses the same grid and renderer as the archive viewer. The normal release build does not include this entry point.
+The [snapshot builder](../crates/wxdata/src/volume3d/native/snapshot.rs) requires a matching station and object start time, exactly one volume start and end, ray times within those boundaries, a span of at most 20 minutes and at least two distinct reflectivity elevations. A delimited file can still have gaps. No data are carried over from earlier sweeps to fill them. The live view uses the same grid and renderer as the archive viewer.
 
 ### Measured browser outputs
 
-The browser worker returned the following two scans centered at 45.535° N, 122.965° W. Both used VCP 215 with 15 selected elevations. [Independent MetPy reconstruction](../scripts/checks/volume-preview.py) checked map placement from the file's radar coordinates, cut timing, occupancy, cell maxima, source gate identity and modeled heights. All 482,734 occupied cells matched across 1,922,308 qualifying gate observations. For these two captures, an independent grid traversal agreed on 39,050 pixel probes in ten views. MetPy reported unrecognized message 32. These comparisons use message 31 reflectivity.
+The browser worker returned the following three scans centered at 45.535° N, 122.965° W. All used VCP 215 with 15 selected elevations. [Independent MetPy reconstruction](../scripts/checks/volume-preview.py) checked map placement from the file's radar coordinates, cut timing, occupancy, cell maxima, source gate identity and modeled heights. All 723,627 occupied cells matched across 2,885,208 qualifying gate observations. An independent grid traversal agreed on all 66,385 pixel probes across 17 views, including seven for the last capture. MetPy reported unrecognized message 32. These comparisons use message 31 reflectivity.
 
 | KRTX on Dec 20, 2026 · UTC file start | Gates | Cells | Peak dBZ | Multilevel profiles spanning >60 s | Maximum span | 95th percentile horizontal offset |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 02:49:04 | 959,404 | 241,448 | 59.5 | 25,697 / 25,826 | 360.511 s | 298.6 m |
 | 02:56:15 | 962,904 | 241,286 | 60.0 | 25,611 / 25,829 | 360.415 s | 299.2 m |
+| 03:17:46 | 962,900 | 240,893 | 57.5 | 25,720 / 25,839 | 360.332 s | 299.2 m |
 
 **Timing and sampling.** The profile now gives the time between the earliest and latest winning gates. Reflectivity at different heights can represent different stages of a moving storm. There is no motion compensation. The offset is the horizontal distance from a winning gate to the grid node. It excludes navigation and propagation errors.
 
 **Beam depth and aggregation.** The inspector estimates the height difference at the same slant range for elevation angles ±0.475° from beam center using the [NWS nominal half-power beamwidth](https://training.weather.gov/nwstc/NEXRAD/RADAR/Section1-2.html) and 4/3 Earth. The first KRTX capture gave median vertical depths of 347, 654 and 1,042 m at slant ranges 0–30, 30–60 and 60–100 km. In those bands the 95th percentile difference between a cell maximum and the arithmetic mean of its gate dBZ values was 8.50, 5.08 and 3.00 dBZ. This quantifies within-cell contrast. The average of logarithmic values has no role in constructing the display.
 
-The same diagnostics on the KTLX, KBMX and KTLH archives below found maximum profile time spans of 246.014, 378.930 and 260.067 s. KBMX had 20,786 winning gates beyond 100 km with a median nominal vertical depth of 1,817 m. Neither the grid spacing nor the modeled beam extent establishes physical resolution or cloud-top height. Independent observations and additional atmospheric profiles are still needed.
+The same diagnostics on the KTLX, KBMX and KTLH archives below found maximum profile time spans of 246.014, 378.930 and 260.067 s. KBMX had 20,786 winning gates beyond 100 km with a median nominal vertical depth of 1,817 m. Neither the grid spacing nor the modeled beam extent establishes physical resolution or cloud-top height. See the overlapping radar observations below.
 
 ### Run locally
 
-Use the project's web toolchain, including the matching wasm-bindgen CLI and the wasm32-unknown-unknown target. The launcher serves the experimental build on loopback in its own web root.
+Use the project's web toolchain, including the matching wasm-bindgen CLI and the wasm32-unknown-unknown target. The launcher serves the unbundled viewer on loopback in its own web root.
 
 ```bash
 scripts/web/volume-preview/live.sh
@@ -41,7 +42,7 @@ HOOKECHO_PREVIEW="$out" HOOKECHO_STATIONS=KRTX node --test scripts/web/volume-pr
 HOOKECHO_VOLUME="$out/KRTX" HOOKECHO_OBJECT="$key" cargo test --locked -p wxdata --features experimental-volume --lib recorded_completed -- --ignored
 ```
 
-The live smoke test needs measured echoes in the Portland window. It captures the current object, so results change with the weather. It injects one failed refresh and checks recovery, retained controls, narrow layout and return to the map. The browser tests used Chromium WebGL2 with software rendering. A forced software WebGPU run failed at map buffer creation. Physical phone and cross-GPU validation remain open.
+The live smoke test needs measured echoes in the Portland window. It captures the current object, so results change with the weather. It injects one failed refresh and checks recovery, retained controls, narrow layout and return to the map. Chromium initially failed to create a map buffer on software WebGPU. The app now detects software adapters during startup and requests WebGL2. The desktop (1392 × 925) and touch (393 × 852, 2× scale) checks exercised the actual 3D button. Both used software rendering. Repeat the latter with `PHONE=1 FORCE_SOFTWARE_GPU=1`. The volume uses CPU rasterization. The separate hardware tests below cover a different renderer. Physical phone performance and broader GPU compatibility remain unverified.
 
 ## Interactive archive preview
 
@@ -59,7 +60,7 @@ The [Rust exporter](../crates/wxdata/examples/volume_preview.rs) crops each obse
 
 The sensitivity check changes the assumed effective Earth radius from 4/3 to 1× at fixed slant range and elevation for each winning gate. It does not regrid the volume or establish real atmospheric error bounds. In the Alabama example, 7,087 estimated heights shifted by at least half the vertical spacing. The highest visible sample cannot establish cloud-top height.
 
-**Projection.** The browser uses CPU ray–box intersections with a shared depth and selection buffer. A [separate grid traversal](../scripts/web/volume-preview/validation.test.mjs) checked every seventh pixel along both axes in 15 views, including slices and top-down views. All 58,575 probes agreed on the first visible cell or empty space, including 8,093 returns. Chromium interaction checks passed at 1392 × 925 and in 393 × 852 touch emulation. Physical phone performance remains untested.
+**Projection.** The browser uses CPU ray–box intersections with a shared depth and selection buffer. A [separate grid traversal](../scripts/web/volume-preview/validation.test.mjs) checked every seventh pixel along both axes in 21 views, including clipped near-horizontal and overhead views at 4× and 2× zoom. All 82,005 probes agreed on the first visible cell or empty space, including 25,292 returns. Chromium interaction checks passed at 1392 × 925 and in 393 × 852 touch emulation. Physical phone performance remains untested.
 
 ## Baseline display checks
 
@@ -153,11 +154,29 @@ The [headless tests](../crates/hookecho/src/render3d_validation.rs) compared bot
 
 This checks rendering of the supplied discrete grid. It cannot validate what happened between observed rays, the physical height of an echo top, or accuracy on other GPUs.
 
-## Before production integration
+## Cross-radar and range checks
 
-1. Expand the aggregation, location, timing and beam spread checks to additional ranges and VCPs. Examine different atmospheric assumptions and independent radar observations.
-2. Check additional real incomplete volumes, folded data, missing cuts and mismatched source times. Keep unsupported data distinct from weak returns and any future interpolation.
-3. Confirm cursor provenance and acquisition spans on the actual viewer, including edge-on views and clipping. Test other backends and physical phones. Bound memory, measure latency and handle cancellation before enabling the mode.
+The [independent reconstruction](../scripts/checks/volume-preview.py) verified every occupied node, winning gate, time and modeled height in the following additional windows. The 95th percentile offset measures horizontal displacement to the displayed node. The last column varies the assumed effective Earth radius from the [standard 4/3 geometry](https://arm-doe.github.io/pyart/API/generated/pyart.core.antenna_to_cartesian.html) to 2× at the same angle and slant range. The 1× case is also in the script. These are sensitivity experiments. An actual atmospheric profile could produce a different path.
+
+| Site | VCP | Qualifying gates | Occupied cells | Max profile span (s) | p95 offset (m) | p95 absolute height shift (m) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| KFWS | 12 | 997,683 | 245,450 | 237.1 | 299.3 | 43.5 |
+| KFTG | 35 | 227,268 | 62,409 | 405.7 | 299.8 | 42.1 |
+| PAHG | 35 | 220,861 | 38,718 | 403.9 | 299.4 | 44.0 |
+| PHKI | 215 | 312,035 | 34,439 | 240.8 | 297.7 | 37.8 |
+| KFDR 20:28 | 12 | 35,528 | 21,520 | 131.1 | 304.6 | 931.6 |
+| KEOX | 212 | 100,218 | 58,650 | 197.7 | 304.1 | 570.7 |
+
+For PHKI within 30 km, the 95th percentile maximum minus mean gate dBZ was 13.92. At KFDR beyond 100 km it was 2.75, with a median estimated beam depth of 3.02 km. In that window, all 21,520 modeled heights shifted at least 250 m in the 1× experiment. A fine grid cannot recover finer physical resolution.
+
+**Coincident observations.** Project each winning source gate from the station coordinates onto a common sphere. Add the site's elevation and feedhorn height for altitude above mean sea level. Match mutual nearest neighbors with squared horizontal distance / (500 m)² + squared altitude difference / (250 m)² + squared time difference / (30 s)² ≤ 1. Reflectivity is excluded from matching.
+
+- KTLX at 20:25:11 UTC and KFDR at 20:28:33 on May 20, 2013 gave 744 pairs. Median horizontal, vertical and time separations were 173 m, 80 m and 12.35 s. Median KTLX minus KFDR was −2.5 dBZ. Absolute differences had a median of 3.5 and p95 of 20.43 dBZ. The earlier KFDR 20:24:17 scan had zero qualifying pairs under the same test.
+- KTLH at 23:02:56 UTC and KEOX at 23:00:56 on September 26, 2024 gave only 18 pairs. Median signed difference was +2.5 dBZ and median absolute difference 3.25 dBZ. This is a small cross-check.
+
+These differences include distinct sampling volumes, acquisition times and selection of local maxima. Neither instrument establishes ground truth. The viewer keeps a single radar's data and reports the original measured value. It does not blend sites, infer a cloud top or compensate for motion.
+
+**Rejection tests.** KRTX 02:41:54, KMAX 02:44:58 and KAMX 02:39:53 UTC on December 20, 2026 passed intact. Files truncated at 10%, 50% and 90%, omitted first or last sweeps, wrong station and mismatched start times were rejected. The selected REF sweeps in the table had zero folded bins. The synthetic fixed-point tests separately exercise range folding, below-threshold returns and gaps.
 
 ## Reproduce from the repository root
 
@@ -232,4 +251,22 @@ uv run scripts/checks/volume-preview.py "$out" target/volume-preview
 HOOKECHO_PREVIEW=target/volume-preview node --test scripts/web/volume-preview/validation.test.mjs
 # Optional browser checks with Puppeteer 23.11.1 installed. Set CHROME_PATH for system Chromium.
 node scripts/web/volume-preview/smoke.mjs
+```
+
+### Repeat the range and overlap checks
+
+Use the archive directory from above. Coordinates are east and north offsets in km. Run the exporter build from the standalone preview first.
+
+```bash
+curl -fsSL "$base/2013/05/20/KFDR/KFDR20130520_202833_V06.gz" | gzip -dc > "$out/KFDR"
+curl -fsSL "$base/2024/09/26/KEOX/KEOX20240926_230056_V06" -o "$out/KEOX"
+for region in 'KTLX -15 8' 'KFDR 137 117' 'KTLH -28 -14' 'KEOX 66 -120' 'KFTG 0 0' 'KFWS 0 0' 'PHKI 0 0' 'PAHG 0 0'; do
+  read -r site x y <<< "$region"
+  target/debug/examples/volume_preview "$out/$site" "$out/$site" "$x" "$y"
+done
+for site in KFTG KFWS PHKI PAHG; do
+  uv run scripts/checks/volume-preview.py "$out" "$out" --window "$site"
+done
+uv run scripts/checks/volume-preview.py "$out" "$out" --overlap KTLX KFDR
+uv run scripts/checks/volume-preview.py "$out" "$out" --overlap KTLH KEOX
 ```

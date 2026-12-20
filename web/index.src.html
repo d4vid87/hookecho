@@ -194,6 +194,14 @@
         //
         // Radar and GOES decoding can freeze the map thread; the worker also handles vector tiles.
         // See web/decode-worker.js and crates/wxdata/src/wasm_worker.rs.
+        // Probe alongside compilation. Never delay the first frame on device discovery.
+        const softwareGpu = (async () => {
+          if (familyHub || !navigator.gpu) return false;
+          const adapter = await navigator.gpu.requestAdapter();
+          const info = adapter?.info;
+          return !!(adapter?.isFallbackAdapter || info?.isFallbackAdapter ||
+            /swiftshader|llvmpipe|software/i.test([info?.device, info?.description, info?.architecture].join(" ")));
+        })().catch(() => false);
         const glueUrl = new URL("./dist/hookecho.js?boot=2", import.meta.url).href;
         const wasmUrl = new URL("./dist/hookecho_bg.wasm", import.meta.url).href;
         const controller = new AbortController();
@@ -219,7 +227,7 @@
         const timeout = setTimeout(() => controller.abort(), 60000);
         performance.mark("hookecho-engine-start");
         let engineError;
-        const [{ feedFetch }, { default: init, start }, { makeBridge }, module] = await Promise.all([
+        const [{ feedFetch }, { default: init, start, latest_storm_volume }, { makeBridge }, module] = await Promise.all([
           import("./feed-fetch.js"),
           // A previous Pages fallback cached HTML at the original immutable JS URL.
           import("./dist/hookecho.js?boot=2"),
@@ -288,8 +296,15 @@
         // The module is already compiled above — hand it over rather than fetching the wasm twice.
         stage = "initializing radar engine";
         await init({ module_or_path: module });
+        if (latest_storm_volume) {
+          // The 2D map can start independently of the optional 3D viewer.
+          import("./volume/host.mjs").then(({ openVolume }) => {
+            globalThis.__openStormVolume = (...args) => openVolume(latest_storm_volume, ...args);
+          }).catch(error => console.warn("Storm volume unavailable", error));
+        }
         stage = "starting graphics";
         performance.mark("hookecho-initialized");
+        globalThis.hookechoSoftwareGpu = await Promise.race([softwareGpu, Promise.resolve(false)]);
         await start("hookecho");
         performance.mark("hookecho-started");
         boot.remove();

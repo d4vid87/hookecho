@@ -35,7 +35,7 @@ Low CC near strong reflectivity and rotation can support a debris signature. A l
 
 A station scans at a series of elevation angles, called **tilts**. The beam climbs with distance, so even a low tilt can sample high above a distant town.
 
-For a live NEXRAD example, select **Level II** under **Source**, then choose an available **Tilt**. In **Rain → Tilt → Storm profile**, move the crosshair over the feature to compare readings by estimated beam height. The peaks in the ordinary Tilt map represent return strength. Use the profile for height information.
+For a live NEXRAD example, select **Level II** under **Source**, then choose an available **Tilt**. In **Rain**, open **Storm profile** in the tilted map controls (on the web choose **3D**, then **Map**). Then move the crosshair over the feature to compare readings by estimated beam height. The peaks in the ordinary Tilt map represent return strength. Use the profile for height information.
 
 ## Check for missing observations
 

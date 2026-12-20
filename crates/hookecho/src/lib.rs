@@ -386,7 +386,14 @@ pub async fn start(canvas_id: String) -> Result<(), wasm_bindgen::JsValue> {
     let mut web_options = eframe::WebOptions::default();
     // Family Hub is a separate embedded GPU target. Prefer the full app's existing WebGL2
     // backend there while avoiding the browser WebGPU path reported as a render failure.
-    if family_hub() {
+    let hub = family_hub();
+    // Software WebGPU adapters can fail on buffer creation even after a successful
+    // device request. Use the existing WebGL2 path on these browsers.
+    let software_gpu = js_sys::Reflect::get(&js_sys::global(), &"hookechoSoftwareGpu".into())
+        .ok()
+        .and_then(|flag| flag.as_bool())
+        .unwrap_or(false);
+    if hub || software_gpu {
         web_options.max_fps = Some(30);
         if let egui_wgpu::WgpuSetup::CreateNew(setup) = &mut web_options.wgpu_options.wgpu_setup {
             setup.instance_descriptor.backends = wgpu::Backends::GL;

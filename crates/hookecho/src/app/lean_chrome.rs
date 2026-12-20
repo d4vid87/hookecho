@@ -403,7 +403,7 @@ impl HookEchoApp {
                 };
                 let choice = choice.named_toggle(name, active);
                 let hint = if raised && tilted { "Show or hide 3D controls" }
-                    else if raised { "Tilt the map and explore radar intensity" }
+                    else if raised { "Explore storm volume and map tilt" }
                     else { "Return to a flat, north-up map" };
                 if choice.on_hover_text(hint).clicked() {
                     let view = &mut self.views[self.active];
@@ -414,6 +414,14 @@ impl HookEchoApp {
                             view.camera.set_orientation(perspective::DEFAULT_TILT_DEG, view.camera.bearing_deg);
                         }
                         perspective::toggle(ui.ctx(), tilted);
+                        // Keep the original pane and tilt controls ready behind the viewer.
+                        // Never substitute a live volume for playback or linked comparisons.
+                        #[cfg(all(feature = "experimental-volume", target_arch = "wasm32"))]
+                        if !tilted && !analysis && view.timeline.following {
+                            if let Some((site, lon, lat)) = self.volume_focus() {
+                                crate::storm_volume::open(site, lon, lat);
+                            }
+                        }
                     } else {
                         view.camera.reset_orientation();
                         perspective::clear(ui.ctx());

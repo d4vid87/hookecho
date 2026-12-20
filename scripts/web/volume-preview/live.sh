@@ -19,7 +19,7 @@ sed -e '/__FAMILY_HUB__/r web/family-hub.js' \
     -e 's#__FONT_URLS__#{"Hack-Regular":"/fonts/Hack-Regular.ttf","NotoEmoji-Regular":"/fonts/NotoEmoji-Regular.ttf","Ubuntu-Light":"/fonts/Ubuntu-Light.ttf","emoji-icon-font":"/fonts/emoji-icon-font.ttf"}#' \
     -e 's#__STORM_CHIME_URL__#/severe-warning-chime.mp3#' \
     -e 's/if ("serviceWorker" in navigator)/if (false)/' \
-    -e '/await init({ module_or_path: module });/a\        await import("./volume/host.mjs");' web/index.src.html > "$out/index.html"
+    web/index.src.html > "$out/index.html"
 if [[ ${COPY_ONLY:-0} == 1 ]]; then exit; fi
 if [[ ! -x target/debug/hookecho ]]; then cargo build --locked -p hookecho --bin hookecho; fi
 exec target/debug/hookecho --serve "${PORT:-4364}" --bind 127.0.0.1 --web-root "$PWD/$out"

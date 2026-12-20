@@ -103,7 +103,7 @@ pub fn encode(scan: &Scan, center: [f64; 2]) -> Result<(Value, Vec<u8>)> {
     );
     let meta = json!({
         "version": 1, "station": site.identifier_string(), "center": center,
-        "lon": site.longitude(), "lat": site.latitude(), "vcp": scan.coverage_pattern_number(),
+        "lon": site.longitude(), "lat": site.latitude(), "vcp": scan.coverage_pattern_number().number(),
         "first": first, "last": last, "cuts": cuts, "count": count, "n": grid.n,
         "nz": grid.nz, "half": grid.half_km, "top": grid.top_km, "peak": strongest,
     });
