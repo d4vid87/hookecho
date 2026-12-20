@@ -108,7 +108,8 @@ try {
       await page.setViewport({...viewport, width: 844, height: 390});
       await page.waitForFunction(() => {
         const c = globalThis.__hookechoUiTargets.controls;
-        return c['Map controls']?.[0].y < 390 && c['Local forecast']?.length;
+        // Wait for both the bar and the drawer to leave the 393px portrait layout.
+        return c['Map controls']?.[0].y < 390 && c['Local forecast']?.[0].w > 393;
       });
       const landscape = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
       const first = landscape['Local forecast'][0];
