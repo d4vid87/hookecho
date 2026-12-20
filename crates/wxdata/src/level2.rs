@@ -1144,7 +1144,7 @@ pub fn shares_reflectivity_cut(scan: &Scan, moment: Moment, tilt: usize, end: Op
         .is_some_and(|(a, b)| std::ptr::eq(a, b))
 }
 
-fn selected_sweep_at(
+pub(crate) fn selected_sweep_at(
     scan: &Scan,
     moment: Moment,
     tilt: usize,

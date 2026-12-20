@@ -7,7 +7,7 @@ use glam::{Mat4, Vec3};
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Uniforms {
-    inv_view_proj: [[f32; 4]; 4],
+    ray_basis: [[f32; 4]; 4],
     cam_pos: [f32; 4],
     box_min: [f32; 4],
     box_max: [f32; 4],
@@ -70,9 +70,18 @@ pub fn orbit_uniform(
     let (az, el) = (az_deg.to_radians(), el_deg.to_radians());
     let dir = Vec3::new(el.cos() * az.sin(), el.cos() * az.cos(), el.sin());
     let eye = center + dir * dist;
-    let view = Mat4::look_at_rh(eye, center, Vec3::Z);
-    let proj = Mat4::perspective_rh(45f32.to_radians(), aspect.max(0.1), 0.01, 100.0);
-    let inv = (proj * view).inverse();
+    // Build a camera-space ray basis directly. Inverting a perspective
+    // matrix and subtracting the camera position loses precision at grazes.
+    let forward = -dir.normalize();
+    let right = forward.cross(Vec3::Z).normalize();
+    let up = right.cross(forward);
+    let slope = 22.5_f32.to_radians().tan();
+    let basis = Mat4::from_cols(
+        (right * slope * aspect.max(0.1)).extend(0.),
+        (up * slope).extend(0.),
+        forward.extend(0.),
+        glam::Vec4::W,
+    );
     let mut packed_tilts = [[0.0; 4]; 3];
     for (slot, tilt) in packed_tilts
         .iter_mut()
@@ -82,7 +91,7 @@ pub fn orbit_uniform(
         *slot = tilt;
     }
     Uniforms {
-        inv_view_proj: inv.to_cols_array_2d(),
+        ray_basis: basis.to_cols_array_2d(),
         cam_pos: [eye.x, eye.y, eye.z, 1.0],
         box_min: [BOX_MIN.x, BOX_MIN.y, BOX_MIN.z, 0.0],
         box_max: [BOX_MAX.x, BOX_MAX.y, BOX_MAX.z, 0.0],
@@ -450,3 +459,7 @@ mod tests {
         assert_eq!(uniform.beam_tilts[2], [8.5, 9.5, 10.5, 11.5]);
     }
 }
+
+#[cfg(all(test, feature = "experimental-volume", not(target_arch = "wasm32")))]
+#[path = "render3d_validation.rs"]
+mod validation;

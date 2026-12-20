@@ -6,6 +6,10 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# Research-only Level II sampling. No viewer enables this by default.
+experimental-volume = []
+
 [dependencies]
 nexrad-level3 = { path = "../nexrad-level3" }
 hdf5lite = { path = "../hdf5lite" }

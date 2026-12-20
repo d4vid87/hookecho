@@ -5,7 +5,7 @@
 // reflectivity LUT. Empty rays are transparent so the egui window background shows through.
 
 struct Uniforms {
-    inv_view_proj: mat4x4<f32>,
+    ray_basis: mat4x4<f32>,
     cam_pos: vec4<f32>,
     box_min: vec4<f32>,
     box_max: vec4<f32>,
@@ -37,13 +37,43 @@ fn vs_main(@builtin(vertex_index) vid: u32) -> VsOut {
     return o;
 }
 
+// Experimental measured-only projection. Each node owns half an interval on
+// either side. Visit every cell with a nonzero ray segment, even when the ray
+// only clips a corner. Advancing tied axes together avoids off-ray samples.
+fn project_cells(entry: vec3<f32>, exit_pos: vec3<f32>, cells: vec3<f32>,
+                 threshold: u32, surface: bool) -> u32 {
+    let origin = clamp(entry, vec3<f32>(0.0), vec3<f32>(1.0)) * cells;
+    let delta = clamp(exit_pos, vec3<f32>(0.0), vec3<f32>(1.0)) * cells - origin;
+    let stride = sign(delta);
+    let moving = delta != vec3<f32>(0.0);
+    let divisor = select(vec3<f32>(1.0), delta, moving);
+    var node = floor(origin + 0.5);
+    var start = 0.0;
+    var best = 0u;
+    // There are at most nx-1 + ny-1 + nz-1 interior boundary crossings.
+    let limit = i32(cells.x + cells.y + cells.z) + 1;
+    for (var i = 0; i < limit; i++) {
+        let boundary = node + 0.5 * stride;
+        let times = select(vec3<f32>(2.0), (boundary - origin) / divisor, moving);
+        let end = min(times.x, min(times.y, times.z));
+        if (end > start) {
+            let idx = textureLoad(vol, vec3<i32>(node), 0).r;
+            if (idx >= threshold && idx > best) {
+                if (surface || idx == 255u) { return idx; }
+                best = idx;
+            }
+        }
+        if (end >= 1.0) { break; }
+        node += select(vec3<f32>(0.0), stride, times == vec3<f32>(end));
+        start = end;
+    }
+    return best;
+}
+
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-    // Reconstruct the world-space ray from the inverse view-projection.
-    let far4 = u.inv_view_proj * vec4<f32>(in.ndc, 1.0, 1.0);
-    let far = far4.xyz / far4.w;
     let ro = u.cam_pos.xyz;
-    let rd = normalize(far - ro);
+    let rd = (u.ray_basis * vec4<f32>(in.ndc, 1.0, 0.0)).xyz;
 
     // Slab intersection with the (possibly sliced) volume box.
     let full_span = u.box_max.xyz - u.box_min.xyz;
@@ -72,11 +102,19 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let beam_count = i32(u.ctl.w);
     var max_idx: u32 = 0u;
     var beam_hit = false;
+    // Zero steps selects boundary traversal for the research harness only.
+    if (steps == 0 && !show_beams) {
+        let entry = (ro + rd * tmin - u.box_min.xyz) / span;
+        let exit_pos = (ro + rd * tmax - u.box_min.xyz) / span;
+        max_idx = project_cells(entry, exit_pos, dims - 1.0, floor_idx, surface);
+    }
     for (var s = 0; s < steps; s = s + 1) {
         let t = tmin + (tmax - tmin) * (f32(s) + 0.5) / f32(steps);
         let pos = ro + rd * t;
         let uvw = (pos - u.box_min.xyz) / span;
-        let voxel = vec3<i32>(clamp(uvw * dims, vec3<f32>(0.0), dims - 1.0));
+        // CPU grid nodes include both endpoints. Choose the nearest node on
+        // that lattice, including the two half-width edge cells.
+        let voxel = vec3<i32>(floor(clamp(uvw, vec3<f32>(0.0), vec3<f32>(1.0)) * (dims - 1.0) + 0.5));
         let idx = textureLoad(vol, voxel, 0).r;
         if (show_beams) {
             // The volume is 300 km wide and 18 km tall. The small-angle 4/3-earth beam equation
