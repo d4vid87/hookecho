@@ -2,6 +2,8 @@
 
 [Open radar](https://app.hookecho.io/) · [Install](https://hookecho.io/docs/install/) · [Try the guided tour](https://app.hookecho.io/?tour) · [Troubleshoot](https://hookecho.io/docs/troubleshooting/)
 
+[Multi-tilt validation results and limitations](VOLUME_VALIDATION.md)
+
 ## Pick a starting point
 
 | I want to… | Start here | Then try |

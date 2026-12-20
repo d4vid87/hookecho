@@ -53,7 +53,8 @@ try {
       else await page.mouse.click(x, y, {delay: 50});
       await settle();
     };
-    const step = index => visible(`Radar tour ${index} of 8`);
+    const progress = i => i <= 2 ? `Radar tour ${i} of 2` : `Radar tour ${i - 2} of 6`;
+    const step = index => visible(progress(index));
     const expectMap = async () => {
       await visible('Map controls');
       await settle();
@@ -196,24 +197,29 @@ try {
       await step(1);
       if (!phone) {
         await page.keyboard.press('ArrowRight');
+        await step(1);
+        await click('Practice 3:38');
+        await page.keyboard.press('ArrowRight');
         await step(2);
         await page.keyboard.press('ArrowLeft');
         await step(1);
         await page.keyboard.press('Escape');
         await expectSaved();
         await expectMap();
-        await replay();
+        await click('Map controls');
+        await click('Continue tour');
+        await step(1);
       }
-      const practice = ['10 mi', 'Velocity', '3:38', 'Show warning', 'Norman', '4 PM', 'Norman', 'High contrast'];
-      const feedback = [/Newcastle is inside/, /toward or away/, /east of Moore/, /Moore was inside/,
+      const practice = ['3:38', 'Read warning', '10 mi', 'Velocity', 'Norman', '4 PM', 'Norman', 'High contrast'];
+      const feedback = [/east of Moore/, /Moore was inside/, /Newcastle is inside/, /toward or away/,
         /79°F/, /10%/, /26 dBZ/, /bold bands/];
       let next;
       for (let i = 1; i <= 8; i++) {
         await step(i);
         await settle();
         const before = await page.$eval('#radar-tour', el => el.textContent);
-        assert(before.startsWith(`Radar tour ${i} of 8`));
-        if (i === 3) {
+        assert(before.startsWith(progress(i)));
+        if (i === 1) {
           await click('Practice Play');
           await visible('Practice Pause');
           // Let the example advance past the initial frame, even with reduced motion.
@@ -226,12 +232,12 @@ try {
         await page.waitForFunction(pattern => new RegExp(pattern).test(
           document.getElementById('radar-tour').textContent), {timeout: 15000}, feedback[i - 1].source);
         await step(i);
-        await visible('Skip tour');
-        await visible('Back');
-        const name = i === 8 ? 'Finish' : 'Next';
+        await visible('Save & exit');
+        await visible(i === 2 ? 'Go to my map' : 'Back');
+        const name = i === 8 ? 'Finish' : i === 2 ? 'More lessons' : 'Next';
         const point = await visible(name);
         next ??= point;
-        assert(Math.hypot(point.x - next.x, point.y - next.y) < 2, scenario + ': navigation moved at ' + i);
+        if (i !== 2) assert(Math.hypot(point.x - next.x, point.y - next.y) < 2, scenario + ': navigation moved at ' + i);
         await click(name);
       }
       await expectSaved();
@@ -243,7 +249,7 @@ try {
       await checkDefaultControls();
       if (phone) {
         await replay();
-        await click('Skip tour');
+        await click('Save & exit');
         await expectSaved();
       } else {
         // The preview link works for a returning visitor, too.

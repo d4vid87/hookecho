@@ -345,18 +345,17 @@ impl HookEchoApp {
                 fmt_clock(time, self.active_tz(), room >= 140.)
             };
             let age = (chrono::Utc::now() - time).num_minutes().max(0);
-            let state = if view.timeline.playing {
-                "Playing".into()
-            } else if !live {
-                "Replay".into()
-            } else if age == 0 {
-                "Just now".into()
-            } else if age > 1440 {
-                "Old scan".into()
+            let state = self.scan_state();
+            let state = if live && room >= 170. {
+                format!("{state} · {age}m ago")
             } else if small {
-                format!("{age}m ago")
+                match state.as_str() {
+                    "Replay paused" => "Replay".into(),
+                    "LIVE · Loop off" => "Live".into(),
+                    _ => state,
+                }
             } else {
-                format!("{age} min ago")
+                state
             };
             let tint = if !live || self.lightweight_waiting_for_fresh_radar(self.active) {
                 AMBER
@@ -560,7 +559,12 @@ impl HookEchoApp {
         } else {
             (product.icon, product.color)
         };
-        let (status, ink) = self.pane_time(pane, compact);
+        let (mut status, ink) = self.pane_time(pane, compact);
+        if layer.is_none() {
+            if let Some(filter) = self.mask_caption(pane) {
+                status = format!("{filter} · {status}");
+            }
+        }
         let reading = if self.radar_only_active() {
             None
         } else if let Some(point) = self.linked_probe {
@@ -742,6 +746,14 @@ impl HookEchoApp {
         ui.spacing_mut().item_spacing.y = crate::ui::m3::SP_1;
         let (status, ink) = self.pane_time(pane, false);
         ui.label(RichText::new(status).color(ink).size(12.));
+        if let Some((m @ (Moment::Reflectivity | Moment::CorrelationCoefficient | Moment::DifferentialReflectivity), _)) = selected {
+            let caption = if m == Moment::Reflectivity { "Adjust gate filter".to_owned() }
+                else { self.mask_caption(pane).unwrap_or_else(|| "Filter by reflectivity".into()) };
+            if ui.add_sized([width, glacier::TARGET],egui::Button::new(&caption)).named(&caption).clicked() {
+                super::open_colors(&ctx,m);
+                ui.close();
+            }
+        }
         ui.add_space(4.);
 
         let height = height - (ui.cursor().top() - top);

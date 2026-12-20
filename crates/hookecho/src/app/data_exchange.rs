@@ -583,6 +583,7 @@ impl HookEchoApp {
     {
         // Another device's backup cannot complete or reopen this device's tour.
         settings.setup_done = self.settings.setup_done;
+        settings.radar_lesson.clone_from(&self.settings.radar_lesson);
         self.settings = settings;
         self.placefiles.retain(|loaded| !loaded.url.starts_with("gis:"));
         self.invalidate_placefiles();

@@ -101,14 +101,18 @@ impl HookEchoApp {
                 ui,
                 tour,
                 ph::LIGHTNING,
-                "Replay radar tour",
+                if self.settings.radar_lesson.is_empty() { "Replay radar tour" } else { "Continue tour" },
                 None,
                 style::GOLD,
             ) {
                 *page = None;
-                self.tour.start();
+                self.tour.resume(&self.settings.radar_lesson);
             }
         });
+        if !self.settings.radar_lesson.is_empty() && ui.link("Restart tour").clicked() {
+            *page = None;
+            self.tour.start();
+        }
     }
 }
 

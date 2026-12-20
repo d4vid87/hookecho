@@ -179,28 +179,40 @@ fn sharpen(t: f32) -> f32 {
 }
 
 
+// Negative tint reuses the auxiliary texture for a co-timed REF cut.
+// The azimuth bins are identical. Gate origins and widths can differ.
+fn passes_ref(gx: i32, gy: i32) -> bool {
+    if (radar.tint >= 0.0) { return true; }
+    let km = radar.first_gate_km + (f32(gx) + 0.5) * radar.gate_interval_km;
+    let x = floor((km - radar.flag_west) / radar.flag_north);
+    if (x < 0.0 || x >= radar.flag_nx) { return false; }
+    return textureLoad(precip_flag_tex, vec2<i32>(i32(x), gy), 0).r >= u32(radar.flag_east);
+}
+
 // Precompute the original normalized stages once per changed sweep. Classification and
 // operation order stay identical for both R8 and R16 source data.
 fn smooth_gate(gx: i32, gy: i32, nbins: i32) -> f32 {
     let center = textureLoad(sweep_tex, vec2<i32>(gx, gy), 0).r;
+    if (!passes_ref(gx, gy)) { return 0.0; }
     if (center < 2u) { return f32(center); }
     var radial_sum = 0.0;
     var radial_weight = 0.0;
     for (var j = -1; j <= 1; j++) {
         let y = (gy + j + nbins) % nbins;
-        if (textureLoad(sweep_tex, vec2<i32>(gx, y), 0).r < 2u) { continue; }
+        if (!passes_ref(gx, y) || textureLoad(sweep_tex, vec2<i32>(gx, y), 0).r < 2u) { continue; }
         var gate_sum = 0.0;
         var gate_weight = 0.0;
         for (var i = -1; i <= 1; i++) {
             let x = gx + i;
             if (x < 0 || x >= i32(textureDimensions(sweep_tex).x)) { continue; }
             let value = textureLoad(sweep_tex, vec2<i32>(x, y), 0).r;
-            if (value < 2u) { continue; }
+            if (value < 2u || !passes_ref(x, y)) { continue; }
             let weight = select(1.0, 2.0, i == 0);
             gate_sum += f32(value) * weight;
             gate_weight += weight;
         }
         let weight = select(1.0, 2.0, j == 0);
+        if (gate_weight == 0.0) { continue; }
         radial_sum += gate_sum / gate_weight * weight;
         radial_weight += weight;
     }
@@ -267,6 +279,7 @@ fn radar_color(in: VsOut) -> vec4<f32> {
     // hard color edges. The nearest path rounds at the end and stays bit-identical.
     var rawf: f32;
     let center_raw = textureLoad(sweep_tex, vec2<i32>(i32(gate_f), i32(az_bin) % nbins), 0).r;
+    if (!passes_ref(i32(gate_f), i32(az_bin) % nbins)) { discard; }
     // Keep the holes in the actual sweep, even when smoothing valid neighbors.
     if (in.surface != 0u && center_raw < 2u) { discard; }
     if (radar.smoothing > 1.5 && center_raw == 1u) {
@@ -294,6 +307,7 @@ fn radar_color(in: VsOut) -> vec4<f32> {
                 let gx = g0 + i;
                 if (gx < 0 || gx >= i32(radar.gate_count)) { continue; }
                 let gy = (a0 + j + nbins) % nbins;
+                if (!passes_ref(gx, gy)) { continue; }
                 let r = display_gate(gx, gy, nbins);
                 if (r < 2.0) { continue; } // skip below-threshold / range-folded
                 let wg = select(1.0 - tg, tg, i == 1);
@@ -337,6 +351,9 @@ fn radar_color(in: VsOut) -> vec4<f32> {
         }
     }
 
+    // REF never uses storm motion. R16 resolves the exact cutoff here
+    // before the lower-resolution palette is interpolated.
+    if (radar.srv == 0.0 && rawf >= 2.0 && rawf < radar.motion_e) { discard; }
     // The LUT encodes everything: 0 -> transparent, 1 -> range-fold, 2..255 -> value band,
     // threshold baked into the alpha. Colormap selection is the choice of LUT, so the shader
     // is moment-agnostic.
@@ -377,7 +394,7 @@ fn vs_surface(@builtin(vertex_index) vertex: u32) -> VsOut {
     let last = f32(textureDimensions(lut_tex).x - 1u);
     let index = i32(round(2.0 + normalized * (last - 2.0)));
     let alpha = textureLoad(lut_tex, vec2<i32>(index, 0), 0).a;
-    let height = select(0.0, normalized * normalized * camera.radar_height, raw >= 2.0 && alpha > 0.0);
+    let height = select(0.0, normalized * normalized * camera.radar_height, raw >= 2.0 && (radar.srv > 0.5 || raw >= radar.motion_e) && alpha > 0.0);
     let azimuth = (f32(radial) + 0.5) / radar.az_bins * 2.0 * PI;
     // Cover the first and last half-gates. The fragment trims the range exactly.
     let radius = select(f32(gate) + 0.5, radar.gate_count, grid.x == cols);

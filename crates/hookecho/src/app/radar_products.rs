@@ -1,6 +1,35 @@
 use super::*;
 
 impl HookEchoApp {
+    // CC and ZDR never use precipitation tint. Their auxiliary texture holds
+    // matched polar REF instead. Code 0 denotes a requested but unavailable mask.
+    pub(super) fn dual_pol_minimum(&self, idx: usize) -> Option<Option<f32>> {
+        use crate::settings::DualPolMask::*;
+        let v = &self.views[idx];
+        if !matches!(v.moment, Moment::CorrelationCoefficient | Moment::DifferentialReflectivity)
+            || v.custom_product.is_some() { return None; }
+        match self.settings.dual_pol_mask {
+            Off => None,
+            Valid => Some(None),
+            MatchRain => {
+                let rain = self.views.iter().find(|v| v.moment == Moment::Reflectivity).unwrap_or(v);
+                let i = Moment::Reflectivity.index();
+                Some(rain.thresholds[i].filter(|_| rain.threshold_enabled[i]))
+            }
+            Minimum(min) => Some(Some(min.clamp(-32,95) as f32)),
+        }
+    }
+
+    pub(super) fn mask_caption(&self, idx: usize) -> Option<String> {
+        let min = self.dual_pol_minimum(idx)?;
+        if !self.station_measurement_is_painted(idx) { return Some("Checking REF".into()); }
+        Some(match self.pane_shown.get(&idx)?.7 {
+            Some(0) => "Raw · No matching REF".into(),
+            None => "Checking REF".into(),
+            _ => min.map_or_else(|| "Valid REF".into(), |m| format!("REF ≥{m}")),
+        })
+    }
+
     /// Radar upload for pane `idx`, binning the shared volume in `data` (usually the active pane)
     /// with pane `idx`'s product/tilt. Returns `(upload_when_changed, draw_radar)`; the pane's GPU
     /// buffer persists, so `None` means "reuse what's uploaded". Caches per pane via `pane_shown`.
@@ -69,7 +98,8 @@ impl HookEchoApp {
         let dealias = self.views[idx].effective_dealias(self.settings.dealias_velocity)
             && moment == Moment::Velocity
             && !self.views[idx].displayed_station().is_some_and(wxdata::tdwr::is_tdwr);
-        let key: ShownKey = (
+        let mask = self.dual_pol_minimum(idx);
+        let mut key: ShownKey = (
             name,
             moment,
             tilt,
@@ -77,7 +107,8 @@ impl HookEchoApp {
             smooth,
             uv_key,
             dealias,
-            self.settings.precip_tint.then_some(self.precip_flag_gen),
+            if moment == Moment::Reflectivity { self.settings.precip_tint.then_some(self.precip_flag_gen) }
+            else { mask.map(|dbz| dbz.map_or(2, |v| uploads::ref_code(v, false) as u32)) },
             cut_end_ms,
             None,
             precision,
@@ -95,6 +126,10 @@ impl HookEchoApp {
         );
         // Dragging the gate cutoff changes only the LUT. Keep the cutoff in the
         // presented key so readouts still match the image that's on screen.
+        if mask.is_some() && self.pane_shown.get(&idx).is_some_and(|shown|
+            shown.7 == Some(0) && shown.0 == key.0 && shown.1 == moment && shown.2 == tilt && shown.8 == cut_end_ms) {
+            key.7 = Some(0);
+        }
         let same_data = self.pane_shown.get(&idx) == Some(&key);
         let same_sweep = same_data || self.pane_shown.get(&idx).is_some_and(|shown| {
             let mut updated = shown.clone();
@@ -125,17 +160,28 @@ impl HookEchoApp {
             if vol.elevations.is_empty() {
                 return (None, true);
             }
-            vol.prepare_display((moment, tilt, dealias, cut_end_ms, precision), &self.spawner, ctx).map(|ready| ready.map(|s| {
-                to_shared_upload(
-                    s,
-                    table,
-                    threshold,
-                    smooth,
-                    storm_uv,
-                    precip.as_deref(),
-                    lut_only,
-                )
-            }))
+            vol.prepare_display((moment, tilt, dealias, cut_end_ms, precision), &self.spawner, ctx).map(|ready| {
+                let s = ready?;
+                let mut up = to_shared_upload(s.clone(), table, threshold, smooth, storm_uv, precip.as_deref(), lut_only);
+                if let (Some(_), Some(code @ 2..)) = (mask, key.7) {
+                    let companion = if level2::shares_reflectivity_cut(&vol.scan, moment, tilt, cut_end_ms) {
+                        match vol.prepare_display((Moment::Reflectivity,tilt,false,cut_end_ms,false), &self.spawner, ctx) {
+                            Ok(None) => return None,
+                            Ok(Some(r)) if r.az_bins == s.az_bins && r.gate_interval_km > 0.
+                                && r.data.len() == r.gate_count*r.az_bins => Some(r),
+                            _ => None,
+                        }
+                    } else { None };
+                    if let Some(r) = companion {
+                        up.uniform[10..16].copy_from_slice(&[-1., r.gate_count as f32, r.az_bins as f32,
+                            r.first_gate_km, r.gate_interval_km, code as f32]);
+                        if !lut_only { up.precip_flag.clone_from(&r.data); }
+                    } else {
+                        key.7 = Some(0);
+                    }
+                }
+                Some(up)
+            })
         };
         match upload {
             Ok(None) => (None, self.pane_shown.get(&idx).is_some_and(|shown| same_radar_measurement(shown, &key))),

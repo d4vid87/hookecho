@@ -84,7 +84,7 @@ pub fn slant_from_ground_km(ground_km: f64, elev_deg: f64) -> f64 {
 }
 
 /// The ground arc and numerator are shared by every tilt in a column.
-fn slant_at_range(ground_km: f64) -> impl Fn(f64) -> f64 {
+pub(crate) fn slant_at_range(ground_km: f64) -> impl Fn(f64) -> f64 {
     let theta = ground_km / R_EFF_KM;
     let numerator = R_EFF_KM * theta.sin();
     move |elev_deg| {
@@ -145,7 +145,7 @@ impl<'a> ColumnSampler<'a> {
             let slant = slant_for(s.elevation_deg as f64);
             let gate = ((slant - s.first_gate_km as f64)
                 / s.gate_interval_km.max(f32::EPSILON) as f64)
-                .round();
+                .floor();
             if gate < 0.0 || gate as usize >= s.gate_count {
                 continue;
             }
@@ -235,6 +235,9 @@ pub(crate) fn sample_profile(samples: &[(f64, f32)], hr: f64) -> Option<f32> {
         let (h0, v0) = w[0];
         let (h1, v1) = w[1];
         if hr >= h0 && hr <= h1 {
+            // An exact measurement survives even beside a large data gap.
+            if hr == h0 { return Some(v0); }
+            if hr == h1 { return Some(v1); }
             if h1 - h0 > 4.0 {
                 return None;
             }
@@ -304,6 +307,15 @@ mod tests {
         assert_eq!(xs.beam_paths_km.len(), 2);
         assert!(xs.beam_paths_km.iter().all(|path| path.len() == xs.cols));
         assert!(xs.beam_paths_km[1][10].unwrap() > xs.beam_paths_km[0][10].unwrap());
+    }
+
+    #[test]
+    fn profile_preserves_measured_edges_and_leaves_large_gaps_empty() {
+        let beams = [(2., 12.), (8., 22.), (9., 42.)];
+        assert_eq!(sample_profile(&beams, 0.5), None);
+        assert_eq!(sample_profile(&beams, 4.), None);
+        assert_eq!(sample_profile(&beams, 8.), Some(22.));
+        assert_eq!(sample_profile(&beams, 10.5), None);
     }
 
     #[test]

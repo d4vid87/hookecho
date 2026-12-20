@@ -388,6 +388,15 @@ impl Default for WeatherLayerPrefs {
     }
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum DualPolMask {
+    #[default]
+    Off,
+    Valid,
+    MatchRain,
+    Minimum(i16),
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -480,6 +489,7 @@ pub struct Settings {
     /// as snow, pink where it is freezing rain or sleet.
     #[serde(default)]
     pub precip_tint: bool,
+    pub dual_pol_mask: DualPolMask,
     /// Unfold aliased Doppler velocity (region-based dealiasing) when displaying VEL.
     #[serde(default)]
     pub dealias_velocity: bool,
@@ -725,6 +735,9 @@ pub struct Settings {
     /// This browser profile or local installation completed or skipped the first-run guide.
     #[serde(default)]
     pub setup_done: bool,
+    /// Next unfinished radar exercise on this device, independent of welcome dismissal.
+    #[serde(default)]
+    pub radar_lesson: String,
     /// Post alerts to the platform's own notification centre, so they arrive with the window
     /// behind something else. Ignored on Android, where the alert service posts its own.
     #[serde(default)]
@@ -1659,6 +1672,7 @@ impl Default for Settings {
             markers: Vec::new(),
             forecast_reminders: Default::default(),
             precip_tint: false,
+            dual_pol_mask: DualPolMask::Off,
             dealias_velocity: false,
             full_coverage_radar: true,
             mapbox_key: String::new(),
@@ -1721,6 +1735,7 @@ impl Default for Settings {
             rain_sound: AlertSound::default(),
             hints_seen: Vec::new(),
             setup_done: false,
+            radar_lesson: String::new(),
             desktop_notify: false,
             chase_log: false,
             route_endpoint: String::new(),
@@ -2739,6 +2754,7 @@ mod tests {
             browser_gis: BTreeMap::new(),
             reduce_motion: true,
             precip_tint: false,
+            dual_pol_mask: DualPolMask::Off,
             custom_tile_url: String::new(),
             custom_tile_max_z: default_custom_tile_max_z(),
             custom_tile_attribution: String::new(),
@@ -2892,6 +2908,7 @@ mod tests {
             forecast_reminders: Default::default(),
             rain_sound: AlertSound::Ding,
             setup_done: true,
+            radar_lesson: String::new(),
             desktop_notify: false,
             chase_log: false,
             route_endpoint: String::new(),

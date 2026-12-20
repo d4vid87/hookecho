@@ -349,40 +349,16 @@ impl HookEchoApp {
         self.mobile_occlusion.push(modal.response.rect);
     }
 
-    fn place_coverage(&self, ui: &mut Ui, place: &Place) {
+    fn place_coverage(&mut self, ui: &mut Ui, place: &Place) {
         let state = &self.lean_warnings;
-        let health = self.request_health(RequestLane::Feed("Weather alerts"));
+        let marker = self.settings.markers.iter().find(|m| match &state.choice {
+            Some(LocationChoice::Saved(id)) => &m.id == id,
+            None => state.device_fix.is_none() && m.home,
+            _ => false,
+        });
         let [lon, lat] = place.point;
-        let caution = Color32::from_rgb(255, 211, 143);
-        let (label, color) = if health.last_update_failed()
-            || health
-                .last_success
-                .is_some_and(|age| age > health.freshness_window)
-        {
-            ("Current warning coverage unavailable".into(), caution)
-        } else if health.last_success.is_none() || state.last_check.is_none() {
-            ("Checking warnings…".into(), SECONDARY)
-        } else if let Some(alert) = state
-            .covering
-            .iter()
-            .find_map(|k| self.lean_warning_by_event(k))
-        {
-            (format!("Inside {}", alert.event), caution)
-        } else if state
-            .nearby
-            .as_deref()
-            .and_then(|k| self.lean_warning_by_event(k))
-            .is_some()
-        {
-            (
-                "Tornado warning nearby · Outside the warning".into(),
-                caution,
-            )
-        } else if self.alert_coverage.covers((lon, lat, lon, lat)) {
-            ("Outside active warning polygons".into(), SECONDARY)
-        } else {
-            ("Warning coverage incomplete here".into(), caution)
-        };
+        let (level, label) = self.forecast_warning_status((lon,lat), marker.map_or(0., |m| m.alert_radius_mi));
+        let color = if level > 0 { Color32::from_rgb(255,211,143) } else { SECONDARY };
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 3.;
             ui.label(
@@ -503,9 +479,9 @@ impl HookEchoApp {
         }
 
         // The warning check also follows a device fix or Home without an explicit selection.
-        if let Some(place) = &self.lean_warnings.place {
+        if let Some(place) = self.lean_warnings.place.clone() {
             ui.separator();
-            self.place_coverage(ui, place);
+            self.place_coverage(ui, &place);
             if !self
                 .settings
                 .markers
@@ -547,7 +523,6 @@ impl HookEchoApp {
                 state.covering.clear();
                 state.nearby = None;
                 state.selected = None;
-                state.details = false;
                 ctx.request_repaint();
                 return true;
             }
@@ -602,6 +577,15 @@ impl HookEchoApp {
         if order.is_empty() && !briefings.is_empty() {
             *order = positions.iter().map(|p| p.2.clone()).collect();
         }
+        let sound = self.settings.alert_sound && !self.settings.mute_alerts && self.settings.alert_volume > 0.;
+        ui.small("Warnings count when a polygon touches your circle.");
+        let label = if sound { "In-app sound on" } else { "In-app sound off" };
+        if ui.add_sized([ui.available_width(), glacier::TARGET],
+            Button::new((ph::SPEAKER_HIGH, format!("{label}  ·  Warning preferences"))))
+            .named("Open warning preferences").clicked() {
+            crate::app::lean_chrome::open_warning_preferences(ctx);
+            return true;
+        }
         let markers = &mut self.settings.markers;
         let mut edit = None;
         let mut first = true;
@@ -652,6 +636,7 @@ impl HookEchoApp {
             return true;
         }
         if changed {
+            self.marker_window.briefings_at = None;
             self.save_place_settings();
         }
         if let Some(id) = edit {

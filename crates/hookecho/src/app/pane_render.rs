@@ -2899,10 +2899,45 @@ impl HookEchoApp {
             }
         }
 
+        let source = view.painted_frame_details().and_then(|frame| frame["site"].as_str())
+            .or_else(|| view.displayed_station());
+        if LIGHTWEIGHT_VIEWER && view.show_radar && view.custom_product.is_none() && view.presented_time().is_some() {
+            if let Some(site) = source.filter(|_| view.moment == Moment::Velocity).and_then(wxdata::sites::site_by_id) {
+                use crate::render::mercator::{lonlat_to_world, world_to_lonlat};
+                let dest = [site.longitude as f64, site.latitude as f64];
+                let (x,y) = cam.world_to_screen(lonlat_to_world(dest[0],dest[1]),vp);
+                let position = prect.min + egui::vec2(x,y);
+                let accent = egui::Color32::from_rgb(111,243,224);
+                let mut safe = prect.shrink2(egui::vec2(48.,40.));
+                safe.min.y += if analysis { 42. } else { 74. };
+                safe.max.y -= if analysis { 4. } else { 42. };
+                if prect.shrink(16.).contains(position) {
+                    painter.circle_stroke(position,18.,egui::Stroke::new(4.,egui::Color32::BLACK));
+                    painter.circle_stroke(position,18.,egui::Stroke::new(2.,accent));
+                }
+                if (!safe.contains(position) || !self.show_radar_sites) && safe.is_positive() {
+                    let (lon,lat) = world_to_lonlat(cam.center.0,cam.center.1);
+                    let from = self.analysis_pin.filter(|_| analysis).unwrap_or([lon,lat]);
+                    let (_,bearing) = crate::geo::great_circle(from,dest);
+                    let (dx,dy) = cam.heading_on_screen(lonlat_to_world(from[0],from[1]),bearing,vp);
+                    let dir = egui::vec2(dx,dy);
+                    let reach = (safe.width()/dx.abs().max(0.001)).min(safe.height()/dy.abs().max(0.001))*0.5;
+                    let center = safe.center() + dir*reach;
+                    if center.is_finite() {
+                        let rect = egui::Rect::from_center_size(center,egui::vec2(80.,28.));
+                        painter.rect_filled(rect,8,egui::Color32::from_rgb(10,28,39));
+                        painter.rect_stroke(rect,8,egui::Stroke::new(1.,accent),egui::StrokeKind::Inside);
+                        painter.arrow(center-egui::vec2(23.,0.)-dir*8.,dir*16.,egui::Stroke::new(2.,accent));
+                        painter.text(center+egui::vec2(11.,0.),egui::Align2::CENTER_CENTER,site.id,egui::FontId::proportional(13.),egui::Color32::WHITE);
+                    }
+                }
+            }
+        }
+
         // Radar lens: spaced bright pins keep visible networks legible and clickable.
         if self.show_radar_sites {
             let status_now = Utc::now();
-            let current = self.views[idx].site.as_deref();
+            let current = source.or(view.site.as_deref());
             let hovered = map_hover.and_then(|pos| {
                 sites_in_world().iter().filter_map(|(s, w)| {
                     if !self.settings.radar_site_marker_visible(wxdata::sites::network(s.id)) { return None; }

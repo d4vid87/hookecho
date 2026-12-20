@@ -290,6 +290,10 @@ try {
         && readTestScene()?.radar_sources?.[0]?.object);
       assert.equal(await page.evaluate(() => readTestScene().workspace.panes[0].basemap), 'highway-spine',
         'an explicit archive basemap takes precedence over the default');
+      await where(() => ['map', 'weather'].every(name =>
+        performance.getEntriesByName(`hookecho-first-${name}-draw`, 'mark').length === 1));
+      const savedSetting = (key, value) => where((key, value) =>
+        JSON.parse(localStorage.getItem('hookecho-settings'))?.[key] === value, key, value);
       const mapPosition = () => page.evaluate(() => {
         const pane = readTestScene().workspace.panes[0];
         return [pane.site, pane.lon, pane.lat, pane.zoom];
@@ -373,6 +377,14 @@ try {
         await expectFilter(null);
         await click('Reset gate filter');
         await expectFilter(16);
+        if (mode === 'exact') {
+          await click('Display range');
+          await click('Up to 230 km');
+          await savedSetting('full_coverage_radar', false);
+          await click('Full available');
+          await savedSetting('full_coverage_radar', true);
+          await click('Display range');
+        }
         await click('Close controls');
         await where(() => !globalThis.__hookechoUiTargets.controls['Basemap']);
         console.log(`${mode} station gate filter updates, switches off and resets to 16 dBZ`);
@@ -404,10 +416,12 @@ try {
       for (const pitch of [45, 0]) {
         await projection(pitch);
         if (pitch) {
-          // Normal is omitted from shared scenes, including those saved before rain peaks.
-          const control = key => (readTestScene()?.workspace.panes[0].appearance.radar_relief ?? 1) === key;
-          await targetPoint(page, 'Normal rain peaks');
-          assert(await page.evaluate(control, 1), '3D opens with Normal rain peaks');
+          // Flat is omitted from shared scenes. Explicit peak heights persist.
+          const control = key => (readTestScene()?.workspace.panes[0].appearance.radar_relief ?? 0) === key;
+          await targetPoint(page, 'Flat rain');
+          assert(await page.evaluate(control, 0), 'Tilt opens with flat rain');
+          await click('Normal rain peaks');
+          await where(control, 1);
           await click('High rain peaks');
           await where(control, 2);
           await projection(0);
@@ -430,7 +444,7 @@ try {
           await click('Reset 3D view');
           await where(() => {
             const pane = readTestScene()?.workspace.panes[0];
-            return pane?.pitch_deg === 45 && pane.bearing_deg === 0 && (pane.appearance.radar_relief ?? 1) === 1;
+            return pane?.pitch_deg === 45 && pane.bearing_deg === 0 && (pane.appearance.radar_relief ?? 0) === 0;
           });
         } else {
           await where(() => !globalThis.__hookechoUiTargets.controls['Face north']);
@@ -485,7 +499,11 @@ try {
       await targetPoint(page, 'Open weather alerts');
       await targetPoint(page, 'Show rain intensity');
       await targetPoint(page, 'Show velocity');
-      await targetPoint(page, 'Tornado Warning for your location');
+      await click('Tornado Warning · Home is inside');
+      await targetPoint(page, 'All alerts');
+      await targetPoint(page, 'Show on map');
+      await click('Close alert panel');
+      await where(() => !globalThis.__hookechoUiTargets.controls['Close alert panel']);
       await checkRadarToolbar();
       assert.equal(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Close controls'])), false);
       await click('Open weather alerts');
@@ -870,6 +888,18 @@ try {
       };
       const ccPicker = 'Correlation coefficient palette';
       const zdrPicker = 'Differential reflectivity palette';
+      await click('Map & colors');
+      await click(ccPicker);
+      await click('REF mask Match Rain');
+      await savedSetting('dual_pol_mask', 'MatchRain');
+      await click(zdrPicker);
+      await click('REF mask Valid REF');
+      await savedSetting('dual_pol_mask', 'Valid');
+      await click('REF mask Off');
+      await savedSetting('dual_pol_mask', 'Off');
+      await click('Close controls');
+      await where(() => !globalThis.__hookechoUiTargets.controls['Basemap']);
+      console.log('shared CC and ZDR filter follows Rain, requires valid REF and returns to raw');
       const defaultCC = await analysisLegend(3);
       const defaultZDR = await analysisLegend(4);
       await dualPolChoice(ccPicker, 'NWS St. Louis CC', 'builtin:NWS St. Louis CC', null);

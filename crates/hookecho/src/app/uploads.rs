@@ -1,6 +1,24 @@
 use super::*;
 use crate::render::{FieldLayer, MrmsUpload};
 
+/// Station REF uses half-dBZ codes. Compare in the actual display encoding
+/// (R8 truncates, R16 rounds), keeping palette sampling independent.
+pub(super) fn ref_code(min: f32, precise: bool) -> u16 {
+    let (lo, hi) = Moment::Reflectivity.value_range();
+    let native = (min.clamp(lo,hi) * 2.).ceil() * 0.5;
+    if precise { level2::encode_display16(native, lo, hi) }
+    else { 2 + ((native-lo)/(hi-lo)*253.) as u16 }
+}
+
+pub(super) fn encoded_floor(s: &BinnedSweep, threshold: Option<f32>) -> Option<f32> {
+    if s.moment != Moment::Reflectivity || (s.value_min,s.value_max) != Moment::Reflectivity.value_range() {
+        return threshold;
+    }
+    let precise = s.data16.is_some();
+    let code = ref_code(threshold?, precise);
+    Some(s.value_min + (code-2) as f32 / if precise {65533.} else {253.} * (s.value_max-s.value_min))
+}
+
 /// The reference app's NORMAL radius is 230 km for the observed KFWS reflectivity and velocity sweeps;
 /// their FULL radii differ with gate depth. Keep the source texture intact and clip only the
 /// shader's displayed gate count, so switching modes needs no data fetch or texture rebuild.
@@ -13,8 +31,16 @@ pub(super) fn apply_coverage_range(upload: &mut RadarUpload, full_coverage: bool
     if !spacing.is_finite() || spacing <= 0.0 {
         return;
     }
-    let standard_gates = ((230.0 - first) / spacing).ceil().max(1.0);
+    let standard_gates = standard_gate_count(first, spacing);
     upload.uniform[5] = standard_gates.min(upload.gate_count as f32);
+}
+
+fn standard_gate_count(first: f32, spacing: f32) -> f32 {
+    ((230. - first) / spacing).ceil().max(1.)
+}
+
+pub(super) fn outside_display_range(sweep: &BinnedSweep, gate: usize) -> bool {
+    gate as f32 >= standard_gate_count(sweep.first_gate_km, sweep.gate_interval_km)
 }
 
 /// Convert a binned sweep into a GPU upload with its world-space bounding box.
@@ -71,6 +97,13 @@ pub(crate) fn to_upload(
     // Only reflectivity is tinted: the tint says what kind of precipitation an echo is, and
     // that is not a statement about a velocity or a correlation coefficient.
     let tint = precip.filter(|_| s.moment == Moment::Reflectivity);
+    let mut threshold = encoded_floor(s, threshold);
+    // A precise gate blends two palette entries. Leave both visible for the
+    // first accepted return and reject lower codes before blending in WGSL.
+    let precise_ref = s.moment == Moment::Reflectivity && s.data16.is_some();
+    let min_code = if precise_ref { threshold.map_or(0., |min|
+        2. + ((min-s.value_min)*per_ms).round()) } else { 0. };
+    if precise_ref { threshold = None; }
     let base = crate::colormap::bake_lut_width(table, (s.value_min, s.value_max), threshold, if s.data16.is_some() { 1024 } else { 256 });
     // Three rows, always. When the tint is off they are identical, which costs 2 KB and keeps
     // the shader and the bind group the same shape in both cases.
@@ -120,7 +153,7 @@ pub(crate) fn to_upload(
             s.gate_count as f32,
             if smooth { 1.0 } else { 0.0 },
             srv,
-            me,
+            if precise_ref { min_code } else { me },
             mn,
             if tint.is_some() { 1.0 } else { 0.0 },
             flag_nx,
@@ -482,5 +515,19 @@ impl HookEchoApp {
         } else {
             field_upload_indexed_filtered(layer, f, self.hail_threshold_inches)
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn station_gate_filter_includes_the_cutoff_in_both_encodings() {
+    for precise in [false,true] {
+        let encode = |v: f32| if precise { level2::encode_display16(v,-32.,95.) }
+            else { 2 + ((v+32.)/127.*253.) as u16 };
+        let cutoff = ref_code(16.,precise);
+        assert!(encode(15.5) < cutoff);
+        assert_eq!(encode(16.),cutoff);
+        assert!(encode(16.5) > cutoff);
+        assert_eq!(ref_code(16.1,precise), encode(16.5));
     }
 }

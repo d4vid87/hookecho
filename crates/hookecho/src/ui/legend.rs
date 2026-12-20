@@ -222,7 +222,9 @@ pub fn draw_horizontal(
     let strip = Rect::from_min_size(rect.min, Vec2::new(rect.width(), HORIZONTAL_HEIGHT));
     painter.rect_filled(strip, 0.0, Color32::from_rgb(16, 23, 30));
     let font = FontId::proportional(12.0);
-    let caption = format!("{} {disp_label}", moment.short_name());
+    let caption = if moment == Moment::Velocity && rect.width() >= 370. {
+        format!("VEL {disp_label}   − Toward  /  + Away")
+    } else { format!("{} {disp_label}", moment.short_name()) };
     let units = painter.text(strip.left_center() + egui::vec2(6.0, 0.0), Align2::LEFT_CENTER,
         caption.trim_end(), font.clone(), Color32::WHITE);
     let mut bar = strip;
@@ -256,6 +258,23 @@ pub fn draw_horizontal(
     let step = [1.0, 2.0, 5.0, 10.0].into_iter().map(|n| n * magnitude)
         .find(|&step| step >= goal).unwrap_or(span);
     let decimals = if step < 0.1 { 2 } else if step < 1.0 { 1 } else { 0 };
+    if moment == Moment::Velocity && rect.width() < 370. && min < 0. && max > 0.
+        && bar.width() >= 120. {
+        let zero = bar.left() - min / span * bar.width();
+        if zero - bar.left() >= 65. && bar.right() - zero >= 51. {
+            for (x, anchor, text) in [
+                (bar.left() + 3., Align2::LEFT_CENTER, "− Toward"),
+                (zero, Align2::CENTER_CENTER, "0"),
+                (bar.right() - 3., Align2::RIGHT_CENTER, "+ Away"),
+            ] {
+                let label = painter.layout_no_wrap(text.into(), FontId::proportional(11.), Color32::WHITE);
+                let bounds = anchor.anchor_size(egui::pos2(x, bar.center().y), label.size());
+                painter.rect_filled(bounds.expand2(egui::vec2(2., 0.)), 3., Color32::from_black_alpha(190));
+                painter.galley(bounds.min, label, Color32::WHITE);
+            }
+            return;
+        }
+    }
     let first = (min / step).ceil();
     for i in 0..=16 {
         let value = (first + i as f32) * step;

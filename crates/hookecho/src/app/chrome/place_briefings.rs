@@ -45,19 +45,19 @@ fn point_warning(features: &[GeoFeature], at: (f64,f64), radius_mi: f64, now: Da
     features.iter().filter(|f| f.kind == wxdata::overlay::FeatureKind::Warning)
         .filter_map(|feature| {
             let alert = feature.alert.as_ref()?;
-            if alert.expires.is_none_or(|t| t <= now) { return None; }
+            if alert.sent_at.is_some_and(|t| t > now) || alert.expires.is_none_or(|t| t <= now) { return None; }
             if !crate::app::warning_tones::within_radius(feature, feature.bbox()?, at, radius_mi) { return None; }
             let inside = feature.contains(lon,lat);
             let rank = ui::alert_panel::severity_rank(&alert.event);
             Some((inside,rank,&alert.event))
         }).max_by_key(|(inside,rank,_)| (*inside,*rank))
-        .map(|(inside,_,event)| if inside { (2, format!("At this place · {event}")) }
-            else { (1, format!("Within watch radius · {event}")) })
+        .map(|(inside,_,event)| if inside { (2, format!("{event} · Pin inside")) }
+            else { (1, format!("{event} · Radius overlap, pin outside")) })
 }
 
 impl HookEchoApp {
     pub(in crate::app) fn forecast_warning_status(&mut self, at: (f64,f64), radius_mi: f64) -> (u8,String) {
-        let key = wxdata::forecast::point_key(at.1,at.0);
+        let key = (at.0.to_bits(), at.1.to_bits(), radius_mi.to_bits());
         if let Some((last,when,status))=&self.lean_warnings.point_status {
             if key == *last && when.elapsed().as_secs() < 1 { return status.clone(); }
         }
@@ -68,15 +68,29 @@ impl HookEchoApp {
 
     pub(in crate::app) fn place_warning_status(&self, at:(f64,f64), radius_mi:f64) -> (u8,String) {
         let health = self.request_health(RequestLane::Feed("Weather alerts"));
-        if health.last_update_failed() || health.last_success.is_none_or(|age| age > health.freshness_window) {
-            return (0,"Live warning feed unavailable".into());
+        let bounds = crate::app::warning_tones::watch_bounds(at.0, at.1, radius_mi);
+        let checked = health.last_success.map(|age| format!("Checked {} ago", humanize(age.as_secs() as i64)));
+        let caveat = if health.last_update_failed() || health.last_success.is_some_and(|age| age > health.freshness_window) {
+            Some("Warning updates delayed")
+        } else if checked.is_none() {
+            Some("Checking warnings…")
+        } else if !self.alert_coverage.covers_watch(bounds) {
+            Some("Warning coverage incomplete")
+        } else { None };
+        if let Some((level, mut status)) = point_warning(&self.alert_features, at, radius_mi, Utc::now()) {
+            if let Some(note) = caveat {
+                status.push_str(" · ");
+                status.push_str(note);
+                if let Some(when) = checked { status.push_str(" · "); status.push_str(&when); }
+            }
+            return (level, status);
         }
-        if let Some(status) = point_warning(&self.alert_features, at, radius_mi, Utc::now()) { return status; }
-        if self.alert_coverage.covers((at.0,at.1,at.0,at.1)) {
-            (0,"No warning at this point in loaded feed".into())
-        } else {
-            (0,"Warning coverage incomplete here".into())
-        }
+        let scope = if radius_mi <= 0. { "at pin".into() }
+            else if self.metric() { format!("within {:.0} km", radius_mi * crate::geo::KM_PER_MILE) }
+            else { format!("within {radius_mi:.0} mi") };
+        let mut status = caveat.map(str::to_owned).unwrap_or_else(|| format!("No reported warnings {scope}"));
+        if let Some(when) = checked { status.push_str(" · "); status.push_str(&when); }
+        (0,status)
     }
 
     fn check_forecast_reminders(&mut self) {

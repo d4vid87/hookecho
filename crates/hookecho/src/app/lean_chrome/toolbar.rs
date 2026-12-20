@@ -522,7 +522,13 @@ impl HookEchoApp {
                     } else {
                         (ph::PLAY, "Play", "Play radar loop")
                     };
-                    if show(icon, label, false).named(name).clicked() {
+                    let play = show(icon, label, false).named(name);
+                    if let Some((current,total)) = self.loop_progress() {
+                        let rect = play.rect.shrink(3.);
+                        ui.painter().hline(rect.left()..=rect.left()+rect.width()*current as f32/total as f32,
+                            rect.bottom(),egui::Stroke::new(1.5,crate::theme::glacier::ACCENT));
+                    }
+                    if play.clicked() {
                         self.toggle_radar_loop();
                     }
                 }

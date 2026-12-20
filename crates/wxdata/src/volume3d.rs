@@ -28,7 +28,6 @@ pub struct Volume3d {
 struct Tilt<'a> {
     sweep: &'a BinnedSweep,
     sin: f64,
-    cos: f64,
 }
 
 /// Horizontal geometry shared by the 3D texture and the altitude slice. Both
@@ -51,7 +50,6 @@ impl<'a> Grid<'a> {
                 Tilt {
                     sweep,
                     sin: angle.sin(),
-                    cos: angle.cos(),
                 }
             })
             .collect();
@@ -72,12 +70,13 @@ impl<'a> Grid<'a> {
             return; // cone of silence at the radar
         }
         let turn = x.atan2(y).to_degrees().rem_euclid(360.0) / 360.0;
+        let slant_for = crate::xsection::slant_at_range(ground);
         for tilt in &self.tilts {
             let s = tilt.sweep;
-            let slant = ground / tilt.cos;
+            let slant = slant_for(s.elevation_deg as f64);
             let gate = ((slant - s.first_gate_km as f64)
                 / s.gate_interval_km.max(f32::EPSILON) as f64)
-                .round();
+                .floor();
             if gate < 0.0 || gate as usize >= s.gate_count {
                 continue;
             }
@@ -292,6 +291,187 @@ mod tests {
         let actual = prepare(scan, moment, 16, 8).await.unwrap();
         assert_eq!(actual.data, expected.data);
         assert_eq!((actual.value_min, actual.value_max), (expected.value_min, expected.value_max));
+    }
+
+    #[test]
+    fn distant_beam_uses_curved_earth_and_preserves_missing_gates() {
+        let mut s = sweep(6.);
+        s.gate_interval_km = 0.25;
+        s.gate_count = 1000;
+        s.data = vec![0; s.az_bins * s.gate_count];
+        let range = 190.;
+        let slant = crate::xsection::slant_from_ground_km(range, 6.);
+        let gate = (slant / 0.25).floor() as usize;
+        assert_ne!(
+            gate,
+            (range / 6f64.to_radians().cos() / 0.25).round() as usize
+        );
+        let i = s.az_bins / 4 * s.gate_count + gate;
+        for code in [0, 1, 166] {
+            s.data[i] = code;
+            let mut column = Vec::new();
+            Grid::new(std::slice::from_ref(&s), 3, 200.).profile(range, 0., &mut column);
+            assert_eq!(column.len(), usize::from(code >= 2));
+            if code >= 2 {
+                // Law of sines on the effective-earth triangle, independent of
+                // the production slant-range and height calculations.
+                let r = 6371. * 4. / 3.;
+                let e = 6f64.to_radians();
+                let height = r * e.cos() / (e + range / r).cos() - r;
+                assert!((column[0].0 - height).abs() < 1e-8);
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires HOOKECHO_VOLUME, an uncompressed multi-tilt dual-pol Level II archive"]
+    fn recorded_volume_audit() {
+        use crate::level2::{self, Moment::*};
+        use std::io::Write;
+
+        // Optional input to scripts/checks/volume-reference.py. Never replace
+        // an existing file or include these rows in a production build.
+        let mut export = std::env::var_os("HOOKECHO_GATE_CSV")
+            .map(|path| std::io::BufWriter::new(std::fs::File::create_new(path).unwrap()));
+        let scan =
+            level2::decode_volume(std::fs::read(std::env::var("HOOKECHO_VOLUME").unwrap()).unwrap())
+                .unwrap();
+        let mut sweeps = Vec::new();
+        let mut oldest = i64::MAX;
+        let mut newest = i64::MIN;
+        let mut pairs = 0;
+        let mut compared = 0;
+        let mut disagreements = 0;
+        let mut missing = 0;
+        let mut native_absent = 0;
+        let mut max_delta = 0.0_f32;
+        let mut revisits = 0;
+        let mut different_ray = 0;
+        let mut same_ray_errors = 0;
+        let cuts = level2::cut_chronology(&scan);
+        for cut in &cuts {
+            for tilt in 0..level2::elevation_angles(&scan).len() {
+                let Some(sample) =
+                    level2::observation_time_at(&scan, Reflectivity, tilt, Some(cut.ended_at_ms))
+                else {
+                    continue;
+                };
+                assert!(sample.newest_radial_ms <= cut.ended_at_ms);
+            }
+        }
+        for tilt in 0..level2::elevation_angles(&scan).len() {
+            let Some(ref_time) = level2::observation_time_at(&scan, Reflectivity, tilt, None) else {
+                continue;
+            };
+            oldest = oldest.min(ref_time.oldest_radial_ms);
+            newest = newest.max(ref_time.newest_radial_ms);
+            let rain = level2::bin_scan(&scan, Reflectivity, tilt).unwrap();
+            let sources = level2::display_ref_rays(&scan, tilt, &rain);
+            // Never draw the completed cut before the final radial arrives.
+            let end = ref_time.newest_radial_ms;
+            let before = level2::observation_time_at(&scan, Reflectivity, tilt, Some(end - 1));
+            revisits += usize::from(before.is_some());
+            assert!(before.is_none_or(|cut| cut.newest_radial_ms < end));
+            let at = level2::observation_time_at(&scan, Reflectivity, tilt, Some(end)).unwrap();
+            assert_eq!(at.newest_radial_ms, end);
+
+            // Native reads choose the nearest measured ray within its footprint.
+            // Record disagreement with the display bins, including sampling gaps.
+            let native = level2::native_gate_sampler(&scan, Reflectivity, tilt, None).unwrap();
+            for i in -15..=15 {
+                for j in -15..=15 {
+                    let lon = f64::from(rain.radar_lon) + f64::from(i) * 0.067;
+                    let lat = f64::from(rain.radar_lat) + f64::from(j) * 0.055;
+                    let raw = native(lon, lat);
+                    let shown = rain.sample_at(lon, lat);
+                    if let Some(sample) = raw {
+                        assert!((ref_time.oldest_radial_ms..=end)
+                            .contains(&sample.collected_at.timestamp_millis()));
+                        if let Some(gate) = shown {
+                            assert_eq!(gate.gate, sample.gate);
+                        }
+                        if let Some(file) = &mut export {
+                            writeln!(
+                                file,
+                                "{},{},{},{},{},{}",
+                                ref_time.elevation_number,
+                                sample.collected_at.timestamp_millis(),
+                                sample.azimuth_deg,
+                                sample.gate,
+                                sample.gate_spacing_km,
+                                sample.value.unwrap_or(f32::NAN)
+                            )
+                            .unwrap();
+                        }
+                    }
+                    let same_ray = raw.zip(shown).is_some_and(|(sample, _)| {
+                        let (_, az) = crate::xsection::dist_bearing(
+                            rain.radar_lon as f64, rain.radar_lat as f64, lon, lat,
+                        );
+                        let row = (az.rem_euclid(360.) / 360. * rain.az_bins as f64) as usize;
+                        sources[row % rain.az_bins] == Some((
+                            sample.collected_at.timestamp_millis(), sample.azimuth_deg,
+                        ))
+                    });
+                    match (raw.and_then(|g| g.value), shown.and_then(|g| g.value)) {
+                        (Some(a), Some(b)) => {
+                            let delta = (a - b).abs();
+                            compared += 1;
+                            different_ray += usize::from(!same_ray);
+                            max_delta = max_delta.max(delta);
+                            if delta > 0.51 {
+                                disagreements += 1;
+                                same_ray_errors += usize::from(same_ray);
+                            }
+                        }
+                        (Some(_), None) => missing += 1,
+                        (None, Some(_)) => native_absent += 1,
+                        _ => {}
+                    }
+                }
+            }
+            for moment in [CorrelationCoefficient, DifferentialReflectivity] {
+                if !level2::shares_reflectivity_cut(&scan, moment, tilt, None) {
+                    continue;
+                }
+                let time = level2::observation_time_at(&scan, moment, tilt, None).unwrap();
+                assert_eq!(time.elevation_number, ref_time.elevation_number);
+                assert!(
+                    time.oldest_radial_ms <= ref_time.newest_radial_ms
+                        && time.newest_radial_ms >= ref_time.oldest_radial_ms
+                );
+                let target = level2::bin_scan(&scan, moment, tilt).unwrap();
+                assert_eq!(rain.az_bins, target.az_bins);
+                pairs += 1;
+            }
+            sweeps.push(rain);
+        }
+        assert!(sweeps.len() >= 2 && pairs >= 2);
+        let grid = Grid::new(&sweeps, 3, 150.);
+        let sampler = crate::xsection::ColumnSampler::new(&sweeps);
+        let (mut a, mut b) = (Vec::new(), Vec::new());
+        let mut samples = 0;
+        for degree in 0..360 {
+            let az = degree as f64 + 0.25;
+            let (dx, dy) = az.to_radians().sin_cos();
+            for km in 1..=150 {
+                let range = km as f64 + 0.07;
+                grid.profile(dx * range, dy * range, &mut a);
+                sampler.sample(range, az, &mut b);
+                assert_eq!(a.len(), b.len());
+                for (g, s) in a.iter().zip(&b) {
+                    assert!((g.0 - s.0).abs() < 1e-7 && (g.1 - s.1).abs() < 1e-4);
+                    samples += 1;
+                }
+            }
+        }
+        if let Some(mut file) = export {
+            file.flush().unwrap();
+        }
+        assert!(samples > 0 && compared > 0);
+        eprintln!("{different_ray} pairs from different rays, {same_ray_errors} same-ray outliers");
+        eprintln!("{revisits} revisited tilt levels, {compared} native pairs, {disagreements} over 0.51 dBZ, max delta {max_delta:.2} dBZ, {missing} native only, {native_absent} binned only");
+        eprintln!("{} tilts, {} ms acquisition span, {samples} matching beam samples, {pairs} paired dual-pol cuts",sweeps.len(),newest-oldest);
     }
 
     #[test]

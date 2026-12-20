@@ -29,6 +29,7 @@ impl LabelBudget {
 
 #[derive(Debug)]
 pub struct UploadBudget {
+    started: Option<wxdata::clock::Instant>,
     remaining: usize,
     bytes: usize,
     used: usize,
@@ -36,6 +37,7 @@ pub struct UploadBudget {
 impl UploadBudget {
     pub fn frame(moving: bool) -> Self {
         Self {
+            started: Some(wxdata::clock::Instant::now()),
             remaining: if moving { 2 } else { 8 },
             bytes: if moving { 2 << 20 } else { 8 << 20 },
             used: 0,
@@ -43,6 +45,7 @@ impl UploadBudget {
     }
     pub fn legacy_batch() -> Self {
         Self {
+            started: None,
             remaining: 2,
             bytes: usize::MAX,
             used: 0,
@@ -50,7 +53,7 @@ impl UploadBudget {
     }
     /// Permit one oversized tile to make progress, but never a second in the same frame.
     pub fn take(&mut self, bytes: usize) -> bool {
-        if self.remaining == 0 || (bytes > self.bytes && self.used > 0) {
+        if self.exhausted() || (bytes > self.bytes && self.used > 0) {
             return false;
         }
         self.remaining -= 1;
@@ -59,7 +62,7 @@ impl UploadBudget {
         true
     }
     pub fn exhausted(&self) -> bool {
-        self.remaining == 0
+        self.remaining == 0 || (self.used > 0 && self.started.is_some_and(|at| at.elapsed().as_millis() >= 3))
     }
 }
 #[cfg(test)]

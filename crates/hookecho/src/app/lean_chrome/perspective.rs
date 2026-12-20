@@ -304,10 +304,10 @@ impl HookEchoApp {
             let (title, sub) = if compact {
                 (
                     heading(camera.bearing_deg),
-                    format!("3D  ·  {:.0}° tilt", camera.pitch_deg),
+                    format!("{} · {:.0}°", if rain && view.appearance.radar_relief > 0. { "Peaks" } else { "Tilt" }, camera.pitch_deg),
                 )
             } else {
-                ("3D view".to_owned(), heading(camera.bearing_deg))
+                (if rain && view.appearance.radar_relief > 0. { "Intensity peaks" } else { "Tilted map" }.to_owned(), heading(camera.bearing_deg))
             };
             ui.painter().text(
                 pos - vec2(0., 9.),
@@ -342,7 +342,7 @@ impl HookEchoApp {
                 view.camera_motion.cancel();
                 camera.set_orientation(DEFAULT_TILT_DEG, 0.);
                 if rain {
-                    view.appearance.radar_relief = NORMAL_RELIEF;
+                    view.appearance.radar_relief = 0.;
                 }
             }
             if compact {
@@ -359,6 +359,9 @@ impl HookEchoApp {
         let view = &mut self.views[self.active];
         let (mut tilt, mut bearing) = (view.camera.pitch_deg, view.camera.bearing_deg);
         ui.separator();
+        if rain && fs::action(ui, ph::CHART_LINE, "Storm profile", true) {
+            *next = Panel::Profile;
+        }
         let tilted = angle(ui, "Map tilt", &mut tilt, 2.0..=60.0);
         let turned = angle(ui, "Bearing", &mut bearing, 0.0..=359.0);
         if tilted || turned {
@@ -376,8 +379,8 @@ impl HookEchoApp {
         ui.add_space(3.);
         ui.separator();
         if rain {
-            detail::heading(ui, ph::MOUNTAINS, "Rain peaks");
-            fs::caption(ui, "Peak height represents echo strength.");
+            detail::heading(ui, ph::MOUNTAINS, "Intensity peaks · One tilt");
+            fs::caption(ui, "Peaks show echo strength. Use Storm profile for beam heights.");
             ui.add_space(3.);
             ui.horizontal(|ui| {
                 let w = (ui.available_width() - 8.) / 3.;
@@ -391,10 +394,6 @@ impl HookEchoApp {
                     }
                 }
             });
-            ui.add_space(5.);
-            if fs::action(ui, ph::CHART_LINE, "Storm profile", true) {
-                *next = Panel::Profile;
-            }
         } else {
             fs::caption(
                 ui,

@@ -14,6 +14,23 @@ mod recovery;
 pub(super) mod monitor;
 mod toolbar;
 
+pub(super) fn open_warning_preferences(ctx: &egui::Context) {
+    let id = egui::Id::new("lightweight_controls_drawer");
+    ctx.data_mut(|data| {
+        data.insert_temp(id, ControlsPage::WarningPreferences);
+        data.insert_temp(id.with("focus"), true);
+    });
+}
+
+pub(super) fn open_colors(ctx: &egui::Context, moment: Moment) {
+    let id = egui::Id::new("lightweight_controls_drawer");
+    ctx.data_mut(|data| {
+        data.insert_temp(id, ControlsPage::MapColors { from_display: false });
+        data.insert_temp(id.with("focus"), true);
+        data.insert_temp(id.with("palette"),Some(moment));
+    });
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum ControlsPage {
     Home,
@@ -66,7 +83,9 @@ impl HookEchoApp {
         let (query, hub_bookmark) = (String::new(), false);
         if !self.embed && program_output().is_none() &&
             offer_radar_tour(self.settings.setup_done, &query, hub_bookmark) {
-            self.tour.start();
+            if !self.settings.setup_done && !query.contains("tour") {
+                self.tour.resume(&self.settings.radar_lesson);
+            } else { self.tour.start(); }
         }
         self.quick_start_offer = false;
         self.station_inspector_due = None;
@@ -325,6 +344,9 @@ impl HookEchoApp {
                             ui.set_max_width((available - frame.total_margin().right).clamp(88., 330.));
                             self.lean_radar_status(ui);
                             self.radar_recovery(ui);
+                            if let Some(filter) = self.mask_caption(self.active) {
+                                if ui.link(filter).clicked() { open_colors(ui.ctx(),self.views[self.active].moment); }
+                            }
                             self.lean_mrms_status(ui);
                             if self.filters.show_alerts {
                                 if let Some(notice) = self.archive_warning_notice(self.archive_warning_frame()) {
@@ -332,6 +354,7 @@ impl HookEchoApp {
                                 }
                             }
                             self.lean_warning_status(ui);
+                            if page.is_none() { self.local_echo_hint(ui, map.size()); }
                         }
                         let day = self.filters.outlook_day;
                         if day != 0 {
@@ -364,7 +387,7 @@ impl HookEchoApp {
             ui.spacing_mut().item_spacing.x = 3.0;
             for (raised, icon, label, name) in [
                 (false, ph::MAP_TRIFOLD, "2D", "2D map"),
-                (true, ph::CUBE, "3D", "3D map"),
+                (true, ph::CUBE, "Tilt", "3D map"),
             ] {
                 let active = raised == tilted;
                 let choice = if analysis {
@@ -412,7 +435,7 @@ impl HookEchoApp {
                 }
                 let camera = &mut self.views[self.active].camera;
                 if camera.pitch_deg > 0.0 {
-                    ui.strong("3D map");
+                    ui.strong("Tilted map");
                     let (mut tilt, mut bearing) = (camera.pitch_deg, camera.bearing_deg);
                     let angle = ui.add(egui::Slider::new(&mut tilt, 2.0..=60.0).suffix("°").text("Map tilt"));
                     let rotation = ui.add(egui::Slider::new(&mut bearing, 0.0..=359.0).suffix("°").text("Bearing"));
@@ -519,7 +542,9 @@ impl HookEchoApp {
         } else if let Some(time) = stamp.filter(|_| self.field_aligned(self.active, Mrms)) {
             let clock = crate::timefmt::fmt_clock(time, self.settings.tz_for(view.site.as_deref()), false);
             let age = (Utc::now() - time).num_minutes().max(0);
-            let text = if failed || !view.timeline.following {
+            let text = if failed {
+                format!("MRMS delayed · {clock} · {age} min ago")
+            } else if !view.timeline.following {
                 format!("MRMS · {clock}")
             } else {
                 format!("MRMS · {clock} · {age} min ago")
@@ -566,18 +591,21 @@ impl HookEchoApp {
             && (scan.is_some() || self.boot_at.elapsed() >= Duration::from_secs(5));
         let clock = scan.map(|time| crate::timefmt::fmt_clock(time, tz, false));
         let level = view.painted_nexrad_level();
-        let detail = if let Some(time) = scan {
+        let detail = if !view.show_radar { "Station radar off".into() } else if let Some(time) = scan {
             if displayed != selected {
                 format!("Showing {displayed} · Loading {selected}")
             } else if archive {
                 let day = tz.map_or(time.date_naive(), |zone| time.with_timezone(&zone).date_naive());
-                format!("Archive · {}", day.format("%b %-d, %Y"))
+                if ui.available_width() < 275. && !view.timeline.playing {
+                    format!("Replay · {}", day.format("%b %-d, %Y"))
+                } else {
+                    format!("{} · {}", self.scan_state(), day.format("%b %-d, %Y"))
+                }
             } else if waiting {
                 "Waiting for fresh radar".into()
             } else {
                 let age = (Utc::now() - time).num_minutes().max(0);
-                if level.is_some() { format!("{age} min ago") }
-                else { format!("{age} min ago · {}", view.radar_source_label()) }
+                format!("{} · {age} min ago", self.scan_state())
             }
         } else if archive {
             "Loading archive".into()
@@ -612,7 +640,15 @@ impl HookEchoApp {
                 status.append("\n", 0., style(12., secondary));
             }
             status.append(&detail, 0., style(12., secondary));
+            if scan.is_none() && view.show_radar && view.loading { ui.add(egui::Spinner::new().size(14.)); }
             ui.add(egui::Label::new(status).wrap());
+            if view.show_radar && view.moment == Moment::Reflectivity && ui.available_width() >= 73. {
+                let label = view.active_threshold().map_or_else(|| "Filter off".to_owned(), |dbz| format!("≥{dbz} dBZ"));
+                if ui.add_sized([72.,glacier::TARGET],egui::Button::new(egui::RichText::new(label).size(12.)))
+                    .named_hint("Adjust station gate filter","Minimum reflectivity · Map & colors").clicked() {
+                    open_colors(ui.ctx(),Moment::Reflectivity);
+                }
+            }
         });
     }
 }

@@ -26,7 +26,27 @@ pub(super) struct Stop {
     target: fn(&TourAnchors) -> Option<Rect>,
 }
 
+impl Stop {
+    pub(super) fn key(&self) -> &'static str {
+        match self.lesson {
+            Lesson::Loop => "loop", Lesson::Alerts => "alerts", Lesson::Places => "places",
+            Lesson::Products => "products", Lesson::Layers => "layers", Lesson::Forecast => "forecast",
+            Lesson::Analysis => "analysis", Lesson::Colors => "colors",
+        }
+    }
+}
+
 pub(super) const STOPS: [Stop; 8] = [
+    Stop {
+        lesson: Lesson::Loop, tool: "Playback", title: "Which way is it moving?",
+        tip: "In Radar, tap Play to loop recent scans. Open Controls to change the speed or number of frames.",
+        icon: ph::PLAY_CIRCLE, target: |a| a.timeline.or(a.radar),
+    },
+    Stop {
+        lesson: Lesson::Alerts, tool: "Warnings", title: "Is Moore in the warning?",
+        tip: "A tornado warning calls for immediate shelter. Tap any warning outline on your map to read the bulletin.",
+        icon: ph::BELL, target: |a| a.alerts,
+    },
     Stop {
         lesson: Lesson::Places, tool: "Places", title: "How far from home?",
         tip: "Open Places, search your address and choose Home. Set the radius, then tap Save place.",
@@ -36,16 +56,6 @@ pub(super) const STOPS: [Stop; 8] = [
         lesson: Lesson::Products, tool: "Radar", title: "What do the colors mean?",
         tip: "In Radar, switch between Rain and Velocity. For a wider picture, tap MRMS to combine radar stations.",
         icon: ph::CLOUD_RAIN, target: |a| a.product.or(a.radar),
-    },
-    Stop {
-        lesson: Lesson::Loop, tool: "Playback", title: "Which way is it moving?",
-        tip: "In Radar, tap Play to loop recent scans. Open Controls to change the speed or number of frames.",
-        icon: ph::PLAY_CIRCLE, target: |a| a.timeline.or(a.radar),
-    },
-    Stop {
-        lesson: Lesson::Alerts, tool: "Warnings", title: "Is Moore in the warning?",
-        tip: "Tap an outline on the map to read the bulletin and safety steps. Open Warnings to check a town.",
-        icon: ph::BELL, target: |a| a.alerts,
     },
     Stop {
         lesson: Lesson::Layers, tool: "Layers", title: "How windy is it nearby?",
@@ -88,6 +98,8 @@ enum Action {
     Next,
     Back,
     Skip,
+    Places,
+    Map,
 }
 
 impl Tour {
@@ -101,14 +113,15 @@ impl Tour {
             .and_then(|s| (s.target)(a))
             .map(|r| r.expand(3.).intersect(screen))
             .filter(|r| r.is_positive());
-        let progress = format!("Radar tour {} of {}", self.step, STOPS.len());
+        let (index,total) = if self.step <= 2 { (self.step,2) } else { (self.step-2,6) };
+        let progress = format!("Radar tour {index} of {total}");
         #[cfg(target_arch = "wasm32")]
         {
             let key = (self.step, self.practice.selection());
             if self.announced != Some(key) {
                 let message = match stop {
                     Some(s) => format!("{progress}. {}. {} {} {}",s.tool, s.title,self.practice.insight(s.lesson), s.tip),
-                    None => format!("{HELLO}. {INTRO} Eight practice lessons. Your settings won’t change. Press right arrow to start or Escape to skip."),
+                    None => format!("{HELLO}. {INTRO} Two quick lessons plus optional practice. Your settings won’t change. Press right arrow to start or Escape to skip."),
                 };
                 self.reduce_motion = announce(&message);
                 self.announced = Some(key);
@@ -196,8 +209,7 @@ impl Tour {
                                     RichText::new(format!(
                                         "{}   ·   {} / {}",
                                         stop.tool,
-                                        self.step,
-                                        STOPS.len()
+                                        index, total
                                     ))
                                     .size(14.)
                                     .color(MINT)
@@ -205,7 +217,7 @@ impl Tour {
                                 );
                                 record_target(&caption, &progress);
                                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                                    if button(ui, "Skip tour", 80., ButtonStyle::Quiet) {
+                                    if button(ui, "Save & exit", 94., ButtonStyle::Quiet) {
                                         action = Some(Action::Skip);
                                     }
                                 });
@@ -214,15 +226,15 @@ impl Tour {
                                 vec2(ui.available_width(), 4.),
                                 Sense::hover(),
                             );
-                            let pitch = (line.width() + 5.) / STOPS.len() as f32;
-                            for i in 0..STOPS.len() {
+                            let pitch = (line.width() + 5.) / total as f32;
+                            for i in 0..total {
                                 let r = Rect::from_min_size(
                                     line.min + vec2(pitch * i as f32, 0.),
                                     vec2(pitch - 5., 4.),
                                 );
-                                let color = if i + 1 == self.step {
+                                let color = if i + 1 == index {
                                     GOLD
-                                } else if i < self.step {
+                                } else if i < index {
                                     BLUE
                                 } else {
                                     glacier::TINT
@@ -255,10 +267,22 @@ impl Tour {
                                     self.practice.show(ui, stop.lesson);
                                     lesson(ui, &self.practice.insight(stop.lesson), stop, compact);
                                 }
+                                if self.step == 2 && self.practice.read && button(ui, "Set my warning radius", ui.available_width(), ButtonStyle::Quiet) {
+                                    action = Some(Action::Places);
+                                }
                             });
                             ui.add_space(pad);
                             ui.horizontal(|ui| {
                                 let w = ui.available_width();
+                                if self.step == 2 && self.practice.read {
+                                    if button(ui, "More lessons", (w-8.)*0.46, ButtonStyle::Secondary) {
+                                        action = Some(Action::Next);
+                                    }
+                                    if button(ui, "Go to my map", (w-8.)*0.54, ButtonStyle::Primary) {
+                                        action = Some(Action::Map);
+                                    }
+                                    return;
+                                }
                                 let back = (w * 0.34).min(116.);
                                 if button(ui, "Back", back, ButtonStyle::Secondary) {
                                     action = Some(Action::Back);
@@ -268,14 +292,15 @@ impl Tour {
                                 } else {
                                     "Next"
                                 };
-                                if button(ui, next, w - back - 8., ButtonStyle::Primary) {
+                                let ready = match self.step { 1 => self.practice.advanced, 2 => self.practice.read, _ => true };
+                                if ui.add_enabled_ui(ready, |ui| button(ui, next, w - back - 8., ButtonStyle::Primary)).inner {
                                     action = Some(Action::Next);
                                 }
                             });
                         } else {
                             let welcome = |ui: &mut Ui| {
                                 ui.label(
-                                    RichText::new("8 PRACTICE LESSONS")
+                                    RichText::new("2 QUICK LESSONS  ·  6 OPTIONAL")
                                         .extra_letter_spacing(1.3)
                                         .size(12.)
                                         .strong()
@@ -351,10 +376,22 @@ impl Tour {
                         }
                     });
             });
+        let complete = match self.step { 1 => self.practice.advanced, 2 => self.practice.read, _ => false };
+        if self.step > 0 {
+            self.checkpoint = STOPS[self.step - 1 + usize::from(complete)].key().into();
+        }
         if let Some(action) = action {
+            if matches!(action, Action::Next) && matches!(self.step, 1 | 2) && !complete { return; }
             self.practice.reset();
             match action {
-                Action::Next => self.next(),
+                Action::Next => {
+                    self.next();
+                    self.checkpoint = STOPS.get(self.step-1).map_or("", Stop::key).into();
+                }
+                Action::Map | Action::Places => {
+                    self.open_places = matches!(action, Action::Places);
+                    self.dismiss();
+                }
                 Action::Back => self.back(),
                 Action::Skip => self.dismiss(),
             }

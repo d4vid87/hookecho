@@ -39,6 +39,8 @@ const WARNING: [(f64, f64); 4] = [
 #[derive(Default)]
 pub(super) struct Practice {
     choice: usize,
+    pub(super) advanced: bool,
+    pub(super) read: bool,
     next_scan: Option<f64>,
     pub(super) bolt: bolt::Professor,
     // Three rain frames, one velocity frame, two alternate palettes.
@@ -62,6 +64,8 @@ pub(super) enum Lesson {
 impl Practice {
     pub(super) fn reset(&mut self) {
         self.choice = 0;
+        self.advanced = false;
+        self.read = false;
         self.next_scan = None;
     }
 
@@ -95,8 +99,8 @@ impl Practice {
                 "The band has shifted east of Moore. A gap over one town doesn’t tell you whether a warning has ended."
             ][i],
             Alerts => [
-                "Radar colors alone can’t tell us. Tap Show warning and look for Moore inside the red outline.",
-                "Yes. Moore was inside. The bulletin listed a 3:45 PM expiry. A tornado watch means prepare. A tornado warning means take shelter now."
+                "Radar colors alone can’t tell us. Read the warning in effect at 3:25 PM CDT. The outline changed later.",
+                "Moore was inside. The sample pin is outside, but the warning reaches its 20 mi circle. Set your radius in Places."
             ][i],
             Layers => [
                 "OKC airport reported 72°F with northeast winds gusting to 30 mph at 3:37 PM. Compare nearby stations.",
@@ -184,6 +188,8 @@ impl Practice {
                 .request_repaint_after(std::time::Duration::from_secs_f64(deadline - now));
         }
         let i = self.choice;
+        self.advanced |= lesson == Loop && i != 0;
+        self.read |= lesson == Alerts && i == 1;
         let frame = match lesson {
             Products => 2 + i,
             Loop => i,
@@ -219,13 +225,9 @@ impl Practice {
                         Stroke::new(5., INK),
                     ));
                     p.add(egui::Shape::closed_line(polygon, Stroke::new(2.6, RED)));
-                    tag(
-                        &p,
-                        r.left_center() + vec2(8., 0.),
-                        Align2::LEFT_CENTER,
-                        "Tornado warning",
-                        RED,
-                    );
+                    let pin = point(r, (-97.74, 35.34));
+                    p.circle_stroke(pin, r.width() * 20. / 59.8, Stroke::new(1.8, GOLD));
+                    marker(&p, pin, "20 mi", GOLD);
                 }
                 Layers | Analysis => {
                     let points = if lesson == Layers { STATIONS } else { CITIES };
@@ -274,12 +276,17 @@ impl Practice {
             );
         }
         border(ui, r);
+        if lesson == Alerts && i == 1 {
+            ui.add_space(8.);
+            ui.label(RichText::new("Tornado Warning · NWS Norman").strong().color(RED));
+            ui.label("May 20, 2013 · Scheduled to expire at 3:45 PM CDT");
+        }
         ui.add_space(9.);
         let options: &[&str] = match lesson {
             Places => &["5 mi", "10 mi", "20 mi"],
             Products => &["Rain", "Velocity"],
             Loop => &CLOCK,
-            Alerts => &["Radar only", "Show warning"],
+            Alerts => &["Radar only", "Read warning"],
             Layers => &["OKC", "Norman", "Tinker"],
             Forecast => &["2 PM", "3 PM", "4 PM"],
             Analysis => &["Newcastle", "Norman", "Midwest City"],

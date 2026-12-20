@@ -42,6 +42,12 @@ a:hover{color:var(--mint)}
 }
 #skip{display:none}
 .js #storm:not(.revealed) #skip{display:block;cursor:pointer}
+#skip span,#still-mode{
+  position:absolute;right:max(22px,env(safe-area-inset-right));top:max(20px,env(safe-area-inset-top));
+  padding:0 16px;line-height:42px;font-size:14px;font-weight:550;letter-spacing:.01em;
+  border-radius:24px;color:#eff9ff;background:#071523b8;border:1px solid #e3f4ff47;
+}
+#skip:hover span,#still-mode:hover{background:#183349;border-color:#96d6ff}
 #skip:focus-visible{outline-offset:-6px}
 .js #storm:not(.revealed) .after{transition:none}
 .js .revealed .after{transition-duration:var(--lift,2s)}

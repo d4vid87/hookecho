@@ -217,6 +217,7 @@
         // The engine is a static asset. Compile it while the scripts load and install
         // provider cooldowns before any live feed request can start.
         const timeout = setTimeout(() => controller.abort(), 60000);
+        performance.mark("hookecho-engine-start");
         let engineError;
         const [{ feedFetch }, { default: init, start }, { makeBridge }, module] = await Promise.all([
           import("./feed-fetch.js"),
@@ -232,6 +233,7 @@
           controller.abort();
           throw error;
         }).finally(() => clearTimeout(timeout));
+        performance.mark("hookecho-engine-ready");
         globalThis.fetch = feedFetch(globalThis.fetch.bind(globalThis), location.origin);
 
         // Job ids, transfers and worker-death handling all live in decode-bridge.js, which takes
@@ -245,6 +247,8 @@
         globalThis.__decodeVolume = makeBridge({
           spawnWorker: globalThis.__hookechoCreateExportWorker,
           idleMs: familyHub ? 15000 : 0,
+          // One expensive road tile must not block a radar or MRMS decode.
+          splitVectors: !familyHub && navigator.hardwareConcurrency >= 8 && navigator.deviceMemory >= 8,
         });
 
         // A dead map is indistinguishable from a slow one on a blank canvas, and the two ways it
@@ -285,7 +289,9 @@
         stage = "initializing radar engine";
         await init({ module_or_path: module });
         stage = "starting graphics";
+        performance.mark("hookecho-initialized");
         await start("hookecho");
+        performance.mark("hookecho-started");
         boot.remove();
         // A recovery reload leaves ?relaunched in the URL, which is our one retry spent. 60s of
         // healthy running earns it back.

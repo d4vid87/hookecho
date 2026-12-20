@@ -7,6 +7,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { makeBridge } from "./decode-bridge.js";
 
+test("a running vector tile cannot block the dedicated weather lane", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { bridge, spawned } = harness([], { splitVectors: true });
+  const road = bridge(new Uint8Array([1]), "vector");
+  const radar = bridge(new Uint8Array([2]), "assemble");
+  assert.deepEqual(spawned.map(w => w.jobs[0].op), ["assemble", "vector"]);
+  await Promise.all([road, radar]);
+  assert.equal(bridge.timings.length, 2);
+  t.mock.timers.tick(9000);
+  assert.deepEqual(spawned.map(w => w.terminated), [false, true]);
+});
+
 test("radar goes ahead of queued vector work", async () => {
   const { bridge, spawned } = harness([[]]);
   await Promise.all([

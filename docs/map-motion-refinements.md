@@ -1,6 +1,6 @@
 # Map motion refinements
 
-[Documentation](README.md) · [Map controls](GUIDE.md#switch-between-2d-and-3d)
+[Documentation](README.md) · [Map controls](GUIDE.md#switch-between-2d-and-the-tilted-map)
 
 Mouse-wheel input drives a time-based camera target. Line and page units identify discrete input. Pixel input uses a continuous curve based on event magnitude, independent of render cadence. The safety limit applies to each original event. A 120-point wheel event requests about 0.334 zoom levels. Horizontal scrolling retains its pan units. Ctrl/cmd wheel and touch pinch remain direct.
 
@@ -12,7 +12,11 @@ Returning labels retain priority during camera movement. Label entry and exit ha
 
 Tile and vector-buffer uploads share a budget across the frame: two items and 2 MiB during movement; eight items and 8 MiB otherwise. One oversized first item may proceed to prevent starvation. Unspent work stays queued, stale vector generations are rejected, and another frame is requested. Gesture upload turns rotate across visible desktop panes; compact layouts can spend the budget on their sole visible pane. MVT decoding/tessellation remains in background workers, and camera motion keeps zoom-driven overlay retessellation deferred until settling. New overlay data still refreshes immediately.
 
+The shared upload budget stops accepting additional tiles after 3 ms from frame budget creation. A first tile can always proceed. While the first scan is pending, background history waits up to eight seconds. On browsers reporting at least eight logical cores and 8 GB of device memory, vector work can use a separate worker. It starts on demand and is released after eight idle seconds. Family Hub and devices without a memory estimate use one worker.
+
 ## Measurement
+
+Browser Performance marks include `hookecho-engine-start`, `hookecho-engine-ready`, `hookecho-initialized`, `hookecho-started`, `hookecho-first-map-draw` and `hookecho-first-weather-draw`. The last two record a render pass submission path. They do not measure screen presentation, complete basemap coverage or time to usable input. Inspect them with `performance.getEntriesByType("mark").filter(m => m.name.startsWith("hookecho-"))` in a test browser. No timing report is transmitted.
 
 `scripts/web/map-motion.mjs` records original wheel events, camera/frame traces, tile uploads, optional text work, pane UI cost, and WebGL command counts. It uses a historical KDMX sweep under synthetic catalog names and captures OpenFreeMap payloads once for subsequent replay. The scenarios cover a prewarmed route, delayed tile responses, independent and linked quad views, and reduced motion. Separate checks cover drag coasting, direct touch pinch, cursor anchoring, shared upload bounds, and transition screenshots.
 

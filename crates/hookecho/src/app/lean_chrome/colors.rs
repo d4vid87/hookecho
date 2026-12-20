@@ -133,6 +133,12 @@ impl HookEchoApp {
         let initial = initial_tab(self.lean_national_active(), self.views[self.active].moment);
         let mut tab = if entering { initial } else { ui.data(|d| d.get_temp::<Tab>(id)).unwrap_or(initial) };
         let before = tab;
+        if let Some(moment) = ui.ctx().data_mut(|d| d.remove_temp::<Option<Moment>>(
+            egui::Id::new("lightweight_controls_drawer").with("palette"))).flatten() {
+            tab = Tab::Palette(moment);
+            ui.data_mut(|d| d.insert_temp(ui.make_persistent_id("gate_source"),false));
+        }
+        ui.spacing_mut().item_spacing.y = glacier::GAP;
         if height < 300. {
             ui.spacing_mut().item_spacing.y = crate::ui::m3::SP_1;
         }
@@ -164,7 +170,7 @@ impl HookEchoApp {
         });
         // Keep sliders with the scrolling choices on short screens so they
         // never push the choices or the toolbar off screen.
-        let pin_sliders = height - (ui.cursor().top() - top) >= 216.;
+        let pin_sliders = height - (ui.cursor().top() - top) >= 265.;
         if tab == Tab::Alerts && pin_sliders {
             self.alert_fill_controls(ui);
         } else if tab == Tab::Palette(Moment::Reflectivity) && pin_sliders {
@@ -185,13 +191,33 @@ impl HookEchoApp {
         let mut identify = false;
         scroll.show(ui, |ui| match tab {
             Tab::Map => {
-                identify = ui.add_sized([ui.available_width(), 38.], egui::Button::new((ph::CROSSHAIR, "Identify roads & landmarks")))
+                identify = ui.add_sized([ui.available_width(), glacier::TARGET], egui::Button::new((ph::CROSSHAIR, "Identify roads & landmarks")))
                     .named("Identify roads and landmarks").clicked();
                 self.lean_map_choices(ui);
             }
             Tab::Palette(moment) => {
                 if moment == Moment::Reflectivity && !pin_sliders {
                     self.gate_controls(ui);
+                }
+                if matches!(moment, Moment::CorrelationCoefficient | Moment::DifferentialReflectivity) {
+                    self.dual_pol_controls(ui);
+                }
+                if moment == Moment::Reflectivity && !self.lean_national_active() {
+                    ui.collapsing("Display range", |ui| {
+                        let original = self.settings.full_coverage_radar;
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().interact_size.y = glacier::TARGET;
+                            ui.selectable_value(&mut self.settings.full_coverage_radar,true,"Full available").named("Full available");
+                            ui.selectable_value(&mut self.settings.full_coverage_radar,false,"Up to 230 km").named("Up to 230 km");
+                        });
+                        if original != self.settings.full_coverage_radar { self.request_settings_save(); }
+                        let v = &self.views[self.active];
+                        if let Some(s) = v.volume.as_ref().and_then(|vol| vol.cached_display_sweep(
+                            (moment,v.tilt,false,v.selected_cut_ms(),v.appearance.precision))) {
+                            ui.small(format!("Rain sweep ends at {:.0} km",s.first_gate_km + s.gate_count as f32 * s.gate_interval_km));
+                        }
+                        ui.small("Clips station radar only. Available range varies by product and tilt.");
+                    }).header_response.named("Display range");
                 }
                 self.lean_palette_choices(ui, moment);
             }
@@ -204,6 +230,32 @@ impl HookEchoApp {
         identify
     }
 
+    fn dual_pol_controls(&mut self, ui: &mut Ui) {
+        use crate::settings::DualPolMask::*;
+        let mut mask = self.settings.dual_pol_mask;
+        let min = match mask {
+            Minimum(v) => v,
+            _ => self.settings.gate_filter(false).unwrap_or(DEFAULT_GATE_DBZ).ceil() as i16,
+        };
+        ui.strong("Filter by reflectivity · CC & ZDR");
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().interact_size.y = glacier::TARGET;
+            for (mode,label) in [(Off,"Off"),(Valid,"Valid REF"),(MatchRain,"Match Rain"),(Minimum(min),"Custom")] {
+                ui.selectable_value(&mut mask, mode, label)
+                    .named_toggle(&format!("REF mask {label}"), mask == mode);
+            }
+        });
+        if let Minimum(ref mut v) = mask {
+            ui.add(egui::Slider::new(v, -32..=95).suffix(" dBZ").text("Minimum REF"));
+        }
+        ui.label(RichText::new("Weak signals can look speckled. Filtering both panes can also hide real echoes. Without a matching scan, raw data stays visible.").size(13.).color(MUTED));
+        if mask != self.settings.dual_pol_mask {
+            self.settings.dual_pol_mask = mask;
+            self.request_settings_save();
+        }
+        ui.separator();
+    }
+
     fn gate_controls(&mut self, ui: &mut Ui) {
         let active = &self.views[self.active];
         let mut national = self.lean_national_active() || self.comparing_forecast();
@@ -214,7 +266,7 @@ impl HookEchoApp {
             ui.horizontal(|ui| {
                 let width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
                 for (grid, label) in [(false, "Station"), (true, "MRMS")] {
-                    if ui.add_sized([width, 32.], egui::Button::new(label).selected(national == grid))
+                    if ui.add_sized([width, glacier::TARGET], egui::Button::new(label).selected(national == grid))
                         .named_toggle(&format!("{label} gate filter"), national == grid).clicked()
                     {
                         national = grid;
@@ -239,19 +291,19 @@ impl HookEchoApp {
             ui.data_mut(|d| d.insert_temp(id, dbz));
         }
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Gate filter").size(15.).strong().color(INK));
+            ui.label(RichText::new(if ui.available_width() > 365. { "Minimum reflectivity" } else { "Gate filter" }).size(15.).strong().color(INK));
             let reading = cutoff.map_or_else(|| "Off".to_owned(), |v| {
                 if v.fract() == 0. { format!("{v:.0} dBZ") } else { format!("{v:.1} dBZ") }
             });
             ui.label(RichText::new(reading).size(15.).strong().color(glacier::ACCENT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let hint = if national { "Show all MRMS and forecast returns" } else { "Restore 16 dBZ" };
-                if ui.add_sized([60., 34.], egui::Button::new("Reset")).named_hint("Reset gate filter", hint).clicked() {
+                if ui.add_sized([60., glacier::TARGET], egui::Button::new("Reset")).named_hint("Reset gate filter", hint).clicked() {
                     cutoff = default;
                 }
                 let on = cutoff.is_some();
                 let action = if on { "Turn off gate filter" } else { "Turn on gate filter" };
-                if ui.add_sized([46., 34.], egui::Button::new(if on { "Off" } else { "On" }))
+                if ui.add_sized([46., glacier::TARGET], egui::Button::new(if on { "Off" } else { "On" }))
                     .named(action).clicked()
                 {
                     cutoff = (!on).then(|| ui.data(|d| d.get_temp(id)).unwrap_or(DEFAULT_GATE_DBZ));
@@ -261,7 +313,7 @@ impl HookEchoApp {
         let (min, max) = Moment::Reflectivity.value_range();
         let mut dbz = cutoff.unwrap_or(min).clamp(min, max);
         let slider = ui.scope(|ui| {
-            ui.spacing_mut().interact_size.y = 32.;
+            ui.spacing_mut().interact_size.y = glacier::TARGET;
             ui.spacing_mut().slider_width = ui.available_width();
             ui.spacing_mut().slider_rail_height = 5.;
             ui.visuals_mut().selection.bg_fill = glacier::ACCENT;
@@ -320,7 +372,7 @@ impl HookEchoApp {
                 self.settings.alert_opacity_pct = opacity as u8;
                 self.settings_checked = None;
             }
-            if ui.add_sized([64., 34.], egui::Button::new("Reset"))
+            if ui.add_sized([64., glacier::TARGET], egui::Button::new("Reset"))
                 .named_hint("Reset alert appearance", "Restore Veil, 100% fill and fade-out at zoom 7.35").clicked()
             {
                 self.settings.alert_style = AlertStyle::default();
@@ -336,7 +388,7 @@ impl HookEchoApp {
                 self.settings_checked = None;
             }
             let in_range = AlertStyle::FADE_ZOOM_RANGE.contains(&zoom);
-            let set = ui.add_enabled(in_range, egui::Button::new(RichText::new("Use map").size(13.)).min_size(vec2(64., 34.)))
+            let set = ui.add_enabled(in_range, egui::Button::new(RichText::new("Use map").size(13.)).min_size(vec2(64., glacier::TARGET)))
                 .named_hint("Use current map zoom", "Hide fills at the current zoom and closer");
             if set.on_disabled_hover_text("Zoom the map between 4 and 16 first").clicked() {
                 // Round down so the fill is already clear at the chosen map scale.

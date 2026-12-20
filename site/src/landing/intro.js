@@ -13,7 +13,15 @@
   // the noise worker or the CDN has finished. Browsers without JS see links too.
   let revealAt = null, auto, elapsed = 0, previous = 0, frame = 0
   let inView = false, paused = false, worker, deadline, ready = false, resized = true
-  let still = savePower || !sky.transferControlToOffscreen || !window.Worker
+  const poster = $('#still-mode'), preference = 'hookecho.still'
+  const limited = savePower || !sky.transferControlToOffscreen || !window.Worker
+  let still = limited, slowWindows = 0
+  try { still ||= localStorage.getItem(preference) === '1' } catch {}
+  poster.addEventListener('click', () => {
+    try { localStorage.setItem(preference,'1') } catch {}
+    fallback()
+    $('[data-primary]').focus({preventScroll:true})
+  })
 
   function reveal(instant = false) {
     if (revealAt !== null && !instant) return
@@ -24,6 +32,7 @@
     revealAt = performance.now() - (instant ? HOOKECHO.liftMs : 0)
     storm.classList.toggle('immediate', instant)
     storm.classList.add('revealed')
+    poster.hidden = !worker
     if (focusAction) {
       storm.classList.add('immediate')
       $('[data-primary]').focus({preventScroll:true})
@@ -58,6 +67,10 @@
   })
   $('#again').addEventListener('click', event => {
     event.preventDefault()
+    try { localStorage.removeItem(preference) } catch {}
+    still = limited
+    slowWindows = 0
+    poster.hidden = true
     window.scrollTo({top:0,behavior:'instant'})
     start()
     if (event.detail === 0) {
@@ -96,7 +109,8 @@
     if (++samples < 16 && duration < 450) return
     const ms = duration/samples
     samples = duration = 0
-    if (ms > 100 && budget === minimum) return fallback()
+    slowWindows = ms > 45 && budget === minimum ? slowWindows + 1 : 0
+    if (slowWindows >= 2 || (ms > 100 && budget === minimum)) return fallback()
     const next = ms > 24 ? Math.max(minimum, Math.round(budget*.6))
                : ms < 18 ? Math.min(maximum, Math.round(budget*1.55)) : budget
     if (next !== budget) { budget = next; resized = true }
@@ -154,7 +168,7 @@
     worker = null
     ready = false
     previous = samples = duration = 0
-    motion.hidden = true
+    motion.hidden = poster.hidden = true
     // A transferred canvas cannot be transferred a second time on replay.
     const fresh = sky.cloneNode(false)
     fresh.classList.remove('active')

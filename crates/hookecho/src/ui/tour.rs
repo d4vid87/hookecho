@@ -58,6 +58,8 @@ const TITLES: [&str; 4] = [
 pub struct Tour {
     pub open: bool,
     step: usize,
+    pub(crate) checkpoint: String,
+    pub(crate) open_places: bool,
     #[cfg(feature = "lightweight-viewer")]
     reduce_motion: bool,
     #[cfg(feature = "lightweight-viewer")]
@@ -71,8 +73,20 @@ impl Tour {
     pub fn start(&mut self) {
         self.open = true;
         self.step = 0;
+        self.open_places = false;
+        self.checkpoint.clear();
         #[cfg(feature = "lightweight-viewer")]
         { self.practice = example::Practice::default(); }
+    }
+
+    pub(crate) fn resume(&mut self, checkpoint: &str) {
+        self.start();
+        #[cfg(feature = "lightweight-viewer")]
+        if let Some(idx) = radar::STOPS.iter().position(|s| s.key() == checkpoint) {
+            self.step = idx + 1;
+            self.checkpoint = checkpoint.into();
+        }
+        let _ = checkpoint;
     }
 
     fn next(&mut self) {

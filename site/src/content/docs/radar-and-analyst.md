@@ -22,15 +22,19 @@ If a station falls behind, check the age of the last image and the separate aler
 
 ![The Controls drawer with Find a location and Settings during archived replay](/shots/hookecho-radar-controls.webp?v=20261216)
 
-## Switch between 2D and 3D
+## Switch between 2D and Tilt
 
-Choose **3D** above the map. In **Rain**, taller peaks show stronger radar returns. They do not measure storm altitude. Velocity and other products stay flat on the tilted map. Adjust **Map tilt** and **Bearing** in the lower-left corner. In a Level II Rain scan, choose **Storm profile** and move the crosshair to compare readings at different beam heights. Select **2D** to return to a flat map with north at the top.
+Choose **Tilt** above the map. Station **Rain** starts flat. Optional **Intensity peaks** show the strength of returns on one sweep. Use the profile for estimated beam heights. Velocity and other products stay flat on the tilted map. Adjust **Map tilt** and **Bearing** in the lower-left corner. In a Level II Rain scan, choose **Storm profile** and move the crosshair to compare readings at different beam heights. Select **2D** to return to a flat map with north at the top.
 
 ## Change the map and radar colors
 
 Tap **Map & colors** on the bottom toolbar or choose **Controls → Map & colors**. Under **Map**, tap a thumbnail to change the background. Under **Rain**, **Velocity**, **CC**, or **ZDR**, tap a color strip to save it. A checkmark shows your choice.
 
 Under **Rain**, drag **Gate filter** left to reveal faint echoes or right to hide weaker returns. The number is the minimum reflectivity shown in dBZ. Try **Off** to see everything the selected palette displays. The filter changes the picture only. It leaves the scan, measurements and warnings intact.
+
+Open **Map & colors → Rain → Display range** to see how far the sweep extends. **Full available** shows the available station range. **Up to 230 km** clips the map without changing the scan. Actual coverage varies by product and elevation.
+
+Under **Map & colors → CC** or **ZDR**, **Filter by reflectivity** applies to both products. **Off** keeps the original data visible. **Valid REF** requires a measured reflectivity value. **Match Rain** also applies the station gate filter when enabled. **Custom** sets an independent minimum. Filtering can hide real echoes. **Raw · No matching REF** means that the selected scan lacks a matching reflectivity sweep and the filter could not be applied.
 
 With **MRMS** over local radar, choose **Station** or **MRMS** above the slider. HookEcho remembers each setting separately. **Reset** restores 16 dBZ for a station or Off for MRMS. **National Overview** uses the MRMS setting for both the mosaic and the HRRR forecast.
 

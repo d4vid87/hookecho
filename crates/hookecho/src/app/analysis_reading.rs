@@ -51,11 +51,33 @@ impl HookEchoApp {
         else {
             return "No sample".into();
         };
+        let sample = sweep.sample_at(lon, lat);
+        if !self.settings.full_coverage_radar
+            && view.displayed_station().is_some_and(wxdata::sites::is_nexrad)
+            && sample.is_some_and(|g| super::uploads::outside_display_range(sweep, g.gate))
+        {
+            return "Range clipped".into();
+        }
+        if matches!(shown.1, Moment::CorrelationCoefficient | Moment::DifferentialReflectivity) {
+            if let (Some(code @ 2..), Some(gate)) = (shown.7, sample) {
+                // Match passes_ref in radar.wgsl, including different gate origins.
+                let Some(rain) = view.volume.as_ref().and_then(|v|
+                    v.cached_display_sweep((Moment::Reflectivity, shown.2, false, shown.8, false)))
+                else { return "No sample".into() };
+                let km = sweep.first_gate_km + (gate.gate as f32 + 0.5) * sweep.gate_interval_km;
+                let x = ((km - rain.first_gate_km) / rain.gate_interval_km).floor();
+                let y = (gate.azimuth_deg / 360. * rain.az_bins as f32) as usize % rain.az_bins;
+                if x < 0. || x >= rain.gate_count as f32
+                    || u32::from(rain.data[y * rain.gate_count + x as usize]) < code {
+                    return "REF masked".into();
+                }
+            }
+        }
         gate_reading(
             shown.1,
-            sweep.sample_at(lon, lat),
+            sample,
             velocity_motion(shown),
-            (shown.3, view.appearance.upper_bounds[shown.1.index()]),
+            (super::uploads::encoded_floor(sweep, shown.3), view.appearance.upper_bounds[shown.1.index()]),
             &self.settings,
         )
     }

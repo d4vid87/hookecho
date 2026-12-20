@@ -295,7 +295,7 @@ impl HookEchoApp {
                         });
                         ui.separator();
                         let header = ui.cursor().top() - top;
-                        ui.spacing_mut().interact_size.y = 32.;
+                        ui.spacing_mut().interact_size.y = glacier::TARGET;
                         let mut scroller = egui::ScrollArea::vertical()
                             .id_salt("layers_scroll")
                             .auto_shrink([false, !phone || self.first_active_layer().is_none()])
@@ -404,7 +404,7 @@ impl HookEchoApp {
         self.weather_layers.focus = layer;
         ui.push_id(layer, |ui| {
             ui.spacing_mut().item_spacing.y = glacier::GAP;
-            ui.spacing_mut().interact_size.y = 36.;
+            ui.spacing_mut().interact_size.y = glacier::TARGET;
             match layer {
                 Layer::Storm => self.layers_storm_detail(ui),
                 Layer::Obs => self.layers_obs_detail(ui),

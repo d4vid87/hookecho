@@ -31,13 +31,34 @@ pub fn upload_acknowledged(pane: usize, token: u64) -> bool {
     token != 0 && uploads().get(pane) == Some(&token)
 }
 
+// Performance entries measure recorded draws, not compositor presentation.
+#[cfg(target_arch = "wasm32")]
+fn first_draw(weather: bool) {
+    static MAP: AtomicBool = AtomicBool::new(false);
+    static WEATHER: AtomicBool = AtomicBool::new(false);
+    let (flag, name) = if weather {
+        (&WEATHER, "hookecho-first-weather-draw")
+    } else {
+        (&MAP, "hookecho-first-map-draw")
+    };
+    if !flag.load(Ordering::Relaxed) && !flag.swap(true, Ordering::Relaxed) {
+        if let Some(perf) = web_sys::window().and_then(|w| w.performance()) {
+            let _ = perf.mark(name);
+        }
+    }
+}
+
 static PAINTED: Mutex<[(u64, Option<wxdata::clock::Instant>); 4]> = Mutex::new([(0, None); 4]);
 /// A map callback recorded this sweep into a render pass (not merely uploaded it).
 pub fn mark_painted(pane: usize, token: u64) {
+    #[cfg(target_arch = "wasm32")]
+    first_draw(false);
     if let Some(slot) = PAINTED.lock().unwrap().get_mut(pane) {
         if slot.0 == token { return; }
         *slot = (token, (token != 0).then(wxdata::clock::Instant::now));
         if token != 0 {
+            #[cfg(target_arch = "wasm32")]
+            first_draw(true);
             wxdata::stats::radar_event("paint_recorded", "", serde_json::json!({"pane":pane, "token":token,
                 "actual_presentation_utc_ms":null, "scope":"draw recorded; compositor presentation not observable"}));
         }
@@ -54,6 +75,8 @@ pub(crate) fn mark_field_painted(pane: usize, token: u64) {
     if let Some(slot) = FIELD_PAINTED.lock().unwrap().get_mut(pane).filter(|slot| slot.0 != token) {
         *slot = (token, (token != 0).then(wxdata::clock::Instant::now));
         if token != 0 {
+            #[cfg(target_arch = "wasm32")]
+            first_draw(true);
             wxdata::stats::radar_event("field_paint_recorded", "", serde_json::json!({"pane":pane, "token":token}));
         }
     }

@@ -12,9 +12,9 @@
 
 ## Practice with Bolt
 
-On your first visit, choose **Start tour** for eight short lessons with Professor Bolt. You’ll follow three archived scans from Moore, Oklahoma, on May 20, 2013. Try a watch radius, switch radar products, play the scans and reveal the historical warning. Compare weather stations and pinned readings, try an example hourly forecast and preview different radar colors. The exercises work without a live feed and leave your own map and settings unchanged.
+Choose **Start tour** to play three archived scans of the May 20, 2013 Moore storm with Professor Bolt. Tap **Read warning** to see the historical bulletin. Then choose **Go to my map**, **Set my warning radius** or **More lessons** for six optional exercises. Practice leaves your live map and preferences alone.
 
-Choose **Skip tour** at any time to go straight to the radar. Finishing or skipping is remembered separately in each browser profile and local installation. To revisit the lessons, choose **Controls → Replay radar tour**.
+Choose **Skip tour** on the welcome screen to open the map immediately. During practice, **Save & exit** remembers your place on this device. Open **Controls → Continue tour** to resume or **Restart tour** to start over. After finishing or skipping, use **Controls → Replay radar tour**.
 
 [![Moore, Oklahoma, radar replay with a historical warning boundary](shots/showcase/radar.webp)](https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z)
 
@@ -29,7 +29,9 @@ Choose **Skip tour** at any time to go straight to the radar. Finishing or skipp
 
 Street addresses are approximate. If you see **Did you mean?**, check the spelling and select the suggestion to view it before saving. Verify the marker on the map before checking warning coverage.
 
-Live scans older than 15 minutes give way to **Waiting for fresh radar** until a fresh scan arrives. Warnings and the selected location remain visible.
+The station clock describes the scan on screen. **Loop 3/6** means the third of six scans is showing. **Buffering** means the next frame is pending. **Delayed** means radar updates need attention. Check the separate MRMS time when the mosaic is on. Warning updates have their own status.
+
+At close zoom, a quiet map may show a hint about the center of the view. Try **Adjust filter** for weak returns or **MRMS** outside station coverage. A blank radar image cannot establish that the area is safe.
 
 On desktop, hold **Shift** and drag from one corner of an area to the opposite corner. Release to fit the box in the map, or press **Escape** to cancel. The default map pans and zooms within the North American region.
 
@@ -74,17 +76,17 @@ Open **Map tools** at the far right of the bottom bar. Select the active tool ag
 - Choose **Track**, select 30, 60 or 90 minutes, then tap the storm’s current center and where you expect it to be at that time. The track shows your estimate.
 - Choose **Identify** and tap the map for coordinates and nearby features.
 
-## Switch between 2D and 3D
+## Switch between 2D and the tilted map
 
-New maps start in **2D**. Choose **3D** at the top of the map to tilt it 45° and open the camera controls. Drag with the right mouse button to tilt or turn the view. On a touchscreen, twist two fingers to turn. You can also use **Map tilt** and **Bearing** in the lower-left corner. Tap the compass to face north while keeping your tilt. Tap **3D** again to hide or show the controls. **2D** returns to a flat, north-up map.
+New maps start in **2D**. Choose **Tilt** at the top of the map to tilt it 45° and open the camera controls. Drag with the right mouse button to tilt or turn the view. On a touchscreen, twist two fingers to turn. You can also use **Map tilt** and **Bearing** in the lower-left corner. Tap the compass to face north while keeping your tilt. Tap **Tilt** again to hide or show the controls. **2D** returns to a flat, north-up map.
 
-For a station's **Rain** sweep, peaks start at **Normal**. Choose **Flat** or **High** to adjust them. Switching to **2D** and back keeps your choice. **Reset 3D view** restores the 45° tilt, north-up bearing and Normal peaks on Rain.
+For a station's **Rain** sweep, peaks start at **Flat**. Choose **Normal** or **High** to adjust them. Switching to **2D** and back keeps your choice. **Reset 3D view** restores the 45° tilt, north-up bearing and Flat peaks on Rain.
 
 Taller peaks mean stronger radar returns in the selected sweep. They do not measure storm altitude. Other products such as Velocity stay flat on the tilted map.
 
 ### Check how a storm changes with height
 
-Choose **Rain → 3D → Storm profile** at a NEXRAD station. If prompted, switch **Source** to **Level II**. Pan the map until the crosshair sits over the spot you want to sample. The peaks flatten while you inspect the point and return when you close the profile.
+Choose **Rain → Tilt → Storm profile** at a NEXRAD station. If prompted, switch **Source** to **Level II**. Pan the map until the crosshair sits over the spot you want to sample. The peaks flatten while you inspect the point and return when you close the profile.
 
 The profile reads the tilts available in the displayed scan. Each row pairs the measured reflectivity in dBZ with the estimated height of the beam above the radar site. Different tilts may have been collected minutes apart. The strongest reading applies only to the sampled heights. Weak returns can appear here even when filtered out on the map. **Gap** means the beam did not sample that point, **Below** means the return was below the radar threshold, and **Folded** means the range was ambiguous.
 
@@ -98,7 +100,11 @@ Tap **Map & colors** on the bottom toolbar or choose **Controls → Map & colors
 
 The previous colors remain available as **Classic GRLevelX**, **ALPHA-Velo**, **NWS St. Louis CC**, and **Classic ZDR**.
 
-In **Analysis**, select **Particle similarity** or **Drop shape** before opening **Map & colors** to go straight to CC or ZDR. Each tab includes ten palettes in WxTools’ **Most loved** order. You can change one pane's colors while keeping the other products unchanged.
+Under **Map & colors → Rain**, adjust **Gate filter** to hide returns below the selected value. Station Rain starts at 16 dBZ. Choose **Off** to remove the cutoff. MRMS has a separate setting that starts off.
+
+Open **Map & colors → Rain → Display range** to see how far the sweep extends. **Full available** shows the available station range. **Up to 230 km** clips the map without changing the scan. Actual coverage varies by product and elevation.
+
+Under **Map & colors → CC** or **ZDR**, **Filter by reflectivity** applies to both products. **Off** keeps the original data visible. **Valid REF** requires a measured reflectivity value. **Match Rain** also applies the station gate filter when enabled. **Custom** sets an independent minimum. Filtering can hide real echoes. **Raw · No matching REF** means that the selected scan lacks a matching reflectivity sweep and the filter could not be applied.
 
 Use **Rain** or **Velocity** on the toolbar to switch the product shown on the map. Its color scale updates with your selection.
 
@@ -145,7 +151,7 @@ Current warning polygons stay steady while live radar loops. Tap **Warnings**, s
 
 For a **Special Weather Statement**, look above the affected areas for the weather topic. Search **Warnings → All** for a word such as “snow” to find relevant statements. When the office supplies no subject, HookEcho uses the hazard or opening sentence if available.
 
-**Within watch radius** means a warning overlaps your circle but misses the saved point. In the open live viewer, a new warning overlapping any saved radius can play the eight-second EAS attention tone once. Set a place’s radius to zero for point-only coverage. Watches and advisories stay silent. Use **Controls → Settings → Warning preferences → Mute warning tone** to turn off the sound. [Notification options](https://hookecho.io/docs/alerts-and-notifications/) vary by device.
+**Pin inside** means the polygon covers the saved point. **Radius overlap, pin outside** means the warning reaches the circle only. Check the update age and any coverage caveat before relying on this list. In the open live viewer, a new warning overlapping any saved radius can play the eight-second EAS attention tone once. Set a place’s radius to zero for point-only coverage. Watches and advisories stay silent. Use **Controls → Settings → Warning preferences → Mute warning tone** to turn off the sound. [Notification options](https://hookecho.io/docs/alerts-and-notifications/) vary by device.
 
 For a tornado or severe thunderstorm warning with recent motion data, a ring marks the reported storm position. The dashed line shows where the storm could move if its speed and direction hold. **+15**, **+30** and **+45** count minutes from the report. The line stops at the warning’s expiration if that comes first.
 

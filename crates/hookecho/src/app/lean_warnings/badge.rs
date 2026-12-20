@@ -46,26 +46,26 @@ impl Index {
         }
     }
 
-    fn count(&self, (west, south, east, north): Bounds, now: DateTime<Utc>) -> usize {
-        self.warnings
-            .iter()
-            .filter(|warning| {
-                warning.expires.is_none_or(|end| end > now)
-                    && (warning.at_place
-                        || warning.parts.iter().any(|&(w, s, e, n)| {
-                            n >= south
-                                && s <= north
-                                && overlay::longitude_ranges_overlap(w, e, west, east)
-                        }))
-            })
-            .count()
+    // The badge counts each bulletin once, even when both scopes match.
+    fn counts(&self, (west, south, east, north): Bounds, now: DateTime<Utc>) -> (usize, usize, usize) {
+        let (mut total, mut map, mut saved) = (0, 0, 0);
+        for warning in &self.warnings {
+            if warning.expires.is_some_and(|end| end <= now) { continue; }
+            let visible = warning.parts.iter().any(|&(w, s, e, n)|
+                n >= south && s <= north && overlay::longitude_ranges_overlap(w, e, west, east));
+            map += usize::from(visible);
+            saved += usize::from(warning.at_place);
+            total += usize::from(visible || warning.at_place);
+        }
+        (total, map, saved)
     }
+
 }
 
 impl HookEchoApp {
-    fn lean_warning_count(&mut self) -> usize {
+    fn lean_warning_counts(&mut self) -> (usize, usize, usize) {
         if self.archive_warning_frame() != DisplayedOverlayFrame::Live {
-            return 0;
+            return (0, 0, 0);
         }
         let bounds = self.view_bounds();
         let key = local_alerts::marker_key(&self.settings.markers);
@@ -80,20 +80,7 @@ impl HookEchoApp {
         }
         let index = badge
             .get_or_insert_with(|| Index::new(&self.alert_features, &self.settings.markers, key));
-        let count = index.count(bounds, Utc::now());
-        if count == 0 {
-            return 0;
-        }
-        let feed = self.request_health(RequestLane::Feed("Weather alerts"));
-        if !feed.last_update_failed()
-            && feed
-                .last_success
-                .is_some_and(|age| age <= feed.freshness_window)
-        {
-            count
-        } else {
-            0
-        }
+        index.counts(bounds, Utc::now())
     }
 
     pub(in crate::app) fn lean_warning_button(
@@ -101,16 +88,18 @@ impl HookEchoApp {
         ui: &mut egui::Ui,
         compact: bool,
     ) -> egui::Response {
-        let count = self.lean_warning_count();
+        let (count, map, saved) = self.lean_warning_counts();
         let narrow = self.analysis_grid() && ui.max_rect().width() < 310.;
-        if count == 0 {
+        {
             if self.archive_warning_frame() == DisplayedOverlayFrame::Live {
                 let feed = self.request_health(RequestLane::Feed("Weather alerts"));
                 let pending = feed.fetching && (feed.last_success.is_none() || feed.last_update_failed());
-                let limited = feed.last_success.is_some() && !self.alert_coverage.nws_zones;
+                let limited = feed.last_success.is_some() && (!self.alert_coverage.nws_zones ||
+                    self.settings.markers.iter().any(|m| !self.alert_coverage.covers_watch(
+                        super::super::warning_tones::watch_bounds(m.lon, m.lat, m.alert_radius_mi))));
                 let status = if pending {
                     Some(("Loading…", "Checking for warnings, watches and advisories"))
-                } else if feed.last_update_failed() {
+                } else if feed.last_update_failed() || feed.last_success.is_some_and(|age| age > feed.freshness_window) {
                     Some(("Delayed", "Alert update failed. Retrying automatically."))
                 } else if limited {
                     Some(("Partial", "Some alert boundaries are unavailable. Retrying automatically."))
@@ -119,11 +108,15 @@ impl HookEchoApp {
                 };
                 if let Some((status, hint)) = status {
                     let color = if pending { Color32::from_rgb(158, 207, 255) } else { Color32::from_rgb(255, 200, 122) };
-                    let label = egui::RichText::new(format!("Warnings\n{status}")).size(12.).color(color);
+                    let title = if count > 0 {format!("Warnings {count}")} else {"Warnings".into()};
+                    let color = if count > 0 {Color32::from_rgb(255,148,129)} else {color};
+                    let label = egui::RichText::new(format!("{title}\n{status}")).size(12.).color(color);
                     return ui.add_sized([if narrow { 80. } else { 88. }, 44.], egui::Button::new(label))
                         .named_hint("Open weather alerts", hint);
                 }
             }
+        }
+        if count == 0 {
             if self.analysis_grid() {
                 let ink = Color32::from_rgb(223, 235, 250);
                 let label = egui::RichText::new("Warnings")
@@ -218,7 +211,7 @@ impl HookEchoApp {
             FontId::proportional(12.),
             Color32::BLACK,
         );
-        response
+        response.on_hover_text(format!("On map  {map}  ·  Saved places  {saved}"))
     }
 }
 
@@ -253,22 +246,22 @@ mod tests {
         .unwrap();
         let mut markers = [home];
         let index = Index::new(&features, &markers, 0);
-        assert_eq!(index.count((-1., -1., 8., 2.), now), 2);
-        assert_eq!(index.count((0., 0., 0.5, 0.5), now), 2);
-        assert_eq!(index.count((10., 0., 11., 1.), now), 1);
+        assert_eq!(index.counts((-1., -1., 8., 2.), now), (2, 2, 1));
+        assert_eq!(index.counts((0., 0., 0.5, 0.5), now), (2, 1, 1));
+        assert_eq!(index.counts((10., 0., 11., 1.), now), (1, 0, 1));
         assert_eq!(
-            Index::new(&features, &[], 0).count((10., 0., 11., 1.), now),
-            0
+            Index::new(&features, &[], 0).counts((10., 0., 11., 1.), now),
+            (0, 0, 0)
         );
 
         // A saved place seven miles from the second part counts even off screen.
         markers[0].lon = 7.1;
         markers[0].alert_radius_mi = 10.;
         let key = local_alerts::marker_key(&markers);
-        assert_eq!(Index::new(&features, &markers, key).count((10., 0., 11., 1.), now), 1);
+        assert_eq!(Index::new(&features, &markers, key).counts((10., 0., 11., 1.), now), (1, 0, 1));
         markers[0].alert_radius_mi = 5.;
         let smaller = local_alerts::marker_key(&markers);
         assert_ne!(key, smaller);
-        assert_eq!(Index::new(&features, &markers, smaller).count((10., 0., 11., 1.), now), 0);
+        assert_eq!(Index::new(&features, &markers, smaller).counts((10., 0., 11., 1.), now), (0, 0, 0));
     }
 }

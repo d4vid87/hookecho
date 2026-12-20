@@ -22,6 +22,105 @@ fn radar_for_alert(station: &str, center: (f64, f64), alerts: &[GeoFeature]) -> 
 }
 
 impl HookEchoApp {
+    pub(super) fn loop_progress(&self) -> Option<(usize,usize)> {
+        let v = &self.views[self.active];
+        let t = &v.timeline;
+        if !t.playing || t.cut_playback { return None; }
+        let (start,end) = t.loop_bounds()?;
+        let object = v.painted_frame_details()?["object"].as_str()?;
+        let index = t.frames.get(start..=end)?.iter().position(|id| id.name() == object)?;
+        Some((index+1,end-start+1))
+    }
+
+    pub(super) fn scan_state(&self) -> String {
+        let v = &self.views[self.active];
+        let t = &v.timeline;
+        if t.following && (v.fetch_failures > 0 || self.lightweight_waiting_for_fresh_radar(self.active)) {
+            return "Delayed".into();
+        }
+        if t.starting_live_loop { return "Buffering".into(); }
+        if !t.following && !t.playing { return "Replay paused".into(); }
+        if t.playing {
+            let label = if t.following { "Loop" } else { "Replay" };
+            if let Some((start,end)) = t.loop_bounds() {
+                if start == end && !t.cut_playback { return "One scan".into(); }
+                if let Some((index,total)) = self.loop_progress() {
+                    return format!("{label} {index}/{total}");
+                }
+            }
+            return if v.loading { "Buffering".into() } else { label.into() };
+        }
+        if v.presented_as_live() && t.at_head() && v.presented_time() == v.displayed_time()
+            && v.presented_time().is_some_and(|time| wxdata::level3::base_time_is_fresh(Utc::now(), time)) {
+            "LIVE · Loop off".into()
+        } else { "Paused".into() }
+    }
+
+    // A point observation avoids claiming an entire viewport is clear from a
+    // sparse scan. Never infer warning coverage from radar returns.
+    pub(super) fn local_echo_hint(&mut self, ui: &mut egui::Ui, size: egui::Vec2) {
+        let v = &self.views[self.active];
+        if !v.timeline.following || self.interrupted_station() || self.gesture_live
+            || v.custom_product.is_some() || !v.show_radar || !v.fields_on.is_empty()
+            || v.moment != Moment::Reflectivity || v.presented_time().is_none()
+            || v.presented_time() != v.displayed_time() || v.retained_station.is_some()
+            || v.camera.zoom < 7. || v.camera_motion.active() { return; }
+        let Some(sweep) = v.volume.as_ref().and_then(|vol| vol.cached_display_sweep(
+            (v.moment,v.tilt,false,v.selected_cut_ms(),v.appearance.precision))) else { return; };
+        let (lon,lat) = crate::render::mercator::world_to_lonlat(v.camera.center.0,v.camera.center.1);
+        let limit = crate::app::uploads::encoded_floor(sweep, v.active_threshold());
+        let clipped = !self.settings.full_coverage_radar
+            && v.displayed_station().is_some_and(wxdata::sites::is_nexrad);
+        let in_range = |gate| !clipped || !crate::app::uploads::outside_display_range(sweep, gate);
+        let reason = match sweep.sample_at(lon,lat) {
+            None => "Center outside scan · Try MRMS",
+            Some(s) if !in_range(s.gate) => "Center beyond display range",
+            Some(s) if s.folded => "Range folded at center",
+            Some(s) if s.value.is_none() => "No displayable echo at center",
+            Some(s) if s.value.zip(limit).is_some_and(|(value,min)| value < min) => "Weak echo filtered at center",
+            _ => return,
+        };
+        // Keep the map unobstructed when nearby returns are already visible.
+        // Sampling is only a veto. The message still describes the center.
+        for y in 0..9 {
+            for x in 0..13 {
+                let pixel = ((x as f32 + 0.5) * size.x / 13., (y as f32 + 0.5) * size.y / 9.);
+                let Some((u, w)) = v.camera.pick_world(pixel, (size.x, size.y)) else { continue };
+                let (lon, lat) = crate::render::mercator::world_to_lonlat(u, w);
+                if sweep.sample_at(lon, lat).is_some_and(|s|
+                    in_range(s.gate)
+                    && s.value.is_some_and(|value| limit.is_none_or(|min| value >= min))) {
+                    return;
+                }
+            }
+        }
+        let id = ui.id().with(("center_hint",reason,v.site.as_deref()));
+        if ui.data(|d| d.get_temp(id).unwrap_or(false)) {return}
+        ui.small(reason);
+        if self.lean_warnings_unmatched() {
+            if let Some(home) = self.settings.markers.iter().find(|m| m.home) {
+                let (_, status) = self.forecast_warning_status((home.lon, home.lat), home.alert_radius_mi);
+                ui.small(format!("Home · {status}"));
+            }
+        }
+        ui.horizontal_wrapped(|ui| {
+            if self.settings.markers.is_empty() && ui.small_button("Check a place").clicked() {
+                self.open_lean_location(None);
+            }
+            if reason == "Center beyond display range" {
+                if ui.small_button("Show full range").clicked() {
+                    self.settings.full_coverage_radar = true;
+                    self.request_settings_save();
+                }
+            } else if reason == "Weak echo filtered at center" && ui.small_button("Adjust filter").clicked() {
+                super::open_colors(ui.ctx(), Moment::Reflectivity);
+            }
+            if ui.small_button("×").named("Dismiss radar hint").clicked() {
+                ui.data_mut(|d| d.insert_temp(id,true));
+            }
+        });
+    }
+
     pub(super) fn warnings_health_label(&self) -> &'static str {
         if !self.filters.show_alerts {
             return "Alerts hidden";

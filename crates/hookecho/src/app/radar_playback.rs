@@ -678,6 +678,9 @@ impl HookEchoApp {
             return;
         };
         let tl = &self.views[idx].timeline;
+        // Defer speculative scrub history while the initial scan is being drawn.
+        if !tl.playing && tl.following && self.views[idx].presented_time().is_none()
+            && self.boot_at.elapsed() < Duration::from_secs(8) { return; }
         // Prioritize the active playing station over speculative work during camera motion.
         if self.gesture_live && !(idx == self.active && tl.playing
             && (wxdata::sites::is_nexrad(&site) || wxdata::tdwr::is_tdwr(&site))) {
@@ -785,7 +788,8 @@ impl HookEchoApp {
     /// volume is the current one and the recent past fills in behind it.
     fn backfill_loop_frames(&mut self, idx: usize, ctx: &egui::Context) {
         // Let the head arrive before history competes for its download and decode slots.
-        if self.gesture_live || self.views[idx].volume.is_none() || self.views[idx].retained_station.is_some() {
+        if self.gesture_live || self.views[idx].volume.is_none() || self.views[idx].retained_station.is_some()
+            || (self.views[idx].presented_time().is_none() && self.boot_at.elapsed() < Duration::from_secs(8)) {
             return;
         }
         if prefetch_slots(&mut book(&self.prefetching), Instant::now()) >= RadarLimits::current(&self.settings).prefetch {

@@ -30,7 +30,7 @@ impl LocationChoice {
     }
 }
 
-type PointStatus = ((i32, i32), Instant, (u8, String));
+type PointStatus = ((u64, u64, u64), Instant, (u8, String));
 type SearchResults = Result<wxdata::geocode::SearchChoices, String>;
 
 #[derive(Default)]
@@ -62,10 +62,10 @@ pub(super) struct LeanWarnings {
     last_scope: Option<(Place, Option<String>)>,
     /// A polygon the user explicitly selected in National Overview.
     watched: Option<String>,
-    selected: Option<String>,
-    pub(super) details: bool,
+    pub(super) selected: Option<String>,
     covering: Vec<String>,
     nearby: Option<String>,
+    saved_match: Option<(String, String)>,
     heard: std::collections::HashSet<String>,
     seen_feed: Option<DateTime<Utc>>,
 }
@@ -120,7 +120,8 @@ fn tornado(alert: &AlertInfo) -> bool {
 fn eligible(feature: &GeoFeature, now: DateTime<Utc>) -> Option<&AlertInfo> {
     let alert = feature.alert.as_ref()?;
     (feature.kind == FeatureKind::Warning && feature.rings.first().is_some_and(|ring| ring.len() >= 3)
-        && alert.expires.is_none_or(|expires| expires > now)).then_some(alert)
+        && alert.sent_at.is_none_or(|sent| sent <= now)
+        && alert.expires.is_some_and(|expires| expires > now)).then_some(alert)
 }
 
 fn sort_warning(a: &AlertInfo) -> (bool, u8, Option<DateTime<Utc>>) {
@@ -342,7 +343,7 @@ impl HookEchoApp {
         let mut seen = std::collections::HashSet::new();
         covering.retain(|(_, alert)| seen.insert(alert.event_key()));
         state.covering = covering.iter().map(|(_, alert)| alert.event_key()).collect();
-        state.nearby = nearby.map(|(_, alert, _)| alert.event_key());
+        state.nearby = nearby.map(|(_, alert, _)| alert.event_key()).filter(|key| !seen.contains(key));
 
         let watched = state.watched.as_deref().and_then(|key|
             features.iter().copied().find(|(_, alert)| alert.event_key() == key));
@@ -364,6 +365,27 @@ impl HookEchoApp {
         });
         let health = self.request_health(RequestLane::Feed("Weather alerts"));
         let complete = !health.last_update_failed() && health.last_success.is_some_and(|age| age <= health.freshness_window);
+        // Monitor all saved places independently of the current map and its filters.
+        let saved = features.iter().filter_map(|&(feature, alert)| {
+            let bounds = feature.bbox()?;
+            let marker = self.settings.markers.iter()
+                .filter(|m| warning_tones::warning_in_bounds(feature, bounds, m))
+                .max_by_key(|m| feature.contains(m.lon, m.lat))?;
+            Some((alert, marker, feature.contains(marker.lon, marker.lat)))
+        }).max_by_key(|(alert, _, inside)| (sort_warning(alert), *inside));
+        let previous = self.lean_warnings.saved_match.take();
+        self.lean_warnings.saved_match = saved.map(|(alert, marker, inside)| {
+            let scope = if inside { format!("{} is inside", marker.name) }
+                else {
+                    let mi = marker.alert_radius_mi;
+                    let radius = if self.metric() { format!("{:.0} km", mi * crate::geo::KM_PER_MILE) }
+                        else { format!("{mi:.0} mi") };
+                    format!("Within {radius} of {} · Pin outside", marker.name)
+                };
+            (alert.event_key(), format!("{} · {scope}", alert.event))
+        });
+        let interrupt = self.tour.open && (!self.settings.setup_done || previous != self.lean_warnings.saved_match)
+            && self.views[self.active].timeline.following && self.lean_warnings.saved_match.is_some();
         let mut pulse = Vec::new();
         if complete {
             let state = &mut self.lean_warnings;
@@ -378,6 +400,13 @@ impl HookEchoApp {
         } else {
             // Reconnection establishes a fresh baseline where outage timing is unknown.
             self.lean_warnings.seen_feed = None;
+        }
+        if interrupt {
+            self.tour.dismiss();
+            self.settings.radar_lesson.clone_from(&self.tour.checkpoint);
+            self.settings.setup_done = true;
+            self.request_settings_save();
+            self.lean_warnings.selected = self.lean_warnings.saved_match.as_ref().map(|m| m.0.clone());
         }
         if !self.settings.reduce_motion && !ui::motion::reduced() {
             for key in pulse {
@@ -451,7 +480,6 @@ impl HookEchoApp {
                 .min_size(egui::vec2(ui.available_width(), 44.0));
             if ui.add(button).named("Warning details").clicked() {
                 self.lean_warnings.selected = Some(alert.event_key());
-                self.lean_warnings.details = true;
                 return true;
             }
         }
@@ -510,26 +538,39 @@ impl HookEchoApp {
     fn lean_primary_warning(&self) -> Option<&AlertInfo> {
         let state = &self.lean_warnings;
         state.covering.iter().map(String::as_str)
+            .chain(state.saved_match.as_ref().map(|(key, _)| key.as_str()))
             .chain(state.watched.as_deref()).chain(state.nearby.as_deref())
             .find_map(|key| self.lean_warning_by_event(key))
+    }
+
+    pub(super) fn lean_warnings_unmatched(&self) -> bool {
+        let state = &self.lean_warnings;
+        state.covering.is_empty() && state.saved_match.is_none() && state.nearby.is_none()
     }
 
     // Keep time-sensitive warnings on the map even when Places is closed.
     pub(in crate::app) fn lean_warning_status(&mut self, ui: &mut egui::Ui) {
         let state = &self.lean_warnings;
+        if !self.views[self.active].timeline.following
+            && (!state.covering.is_empty() || state.saved_match.is_some() || state.nearby.is_some()) {
+            ui.small("Current warnings · Independent of replay");
+        }
         let covering = state.covering.first().and_then(|key| self.lean_warning_by_event(key));
         let nearby = state.nearby.as_ref().and_then(|key| self.lean_warning_by_event(key));
         let place = state.place.as_ref();
         let mut clicked = None;
+        let nearby_label = |alert: &AlertInfo| state.saved_match.as_ref()
+            .filter(|(key, _)| *key == alert.event_key())
+            .map_or("Nearby tornado warning · Pin outside polygon", |(_, label)| label.as_str());
         if let Some(alert) = covering.or(nearby) {
             let inside = covering.is_some();
             let urgent = inside && tornado(alert);
             let label = if urgent {
-                "Tornado Warning for your location".to_owned()
+                format!("Tornado Warning · {} is inside", place.map_or("Pin", |p| p.label.as_str()))
             } else if !inside {
-                "Tornado warning nearby · Your location is outside it".to_owned()
+                nearby_label(alert).to_owned()
             } else {
-                format!("Inside {}", alert.event)
+                format!("{} · {} is inside", alert.event, place.map_or("Pin", |p| p.label.as_str()))
             };
             let button = if urgent {
                 egui::Button::new(egui::RichText::new(&label).strong().color(egui::Color32::WHITE))
@@ -549,62 +590,41 @@ impl HookEchoApp {
             }
         }
         if let Some(alert) = nearby.filter(|_| covering.is_some_and(|warning| !tornado(warning))) {
-            let label = "Tornado warning nearby · Your location is outside it";
+            let label = nearby_label(alert);
             if ui.add(egui::Button::new(label).wrap()).named(label).clicked() {
                 clicked = Some(alert.event_key());
             }
         }
+        if let Some((key, label)) = &state.saved_match {
+            if self.lean_warning_by_event(key).is_some()
+                && covering.is_none_or(|a| a.event_key() != *key)
+                && nearby.is_none_or(|a| a.event_key() != *key)
+                && ui.add(egui::Button::new(label.as_str()).wrap().min_size(egui::vec2(0.,44.))).named(label).clicked() {
+                clicked = Some(key.clone());
+            }
+        }
         if let Some(key) = clicked {
             self.lean_warnings.selected = Some(key);
-            self.lean_warnings.details = true;
         }
     }
 
     pub(in crate::app) fn lean_warning_details(&mut self, ctx: &egui::Context) {
         self.lean_location_dialog(ctx);
-        if !self.lean_warnings.details { return; }
-        let state = &self.lean_warnings;
-        let alert = state.selected.as_ref().and_then(|key| self.lean_warning_by_event(key))
-            .or_else(|| self.lean_primary_warning());
-        let mut open = true;
-        let mut next = None;
-        let mut bulletin = None;
-        let width = (ctx.content_rect().width() - 20.0).clamp(240.0, 400.0);
-        let sheet = egui::Window::new("Warning details").id(egui::Id::new("lean-warning-details"))
-            .open(&mut open).default_width(width).max_width(width).resizable(false).collapsible(false)
-            .anchor(egui::Align2::CENTER_TOP, [0.0, 60.0]).show(ctx, |ui| {
-                ui.set_max_width(width);
-                let Some(alert) = alert else { ui.label("This warning is no longer active."); return; };
-                ui.heading(&alert.event);
-                let key = alert.event_key();
-                if let Some(place) = &state.place {
-                    let inside = state.covering.contains(&key);
-                    let status = if inside { "Inside this warning" } else { "Outside this warning" };
-                    ui.label(format!("{status} · {}", place.label));
-                }
-                ui.strong(motion_summary(alert));
-                if let Some(expires) = alert.expires {
-                    let site = state.place.as_ref().and_then(|place| crate::geo::nearest_nexrad_site_id(place.point[0], place.point[1]));
-                    let local = site.as_deref().or(self.views[self.active].site.as_deref()).and_then(wxdata::tz::site_tz);
-                    ui.label(format!("Expires {}", crate::timefmt::fmt_date_clock(expires, local)));
-                } else {
-                    ui.label("Expiration unavailable");
-                }
-                for other in state.covering.iter().filter(|other| **other != key) {
-                    if let Some(warning) = self.lean_warning_by_event(other) {
-                        if ui.button(&warning.event).named(&warning.event).clicked() {
-                            next = Some(other.clone());
-                        }
-                    }
-                }
-                if ui.button("Official bulletin").named("Official bulletin").clicked() {
-                    bulletin = Some(alert.id.clone());
-                }
-            });
-        self.lean_warnings.details = open && bulletin.is_none();
-        if let Some(key) = next { self.lean_warnings.selected = Some(key); }
-        if let Some(id) = bulletin { self.open_alert_popup(&id); }
-        if let Some(sheet) = sheet { self.mobile_occlusion.push(sheet.response.rect); }
+        let Some(key) = self.lean_warnings.selected.take() else { return };
+        // Open the live bulletin even when the radar timeline is paused. Keep
+        // other warnings at this pin available in the same panel.
+        let covering = &self.lean_warnings.covering;
+        let include_others = covering.contains(&key);
+        let cards: Vec<_> = std::iter::once(&key)
+            .chain(covering.iter().filter(|other| include_others && **other != key))
+            .filter_map(|event| self.lean_warning_by_event(event))
+            .filter_map(|alert| ui::warning_window::WarnCard::for_id(&self.alert_features, &alert.id, true))
+            .collect();
+        if let Some(first) = cards.first() {
+            self.acknowledge_local_warning(&first.info.event_key());
+            self.warning_context.clear_point();
+            self.open_bulletin_panel(ui::warning_window::WarningPopup::new(cards, true));
+        }
     }
 
     pub(super) fn paint_lean_location(&self, painter: &egui::Painter, camera: &Camera, rect: egui::Rect) {

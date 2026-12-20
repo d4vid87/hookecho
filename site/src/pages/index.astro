@@ -93,7 +93,7 @@ const jsonld = {
     </picture>
     <canvas id="sky" aria-hidden="true"></canvas>
     <div class="shade"></div>
-    <button type="button" id="skip" aria-label="Skip storm animation and show links"></button>
+    <button type="button" id="skip" aria-label="Skip storm animation and show links"><span>Skip intro →</span></button>
     <div class="invitation">
       <div class="wordmark"><img src="/stormfront/mark.svg" width="48" height="48" alt="" />HookEcho</div>
       <div class="actions">
@@ -103,6 +103,7 @@ const jsonld = {
       </div>
       <a id="enter" href="#site">Enter site <svg class="ico" aria-hidden="true"><use href="#down"/></svg></a>
     </div>
+    <button type="button" id="still-mode" hidden>Use still image</button>
     <button type="button" id="motion" aria-label="Pause storm animation" title="Pause storm animation" hidden><svg class="ico" aria-hidden="true"><use href="#stop"/></svg></button>
   </section>
   <main id="site" tabindex="-1">
@@ -140,8 +141,8 @@ const jsonld = {
         <span>Pin one location and compare reflectivity, velocity, particle similarity and drop shape.</span>
       </button>
       <button type="button" aria-pressed="false" aria-controls="screen" data-image="/stormfront/moore-3d.webp" data-alt="Tilted view of radar intensity over Moore with 3D controls">
-        <span class="feature-title"><svg class="ico" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7Zm-10 10 10 5 10-5M2 17l10 5 10-5"/></svg>3D storm view</span>
-        <span>Tilt the map to see stronger returns as peaks. Open Storm profile to compare beam heights.</span>
+        <span class="feature-title"><svg class="ico" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7Zm-10 10 10 5 10-5M2 17l10 5 10-5"/></svg>Tilted map</span>
+        <span>Optional peaks show echo strength on a single tilt. Open Storm profile to compare beam heights.</span>
       </button>
     </section>
     <section class="install wrap" id="download" aria-labelledby="download-title">

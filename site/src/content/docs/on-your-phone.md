@@ -17,7 +17,7 @@ order: 6
 The viewer opens in live **Radar**. Tap **Radar**, **National Overview**, or **Analysis** in the bottom row to switch views. Tap a radar marker on the map, or use **Controls → Radar sites** to change stations. The top row of the toolbar holds **Controls**, the combined **Source** and **Tilt** button, **Places**, and **Map & colors**. In the row below, tap **Play** or **Pause** to control the loop and **Rain** or **Velocity** to switch products.
 
 - Tap the **Source** and **Tilt** button just to the right of **Controls**. On live NEXRAD radar, choose **Auto**, **Level II**, or **Level III**. Tap an available angle in the grid to change the radar elevation.
-- Tap **3D** below **Warnings** to tilt the map. In **Rain**, peaks show radar intensity. Tap **2D** to return to a flat, north-up map.
+- Tap **Tilt** below **Warnings** to tilt the map. In **Rain**, optional peaks show radar intensity. Tap **2D** to return to a flat, north-up map.
 - Open **Controls → Radar loop** and tap **−** or **+** to change **Loop length** or **Speed**. Tap **Play** to see the result. Under **Settings → Playback**, choose a timed loop or adjust the hold on the newest scan.
 - **National Overview** shows MRMS and active warnings across the country. Turn on **SPC** to choose a Day 1–3 outlook.
 - **Analysis** opens four linked panes. Pinching or panning one pane keeps the others on the same place.

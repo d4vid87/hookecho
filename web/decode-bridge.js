@@ -11,7 +11,7 @@
 /// Build the bridge. `spawnWorker()` returns a fresh worker (already sent its boot message);
 /// returning null means there are no workers here at all and every job should decode inline.
 /// Positive idleMs starts workers on demand and releases their wasm heap between bursts.
-export function makeBridge({ spawnWorker, maxRespawns = 3, idleMs = 0, log = console.warn, clock = performance }) {
+export function makeBridge({ spawnWorker, maxRespawns = 3, splitVectors = false, idleMs = 0, log = console.warn, clock = performance }) {
   const pending = new Map();
   const timings = [];
   let worker = null;
@@ -144,7 +144,14 @@ export function makeBridge({ spawnWorker, maxRespawns = 3, idleMs = 0, log = con
 
   // What wasm_worker.rs looks up as `globalThis.__decodeVolume`. `op` names the export the worker
   // should call. Only "worker unavailable" requests inline fallback; bad input stays an error.
+  // Spawn lazily, release this extra heap after a short burst. Keep the
+  // single-worker path on memory-constrained and unknown devices.
+  let vectors;
   const bridge = (bytes, op, context = null) => {
+    if (splitVectors && op === "vector") {
+      vectors ??= makeBridge({ spawnWorker, maxRespawns, log, clock, idleMs: 8000 });
+      return vectors(bytes, op, context);
+    }
     if (dormant) attach();
     if (!worker) return Promise.reject(new Error("worker unavailable"));
     const id = nextId++;
@@ -167,6 +174,9 @@ export function makeBridge({ spawnWorker, maxRespawns = 3, idleMs = 0, log = con
     return promise;
   };
   // This bounded job trace measures processing only, never observation age or presentation.
-  bridge.timings = timings;
+  Object.defineProperty(bridge, "timings", {
+    get: () => vectors ? timings.concat(vectors.timings)
+      .sort((a, b) => a.receivedAtUtcMs - b.receivedAtUtcMs).slice(-128) : timings,
+  });
   return bridge;
 }

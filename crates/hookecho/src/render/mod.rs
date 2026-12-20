@@ -1450,6 +1450,8 @@ impl RenderResources {
         // the only thing a bind group depends on here, so nothing else can go stale.
         if let Some(mut g) = existing {
             if g.dims == (r.gate_count, r.az_bins) && g.flag_dims == flag_dims && g.precision == precision && g.lut_width == lut_width {
+                // Matched REF and its minimum participate in smoothing.
+                if r.uniform[10] < 0.0 { g.smooth_dirty = true; }
                 if !r.lut_only && !cached_data {
                     g.smooth_dirty |= g.gate_bytes != gate_data;
                     write_texture_changes(queue, &g.tex, g.dims, bytes_per_gate, &mut g.gate_bytes, gate_data);
@@ -1660,10 +1662,15 @@ impl RenderResources {
         }
         if !radar.smooth_dirty { return; }
         let sweep = radar.tex.create_view(&Default::default());
+        let flags = radar.flag.create_view(&Default::default());
         let input = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("radar smoothing input"),
             layout: &self.smooth_pipeline.get_bind_group_layout(1),
-            entries: &[wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&sweep) }],
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: radar.uni.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&sweep) },
+                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&flags) },
+            ],
         });
         let target = radar.smooth.as_ref().unwrap().create_view(&Default::default());
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("cache radar smoothing") });
@@ -2817,7 +2824,7 @@ mod tests {
 /// is on and the bytes match it, else the 1×1 dummy every binding needs whether or not it is read.
 fn flag_dims(r: &RadarUpload) -> (u32, u32) {
     let (nx, ny) = (r.uniform[11] as u32, r.uniform[12] as u32);
-    match r.precip_flag.len() == (nx * ny) as usize && nx > 0 {
+    match (r.lut_only || r.precip_flag.len() == (nx * ny) as usize) && nx > 0 && ny > 0 {
         true => (nx, ny),
         false => (1, 1),
     }
@@ -3083,6 +3090,19 @@ mod smoothing_tests {
             gpu = resources.build_radar(&device, &queue, &upload, Some(gpu), false).unwrap();
             assert_ne!(first, read_cache(&device, &queue, &gpu), "changed gates rebuild smoothing");
             assert_eq!(gpu.shadow_bytes(), gpu.gate_bytes.len() + gpu.flag_bytes.len() + 256 * 12 + gates.len() * 4);
+            // Two REF gates per radial cover four target gates. A missing,
+            // folded or weak REF neighbor cannot bleed into a retained gate.
+            upload.uniform[2..4].copy_from_slice(&[0.,0.25]);
+            upload.uniform[10..16].copy_from_slice(&[-1.,2.,3.,0.,0.5,97.]);
+            upload.precip_flag = vec![0,97,1,96,98,0];
+            gpu = resources.build_radar(&device,&queue,&upload,Some(gpu),false).unwrap();
+            let masked = read_cache(&device,&queue,&gpu);
+            assert_eq!(masked[2],110.); // (150*2 + 30)/3
+            assert_eq!(masked[3],70.);
+            assert_eq!(&masked[4..8], &[0.;4]);
+            assert_eq!(&masked[10..], &[0.;2]);
+            upload.uniform[10..16].fill(0.);
+            upload.precip_flag.clear();
             let shared = std::sync::Arc::new(wxdata::level2::BinnedSweep {
                 moment: wxdata::level2::Moment::Reflectivity, az_bins: 3, gate_count: 4,
                 data: upload.data.clone(), data16: upload.data16.clone(), first_gate_km: 0.0,

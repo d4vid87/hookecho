@@ -125,7 +125,7 @@ impl HookEchoApp {
             let health = self.request_health(RequestLane::Feed("Weather alerts"));
             let frame = self.archive_warning_frame();
             let saved_places_covered = self.settings.markers.iter().all(|marker| {
-                self.alert_coverage.covers((marker.lon, marker.lat, marker.lon, marker.lat))
+                self.alert_coverage.covers_watch(crate::app::warning_tones::watch_bounds(marker.lon, marker.lat, marker.alert_radius_mi))
             });
             ui::alert_panel::FeedStatus {
                 archived: frame != DisplayedOverlayFrame::Live,

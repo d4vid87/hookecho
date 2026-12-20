@@ -55,7 +55,7 @@ Compare reflectivity with ZDR and CC. These products describe different properti
 
 Move through the available tilts and keep the feature geographically aligned. Remember that beam height increases with distance from the radar. Differences across tilts can reflect sampling geometry as well as storm structure.
 
-For a sampled vertical profile, switch to **Radar → Rain**, choose a Level II scan and open **3D → Storm profile**. Move the crosshair over the same feature and record the estimated beam height and reflectivity at each tilt. Keep track of gaps and the time between tilts. The 3D peaks outside the profile encode reflectivity strength.
+For a sampled vertical profile, switch to **Radar → Rain**, choose a Level II scan and open **Tilt → Storm profile**. Move the crosshair over the same feature and record the estimated beam height and reflectivity at each tilt. Keep track of gaps and the time between tilts. The Tilt peaks outside the profile encode reflectivity strength.
 
 Open **Controls → MRMS** in Analysis for estimated hail size or rotation tracks. Compare those fields with the radar panes and their source times. Read [Reading the radar](/docs/reading-the-radar/) for product definitions and interpretation limits.
 

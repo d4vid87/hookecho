@@ -6,7 +6,9 @@ order: 1
 
 ## Open your first radar
 
-The first time you open HookEcho in a new browser profile or launch a newly installed app, choose **Start tour** for eight hands-on lessons with Professor Bolt. Follow three archived scans of the May 20, 2013 Moore storm, reveal a historical warning and try radar colors without changing your own map. Already know your way around? Choose **Skip tour** to go straight to the map. HookEcho remembers when you finish or skip. Replay the tour anytime from **Controls → Replay radar tour**.
+Choose **Start tour** to play three archived scans of the May 20, 2013 Moore storm with Professor Bolt. Tap **Read warning** to see the historical bulletin. Then choose **Go to my map**, **Set my warning radius** or **More lessons** for six optional exercises. Practice leaves your live map and preferences alone.
+
+Choose **Skip tour** on the welcome screen to open the map immediately. During practice, **Save & exit** remembers your place on this device. Open **Controls → Continue tour** to resume or **Restart tour** to start over. After finishing or skipping, use **Controls → Replay radar tour**.
 
 If you open a shared storm link on your first visit, the tour leaves the shared map in place. Alert notifications take you straight to the weather.
 

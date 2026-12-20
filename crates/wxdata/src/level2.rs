@@ -1136,6 +1136,14 @@ pub fn nyquist_velocity_at(scan: &Scan, tilt: usize, cut_end_ms: Option<i64>) ->
     sweep_nyquist_velocity(selected_sweep_at(scan, Moment::Velocity, tilt, cut_end_ms)?)
 }
 
+/// Require the same physical cut. Matching a nominal elevation alone can
+/// accidentally pick a later split cut or a different low-level revisit.
+pub fn shares_reflectivity_cut(scan: &Scan, moment: Moment, tilt: usize, end: Option<i64>) -> bool {
+    selected_sweep_at(scan, moment, tilt, end)
+        .zip(selected_sweep_at(scan, Moment::Reflectivity, tilt, end))
+        .is_some_and(|(a, b)| std::ptr::eq(a, b))
+}
+
 fn selected_sweep_at(
     scan: &Scan,
     moment: Moment,
@@ -1205,6 +1213,24 @@ pub enum AzimuthAge {
 fn azimuth_bins(radial: &nexrad_model::data::Radial) -> impl Iterator<Item = usize> {
     let width = radial.azimuth_spacing_degrees();
     nexrad_level3::azimuth_rows(radial.azimuth_angle_degrees() - width * 0.5, width)
+}
+
+/// Recover the source ray that last wrote each REF row in bin_sweep_display.
+/// Used only to separate azimuth selection from gate and encoding differences.
+#[cfg(test)]
+pub(crate) fn display_ref_rays(scan: &Scan, tilt: usize, rain: &BinnedSweep) -> Vec<Option<(i64, f32)>> {
+    let mut sources = vec![None; rain.az_bins];
+    let sweep = selected_sweep(scan, Moment::Reflectivity, tilt).unwrap();
+    for ray in sweep.radials() {
+        let Some(data) = Moment::Reflectivity.select(ray) else { continue };
+        if data.gate_count() as usize != rain.gate_count {
+            continue;
+        }
+        for bin in azimuth_bins(ray) {
+            sources[bin] = Some((ray.collection_timestamp(), ray.azimuth_angle_degrees()));
+        }
+    }
+    sources
 }
 
 /// Coverage of the displayed sweep in half-degree azimuths. The live object prefix identifies

@@ -46,7 +46,7 @@
 
 ## Start with a place
 
-**New to radar?** [Practice with Professor Bolt](https://app.hookecho.io/?tour). In eight short lessons, play three archived scans, read a warning and try different map colors. Practice leaves your live map and settings alone. Skip the tour anytime or come back through **Controls → Replay radar tour**.
+**New to radar?** [Practice with Professor Bolt](https://app.hookecho.io/?tour). Play three archived scans and read a warning, then explore your own area or try six optional lessons. Skip the tour on arrival or save your place and resume from **Controls**.
 
 | What do you want to know? | Try this |
 | --- | --- |
@@ -91,7 +91,7 @@
 <td><a href="docs/shots/showcase/3d.webp"><img src="docs/shots/showcase/3d.webp" alt="A tilted view of the Moore supercell with raised reflectivity peaks and camera controls"></a></td>
 <td>
 <h3>How does the storm change with height?</h3>
-<p>In <b>3D</b>, taller rain peaks indicate stronger radar returns. For altitude, open <b>Storm profile</b> on a Level II scan and move the crosshair across the storm to compare sampled beam heights.</p>
+<p>In <b>Tilt</b>, optional intensity peaks indicate stronger radar returns. For altitude, open <b>Storm profile</b> on a Level II scan and move the crosshair across the storm to compare sampled beam heights.</p>
 <p><a href="docs/GUIDE.md#check-how-a-storm-changes-with-height">Read a storm profile →</a></p>
 </td>
 </tr>

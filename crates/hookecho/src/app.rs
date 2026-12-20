@@ -821,6 +821,13 @@ fn wildfire_subfeeds_recover_independently_without_advancing_last_good_time() {
 }
 
 impl AlertCoverage {
+    // A radius may straddle a provider boundary even if the pin is covered.
+    fn covers_watch(self, bounds: (f64, f64, f64, f64)) -> bool {
+        let (w, s, e, n) = bounds;
+        self.covers(bounds) && [(w,s), (w,n), (e,s), (e,n)]
+            .into_iter().all(|(x,y)| self.covers((x,y,x,y)))
+    }
+
     fn covers(self, bounds: (f64, f64, f64, f64)) -> bool {
         let (west, south, east, north) = bounds;
         let touches_nws = [
@@ -1579,6 +1586,7 @@ type ShownKey = (
     bool,
     Option<(u32, u32)>,
     bool,
+    // CC/ZDR use this slot for the matched reflectivity cutoff (0 = unavailable).
     // Precipitation-tint generation: `None` when the tint is off, else the grid revision, so a
     // new precipitation-type grid or toggling the tint rebuilds the image.
     Option<u32>,
@@ -4455,8 +4463,11 @@ impl eframe::App for HookEchoApp {
             let accent = crate::theme::accent(self.settings.theme);
             let anchors = self.tour_anchors;
             self.tour.show(ctx, &anchors, sig, accent);
-            if LIGHTWEIGHT_VIEWER && !self.tour.open && !self.settings.setup_done {
-                self.settings.setup_done = true;
+            if std::mem::take(&mut self.tour.open_places) { self.open_lean_location(None); }
+            if LIGHTWEIGHT_VIEWER && (self.settings.radar_lesson != self.tour.checkpoint
+                || (!self.tour.open && !self.settings.setup_done)) {
+                self.settings.radar_lesson.clone_from(&self.tour.checkpoint);
+                self.settings.setup_done |= !self.tour.open;
                 self.settings_checked = None;
                 self.request_settings_save();
             }

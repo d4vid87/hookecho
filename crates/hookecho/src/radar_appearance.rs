@@ -8,7 +8,7 @@ use wxdata::level2::Moment;
 fn default_opacity() -> f32 { 1.0 }
 
 pub(crate) const NORMAL_RELIEF: f32 = 1.0;
-fn default_relief() -> f32 { NORMAL_RELIEF }
+fn default_relief() -> f32 { 0.0 }
 fn standard_relief(value: &f32) -> bool { *value == default_relief() }
 
 fn default_blend_width() -> f32 {
@@ -221,10 +221,10 @@ mod tests {
     fn scene_relief_roundtrips_without_changing_the_sweep() {
         let mut a: RadarAppearance = serde_json::from_str("{}").unwrap();
         assert_eq!(RadarAppearance::default().radar_relief, a.radar_relief);
-        assert_eq!(a.radar_relief, 1.);
+        assert_eq!(a.radar_relief, 0.);
         assert!(!serde_json::to_string(&a).unwrap().contains("radar_relief"));
         let fingerprint = a.fingerprint(Moment::Reflectivity);
-        for (raw, expected) in [(f32::NAN, 1.), (-2., 0.), (0.5, 0.5), (10., 2.)] {
+        for (raw, expected) in [(f32::NAN, 0.), (1., 1.), (-2., 0.), (0.5, 0.5), (10., 2.)] {
             a.radar_relief = raw;
             a.sanitize();
             let restored: RadarAppearance = serde_json::from_str(&serde_json::to_string(&a).unwrap()).unwrap();

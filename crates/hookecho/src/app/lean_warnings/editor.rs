@@ -221,6 +221,10 @@ pub(super) fn radius(ui: &mut Ui, marker: &mut Marker, metric: bool) -> bool {
             }
         }
     });
+    if ui.add_sized([ui.available_width(), glacier::TARGET], chip("Pin only", amount == 0.))
+        .named_toggle(&format!("{target} pin only"), amount == 0.).clicked() {
+        amount = 0.;
+    }
     if !amount.is_finite() || amount == before {
         return false;
     }
@@ -337,15 +341,16 @@ impl HookEchoApp {
                     .color(SECONDARY),
             );
         }
-        if matches!(draft.origin, Origin::Saved | Origin::Device) {
+        if draft.origin != Origin::Map {
+            let check = draft.origin == Origin::Search;
             ui.horizontal(|ui| {
                 let width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
                 view = ui
                     .add_enabled(
                         on_map && !dirty,
-                        action(ph::MAP_TRIFOLD, "View radar", width),
+                        action(ph::MAP_TRIFOLD, if check { "Check pin" } else { "View radar" }, width),
                     )
-                    .named("View radar here")
+                    .named(if check { "Check pin" } else { "View radar here" })
                     .clicked();
                 forecast = ui
                     .add_enabled(!dirty, action(ph::CLOUD_SUN, "Forecast", width))
@@ -551,7 +556,8 @@ impl HookEchoApp {
                         ctx,
                     );
                 } else {
-                    self.center_lean_location(lon, lat, 9.);
+                    let zoom = if draft.origin == Origin::Search { 14. } else { 9. };
+                    self.center_lean_location(lon, lat, zoom);
                 }
             } else {
                 self.fetch_point_forecast(ctx, lon, lat);

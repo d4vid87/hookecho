@@ -6,20 +6,26 @@ Release notes for the browser, desktop, and Android apps. See the
 
 ## 0.13.0 - 2026-12-16
 
-- Learn radar with eight hands-on lessons from the 2013 Moore storm. Professor Bolt guides you through real scans in a practice space. Start, skip or replay the tour from Controls.
+- Practice replaying the 2013 Moore storm and reading its warning with Professor Bolt. Jump to your map, set a warning radius or continue with six optional lessons. Resume from Controls.
 - Track storms near Home, Work and custom places. Search for a business by name and town, verify the pin and set each watch radius separately. New places start at 20 miles.
 - Compare four linked radar products. Pin a location in Analysis to read each value and check the scan times. Russian CC and WDT CU ZDR are the new default dual-pol palettes.
 
 ### Radar and storm tracking
 
+- Check the displayed scan time, source and playback state together. Map hints explain when coverage or filters may be hiding returns.
+- The velocity legend shows motion toward and away from the radar. Analysis helps locate the station when it is off screen.
+- Choose full available range or limit the display to 230 km. In CC and ZDR, optionally hide gates with weak or missing reflectivity from the same sweep. The mask starts off.
+
 - **Map & colors → Rain** adds a gate filter for live and archived reflectivity. Adjust station and MRMS cutoffs separately. Reset restores 16 dBZ for stations and Off for national radar.
 - Corrected the colors and transparency of SparkRadar and other palettes. Changing palettes also updates paused radar and national mosaics without reloading the scan.
 - **Radar** starts with a single station. Tap **MRMS** to add the national mosaic. **National Overview** starts with the mosaic and offers a front and pressure legend, jet stream winds and an HRRR forecast.
 - Open **Layers** to follow cells, inspect hail estimates, peak reflectivity, echo tops and VIL, or combine radar with surface observations and GOES imagery. Tropical tracks show forecast positions and intensity.
-- Explore the storm in **3D**. In the default rain peaks view, height represents reflectivity. Choose **Storm profile** on Level II to read reflectivity and estimated beam height across tilts.
+- Open **Tilt** for a flat perspective map. Optional rain peaks show return strength from a single sweep. Choose **Storm profile** on Level II to read reflectivity and estimated beam height across tilts.
 - The compact bottom bar keeps **Layers**, **Forecast tools**, **Places**, **Map & colors** and **Map tools** within reach. The six map tools preview measurements, drawings and projected tracks.
 
 ### Warnings and forecasts
+
+- See which saved pins are inside a warning and which only overlap by radius. Check for delayed or incomplete coverage and choose **Pin only** for any place.
 
 - The warning tone plays for new warnings that reach a saved watch radius in the live viewer. Mute it in **Controls → Settings → Warning preferences**.
 - Special Weather Statements lead with the weather office’s subject in the list, bulletin and read-aloud view. Search for a topic like snow or fog. Selecting an alert opens its full bulletin directly.
@@ -29,9 +35,9 @@ Release notes for the browser, desktop, and Android apps. See the
 
 ### Performance and distribution
 
-- Skip the storm intro on hookecho.io even while the clouds are loading. The animation adjusts to your device, pauses offscreen and uses a still image when you prefer reduced motion.
+- Skip the storm intro on hookecho.io or choose **Use still image** to remember your preference. The animation adjusts to your device, pauses offscreen and uses a still image when you prefer reduced motion.
 - Radar menus now share consistent spacing and centered icons. On phones, forecast actions and navigation buttons stay clear of the toolbar when you turn the screen.
-- Browser scripts and the radar engine load in parallel. Supported devices share large scans across workers. Lower-memory devices retain the smaller decoder.
+- The browser prioritizes the first radar scan and limits background uploads while drawing the map. Browser scripts and the radar engine load in parallel. Supported devices share large scans across workers. Lower-memory devices retain the smaller decoder.
 - Map labels and road shields take less work to place. Desktop and Android can use multiple CPU cores to prepare 3D volumes and radar products.
 - Windows packaging now extracts the verified speech runtime without depending on a separate unzip utility. Release notes identify the version and commit. Older downloads are retained for rollback.
 

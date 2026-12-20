@@ -47,9 +47,10 @@ fn select_remote_file(files: Vec<RemoteFile>, radar_workspace: bool) -> Option<R
 
 /// Settings fields that belong to *this* machine and must survive a sync from another one.
 /// Everything else — markers, placefiles, palettes, theme, API keys — is shared.
-pub const DEVICE_LOCAL: [&str; 11] = [
+pub const DEVICE_LOCAL: [&str; 12] = [
     // Every device has its own first visit, even after a settings sync.
     "setup_done",
+    "radar_lesson",
     // Permission to execute a command is granted separately on each machine.
     "plugins",
     "ui_scale",
@@ -989,8 +990,10 @@ mod tests {
     #[test]
     fn radar_tour_completion_stays_on_this_device() {
         for done in [false, true] {
-            let local = json!({"setup_done": done});
-            let older_remote = json!({"setup_done": !done});
+            let local = json!({"setup_done": done, "radar_lesson": "loop"});
+            let older_remote = json!({"setup_done": !done, "radar_lesson": "other"});
+            assert!(shareable(&local).get("radar_lesson").is_none());
+            assert_eq!(merge_in(&local, &older_remote.to_string()).unwrap()["radar_lesson"], "loop");
             assert!(shareable(&local).get("setup_done").is_none());
             assert_eq!(merge_in(&local, &older_remote.to_string()).unwrap()["setup_done"], done);
         }

@@ -12,7 +12,7 @@ function boot({scripts, compileStreaming, response = () => new Response('wasm'),
   const events = [], workerMessages = [];
   const overlay = {remove: () => events.push('ready'), appendChild() {}, addEventListener() {}};
   const context = {
-    URL, setTimeout, clearTimeout, AbortController, familyHub, addEventListener() {},
+    performance, navigator: {}, URL, setTimeout, clearTimeout, AbortController, familyHub, addEventListener() {},
     Worker: class { postMessage(message) { workerMessages.push(message); } },
     document: {getElementById: () => overlay, createElement: () => ({})},
     location: new URL('https://app.test/'), console: {warn() {}, error() {}},

@@ -38,7 +38,7 @@ impl HookEchoApp {
 
     pub(super) fn open_bulletin_panel(&mut self, panel: ui::warning_window::WarningPopup) {
         self.detail = None;
-        self.lean_warnings.details = false;
+        self.lean_warnings.selected = None;
         self.cell_popup = None;
         self.weather_layers.open = false;
         self.storm_inspector.clear_selection();
@@ -134,7 +134,7 @@ impl HookEchoApp {
                 } else {
                     let health = self.request_health(RequestLane::Feed("Weather alerts"));
                     let covered = self.alert_coverage.covers(self.view_bounds())
-                        && self.settings.markers.iter().all(|m| self.alert_coverage.covers((m.lon, m.lat, m.lon, m.lat)));
+                        && self.settings.markers.iter().all(|m| self.alert_coverage.covers_watch(crate::app::warning_tones::watch_bounds(m.lon, m.lat, m.alert_radius_mi)));
                     (ui::alert_panel::feed_notice(health.last_success, health.freshness_window,
                         health.last_update_failed(), covered), health.last_success)
                 };

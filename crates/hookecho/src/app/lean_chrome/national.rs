@@ -429,8 +429,10 @@ impl HookEchoApp {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let status = if hidden {
                             "Hidden".into()
-                        } else if age == 0 {
-                            "Just now".into()
+                        } else if failed {
+                            format!("Delayed · {age}m")
+                        } else if self.national_loop.active() {
+                            format!("Loop · {age}m ago")
                         } else {
                             format!("{age} min ago")
                         };
