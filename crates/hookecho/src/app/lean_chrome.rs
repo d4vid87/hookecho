@@ -387,7 +387,7 @@ impl HookEchoApp {
             ui.spacing_mut().item_spacing.x = 3.0;
             for (raised, icon, label, name) in [
                 (false, ph::MAP_TRIFOLD, "2D", "2D map"),
-                (true, ph::CUBE, "Tilt", "3D map"),
+                (true, ph::CUBE, if cfg!(all(feature = "experimental-volume", target_arch = "wasm32")) { "3D" } else { "Tilt" }, "3D map"),
             ] {
                 let active = raised == tilted;
                 let choice = if analysis {

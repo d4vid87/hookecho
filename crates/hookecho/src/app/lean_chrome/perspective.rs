@@ -356,6 +356,24 @@ impl HookEchoApp {
     }
 
     fn camera_body(&mut self, ui: &mut Ui, rain: bool, next: &mut Panel) {
+        #[cfg(all(feature = "experimental-volume", target_arch = "wasm32"))]
+        if rain {
+            let pane = &self.views[self.active];
+            if let Some(station) = pane.site.as_deref().filter(|s| wxdata::sites::is_nexrad(s)) {
+                if crate::storm_volume::available() {
+                    let (x, y) = pane.camera.center;
+                    let (lon, lat) = crate::render::mercator::world_to_lonlat(x.rem_euclid(1.), y);
+                    if fs::action(ui, ph::CUBE, "Live storm volume", pane.timeline.following) {
+                        crate::storm_volume::open(station, lon, lat);
+                    }
+                    fs::caption(ui, if pane.timeline.following {
+                        "Level II · Latest scan around map center"
+                    } else {
+                        "Go live to explore the latest volume"
+                    });
+                }
+            }
+        }
         let view = &mut self.views[self.active];
         let (mut tilt, mut bearing) = (view.camera.pitch_deg, view.camera.bearing_deg);
         ui.separator();

@@ -61,6 +61,10 @@ function profile() {
     }
     profileRows.push({ id, y: y(k), d });
   }
+  const times = profileRows.map((r) => data.beam(r.id).time);
+  const span = (Math.max(...times) - Math.min(...times)) / 1000;
+  $('spread').textContent =
+    times.length > 1 ? 'Samples span ' + span.toFixed(1) + ' s.' : 'One sampled level.';
 }
 function inspect(id, mode) {
   state.selected = id;
@@ -84,11 +88,13 @@ function inspect(id, mode) {
       6371 -
       b.height;
     for (const [key, value] of Object.entries({
+      'Scan pattern': 'VCP ' + data.meta.vcp,
       'Cut · gate (from 0)': b.cut + ' · ' + b.gate,
       Azimuth: b.az.toFixed(2) + '°',
       Elevation: b.el.toFixed(2) + '°',
       'Slant range': b.slant.toFixed(3) + ' km',
       'Horizontal offset from node': Math.round(b.offset * 1000) + ' m',
+      'Estimated beam depth': b.depth.toFixed(2) + ' km',
       'Beam model': '4/3 Earth',
       'Height shift at 1× Earth': Math.round(sensitivity * 1000) + ' m',
     })) {
@@ -99,6 +105,8 @@ function inspect(id, mode) {
       $('source').append(term, def);
     }
     profile();
+  } else {
+    profileRows = [];
   }
   draw();
 }
@@ -312,4 +320,37 @@ document.fonts.ready.then(() => {
   draw();
   profile();
 });
-load();
+if (new URLSearchParams(location.search).has('live')) {
+  const host = window.frameElement?.liveVolume;
+  if (!host) {
+    $('loading').textContent = 'Open Live storm volume from the radar map.';
+    $('scan').disabled = true;
+  } else {
+    const { follow } = await import('./live.mjs');
+    follow(host, (data) => {
+      const { meta } = data;
+      if (!state.data) {
+        state.floor = Math.max(-32, Math.min(35, Math.floor(meta.peak - 3)));
+        reset();
+      } else if (state.selected === state.visible.peak) state.selected = -1;
+      state.data = data;
+      pick = drag = null;
+      profileRows = [];
+      $('loading').hidden = true;
+      const date = (t) =>
+        new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+      $('station').title = meta.object;
+      $('period').textContent =
+        date(meta.first) +
+        '  ' +
+        clock(meta.first) +
+        '–' +
+        (date(meta.first) === date(meta.last) ? '' : date(meta.last) + '  ') +
+        clock(meta.last) +
+        ' UTC  ·  ' +
+        meta.cuts.length +
+        ' tilts';
+      update();
+    });
+  }
+} else load();

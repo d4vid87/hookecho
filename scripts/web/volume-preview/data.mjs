@@ -15,7 +15,9 @@ export function decode(meta, buffer) {
     !(first < last)
   )
     throw Error('Invalid archive dimensions');
-  const v = new DataView(buffer);
+  const v = ArrayBuffer.isView(buffer)
+    ? new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+    : new DataView(buffer);
   const records = new Int32Array(n * n * nz).fill(-1);
   const values = new Float32Array(records.length).fill(-Infinity);
   const windows = new Map(cuts.map(([cut, a, b]) => [cut, [a, b]]));
@@ -61,7 +63,10 @@ export function decode(meta, buffer) {
     const x = ground * Math.sin(az * rad) - meta.center[0];
     const y = ground * Math.cos(az * rad) - meta.center[1];
     const [cx, cy] = xy(i);
+    // WSR-88D nominal 0.95° half-power beam, fixed measured slant.
+    const radiusAt = (a) => Math.hypot(radius + slant * Math.sin(a * rad), slant * Math.cos(a * rad));
     return {
+      depth: radiusAt(el + 0.475) - radiusAt(el - 0.475),
       i,
       dbz: values[i],
       az,

@@ -45,7 +45,7 @@ test('reject empty and truncated data', () => {
     ),
   );
 });
-for (const station of ['KTLX', 'KBMX', 'KTLH']) {
+for (const station of process.env.HOOKECHO_STATIONS?.split(',') ?? ['KTLX', 'KBMX', 'KTLH']) {
   test(station + ' visible ray and gate correspondence', { skip: !process.env.HOOKECHO_PREVIEW }, () => {
     const file = process.env.HOOKECHO_PREVIEW + '/' + station;
     const meta = JSON.parse(readFileSync(file + '.json'));

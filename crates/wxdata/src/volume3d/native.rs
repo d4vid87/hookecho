@@ -478,5 +478,7 @@ impl MeasuredGrid {
     }
 }
 
+pub mod snapshot;
+
 #[cfg(test)]
 mod tests;

@@ -607,3 +607,39 @@ fn recorded_interrupted_volume_preserves_real_gaps() {
     }
     eprintln!("cut {number} omitted: {lost} empty nodes, reordered and duplicate replay matched");
 }
+
+#[test]
+#[ignore = "requires HOOKECHO_VOLUME and HOOKECHO_OBJECT for a completed NEXRAD file"]
+fn recorded_completed() {
+    let id = level2::Identifier::new(std::env::var("HOOKECHO_OBJECT").unwrap());
+    let scan =
+        level2::decode_volume(std::fs::read(std::env::var_os("HOOKECHO_VOLUME").unwrap()).unwrap())
+            .unwrap();
+    let site = scan.site().unwrap();
+    let start = id.date_time().unwrap().timestamp_millis();
+    let station = id.site().unwrap();
+    let run = |scan: &Scan, name: &str, time| {
+        snapshot::completed(
+            scan,
+            name,
+            time,
+            site.longitude().into(),
+            site.latitude().into(),
+        )
+    };
+    let (meta, records) = run(&scan, station, start).unwrap();
+    assert_eq!(records.len(), meta["count"].as_u64().unwrap() as usize * 32);
+    assert!(run(&scan, "XXXX", start).is_err());
+    assert!(run(&scan, station, start + 60_000).is_err());
+    for sweeps in [
+        &scan.sweeps()[1..],
+        &scan.sweeps()[..scan.sweeps().len() - 1],
+    ] {
+        let partial = Scan::with_site(
+            site.clone(),
+            scan.coverage_pattern().clone(),
+            sweeps.to_vec(),
+        );
+        assert!(run(&partial, station, start).is_err());
+    }
+}

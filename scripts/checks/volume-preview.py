@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 from metpy.io import Level2File
+from metpy.io.nexrad import END_VOLUME, START_VOLUME
 
 
 class Archive(Level2File):
@@ -26,6 +27,28 @@ def timestamp(h):
 
 def compare(scan, directory, site, center):
     meta = json.loads((directory / (site + ".json")).read_text())
+    if center is None:
+        # Independent haversine and local east/north direction from the raw header.
+        station = scan.sweeps[0][0][1]
+        lon, lat = np.radians(meta["map"])
+        phi = np.radians(station.lat)
+        dl = lon - np.radians(station.lon)
+        h = (
+            np.sin((lat - phi) / 2) ** 2
+            + np.cos(phi) * np.cos(lat) * np.sin(dl / 2) ** 2
+        )
+        length = 12742 * np.arcsin(np.sqrt(h))
+        east = np.cos(lat) * np.sin(dl)
+        north = np.sin(lat) * np.cos(phi) - np.cos(lat) * np.sin(phi) * np.cos(dl)
+        focus = np.array([east, north]) * length / max(np.hypot(east, north), 1e-20)
+        require(np.max(abs(focus - meta["center"])) < 1e-4, "incorrect map focus")
+        center = meta["center"]
+        require(meta["completeMs"] == timestamp(scan.sweeps[-1][-1][0]), "end time")
+        require(
+            scan.sweeps[0][0][0].rad_status & START_VOLUME
+            and scan.sweeps[-1][-1][0].rad_status & END_VOLUME,
+            "scan boundary",
+        )
     require(meta["station"] == site and meta["center"] == center, "wrong region")
     require(
         (meta["n"], meta["nz"], meta["half"], meta["top"], meta["version"])
@@ -93,6 +116,9 @@ def compare(scan, directory, site, center):
     radius = 6371 * 4 / 3
     edges = (np.arange(160) - 79.5) * 0.5
     total = 0
+    hits = np.zeros(n, dtype=int)
+    sums = np.zeros(n)
+    displacement = np.full(len(rec), np.inf)
     for _, rays in chosen.values():
         for h, (g, values) in rays:
             gate = np.flatnonzero(np.isfinite(values) & (values != Archive.RANGE_FOLD))
@@ -113,6 +139,8 @@ def compare(scan, directory, site, center):
             ) * 161 + np.searchsorted(edges, x[use], side="right")
             total += node.size
             np.maximum.at(best, node, values[gate[use]])
+            np.add.at(hits, node, 1)
+            np.add.at(sums, node, values[gate[use]])
             indices = lookup[node]
             require(np.all(indices >= 0), "missing voxel")
             rows = rec[indices]
@@ -127,6 +155,9 @@ def compare(scan, directory, site, center):
                 & (rows["dbz"] == values[gate[use]])
             )
             confirmed[indices[ok]] = True
+            dx = x[use] - ((node % 161) - 80) * 0.5
+            dy = y[use] - (((node // 161) % 161) - 80) * 0.5
+            displacement[indices[ok]] = np.hypot(dx[ok], dy[ok])
     require(np.all(confirmed), f"{np.sum(~confirmed)} unmatched source gates")
     require(
         np.array_equal(best[rec["node"]], rec["dbz"]) and best.max() == meta["peak"],
@@ -138,6 +169,50 @@ def compare(scan, directory, site, center):
     angle = np.deg2rad(rec["el"].astype(float))
     z1 = np.hypot(6371 + r * np.sin(angle), r * np.cos(angle)) - 6371
     shift = z1 - rec["height"]
+    # Time spread of displayed winners in each profile. Avoid assuming
+    # chronological tilt order when the radar revisits low elevations.
+    columns = rec["node"] % (161 * 161)
+    early = np.full(161 * 161, np.inf)
+    late = np.full_like(early, -np.inf)
+    np.minimum.at(early, columns, rec["time"])
+    np.maximum.at(late, columns, rec["time"])
+    span = (late - early)[np.bincount(columns, minlength=len(early)) > 1] / 1000
+    require(displacement.max() <= np.sqrt(2) * 0.25 + 1e-6, "misplaced gate")
+    # NWS nominal 0.95 degree half-power beam. Fixed slant, 4/3 Earth.
+    half_width = np.deg2rad(0.95 / 2)
+
+    def radial_height(a):
+        return np.hypot(radius + r * np.sin(a), r * np.cos(a)) - radius
+
+    depth = radial_height(angle + half_width) - radial_height(angle - half_width)
+    # A within-cell contrast diagnostic in dBZ, not a physical average Z.
+    contrast = rec["dbz"] - sums[rec["node"]] / hits[rec["node"]]
+    print(
+        site,
+        "VCP",
+        meta["vcp"],
+        "multilevel columns",
+        len(span),
+        ">60s",
+        np.sum(span > 60),
+        "max span s",
+        span.max(initial=0),
+        "p95 offset m",
+        round(np.percentile(displacement, 95) * 1000, 1),
+    )
+    for lo, hi in [(0, 30), (30, 60), (60, 100), (100, 500)]:
+        mask = (r >= lo) & (r < hi)
+        if mask.any():
+            print(
+                lo,
+                hi,
+                "km",
+                mask.sum(),
+                "samples, median beam depth m",
+                round(np.median(depth[mask]) * 1000, 1),
+                "p95 max-minus-mean dBZ",
+                round(np.percentile(contrast[mask], 95), 2),
+            )
     print(
         site,
         total,
@@ -155,7 +230,18 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path)
     parser.add_argument("directory", type=Path)
+    parser.add_argument(
+        "--station", help="Check a live viewer packet using its map center"
+    )
     args = parser.parse_args()
+    if args.station:
+        compare(
+            Archive(str(args.archives / args.station)),
+            args.directory,
+            args.station,
+            None,
+        )
+        raise SystemExit
     for site, center in {
         "KTLX": [-15, 8],
         "KBMX": [-20, -76],

@@ -5,6 +5,8 @@
 //! `eframe::NativeOptions`, Android hands eframe the `AndroidApp` from the activity glue and points
 //! [`paths`] at the app-private data dir.
 
+#[cfg(all(feature = "experimental-volume", target_arch = "wasm32"))]
+mod storm_volume;
 pub mod adaptive;
 pub mod custom_cache;
 pub mod frame_request;

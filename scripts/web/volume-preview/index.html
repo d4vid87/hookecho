@@ -12,12 +12,18 @@
       <img src="icon-192.png" alt="" /><b>HookEcho</b><span class="divider"></span
       ><span class="headTitle">Storm volume</span><span class="tag">Research preview</span>
       <button id="about"><span class="info">i</span> Reading this view</button>
+      <button id="back" hidden>← Map</button>
     </header>
     <main>
       <section class="workspace">
         <div class="toolbar">
           <div class="region">
-            <div class="kicker"><span class="archive">ARCHIVE</span><span id="date"></span></div>
+            <div class="kicker">
+              <span class="archive" role="status">ARCHIVE</span><span id="date"></span>
+            </div>
+            <div id="location" hidden>
+              <strong id="station"></strong><button id="refresh">Refresh</button>
+            </div>
             <label
               ><select id="scan" aria-label="Archived Level II volume">
                 <option value="KTLX">Moore, Oklahoma</option>
@@ -112,7 +118,9 @@
             tabindex="0"
             aria-label="Peak reflectivity by height in selected grid column. Select a bar or use up and down arrows."
           ></canvas>
-          <p class="muted">Select a bar to inspect its strongest gate. Gaps have no measured return.</p>
+          <p class="muted">
+            <span id="spread"></span> Select a bar to inspect its gate. Gaps have no measured return.
+          </p>
           <details id="details">
             <summary>Source ray</summary>
             <dl id="source"></dl>
@@ -152,7 +160,12 @@
         see its layer. Heights use a 4/3 Earth-radius model. Source ray shows how height would change using
         a 1× Earth radius at the same slant range. This is a sensitivity check, not an uncertainty bound.
         The topmost colored cell is the highest displayed sample, not a measured cloud top. Different tilts
-        can be minutes apart. This experimental archive is for exploration only.
+        can be minutes apart. The profile time span covers the displayed gates, including dimmed levels.
+      </p>
+      <p>
+        Beam depth estimates the vertical distance between the edges of a nominal 0.95° half-power beam at
+        the selected range. A single beam can span several grid levels. Use this research view for
+        exploration only.
       </p>
     </dialog>
     <script type="module" src="app.mjs"></script>
