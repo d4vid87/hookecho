@@ -210,7 +210,10 @@ impl HookEchoApp {
             });
         } else {
             self.station_clock(ui);
-            if rain {
+            // Allow for the taller clock on narrow phones, the frame and a gap
+            // above Controls. Opening the sheet must never obscure its header.
+            let scale_room = room - (ui.cursor().top() - ui.min_rect().top());
+            if rain && scale_room >= glacier::TARGET + 9. + glacier::GAP {
                 let y = ui.cursor().top() - ui.spacing().item_spacing.y / 2.;
                 ui.painter()
                     .hline(ui.max_rect().x_range().expand(6.), y, Stroke::new(1., EDGE));

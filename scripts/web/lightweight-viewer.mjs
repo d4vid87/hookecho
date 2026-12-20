@@ -559,8 +559,11 @@ try {
       await assertNoAlertPreview();
       console.log('warning polygon opens only the full bulletin and closes cleanly');
       await drawer(true);
-      assert(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Settings'])),
-        'the Essentials Sheet opens with a separate Settings entry');
+      await afterPaint();
+      const quickActions = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
+      for (const name of ['Settings', 'Layout & theme', 'Choose map and radar colors']) {
+        assert(quickActions[name]?.[0].h >= 44, `${name} stays fully tappable with an active warning`);
+      }
       for (const label of ['Radar sites', 'Find a location', 'Warning details']) {
         await targetPoint(page, label);
       }
@@ -601,6 +604,7 @@ try {
       }
       console.log('Controls adjusts frame count and FPS independently and saves each change');
       await drawer(false);
+      await targetPoint(page, 'Adjust station gate filter');
       const places = await targetPoint(page, 'Places');
       const detail = await targetPoint(page, 'Radar detail');
       assert(places.x > detail.x && places.x < page.viewport().width && Math.abs(places.y - detail.y) < 2,

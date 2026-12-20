@@ -64,7 +64,40 @@ impl HookEchoApp {
             self.lean_analysis_controls(ui, ctx);
         }
 
-        if !analysis || original {
+        // Keep Settings in view alongside a warning and the loop controls on phones.
+        if original && !analysis && ui.available_width() < 440. {
+            ui.horizontal(|ui| {
+                let half = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
+                let monitor = ui
+                    .add_enabled_ui(self.can_monitor(), |ui| {
+                        shortcut(
+                            ui,
+                            half,
+                            ph::MONITOR_PLAY,
+                            "Monitor mode",
+                            None,
+                            style::MINT,
+                        )
+                    })
+                    .inner;
+                if monitor {
+                    self.start_monitor();
+                    *page = None;
+                }
+                if shortcut(
+                    ui,
+                    half,
+                    ph::PALETTE,
+                    "Choose map and radar colors",
+                    Some("Map & colors"),
+                    style::ACCENT,
+                ) {
+                    *page = Some(ControlsPage::MapColors {
+                        from_display: false,
+                    });
+                }
+            });
+        } else if !analysis || original {
             group(ui, |ui| {
                 if !analysis {
                     let ready = self.can_monitor();

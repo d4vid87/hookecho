@@ -213,6 +213,10 @@ impl HookEchoApp {
             // Leave the station and warning buttons exposed when there is room.
             let available = bottom - map.top();
             let reserve = if available < 560. { glacier::GAP }
+                // Phone sheets can use the scale's space. Allow an extra line
+                // for the station clock where the radar level wraps.
+                else if map.width() < 380. && !national && !self.analyst_open { 118. }
+                else if map.width() < 480. { 98. }
                 else if !beside && !national && !self.analyst_open && self.rain_map() { 174. }
                 else { 98. };
             let height = available - padding.y - reserve;
@@ -376,7 +380,7 @@ impl HookEchoApp {
                             // Leave room for both the view switch and Warnings on narrow maps.
                             let edge = if wide { map.center().x - 82. } else { map.right() - 120. };
                             let available = edge.min(alerts_rect.left()) - ui.cursor().left() - glacier::GAP;
-                            let room = toolbar.response.rect.top() - ui.cursor().top();
+                            let room = controls_top.unwrap_or(toolbar.response.rect.top()) - ui.cursor().top();
                             let compact = short_drawer || room < 185.
                                 || (page.is_some() && (map.width() < 980. || map.height() < 710.))
                                 || (room < 385. && (self.perspective_expanded(ctx) || self.interrupted_station()));
