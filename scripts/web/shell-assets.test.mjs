@@ -51,7 +51,12 @@ test('generation fails for a missing dependency and versions HTML/helper-only ch
     assert.equal(scripts.files, manifest.filter(asset => asset.includes('.js')).length);
     assert.equal(scripts.raw, glue.length + (scripts.files - 1) * 'asset'.length);
     assert.ok(scripts.gzip > 0 && scripts.gzip < total.gzip);
+    assert.equal(total.brotliWithGzipFallback, total.gzip);
     const first = await readFile(path.join(root, 'sw.js'), 'utf8');
+    await writeFile(path.join(root, 'dist/hookecho_bg-abcdef01.wasm.br'), 'br');
+    assert((await shellSize(root)).total.brotliWithGzipFallback < total.gzip);
+    assert.deepEqual(await buildShell(root), manifest);
+    assert.equal(await readFile(path.join(root, 'sw.js'), 'utf8'), first);
     await writeFile(path.join(root, 'index.html'), html + '<!-- copy change -->');
     await buildShell(root);
     const second = await readFile(path.join(root, 'sw.js'), 'utf8');

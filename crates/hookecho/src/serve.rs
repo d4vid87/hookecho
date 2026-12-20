@@ -269,6 +269,7 @@ fn handle(server: &Server, mut stream: TcpStream) -> anyhow::Result<()> {
     let mut authorized = server.token.is_empty();
     let mut if_none_match = None;
     let mut range = None;
+    let mut brotli = false;
     {
         let supplied = query_token(query);
         for h in headers {
@@ -282,6 +283,8 @@ fn handle(server: &Server, mut stream: TcpStream) -> anyhow::Result<()> {
                 }
             } else if name.eq_ignore_ascii_case("if-none-match") {
                 if_none_match = Some(value.trim().to_string());
+            } else if name.eq_ignore_ascii_case("accept-encoding") {
+                brotli |= accepts_brotli(value);
             } else if name.eq_ignore_ascii_case("range") {
                 range = Some(value.trim().to_string());
             }
@@ -297,13 +300,13 @@ fn handle(server: &Server, mut stream: TcpStream) -> anyhow::Result<()> {
     let reply = if regional_radar_bad_method(method, path) {
         ("405 Method Not Allowed", "application/json", br#"{"error":"GET required"}"#.to_vec()).into()
     } else if authorized {
-        route(server, path, query, if_none_match.as_deref(), range.as_deref())
+        route(server, path, query, if_none_match.as_deref(), range.as_deref(), brotli && method == "GET")
     } else if server.public {
         // The public hostname serves the fixed frames the site embeds and nothing else. Anything
         // else — another size, another product, a status page — needs the token, which is how the
         // owner keeps the full parameter surface without handing it to the internet.
         if is_preset(path, query) {
-            route(server, path, query, if_none_match.as_deref(), range.as_deref())
+            route(server, path, query, if_none_match.as_deref(), range.as_deref(), false)
         } else {
             count("denied");
             (
@@ -432,7 +435,10 @@ fn image_reply(ctype: &'static str, body: Vec<u8>) -> Reply {
     }
 }
 
-fn route(server: &Server, path: &str, query: &str, if_none_match: Option<&str>, range: Option<&str>) -> Reply {
+fn route(
+    server: &Server, path: &str, query: &str,
+    if_none_match: Option<&str>, range: Option<&str>, brotli: bool,
+) -> Reply {
     count(match path {
         "/" => "index",
         "/status.json" | "/alerts.json" | "/obs.json" | "/health.json"
@@ -447,7 +453,7 @@ fn route(server: &Server, path: &str, query: &str, if_none_match: Option<&str>, 
         _ => "other",
     });
     match path {
-        "/" if server.web_root.is_some() => static_file(server, "/index.html"),
+        "/" if server.web_root.is_some() => static_file(server, "/index.html", false),
         "/" => (
             "200 OK",
             "text/html; charset=utf-8",
@@ -531,7 +537,7 @@ fn route(server: &Server, path: &str, query: &str, if_none_match: Option<&str>, 
             .into(),
         _ if path.starts_with("/regional-radar/") => regional_radar(server, path, query, if_none_match),
         _ if path.starts_with("/proxy/") => proxy(server, path, query, if_none_match, range),
-        _ if server.web_root.is_some() => static_file(server, path),
+        _ if server.web_root.is_some() => static_file(server, path, brotli && range.is_none()),
         _ => not_found().into(),
     }
 }
@@ -563,7 +569,7 @@ fn not_found() -> (&'static str, &'static str, Vec<u8>) {
 
 /// Serve a file from `--web-root`. This is the trust boundary: a request path is attacker-chosen
 /// text, so anything containing `..` is refused outright rather than normalized and hoped about.
-fn static_file(server: &Server, path: &str) -> Reply {
+fn static_file(server: &Server, path: &str, brotli: bool) -> Reply {
     let Some(root) = &server.web_root else {
         return not_found().into();
     };
@@ -578,17 +584,42 @@ fn static_file(server: &Server, path: &str) -> Reply {
         true => root.join(rel).join("index.html"),
         false => root.join(rel),
     };
-    let Ok(body) = std::fs::read(&file) else {
+    let versioned = versioned_asset(rel);
+    let negotiable = versioned && (rel.ends_with(".wasm") || rel.ends_with(".ttf"));
+    // Read just one representation. The original must still exist, so a stale
+    // sidecar left by a partial deploy cannot turn a missing asset into a 200.
+    let encoded = (negotiable && brotli && file.is_file())
+        .then(|| std::fs::read(root.join(format!("{rel}.br"))).ok()).flatten();
+    let compressed = encoded.is_some();
+    let Some(body) = encoded.or_else(|| std::fs::read(&file).ok()) else {
         return not_found().into();
     };
     let mut reply = Reply::from(("200 OK", content_type(&file), body));
+    if negotiable {
+        reply.headers.push(("Vary", "Accept-Encoding".into()));
+    }
+    if compressed {
+        reply.headers.push(("Content-Encoding", "br".into()));
+    }
     // Workers and the PWA installer request the same bundle as the page.
     // Match the hosted viewer's caching only for versioned build artifacts.
     // Keep authenticated responses and all mutable paths revalidated.
-    if server.token.is_empty() && versioned_asset(rel) {
+    if server.token.is_empty() && versioned {
         reply.headers.push(("Cache-Control", "private, max-age=31536000, immutable".into()));
     }
     reply
+}
+
+// Only opt in on explicit support. A wildcard or br;q=0 keeps the original.
+fn accepts_brotli(value: &str) -> bool {
+    value.split(',').any(|entry| {
+        let mut parts = entry.split(';');
+        parts.next().is_some_and(|name| name.trim().eq_ignore_ascii_case("br"))
+            && parts.all(|p| p.trim().split_once('=').is_some_and(|(name, weight)| {
+                name.trim().eq_ignore_ascii_case("q")
+                    && weight.trim().parse::<f32>().is_ok_and(|q| q > 0.0 && q <= 1.0)
+            }))
+    })
 }
 
 fn versioned_asset(rel: &str) -> bool {
@@ -610,6 +641,7 @@ fn content_type(path: &std::path::Path) -> &'static str {
         Some("html") => "text/html; charset=utf-8",
         Some("js") | Some("mjs") => "text/javascript; charset=utf-8",
         Some("wasm") => "application/wasm",
+        Some("ttf") => "font/ttf",
         Some("mp3") => "audio/mpeg",
         Some("css") => "text/css; charset=utf-8",
         Some("json") => "application/json",
@@ -730,12 +762,12 @@ mod tests {
             ctype,
             body,
             ..
-        } = route(&server, "/etc/passwd", "", None, None);
+        } = route(&server, "/etc/passwd", "", None, None, false);
         assert_eq!(status, "404 Not Found");
         assert_eq!(ctype, "application/json");
         assert!(String::from_utf8_lossy(&body).contains("no such endpoint"));
 
-        let status = route(&server, "/", "", None, None).status;
+        let status = route(&server, "/", "", None, None, false).status;
         assert_eq!(status, "200 OK");
     }
 
@@ -751,7 +783,7 @@ mod tests {
             "/..%2f..%2fetc/passwd",
             "//etc/passwd",
         ] {
-            let status = route(&server, path, "", None, None).status;
+            let status = route(&server, path, "", None, None, false).status;
             assert_eq!(status, "404 Not Found", "{path} must not be served");
         }
         assert_eq!(
@@ -777,10 +809,10 @@ mod tests {
             web_root: Some(dir.clone()),
             ..test_server()
         };
-        let body = route(&server, "/lite/", "", None, None).body;
+        let body = route(&server, "/lite/", "", None, None, false).body;
         assert_eq!(String::from_utf8_lossy(&body), "<!doctype html>lite");
         // Still no way out of the root, trailing slash or not.
-        assert_eq!(route(&server, "/../", "", None, None).status, "404 Not Found");
+        assert_eq!(route(&server, "/../", "", None, None, false).status, "404 Not Found");
         std::fs::remove_dir_all(&dir).ok();
     }
 }
@@ -788,6 +820,36 @@ mod tests {
 #[cfg(test)]
 mod cache_hygiene_tests {
     use super::*;
+
+    #[test]
+    fn compressed_assets_keep_their_type_and_fall_back_to_identity() {
+        for header in ["gzip, br", "BR ; q=0.75, zstd", "br"] {
+            assert!(accepts_brotli(header));
+        }
+        for header in ["", "gzip, *", "br;q=0", "br; q=0.000, deflate", "br;q=bad", "brr"] {
+            assert!(!accepts_brotli(header));
+        }
+        let dir = std::env::temp_dir().join(format!("hookecho-encoding-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("dist")).unwrap();
+        let server = Server { web_root: Some(dir.clone()), ..test_server() };
+        let path = "dist/hookecho_bg-12345678.wasm";
+        let sidecar = dir.join(format!("{path}.br"));
+        std::fs::write(&sidecar, b"encoded").unwrap();
+        assert_eq!(static_file(&server, path, true).status, "404 Not Found");
+        std::fs::write(dir.join(path), b"original").unwrap();
+        let encoded = static_file(&server, path, true);
+        assert_eq!(encoded.ctype, "application/wasm");
+        assert_eq!(encoded.body, b"encoded");
+        assert!(encoded.headers.contains(&("Content-Encoding", "br".into())));
+        assert!(encoded.headers.contains(&("Vary", "Accept-Encoding".into())));
+        let plain = static_file(&server, path, false);
+        assert_eq!(plain.body, b"original");
+        assert!(plain.headers.contains(&("Vary", "Accept-Encoding".into())));
+        assert_eq!(route(&server, path, "", None, Some("bytes=0-1"), true).body, b"original");
+        std::fs::remove_file(sidecar).unwrap();
+        assert_eq!(static_file(&server, path, true).body, b"original");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn only_hashed_assets_are_immutable_and_only_on_open_servers() {
@@ -802,12 +864,12 @@ mod cache_hygiene_tests {
         std::fs::create_dir_all(dir.join("dist")).unwrap();
         let path = "dist/app-12345678.js";
         let mut server = Server { web_root: Some(dir.clone()), ..test_server() };
-        assert!(static_file(&server, path).headers.is_empty());
+        assert!(static_file(&server, path, false).headers.is_empty());
         std::fs::write(dir.join(path), b"script").unwrap();
-        assert!(static_file(&server, path).headers.iter().any(|(name, value)|
+        assert!(static_file(&server, path, false).headers.iter().any(|(name, value)|
             *name == "Cache-Control" && value.contains("immutable")));
         server.token = "example".into();
-        assert!(static_file(&server, path).headers.is_empty());
+        assert!(static_file(&server, path, false).headers.is_empty());
         std::fs::remove_dir_all(dir).unwrap();
     }
 

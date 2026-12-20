@@ -256,5 +256,10 @@ if [ "$lite_gz" -gt "$lite_budget" ]; then
   exit 1
 fi
 
+# Alternate HTTP encodings, never additional entries in the offline shell.
+rm -f web/dist/hookecho_bg-*.wasm.br web/dist/lite_bg-*.wasm.br web/dist/font-*.ttf.br
+node scripts/web/precompress.mjs "web/dist/hookecho_bg-$wasm_hash.wasm" \
+  "web/dist/lite_bg-$lite_wasm_hash.wasm" web/dist/font-*.ttf
+
 echo "web/dist ready:"
 ls -la web/dist

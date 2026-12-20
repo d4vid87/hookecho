@@ -19,10 +19,69 @@
         Object.assign(link, { rel, href }, options);
         document.head.appendChild(link);
       };
-      hint("modulepreload", "./dist/hookecho.js?boot=2");
-      hint("preload", "./dist/hookecho_bg.wasm", { as: "fetch", type: "application/wasm", crossOrigin: "anonymous" });
       hint("preconnect", "https://basemap.nationalmap.gov", { crossOrigin: "anonymous" });
       hint("preconnect", "https://unidata-nexrad-level2-chunks.s3.amazonaws.com", { crossOrigin: "anonymous" });
+    </script>
+    <script>
+      // Begin streaming before the optional video, push and voice modules load.
+      // Observe early failures immediately, then display them once the UI exists.
+      const engineStartup = (async () => {
+        // Compile the wasm once and share the compiled module with the decode worker. A
+        // `WebAssembly.Module` is structured-cloneable, so the worker gets a second *instance* —
+        // its own heap, its own thread — without a second download or a second compile.
+        //
+        // Radar and GOES decoding can freeze the map thread; the worker also handles vector tiles.
+        // See web/decode-worker.js and crates/wxdata/src/wasm_worker.rs.
+        // Probe alongside compilation. Never delay the first frame on device discovery.
+        const softwareGpu = (async () => {
+          if (familyHub || !navigator.gpu) return false;
+          const adapter = await navigator.gpu.requestAdapter();
+          const info = adapter?.info;
+          return !!(adapter?.isFallbackAdapter || info?.isFallbackAdapter ||
+            /swiftshader|llvmpipe|software/i.test([info?.device, info?.description, info?.architecture].join(" ")));
+        })().catch(() => false);
+        const wasmUrl = "./dist/hookecho_bg.wasm";
+        const controller = new AbortController();
+        async function compileEngine() {
+          const response = await fetch(wasmUrl, { signal: controller.signal, priority: "high" });
+          if (!response.ok) throw new Error(`Radar engine download: HTTP ${response.status}`);
+          if (WebAssembly.compileStreaming) {
+            try {
+              return await WebAssembly.compileStreaming(response);
+            } catch (error) {
+              // Some embedded browsers reject streaming compilation even when the wasm is valid.
+              console.warn("Streaming compilation failed; retrying with buffered wasm", error);
+              // MIME validation may reject the stream before it reads a single byte.
+              if (!response.bodyUsed && !response.body?.locked) return WebAssembly.compile(await response.arrayBuffer());
+              const retry = await fetch(wasmUrl, { signal: controller.signal });
+              if (!retry.ok) throw new Error(`Radar engine download: HTTP ${retry.status}`);
+              return WebAssembly.compile(await retry.arrayBuffer());
+            }
+          }
+          return WebAssembly.compile(await response.arrayBuffer());
+        }
+
+        // The engine is a static asset. Compile it while the scripts load and install
+        // provider cooldowns before any live feed request can start.
+        const timeout = setTimeout(() => controller.abort(), 60000);
+        performance.mark("hookecho-engine-start");
+        let engineError;
+        try {
+          const assets = await Promise.all([
+            compileEngine().catch(error => { engineError = error; throw error; }),
+            import("./feed-fetch.js"),
+            // A previous Pages fallback cached HTML at the original immutable JS URL.
+            import("./dist/hookecho.js?boot=2"),
+            import("./decode-bridge.js"),
+          ]);
+          return {assets, softwareGpu};
+        } catch (error) {
+          controller.abort();
+          return {error, stage: error === engineError ? "loading radar engine" : "loading scripts"};
+        } finally {
+          clearTimeout(timeout);
+        }
+      })().catch(error => ({error, stage: "loading scripts"}));
     </script>
     <style>
       html, body { margin: 0; height: 100%; background: #101014; overflow: hidden; }
@@ -201,59 +260,13 @@
       let stage = "loading scripts";
 
       try {
-        // Compile the wasm once and share the compiled module with the decode worker. A
-        // `WebAssembly.Module` is structured-cloneable, so the worker gets a second *instance* —
-        // its own heap, its own thread — without a second download or a second compile.
-        //
-        // Radar and GOES decoding can freeze the map thread; the worker also handles vector tiles.
-        // See web/decode-worker.js and crates/wxdata/src/wasm_worker.rs.
-        // Probe alongside compilation. Never delay the first frame on device discovery.
-        const softwareGpu = (async () => {
-          if (familyHub || !navigator.gpu) return false;
-          const adapter = await navigator.gpu.requestAdapter();
-          const info = adapter?.info;
-          return !!(adapter?.isFallbackAdapter || info?.isFallbackAdapter ||
-            /swiftshader|llvmpipe|software/i.test([info?.device, info?.description, info?.architecture].join(" ")));
-        })().catch(() => false);
-        const glueUrl = new URL("./dist/hookecho.js?boot=2", import.meta.url).href;
-        const wasmUrl = new URL("./dist/hookecho_bg.wasm", import.meta.url).href;
-        const controller = new AbortController();
-        async function compileEngine() {
-          const response = await fetch(wasmUrl, { signal: controller.signal });
-          if (!response.ok) throw new Error(`Radar engine download: HTTP ${response.status}`);
-          if (WebAssembly.compileStreaming) {
-            try {
-              return await WebAssembly.compileStreaming(response);
-            } catch (error) {
-              // Some embedded browsers reject streaming compilation even when the wasm is valid.
-              console.warn("Streaming compilation failed; retrying with buffered wasm", error);
-              const retry = await fetch(wasmUrl, { signal: controller.signal });
-              if (!retry.ok) throw new Error(`Radar engine download: HTTP ${retry.status}`);
-              return WebAssembly.compile(await retry.arrayBuffer());
-            }
-          }
-          return WebAssembly.compile(await response.arrayBuffer());
+        const startup = await engineStartup;
+        if (startup.stage) {
+          stage = startup.stage;
+          throw startup.error;
         }
-
-        // The engine is a static asset. Compile it while the scripts load and install
-        // provider cooldowns before any live feed request can start.
-        const timeout = setTimeout(() => controller.abort(), 60000);
-        performance.mark("hookecho-engine-start");
-        let engineError;
-        const [{ feedFetch }, { default: init, start, latest_storm_volume }, { makeBridge }, module] = await Promise.all([
-          import("./feed-fetch.js"),
-          // A previous Pages fallback cached HTML at the original immutable JS URL.
-          import("./dist/hookecho.js?boot=2"),
-          import("./decode-bridge.js"),
-          compileEngine().catch(error => {
-            engineError = error;
-            throw error;
-          }),
-        ]).catch(error => {
-          if (error === engineError) stage = "loading radar engine";
-          controller.abort();
-          throw error;
-        }).finally(() => clearTimeout(timeout));
+        const {assets: [module, { feedFetch }, { default: init, start, latest_storm_volume }, { makeBridge }], softwareGpu} = startup;
+        const glueUrl = new URL("./dist/hookecho.js?boot=2", import.meta.url).href;
         performance.mark("hookecho-engine-ready");
         globalThis.fetch = feedFetch(globalThis.fetch.bind(globalThis), location.origin);
 

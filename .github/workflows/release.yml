@@ -162,7 +162,10 @@ jobs:
           cp target/release/hookecho.exe dist/
           packaging/piper/fetch.sh windows-x86_64 target/release/piper
           cp -a target/release/piper dist/
-          cd dist && 7z a hookecho-windows-x86_64.zip hookecho.exe piper
+          cd dist
+          # Keep standard Deflate so the portable ZIP opens in Windows Explorer.
+          7z a -tzip -mm=Deflate -mx=7 hookecho-windows-x86_64.zip hookecho.exe piper
+          7z t hookecho-windows-x86_64.zip
 
       # Two versions, because the installers cannot take the one the tag uses: WiX rejects
       # anything but `x.x.x.x` ("The Product/@Version attribute's value, '0.12.0-alpha.1', is not

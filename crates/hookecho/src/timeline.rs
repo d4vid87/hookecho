@@ -918,8 +918,11 @@ impl Timeline {
         &mut self, now: Instant, painted: Option<(u64, Instant)>,
     ) -> Option<(Duration, Duration)> {
         let source = self.current()?;
-        let interval = self.frame_interval();
         let base = playback_duration(self.effective_speed(), false, self.effective_hold());
+        let interval = self.frame_interval();
+        // A cached scan can be staged on the refresh just before its deadline. Keep
+        // the original phase so an early paint never compounds into faster playback.
+        let lead = Duration::from_millis(8).min(base / 8);
         let cut = self.cut_playback.then_some(self.cut_index);
         if self.station_pacing.as_ref().is_none_or(|pacing| pacing.source != *source || pacing.cut != cut || pacing.painted != painted.is_some()) {
             let since = painted.map_or(now, |(_, at)| self.last_advance.map_or(at, |started| at.max(started)));
@@ -930,7 +933,8 @@ impl Timeline {
                 previous.painted.then(|| previous.nominal.unwrap_or(previous.since) + previous.duration)
             });
             let nominal = nominal.filter(|target| painted.is_none()
-                || (since >= *target && since.saturating_duration_since(*target) <= base / 4));
+                || (target.saturating_duration_since(since) <= lead
+                    && since.saturating_duration_since(*target) <= base / 4));
             self.station_pacing = Some(StationPacing { source: source.clone(), cut, painted: painted.is_some(), since, nominal, duration: interval });
         }
         let pacing = self.station_pacing.as_mut()?;
@@ -939,7 +943,11 @@ impl Timeline {
         let hold = if painted.is_some() { interval } else { base };
         let gap = (hold + base.min(Duration::from_millis(500))).saturating_sub(elapsed);
         let regular = if painted.is_some() {
-            (pacing.nominal.unwrap_or(pacing.since) + interval).saturating_duration_since(now)
+            let wait = (pacing.nominal.unwrap_or(pacing.since) + interval).saturating_duration_since(now);
+            // Round every transition to the same refresh, including the end hold.
+            // Rounding the wrap only in the late direction steals a refresh from
+            // the first scan on the next lap. Missing scans still use the full gap.
+            if wait <= lead { Duration::ZERO } else { wait }
         } else {
             gap
         };
@@ -948,16 +956,22 @@ impl Timeline {
 
     /// The next volume is shared by the tick, readiness check and prefetch.
     pub(crate) fn next_volume_from(&self, index: usize) -> Option<usize> {
-        let (start, end) = self.loop_bounds()?;
-        if index < end {
-            Some(index + 1)
-        } else if self.loop_enabled || self.quick_loop_active() {
-            Some(if self.following && self.replay.is_none() && self.buffered_live_end.is_none() {
-                self.latest_bounds()?.0
-            } else { start })
-        } else {
-            None
-        }
+        self.volumes_after(index).next()
+    }
+
+    /// Snapshot this lap's bounds once for the lookahead. Resolving live/quick loops
+    /// searches the timestamp index, which is identical for all upcoming scans.
+    pub(crate) fn volumes_after(&self, index: usize) -> impl Iterator<Item = usize> + use<> {
+        let bounds = self.loop_bounds();
+        let rewind = bounds.and_then(|(start, _)| {
+            if !self.loop_enabled && !self.quick_loop_active() { None }
+            else if self.following && self.replay.is_none() && self.buffered_live_end.is_none() {
+                self.latest_bounds().map(|(first, _)| first)
+            } else { Some(start) }
+        });
+        std::iter::successors(Some(index), move |&i| {
+            if i < bounds?.1 { Some(i + 1) } else { rewind }
+        }).skip(1)
     }
 
     /// A missing last scan makes the last painted scan the visible end of this loop.
@@ -1286,12 +1300,15 @@ mod tests {
     fn station_playback_next_scan_respects_replay_and_live_wrap() {
         let mut t = Timeline { frames: day("KTLX", 6), playhead: 4, ..Default::default() };
         t.replay = Some((2, 4));
+        assert_eq!(t.volumes_after(3).take(4).collect::<Vec<_>>(), [4, 2, 3, 4]);
         assert_eq!(t.next_volume_from(4), Some(2));
         assert_eq!(t.next_volume_from(3), Some(4));
         t.replay = None;
         t.live_window = 3;
+        assert_eq!(t.volumes_after(4).take(3).collect::<Vec<_>>(), [5, 3, 4]);
         assert_eq!(t.next_volume_from(5), Some(3));
         t.loop_enabled = false;
+        assert_eq!(t.volumes_after(4).collect::<Vec<_>>(), [5]);
         assert_eq!(t.next_volume_from(5), None);
     }
 
@@ -1362,6 +1379,30 @@ mod tests {
         t.playhead = 1;
         let next = drawn + Duration::from_secs(9);
         assert_eq!(t.station_playback_deadlines(next, Some((5, next))), Some((Duration::from_secs(1), Duration::from_millis(1500))));
+    }
+
+    #[test]
+    fn station_playback_early_refresh_preserves_phase_and_gap_deadlines() {
+        let start = Instant::now();
+        let mut t = Timeline { frames: day("KTLX", 4), playing: true, speed: 8.0, ..Default::default() };
+        let ms = Duration::from_millis;
+        let first = Some((1, start));
+        assert_eq!(t.station_playback_deadlines(start + ms(116), first), Some((ms(9), ms(134))));
+        assert_eq!(t.station_playback_deadlines(start + ms(118), first), Some((ms(0), ms(132))));
+        t.playhead = 1;
+        let early = start + ms(120);
+        // The next scan remains targeted at 250 ms, even across an upload in progress.
+        assert_eq!(t.station_playback_deadlines(early, None), Some((ms(250), ms(250))));
+        assert_eq!(t.station_playback_deadlines(early, Some((2, early))), Some((ms(130), ms(250))));
+        t.playhead = 2;
+        assert_eq!(t.station_playback_deadlines(start + ms(250), Some((3, start + ms(250)))), Some((ms(125), ms(250))));
+        t.playhead = 3;
+        let end = start + ms(375);
+        assert_eq!(t.station_playback_deadlines(end + ms(1991), Some((4, end))), Some((ms(9), ms(134))));
+        assert_eq!(t.station_playback_deadlines(end + ms(1995), Some((4, end))), Some((ms(0), ms(130))));
+        t.playhead = 0;
+        let wrapped = end + ms(1995);
+        assert_eq!(t.station_playback_deadlines(wrapped, Some((5, wrapped))), Some((ms(130), ms(250))));
     }
 
     #[test]

@@ -4,11 +4,13 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 
 const page = await readFile(new URL('./index.src.html', import.meta.url), 'utf8');
+const early = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+  .find(([, source]) => source.includes('WebAssembly.compile'))[1].replaceAll('import(', 'load(');
 const script = [...page.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)]
-  .find(([, source]) => source.includes('WebAssembly.compile'))[1]
+  .find(([, source]) => source.includes('await engineStartup'))[1]
   .replaceAll('import.meta.url', 'location.href').replaceAll('import(', 'load(');
 
-function boot({gpu, scripts, compileStreaming, response = () => new Response('wasm'), familyHub = false} = {}) {
+function boot({gpu, scripts, helpers, compileStreaming, response = () => new Response('wasm'), familyHub = false} = {}) {
   const events = [], workerMessages = [];
   const overlay = {remove: () => events.push('ready'), appendChild() {}, addEventListener() {}};
   const context = {
@@ -30,7 +32,8 @@ function boot({gpu, scripts, compileStreaming, response = () => new Response('wa
       };
     },
   };
-  const done = vm.runInNewContext(`(async () => { ${script} })()`, context);
+  vm.runInNewContext(early, context);
+  const done = Promise.resolve(helpers).then(() => vm.runInContext(`(async () => { ${script} })()`, context));
   return {events, done, overlay, workerMessages, context};
 }
 
@@ -83,11 +86,28 @@ test('engine compilation overlaps all three script loads and waits for scripts b
   assert.deepEqual(events.slice(-5), ['feed', 'bridge', 'streamed', 'hookecho', 'ready']);
 });
 
+test('critical downloads and compile proceed in the head before UI helpers finish', async () => {
+  assert.ok(page.indexOf('const engineStartup') < page.indexOf('</head>'));
+  let release;
+  const helpers = new Promise(resolve => { release = resolve; });
+  const {events, done} = boot({helpers, compileStreaming: () => { events.push('compiling'); return 'streamed'; }});
+  await new Promise(resolve => setImmediate(resolve));
+  const pending = [...events];
+  release();
+  await done;
+  assert.deepEqual(pending, ['fetch', './feed-fetch.js', './dist/hookecho.js?boot=2', './decode-bridge.js', 'compiling']);
+  assert.equal(events.at(-1), 'ready');
+});
+
 test('buffered compilation works when streaming is missing or rejects', async () => {
-  for (const compileStreaming of [undefined, async () => { throw new Error('unsupported'); }]) {
+  for (const [compileStreaming, fetches] of [
+    [undefined, 1],
+    [async () => { throw new Error('unsupported'); }, 1],
+    [async response => { await response.arrayBuffer(); throw new Error('consumed'); }, 2],
+  ]) {
     const {events, done} = boot({compileStreaming});
     await done;
-    assert.equal(events.filter(item => item === 'fetch').length, compileStreaming ? 2 : 1);
+    assert.equal(events.filter(item => item === 'fetch').length, fetches);
     assert.deepEqual(events.slice(-3), ['buffered', 'hookecho', 'ready']);
   }
 });

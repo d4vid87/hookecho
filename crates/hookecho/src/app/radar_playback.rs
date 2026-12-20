@@ -115,7 +115,7 @@ impl HookEchoApp {
             .clamp(1, live_limit);
         let station_playback = self.views[idx].site.as_deref().and_then(wxdata::sites::site_by_id).is_some();
         let fill_minutes = self.settings.live_loop_minutes.is_some() || self.views[idx].timeline.quick_loop_active();
-        let ready = if (cfg!(target_arch = "wasm32") || fill_minutes) && self.views[idx].timeline.playing {
+        let ready = if !station_playback && (cfg!(target_arch = "wasm32") || fill_minutes) && self.views[idx].timeline.playing {
             cached_loop_tail(&self.views[idx].timeline.frames, wanted_window, |name| {
                 self.views[idx].has_decoded_frame(name) || self.scan_cache.contains(name)
             }).max(1)
@@ -171,7 +171,8 @@ impl HookEchoApp {
         self.views[idx].sync_cut_playback();
         let station_deadline = if station_playback && self.views[idx].timeline.playing
             && (!self.link_times || idx == self.active) {
-            self.advance_station_playback(idx, ctx)
+            let now = Instant::now();
+            self.advance_station_playback(idx, ctx, now).map(|delay| now + delay)
         } else {
             self.views[idx].timeline.clear_station_pacing();
             if idx == self.active || !self.linked_wrap_preparing(ctx) {
@@ -205,7 +206,8 @@ impl HookEchoApp {
         }
         // A cached volume can become ready during sync_timeline, so schedule after its cuts
         // are known instead of waiting for the idle heartbeat to resume playback.
-        if let Some(dt) = station_deadline.or_else(|| {
+        // Staging scans and synchronizing the timeline are part of this frame's budget.
+        if let Some(dt) = station_deadline.map(|at| at.saturating_duration_since(Instant::now())).or_else(|| {
             if station_playback || (self.link_times && idx != self.active) { return None; }
             self.views[idx].timeline.time_to_next_frame()
         }) {
@@ -224,8 +226,7 @@ impl HookEchoApp {
         self.settings.pause_while_panning && self.map_input_active
     }
 
-    fn advance_station_playback(&mut self, idx: usize, ctx: &egui::Context) -> Option<Duration> {
-        let now = Instant::now();
+    fn advance_station_playback(&mut self, idx: usize, ctx: &egui::Context, now: Instant) -> Option<Duration> {
         let pane = &self.views[idx];
         let token = self.pane_upload_tokens.get(&idx).copied().unwrap_or(0);
         let drawn = if pane.show_radar && !self.satellite_only(idx) {
@@ -255,9 +256,11 @@ impl HookEchoApp {
         let wrap_wait = pane.timeline.wrap_hold_remaining(now);
         let allow_wrap = starting || first < pane.timeline.playhead || wrap_wait.is_zero();
         let candidate = pane.timeline.live_start_frames();
-        let candidate_end = candidate.clone().last().and_then(|last| pane.timeline.frames[last].date_time());
         let window_ready = pane.timeline.following && (starting || first <= pane.timeline.playhead)
             && self.live_window_cached(idx, candidate.clone());
+        let candidate_end = if window_ready {
+            candidate.clone().last().and_then(|last| pane.timeline.frames[last].date_time())
+        } else { None };
         let new_window = window_ready && candidate_end > pane.timeline.buffered_live_end;
         let (destination, candidate_first, current_unavailable) = {
             let jobs = book(&self.prefetching);
@@ -326,16 +329,19 @@ impl HookEchoApp {
         } else {
             let ready = self.prepare_station_display(idx, destination, ctx) == Some(true);
             if ready {
-                let pane = &self.views[idx];
-                let upcoming: Vec<_> = if adopt {
-                    (destination + 1..candidate.end).take(5).collect()
+                if adopt {
+                    for next in (destination + 1..candidate.end).take(5) {
+                        if self.prepare_station_display(idx, next, ctx) != Some(true) { break; }
+                    }
                 } else {
-                    std::iter::successors(pane.timeline.next_volume_from(destination), |&next| pane.timeline.next_volume_from(next))
-                        .take_while(|&next| next != pane.timeline.playhead && next != destination)
-                        .take(5).collect()
-                };
-                for next in upcoming {
-                    if self.prepare_station_display(idx, next, ctx) != Some(true) { break; }
+                    let timeline = &self.views[idx].timeline;
+                    let current = timeline.playhead;
+                    let upcoming = timeline.volumes_after(destination)
+                        .take_while(|&next| next != current && next != destination)
+                        .take(5);
+                    for next in upcoming {
+                        if self.prepare_station_display(idx, next, ctx) != Some(true) { break; }
+                    }
                 }
             }
             ready
@@ -691,19 +697,30 @@ impl HookEchoApp {
         if prefetch_slots(&mut book(&self.prefetching), Instant::now()) >= RadarLimits::current(&self.settings).prefetch {
             return;
         }
-        let wanted: Vec<Identifier> = if tl.starting_live_loop {
-            tl.live_start_frames().map(|index| tl.frames[index].clone()).collect()
+        // Keep the cache's LRU touches, but avoid cloning every identifier and
+        // re-locking the prefetch book per scan when this loop is already warm.
+        let pane = &self.views[idx];
+        let mut wanted = Vec::new();
+        let consider = |index: usize| {
+            let Some(id) = tl.frames.get(index) else { return; };
+            let name = id.name();
+            if !name.ends_with("_LIVE") && self.scan_cache.get(name).is_none() && !pane.has_decoded_frame(name) {
+                wanted.push(id.clone());
+            }
+        };
+        if tl.starting_live_loop {
+            tl.live_start_frames().for_each(consider);
         } else if tl.playing {
             let latest = tl.live_start_frames();
             let new = tl.buffered_live_frames().map_or(latest.end..latest.end, |lap| latest.start.max(lap.end)..latest.end);
             tl.playback_successors(true)
                 .take((tl.speed.ceil() as usize * 2).clamp(6, 24))
                 .chain(new)
-                .map(|index| tl.frames[index].clone()).collect()
+                .for_each(consider)
         } else {
             SCRUB_PREFETCH_OFFSETS.iter()
-                .filter_map(|d| tl.frames.get(tl.playhead.checked_add_signed(*d)?))
-                .cloned().collect()
+                .filter_map(|d| tl.playhead.checked_add_signed(*d))
+                .for_each(consider)
         };
         for id in wanted {
             if !self.spawn_prefetch(idx, id, &site, ctx) { break; }

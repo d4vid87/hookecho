@@ -142,7 +142,7 @@ mod tests {
         let server = test_server();
         let i = ROUTES.iter().position(|r| *r == "index").unwrap();
         let before = REQUESTS[i].load(Ordering::Relaxed);
-        route(&server, "/", "", None, None);
+        route(&server, "/", "", None, None, false);
         // Counters are process-wide and the test threads share them, so this asserts movement
         // rather than an exact delta — another test routing "/" must not fail this one.
         assert!(REQUESTS[i].load(Ordering::Relaxed) > before);

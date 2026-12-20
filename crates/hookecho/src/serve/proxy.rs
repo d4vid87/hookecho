@@ -1042,7 +1042,7 @@ mod tests {
             "/proxy/evil.example.com#api.weather.gov/alerts",
             "/proxy/api.weather.gov",
         ] {
-            let status = route(&server, path, "", None, None).status;
+            let status = route(&server, path, "", None, None, false).status;
             assert_eq!(status, "403 Forbidden", "{path} must not be proxied");
         }
     }

@@ -55,7 +55,47 @@ The main WebAssembly file grew from 5,769,611 to 5,771,853 bytes under the build
 
 With polling accelerated to two seconds and a simulated 3.5-second delay, the previous playback logic started seven requests for the same new scan without painting it before the test timed out. The updated viewer finished one request and included that scan on the next lap. Six warmed scans played in order with no repeat downloads. Both linked panes advanced during the test.
 
-The final headless Vulkan run on a busy workstation placed 76% of measured warm transitions within one display refresh of the requested 8 fps cadence. That misses the 95% pacing target. The playback results establish correct delivery and ordering. They do not establish a sustained frame rate on other devices.
+An early headless Vulkan run on a busy workstation placed 76% of measured warm transitions within one display refresh of the requested 8 fps cadence. This prompted the follow-up below.
+
+## Follow-up on the shipping defaults
+
+This comparison uses the optimized build at `10a96c40` as the baseline. It measures the additional work on pacing, startup and transfer size separately from the earlier improvements.
+
+### Frame pacing
+
+The player counts preparation time against the current deadline, reuses the loop bounds when looking ahead and avoids cloning already cached scan identifiers. Ready scans can advance within 8 ms of a deadline. The next target stays on the original schedule. Applying the same rule to the newest scan avoids taking a display refresh from the first scan of the next lap.
+
+| Warm scan transitions within one 60 Hz refresh | Before | After |
+| --- | ---: | ---: |
+| 4 fps, stationary | 34/36 | 34/34 |
+| 4 fps, wheel zoom | 51/54 | 46/46 |
+| 8 fps, stationary | 31/36 | 42/42 |
+| 8 fps, wheel zoom | 46/46 | 46/46 |
+
+Two runs per build used Chromium 159, Vulkan on an RTX 4080, a 1,440 × 1,000 viewport and the same six KTLX volumes. The capture window can include different numbers of transitions. All warmed loops displayed the scans in order with zero repeat downloads. The 95th percentile of moving map frame intervals was 21.2–22.5 ms before and 16.9–17.0 ms after. These are local results. The viewer still waits for scanned data and keeps the previous image while the next same-product scan is prepared.
+
+### Cold startup
+
+| Local test | Engine ready, before → after | First map frame, before → after |
+| --- | ---: | ---: |
+| HTTP/1.1, 40 ms delay, gzip on both builds | 173.6 → 171.0 ms | 501.5 → 496.2 ms |
+| HTTP/2, 200 ms delay, about 25 Mbit/s per response, gzip → Brotli | 2,350.0 → 1,838.1 ms | 2,622.8 → 2,109.6 ms |
+
+Medians of five alternating cold runs per configuration used the KDMX fixture, software WebGL and a fresh browser with the service worker bypassed. The constrained test combines earlier compilation with smaller downloads. The low-latency difference was within run-to-run variation. The first map frame can precede live radar data. The binned output hash matched in all 20 runs.
+
+### Transfer and package size
+
+| Bytes | Before | After |
+| --- | ---: | ---: |
+| Main WebAssembly, build gzip check | 5,771,853 | 5,771,418 |
+| Main WebAssembly, precompressed Brotli | — | 4,224,105 |
+| Offline shell, Node gzip estimate → Brotli plus gzip estimate | 7,836,570 | 6,165,787 |
+| Built-in server, uncompressed → Brotli plus uncompressed files | 18,319,814 | 6,315,910 |
+| Windows portable ZIP repack | 101,272,880 | 101,004,382 |
+
+The build verifies six Brotli files by decompressing them and comparing every byte. They add 4,990,263 bytes on the server. The browser requests the same 30 shell URLs, with one representation per URL. Transfer sizes depend on the host and client. The built-in server delivered Brotli in Chromium. The local Pages emulator returned the exact compressed file when asked for Brotli alone and chose gzip with Chromium's usual encoding order. Hosted transfer size still needs measurement after deployment.
+
+The Windows comparison repacked the same published files on Linux using standard ZIP Deflate. Level 7 took 33 seconds versus 12 seconds at the previous setting. The 367 extracted files matched by SHA-256. This measures compression on a fixed input, independent of changes to the Windows binary.
 
 ## Repeating the checks
 
@@ -72,6 +112,9 @@ HOOKECHO_BASE_URL=http://127.0.0.1:8766/ HOOKECHO_BENCH=1 \
   node scripts/web/radar-pipeline.mjs
 HOOKECHO_URL=http://127.0.0.1:8766/ EXERCISE_MODES=sweep \
   node scripts/web/radar-motion-playback.mjs
+HOOKECHO_URL=http://127.0.0.1:8766/ ENFORCE_GATES=1 HOOKECHO_VULKAN=1 \
+  node scripts/web/radar-motion-playback.mjs
+HOOKECHO_BASE_URL=http://127.0.0.1:8766/ node scripts/web/frame-continuity.mjs
 node scripts/web/offline-shell.mjs
 ```
 

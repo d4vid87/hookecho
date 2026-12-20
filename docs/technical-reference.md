@@ -668,6 +668,14 @@ The service worker caches the app shell and basemap tiles. Live radar and weathe
 
 #### Hosting it yourself
 
+Keep the generated `.wasm.br` and `.ttf.br` files next to their originals in
+`web/dist/`. The built-in server and Pages Worker negotiate Brotli for clients
+that advertise support. Other hosts can serve the original URLs unchanged.
+If you configure precompressed delivery, preserve the original MIME type,
+set `Content-Encoding: br` on compressed responses and vary both responses on
+`Accept-Encoding`. Run `node scripts/web/check-assets.mjs https://your-host/`
+to verify the decoded engine and font hashes.
+
 The bundle is static files plus one CORS proxy — the feeds NOAA serves without
 `Access-Control-Allow-Origin` need an origin of your own in front of them, or the
 page loads and draws nothing. The proxy's rules (exact-match allowlist, GET only,

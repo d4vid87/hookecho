@@ -4,6 +4,7 @@ import puppeteer from 'puppeteer';
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {fixtureRadar} from './fixtures/radar.mjs';
+import {installUiTargets, targetPoint} from './fixtures/ui.mjs';
 
 const output = process.env.HOOKECHO_CONTINUITY_OUTPUT ?? 'outputs/frame-continuity';
 await fs.mkdir(output, {recursive: true});
@@ -15,18 +16,39 @@ try {
   const page = await browser.newPage();
   await page.setViewport({width: 1200, height: 900});
   await page.setBypassServiceWorker(true);
-  const requests = await fixtureRadar(page, {loopFrames: true, vector: true});
+  await installUiTargets(page);
+  // The live viewer checks observation age separately from listing times.
+  // Replay one sweep under six neighboring keys to isolate display handoffs.
+  const scan = await fs.readFile(new URL('../../crates/wxdata/tests/data/kdmx-one-sweep.bin', import.meta.url));
+  const slot = (scan.readUInt32BE(12) - 1) * 86400000 + scan.readUInt32BE(16);
+  const times = Array.from({length: 6}, (_, i) =>
+    new Date(slot - (5 - i) * 60000).toISOString().slice(11, 19).replaceAll(':', ''));
+  await page.evaluateOnNewDocument(epoch => {
+    const OriginalDate = Date;
+    const offset = epoch - OriginalDate.now();
+    globalThis.Date = class extends OriginalDate {
+      static now() { return OriginalDate.now() + offset; }
+      constructor(...args) { super(...(args.length ? args : [OriginalDate.now() + offset])); }
+    };
+  }, slot + 360000);
+  const requests = await fixtureRadar(page, {
+    recordedVolumes: Object.fromEntries(times.map(time => [time, scan])),
+    recordedDates: Object.fromEntries(times.map(time => [time, new Date(slot).toISOString().slice(0, 10)])),
+    vector: true, emptyOverlays: true,
+    warningArchiveResponse: () => ({status: 200, contentType: 'application/geo+json',
+      body: JSON.stringify({type: 'FeatureCollection', features: []})}),
+  });
   page.on('pageerror', error => report.errors.push(error.message));
   await page.evaluateOnNewDocument(() => {
     Object.defineProperty(navigator, 'gpu', {value: undefined});
     localStorage.setItem('hookecho-settings', JSON.stringify({setup_done: true,
-      seeded_workspaces: true, default_site: 'KDMX', radar_feed: 'ArchiveOnly', live_loop_frames: 1,
+      seeded_workspaces: true, default_site: 'KDMX', radar_feed: 'ArchiveOnly', radar_data_level: 'LevelII', live_loop_frames: 1,
       overlays_on: []})); // Bulletin labels can cover radar pixels when scrubbing an archive.
     let bridge;
     Object.defineProperty(globalThis, '__decodeVolume', {
       configurable: true, get: () => bridge,
-      set: value => { bridge = async (bytes, op) => {
-        const result = await value(bytes, op);
+      set: value => { bridge = async (bytes, op, context) => {
+        const result = await value(bytes, op, context);
         if (op === 'bin') {
           if (globalThis.holdDisplay) {
             await new Promise(resolve => { globalThis.releaseDisplay = resolve; });
@@ -78,13 +100,30 @@ try {
         : 'the old station must not masquerade as the new station');
     assert(ready >= report.before * 0.98, 'the replacement scan must render');
   }
-  await page.mouse.click(700, 200);
-  await changeScan('downloaded', () => page.keyboard.press('ArrowLeft'), true);
+  async function scrub(index) {
+    const name = 'Scrub radar scans';
+    // The full analyst build steps with arrow keys. Sweep exposes a scrubber.
+    if (!await page.evaluate(name => Boolean(globalThis.__hookechoUiTargets.controls[name]), name)) {
+      await page.focus('#hookecho');
+      await page.keyboard.press('ArrowLeft');
+      return;
+    }
+    const {x, y} = await targetPoint(page, name);
+    const width = await page.evaluate(name => {
+      const {w, scale} = globalThis.__hookechoUiTargets.controls[name][0];
+      const canvas = document.getElementById('hookecho');
+      return (w - 16) * scale * canvas.getBoundingClientRect().width / canvas.width;
+    }, name);
+    await page.mouse.click(x + (index / (times.length - 1) - 0.5) * width, y);
+  }
+  await changeScan('downloaded', () => scrub(4), true);
   // The previous step also prefetches its neighbors; exercise the decoded-cache handoff.
+  const received = index => requests.radarResponses.filter(url => url.includes(`_${times[index]}_`)).length;
   const deadline = Date.now() + 10000;
-  while (!requests.radarResponses.some(url => url.includes('_170300_')) && Date.now() < deadline) await wait(100);
-  assert(requests.radarResponses.some(url => url.includes('_170300_')), 'the neighboring frame must be prefetched');
-  await changeScan('cached', () => page.keyboard.press('ArrowLeft'), true);
+  while (!received(3) && Date.now() < deadline) await wait(100);
+  assert.equal(received(3), 1, 'the neighboring frame must be prefetched');
+  await changeScan('cached', () => scrub(3), true);
+  assert.equal(received(3), 1, 'a cached scan must not download twice');
   // Fixture bytes share coordinates, so only the radar identity changes in this check.
   await changeScan('station', () => page.goto(base + '#goto=KTLX,-93.72,41.73,7'), false);
   assert.equal(report.errors.length, 0);

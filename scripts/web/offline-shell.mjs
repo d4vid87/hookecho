@@ -21,8 +21,15 @@ const server = createServer(async (request, response) => {
   const file = path.resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname));
   if (!file.startsWith(root + path.sep)) { response.writeHead(403).end(); return; }
   try {
+    const headers = {'content-type': types[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache'};
+    // Exercise Cache Storage with negotiated encodings and the original URL.
+    if (/\.(wasm|ttf)$/.test(file) && request.headers['accept-encoding']?.split(',').some(v => v.trim() === 'br')) {
+      const encoded = await readFile(file + '.br');
+      response.writeHead(200, {...headers, 'content-encoding': 'br', vary: 'Accept-Encoding'}).end(encoded);
+      return;
+    }
     const bytes = await readFile(file);
-    response.writeHead(200, {'content-type': types[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache'}).end(bytes);
+    response.writeHead(200, headers).end(bytes);
   } catch { response.writeHead(404).end(); }
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -47,6 +54,10 @@ try {
   const online = await open();
   await online.goto(base, {waitUntil: 'load'});
   await online.waitForFunction(() => !document.getElementById('boot'), {timeout: 90000});
+  const engines = await online.evaluate(() => performance.getEntriesByType('resource')
+    .filter(entry => entry.name.endsWith('.wasm')).map(entry => [entry.encodedBodySize, entry.decodedBodySize]));
+  assert.equal(engines.length, 1, 'only download the engine once');
+  assert(engines[0][0] > 0 && engines[0][0] < engines[0][1], 'browser should receive a compressed engine');
   await online.evaluate(() => navigator.serviceWorker.ready);
   await online.waitForFunction(() => !!navigator.serviceWorker.controller);
   const shellKeys = await online.evaluate(async () => {
@@ -55,6 +66,7 @@ try {
   });
   assert(shellKeys.some(path => /^\/dist\/hookecho-[a-f0-9]+\.js$/.test(path)), 'missing engine glue');
   assert(!shellKeys.some(path => path.includes('/snippets/')), 'engine must include all inline modules');
+  assert(!shellKeys.some(path => path.endsWith('.br')), 'alternate encodings must not add offline cache entries');
   // A real Cache Storage round trip checks that the key carries the size on
   // restart, and cache lookup with the original request still honors Vary.
   assert.equal(await online.evaluate(async () =>

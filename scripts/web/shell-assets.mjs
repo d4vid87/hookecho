@@ -1,4 +1,4 @@
-import {readFile, writeFile} from 'node:fs/promises';
+import {readFile, stat, writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -65,16 +65,27 @@ export async function shellSize(root) {
   const manifest = worker.match(/^const SHELL = (\[.*?\]);/m);
   if (!manifest) throw new Error('Missing offline manifest in sw.js. Build the web app first.');
   const assets = JSON.parse(manifest[1]);
-  const total = {files: 0, raw: 0, gzip: 0};
+  const total = {files: 0, raw: 0, gzip: 0, brotliWithGzipFallback: 0};
   const scripts = {...total};
   for (const asset of assets) {
     const file = asset === '/' ? 'index.html' : new URL(localPath(asset), origin).pathname;
     const body = await readFile(path.join(root, file));
     const compressed = gzipSync(body, {level: 9}).length;
+    // Count one HTTP representation per URL. Use actual build artifacts for
+    // negotiated assets and the same gzip estimate for everything else.
+    let negotiated = compressed;
+    if (/\.(wasm|ttf)$/.test(file)) {
+      try {
+        negotiated = (await stat(path.join(root, file + '.br'))).size;
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+    }
     for (const group of file.endsWith('.js') ? [total, scripts] : [total]) {
       group.files++;
       group.raw += body.length;
       group.gzip += compressed;
+      group.brotliWithGzipFallback += negotiated;
     }
   }
   return {total, scripts};

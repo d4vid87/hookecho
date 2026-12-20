@@ -8,6 +8,47 @@
 import { cacheSeconds, handleProxy } from "./proxy-core.js";
 import { handleRegionalRadar } from "./regional-radar.js";
 
+// Cloudflare normalizes Accept-Encoding. Check the browser's actual offer
+// before sending an already encoded stream, including when br has weight 0.
+const compressible = /^\/dist\/(?:(?:hookecho|lite)_bg-[a-f0-9]{8}\.wasm|font-[\w-]+-[a-f0-9]{8}\.ttf)$/;
+function varyEncoding(headers) {
+  if (!/(?:^|,)\s*(?:accept-encoding|\*)\s*(?:,|$)/i.test(headers.get("vary") || "")) {
+    headers.append("vary", "Accept-Encoding");
+  }
+}
+
+async function compressedAsset(request, url, assets) {
+  if (request.method !== "GET" || request.headers.has("range") ||
+      request.headers.has("if-none-match") || request.headers.has("if-modified-since")) return;
+  const encodings = request.cf?.clientAcceptEncoding ?? request.headers.get("accept-encoding") ?? "";
+  if (!encodings.split(",").some(item => {
+    const match = item.trim().match(/^br(?:\s*;\s*q\s*=\s*(\d+(?:\.\d*)?))?$/i);
+    return match && (match[1] === undefined || (+match[1] > 0 && +match[1] <= 1));
+  })) return;
+
+  // Fetch the static artifact without forwarding client headers or cookies.
+  // On a partial deployment, let Pages serve the original file as usual.
+  const sidecar = new URL(url.pathname + ".br", url.origin);
+  const response = await assets.fetch(new Request(sidecar, {
+    headers: { "accept-encoding": "identity" },
+  })).catch(() => null);
+  if (response?.status !== 200 || !response.body || response.headers.has("content-encoding") ||
+      !response.headers.get("content-type")?.startsWith("application/octet-stream")) {
+    await response?.body?.cancel();
+    return;
+  }
+  const headers = new Headers(response.headers);
+  headers.set("content-type", url.pathname.endsWith(".wasm") ? "application/wasm" : "font/ttf");
+  headers.set("content-encoding", "br");
+  varyEncoding(headers);
+  headers.set("cache-control", "public, max-age=31536000, immutable, no-transform");
+  // Conditional and range requests use the original, which has a different validator.
+  headers.delete("etag");
+  headers.delete("last-modified");
+  headers.delete("accept-ranges");
+  return new Response(response.body, { encodeBody: "manual", headers });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -32,12 +73,23 @@ export default {
       });
     }
     if (!url.pathname.startsWith("/proxy/")) {
+      const negotiated = compressible.test(url.pathname);
+      if (negotiated) {
+        const encoded = await compressedAsset(request, url, env.ASSETS);
+        if (encoded) return encoded;
+      }
       const response = await env.ASSETS.fetch(request);
       // Never cache Pages' HTML fallback (or a missing file) as immutable executable code.
       const type = response.headers.get("content-type") || "";
       const executable = url.pathname.startsWith("/dist/") || url.pathname.startsWith("/vendor/") || url.pathname === "/video-player.js";
       if (response.status >= 400 || (response.status === 200 && executable && type.includes("text/html"))) {
         return new Response("Asset not found", { status: 404, headers: { "cache-control": "no-store" } });
+      }
+      if (negotiated) {
+        // Caches need the same key on the original representation and on 304s.
+        const original = new Response(response.body, response);
+        varyEncoding(original.headers);
+        return original;
       }
       return response;
     }
