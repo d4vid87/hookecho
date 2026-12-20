@@ -7,8 +7,8 @@ use egui::{pos2, vec2, Align2, Color32, FontId, Rect, Response, Sense, Stroke, S
 use egui_phosphor::regular as ph;
 
 const INK: Color32 = Color32::from_rgb(245, 249, 255);
-pub(super) const SOFT: Color32 = Color32::from_rgb(177, 202, 223);
-pub(super) const CYAN: Color32 = Color32::from_rgb(125, 227, 255);
+const SOFT: Color32 = Color32::from_rgb(177, 202, 223);
+const CYAN: Color32 = Color32::from_rgb(125, 227, 255);
 const AMBER: Color32 = Color32::from_rgb(255, 211, 129);
 const EDGE: Color32 = Color32::from_rgb(40, 69, 90);
 

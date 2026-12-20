@@ -3,27 +3,6 @@
 use super::*;
 use crate::render::FieldLayer;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum CenterHint {
-    Outside,
-    Clipped,
-    Folded,
-    Missing,
-    Filtered,
-}
-
-impl CenterHint {
-    fn message(self) -> &'static str {
-        match self {
-            Self::Outside => "This scan doesn’t reach the map center. Try MRMS for wider coverage.",
-            Self::Clipped => "The map center is beyond your display range.",
-            Self::Folded => "The radar couldn’t resolve the distance of the signal at the map center.",
-            Self::Missing => "No radar return is available at the map center.",
-            Self::Filtered => "The signal at the map center is below the cutoff.",
-        }
-    }
-}
-
 fn interruption(waiting: bool, shown: bool, failures: u32, elapsed: Duration) -> bool {
     waiting && (shown || failures > 0 || elapsed >= Duration::from_secs(25))
 }
@@ -75,110 +54,6 @@ impl HookEchoApp {
             && v.presented_time().is_some_and(|time| wxdata::level3::base_time_is_fresh(Utc::now(), time)) {
             "LIVE · Loop off".into()
         } else { "Paused".into() }
-    }
-
-    // A point observation avoids claiming an entire viewport is clear from a
-    // sparse scan. Never infer warning coverage from radar returns.
-    pub(super) fn local_echo_hint(&mut self, ui: &mut egui::Ui, size: egui::Vec2) {
-        let v = &self.views[self.active];
-        if !v.timeline.following || self.interrupted_station() || self.gesture_live
-            || v.custom_product.is_some() || !v.show_radar || !v.fields_on.is_empty()
-            || v.moment != Moment::Reflectivity || v.presented_time().is_none()
-            || v.presented_time() != v.displayed_time() || v.retained_station.is_some()
-            || v.camera.zoom < 7. || v.camera_motion.active() { return; }
-        let Some(sweep) = v.volume.as_ref().and_then(|vol| vol.cached_display_sweep(
-            (v.moment,v.tilt,false,v.selected_cut_ms(),v.appearance.precision))) else { return; };
-        let (lon,lat) = crate::render::mercator::world_to_lonlat(v.camera.center.0,v.camera.center.1);
-        let limit = crate::app::uploads::encoded_floor(sweep, v.active_threshold());
-        let clipped = !self.settings.full_coverage_radar
-            && v.displayed_station().is_some_and(wxdata::sites::is_nexrad);
-        let in_range = |gate| !clipped || !crate::app::uploads::outside_display_range(sweep, gate);
-        let reason = match sweep.sample_at(lon,lat) {
-            None => CenterHint::Outside,
-            Some(s) if !in_range(s.gate) => CenterHint::Clipped,
-            Some(s) if s.folded => CenterHint::Folded,
-            Some(s) if s.value.is_none() => CenterHint::Missing,
-            Some(s) if s.value.zip(limit).is_some_and(|(value,min)| value < min) => CenterHint::Filtered,
-            _ => return,
-        };
-        // Keep the map unobstructed when nearby returns are already visible.
-        // Sampling is only a veto. The message still describes the center.
-        for y in 0..9 {
-            for x in 0..13 {
-                let pixel = ((x as f32 + 0.5) * size.x / 13., (y as f32 + 0.5) * size.y / 9.);
-                let Some((u, w)) = v.camera.pick_world(pixel, (size.x, size.y)) else { continue };
-                let (lon, lat) = crate::render::mercator::world_to_lonlat(u, w);
-                if sweep.sample_at(lon, lat).is_some_and(|s|
-                    in_range(s.gate)
-                    && s.value.is_some_and(|value| limit.is_none_or(|min| value >= min))) {
-                    return;
-                }
-            }
-        }
-        let id = ui.id().with(("center_hint",reason,v.site.as_deref()));
-        if ui.data(|d| d.get_temp(id).unwrap_or(false)) {return}
-        ui.separator();
-        ui.label(egui::RichText::new(reason.message()).size(13.).color(super::station::SOFT));
-        if self.lean_warnings_unmatched() {
-            if let Some(home) = self.settings.markers.iter().find(|m| m.home) {
-                let (_, status) = self.forecast_warning_status((home.lon, home.lat), home.alert_radius_mi);
-                ui.small(format!("Home · {status}"));
-            }
-        }
-        self.echo_actions(ui, reason, id);
-    }
-
-    fn echo_actions(&mut self, ui: &mut egui::Ui, reason: CenterHint, id: egui::Id) {
-        use super::station::{CYAN, SOFT};
-        use egui::{vec2, Button, Color32, RichText, Stroke};
-        use egui_phosphor::regular as ph;
-        let width = ui.available_width();
-        let wide = width >= 265.;
-        let height = if wide { 36. } else { 44. };
-        let action = match reason {
-            CenterHint::Filtered => Some((ph::SLIDERS_HORIZONTAL, "Adjust filter")),
-            CenterHint::Clipped => Some((ph::BROADCAST, "Show full range")),
-            _ => None,
-        };
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 5.;
-            ui.spacing_mut().button_padding.x = 4.;
-            if let Some((icon, name)) = action {
-                let label = if wide { format!("{icon}  {name}") }
-                    else if width < 150. { icon.to_owned() }
-                    else if width < 218. && reason == CenterHint::Filtered { "Filter".to_owned() }
-                    else if width < 218. { "Range".to_owned() }
-                    else { name.to_owned() };
-                let button = Button::new(RichText::new(label).size(if width < 150. {17.} else {12.5}).color(CYAN))
-                    .fill(Color32::from_rgb(22, 47, 62))
-                    .stroke(Stroke::new(1., Color32::from_rgb(48, 96, 118))).corner_radius(8)
-                    .min_size(vec2(if wide {112.} else {44.}, height));
-                if ui.add(button).named(name).clicked() {
-                    if reason == CenterHint::Filtered {
-                        super::open_colors(ui.ctx(), Moment::Reflectivity);
-                    } else {
-                        self.settings.full_coverage_radar = true;
-                        self.request_settings_save();
-                    }
-                }
-            }
-            let places = if ui.available_width() >= 168. {
-                Button::new((ph::MAP_PIN, RichText::new("Check a place").size(12.5)))
-                    .min_size(vec2(115., height))
-            } else {
-                Button::new(RichText::new(ph::MAP_PIN).size(17.)).min_size(vec2(44., height))
-            };
-            if ui.add(places.corner_radius(8)).named("Check a place").clicked() {
-                self.open_lean_location(None);
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let close = Button::new(RichText::new(ph::X).size(16.).color(SOFT))
-                    .min_size(vec2(height, height)).frame_when_inactive(false);
-                if ui.add(close).named("Dismiss radar hint").clicked() {
-                    ui.data_mut(|d| d.insert_temp(id, true));
-                }
-            });
-        });
     }
 
     pub(super) fn warnings_health_label(&self) -> &'static str {

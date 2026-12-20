@@ -67,7 +67,7 @@ The station clock describes the scan on screen. **Loop 3 of 6** means the third 
 
 On live or archived **Reflectivity**, look below the clock for **Display filter**. The white line marks the minimum signal strength. Stripes show what the filter hides. For example, at 16 dBZ the filter hides a 12 dBZ return and keeps a 20 dBZ return. Tap the scale to lower the cutoff or turn it off. Use the product legend to match colors to the radar image.
 
-At close zoom, a quiet map may show a hint about the center of the view. Try **Adjust filter** for weak returns or **MRMS** outside station coverage. A blank radar image cannot establish that the area is safe.
+For wider coverage beyond the selected radar station, turn on **MRMS**. A blank radar image cannot establish that the area is safe.
 
 On desktop, hold **Shift** and drag from one corner of an area to the opposite corner. Release to fit the box in the map, or press **Escape** to cancel. The default map pans and zooms within the North American region.
 

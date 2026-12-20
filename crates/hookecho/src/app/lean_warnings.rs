@@ -555,11 +555,6 @@ impl HookEchoApp {
             .find_map(|key| self.lean_warning_by_event(key))
     }
 
-    pub(super) fn lean_warnings_unmatched(&self) -> bool {
-        let state = &self.lean_warnings;
-        state.covering.is_empty() && state.saved_match.is_none() && state.nearby.is_none()
-    }
-
     // Keep time-sensitive warnings on the map even when Places is closed.
     pub(in crate::app) fn lean_warning_status(&mut self, ui: &mut egui::Ui) {
         let state = &self.lean_warnings;

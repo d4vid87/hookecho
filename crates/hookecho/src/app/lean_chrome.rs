@@ -395,9 +395,6 @@ impl HookEchoApp {
                                 }
                             }
                             self.lean_warning_status(ui);
-                            if page.is_none() && room >= 284. && !self.perspective_expanded(ctx) {
-                                self.local_echo_hint(ui, map.size());
-                            }
                         }
                         let day = self.filters.outlook_day;
                         if day != 0 {
