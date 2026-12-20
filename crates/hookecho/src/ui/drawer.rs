@@ -31,10 +31,16 @@ const HEADER_H: f32 = glacier::TARGET + 12.;
 /// Keep drawer controls below the actual navigation, including retained-scan explanations.
 pub(crate) fn avoid_toolbar(ctx: &egui::Context, toolbar: Rect) {
     let pass = ctx.cumulative_pass_nr();
-    ctx.data_mut(|data| data.insert_temp(
-        egui::Id::new("drawer_toolbar_bottom"),
-        (pass, toolbar.bottom() + glacier::GAP),
-    ));
+    // The station card and 2D/3D switch can sit at different heights.
+    // Honor both in this pass, regardless of which was painted last.
+    ctx.data_mut(|data| {
+        let id = egui::Id::new("drawer_toolbar_bottom");
+        let bottom = toolbar.bottom() + glacier::GAP;
+        let limit = data.get_temp::<(u64, f32)>(id)
+            .filter(|(frame, _)| *frame == pass)
+            .map_or(bottom, |(_, prior)| prior.max(bottom));
+        data.insert_temp(id, (pass, limit));
+    });
 }
 
 /// Reserve the actual Inline bar, including any extra rows on phones.
@@ -410,6 +416,7 @@ mod tests {
             let _ = ctx.run_ui(input, |ui| {
                 let toolbar = Rect::from_min_max(pos2(16.0, 16.0), pos2(330.0, 264.0));
                 avoid_toolbar(ui.ctx(), toolbar);
+                avoid_toolbar(ui.ctx(), Rect::from_min_max(pos2(12., 78.), pos2(261., 140.)));
                 for expanded in [false, true] {
                     let (header, body) = rects(ui.ctx(), 460.0, expanded);
                     assert!(header.top() >= toolbar.bottom() + glacier::GAP);

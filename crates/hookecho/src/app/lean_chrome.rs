@@ -389,7 +389,7 @@ impl HookEchoApp {
                                 return;
                             }
                             let room = controls_top.unwrap_or(toolbar.response.rect.top()) - ui.cursor().top();
-                            let compact = short_drawer || room < 185.
+                            let compact = room < 185.
                                 || (page.is_some() && (map.width() < 980. || map.height() < 710.))
                                 || (room < 385. && (self.perspective_expanded(ctx) || self.interrupted_station()));
                             self.lean_radar_status(ui, available, compact, room);

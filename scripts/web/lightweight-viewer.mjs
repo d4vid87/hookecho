@@ -490,6 +490,15 @@ try {
       await targetPoint(page, 'Play radar loop');
       await click('Choose radar station');
       await targetPoint(page, 'Radar site search');
+      await afterPaint();
+      const picker = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
+      if (phone) {
+        const close = picker.Close[0];
+        for (const name of ['Choose radar station', '2D map', '3D map']) {
+          const button = picker[name][0];
+          assert(button.y + button.h <= close.y, `${name} clears the station picker's close button`);
+        }
+      }
       // The live link below reuses this profile. An open station picker is
       // restored on reload and intentionally hides Quick map tools.
       await click('Close');
