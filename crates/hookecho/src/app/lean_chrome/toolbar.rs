@@ -73,6 +73,7 @@ fn layout(
     analysis: bool,
     day: bool,
     live: bool,
+    player: bool,
 ) -> (egui::Vec2, Vec<(Key, Rect)>) {
     use Key::*;
     let mut keys = Vec::with_capacity(14);
@@ -85,7 +86,8 @@ fn layout(
         keys.extend([Previous, Play, Next]);
     } else {
         if !national {
-            keys.extend([Play, Rain, Velocity, Mrms]);
+            if !player { keys.extend([Play, Rain, Velocity]); }
+            keys.push(Mrms);
         }
         keys.push(Spc);
         if day {
@@ -99,14 +101,14 @@ fn layout(
     keys.extend([Layers, Forecast, Places, Colors]);
 
     let (minimum, _) = row_widths(&keys);
-    let stacked = width < (minimum + 64.).max(if national { 0. } else { 675. });
+    let stacked = width < (minimum + 64.).max(if national || player { 0. } else { 675. });
     let available = (width - 8. - MARGIN * 2.).max(1.);
     // Map tools always ends the bottom row. Reserve its slot alongside the
     // views when the product controls need a separate row.
     let (view_min, view_ideal) = row_widths(&VIEWS);
     let gaps = PRODUCT_GAP + LAYER_GAP;
     let view_width = view_ideal.min(available - VIEW_GAP - minimum - gaps - MapTools.widths().0);
-    let inline = width >= 976. && view_width >= view_min;
+    let inline = (player || width >= 976.) && view_width >= view_min;
     let mut buttons = Vec::with_capacity(keys.len() + VIEWS.len() + 1);
     let mut add_row = |keys: &[Key], x: f32, y: f32, space: f32, grouped: bool| {
         let (min, ideal) = row_widths(keys);
@@ -133,6 +135,24 @@ fn layout(
             left = right;
         }
     };
+    // The floating player already contains product and playback controls.
+    // On a phone, let the remaining overlays share the navigation row when
+    // both rows can accommodate full tap targets.
+    let overlay_width = row_widths(&keys[start..end]).0 + MapTools.widths().0;
+    if stacked && player && minimum - row_widths(&keys[start..end]).0 <= available
+        && view_min + overlay_width + VIEW_GAP <= available
+    {
+        let n = keys.len() - end;
+        keys[start..].rotate_right(n);
+        keys.push(MapTools);
+        add_row(&keys[..start+n], MARGIN, 0., available, false);
+        let width = view_ideal.min(available - VIEW_GAP - overlay_width);
+        let y = BUTTON_HEIGHT + 1.;
+        add_row(&VIEWS, MARGIN, y, width, false);
+        let offset = width + VIEW_GAP;
+        add_row(&keys[start+n..], MARGIN + offset, y, available - offset, false);
+        return (vec2(available + 2. * MARGIN, y + BUTTON_HEIGHT + 2.), buttons);
+    }
     let (inner, mut height) = if stacked {
         let space = available.min(516.);
         // Keep Forecast beside Places. On very small phones let Layers and
@@ -308,12 +328,16 @@ impl HookEchoApp {
         let timeline = &self.views[self.active].timeline;
         let go_live = !national && (!timeline.following || timeline.cut_playback);
         let day = self.filters.outlook_day;
-        let (size, keys) = layout(width, national, self.analyst_open && !national, day != 0, go_live);
+        let modern = self.settings.layout.experience() && !self.embed;
+        let player = self.floating_legend();
+        let (size, keys) = layout(width, national, self.analyst_open && !national, day != 0, go_live, player);
         // Keep the dock anchored. Give the phone's drawing canvas and forecast
         // sheet back the shortcut row while those tools own the map.
         let tight = width < 600. || ui.ctx().content_rect().height() < 520.;
         let using_tools = self.map_tools_active() || self.forecast_tools.open;
-        if !(national || tight && using_tools) {
+        if player && !(tight && using_tools) {
+            self.interface_player(ui, size.x, page);
+        } else if !national && !(tight && using_tools) && !modern {
             self.transport(ui, size.x, page);
         }
         let (_, bar) = ui.allocate_space(size);
@@ -338,6 +362,8 @@ impl HookEchoApp {
         } else {
             Key::Radar
         };
+        let compact_player = player && !inline && keys.iter()
+            .any(|(key, rect)| *key == Key::Mrms && rect.top() > 0.);
         let mut switch = None;
         for (key, local) in keys {
             let rect = local.translate(bar.min.to_vec2());
@@ -405,7 +431,7 @@ impl HookEchoApp {
                     }
                 }
                 Key::Layers => {
-                    if !stacked {
+                    if !stacked && !compact_player {
                         ui.painter().vline(
                             rect.left() - LAYER_GAP / 2.,
                             rect.y_range().shrink(5.),
@@ -602,8 +628,10 @@ impl HookEchoApp {
             if view != active_view || self.comparing_forecast() {
                 self.finish_map_tools();
                 match view {
+                    Key::Radar if modern && self.analysis_grid() => self.apply_interface(&ctx, crate::workspace_style::Layout::Sweep),
                     Key::Radar => self.open_lean_radar(&ctx),
                     Key::National => self.open_lean_national(&ctx),
+                    Key::Analysis if modern => self.prism_count(&ctx, 4, false),
                     Key::Analysis => self.open_lean_analysis(&ctx),
                     _ => unreachable!(),
                 }
@@ -723,12 +751,20 @@ mod tests {
             (true, false, 862.),
             (false, true, 1136.),
         ] {
-            let (size, _) = layout(1392., national, analysis, false, false);
+            let (size, _) = layout(1392., national, analysis, false, false, false);
             assert_eq!(size.y, 44.);
             assert!(size.x * size.y <= 0.75 * old_width * 53.);
         }
-        assert_eq!(layout(393., false, false, false, false).0.y, 136.);
-        assert_eq!(layout(320., false, false, true, true).0.y, 180.);
+        assert_eq!(layout(393., false, false, false, false, false).0.y, 136.);
+        assert_eq!(layout(320., false, false, true, true, false).0.y, 180.);
+    }
+
+    #[test]
+    fn sweep_phone_dock_shares_the_second_row() {
+        let (size, buttons) = layout(393., false, false, false, false, true);
+        assert_eq!(size.y, 2. * BUTTON_HEIGHT + 3.);
+        assert_eq!(buttons.last().unwrap().0, Key::MapTools);
+        assert_eq!(buttons.len(), 12);
     }
 
     #[test]
@@ -736,7 +772,7 @@ mod tests {
         for width in [280., 320., 393., 675., 820., 975., 976., 1024., 1392.] {
             for (national, analysis) in [(false, false), (true, false), (false, true)] {
                 for (day, live) in [(false, false), (true, true)] {
-                    let (size, keys) = layout(width, national, analysis, day, live);
+                    let (size, keys) = layout(width, national, analysis, day, live, false);
                     let (&(last, map_tools), keys) = keys.split_last().unwrap();
                     assert_eq!(last, Key::MapTools);
                     assert_eq!(map_tools.right(), size.x - MARGIN);
@@ -772,27 +808,29 @@ mod tests {
         for width in (280..=1450).map(|width| width as f32) {
             for (national, analysis) in [(false, false), (true, false), (false, true)] {
                 for (day, live) in [(false, false), (true, false), (false, true), (true, true)] {
-                    let (size, buttons) = layout(width, national, analysis, day, live);
-                    let order: Vec<_> = buttons.iter().map(|(key, _)| *key).collect();
-                    assert!(order.contains(&Key::Layers));
-                    assert!(order.windows(2).any(|w| w == [Key::Forecast, Key::Places]));
-                    if width >= 976. {
-                        assert!(order.windows(2).any(|w| w == [Key::Layers, Key::Forecast]));
-                    }
-                    let bounds = Rect::from_min_size(egui::Pos2::ZERO, size);
-                    assert!(size.x <= width);
-                    for (i, (key, rect)) in buttons.iter().enumerate() {
-                        assert!(bounds.contains_rect(*rect), "{key:?} outside toolbar at {width}");
-                        assert!(
-                            rect.width() >= 44. && rect.height() >= 44.,
-                            "{key:?} too small at {width}"
-                        );
-                        for (other, prev) in &buttons[..i] {
-                            assert_ne!(key, other);
+                    for player in [false, !national && !analysis] {
+                        let (size, buttons) = layout(width, national, analysis, day, live, player);
+                        let order: Vec<_> = buttons.iter().map(|(key, _)| *key).collect();
+                        assert!(order.contains(&Key::Layers));
+                        assert!(order.windows(2).any(|w| w == [Key::Forecast, Key::Places]));
+                        if width >= 976. {
+                            assert!(order.windows(2).any(|w| w == [Key::Layers, Key::Forecast]));
+                        }
+                        let bounds = Rect::from_min_size(egui::Pos2::ZERO, size);
+                        assert!(size.x <= width);
+                        for (i, (key, rect)) in buttons.iter().enumerate() {
+                            assert!(bounds.contains_rect(*rect), "{key:?} outside toolbar at {width}");
                             assert!(
-                                !rect.intersect(*prev).is_positive(),
-                                "{key:?} overlaps {other:?} at {width}"
+                                rect.width() >= 44. && rect.height() >= 44.,
+                                "{key:?} too small at {width}"
                             );
+                            for (other, prev) in &buttons[..i] {
+                                assert_ne!(key, other);
+                                assert!(
+                                    !rect.intersect(*prev).is_positive(),
+                                    "{key:?} overlaps {other:?} at {width}"
+                                );
+                            }
                         }
                     }
                 }

@@ -117,14 +117,14 @@ fn tornado(alert: &AlertInfo) -> bool {
     matches!(alert.event.as_str(), "Tornado Warning" | "Tornado Emergency")
 }
 
-fn eligible(feature: &GeoFeature, now: DateTime<Utc>) -> Option<&AlertInfo> {
+pub(super) fn eligible(feature: &GeoFeature, now: DateTime<Utc>) -> Option<&AlertInfo> {
     let alert = feature.alert.as_ref()?;
     (feature.kind == FeatureKind::Warning && feature.rings.first().is_some_and(|ring| ring.len() >= 3)
         && alert.sent_at.is_none_or(|sent| sent <= now)
         && alert.expires.is_some_and(|expires| expires > now)).then_some(alert)
 }
 
-fn sort_warning(a: &AlertInfo) -> (bool, u8, Option<DateTime<Utc>>) {
+pub(super) fn sort_warning(a: &AlertInfo) -> (bool, u8, Option<DateTime<Utc>>) {
     (tornado(a), ui::alert_panel::severity_rank(&a.event), a.sent_at)
 }
 
@@ -487,6 +487,17 @@ impl HookEchoApp {
         !self.lean_national_active() && !self.analyst_open && self.views[self.active].timeline.following
     }
 
+    pub(super) fn selected_saved_place(&self) -> Option<&str> {
+        match &self.lean_warnings.choice {
+            Some(LocationChoice::Saved(id)) => Some(id),
+            _ => None,
+        }
+    }
+
+    pub(super) fn show_saved_place(&mut self, id: String, ctx: &egui::Context) {
+        self.show_lean_location(LocationChoice::Saved(id), ctx);
+    }
+
     fn show_lean_location(&mut self, choice: LocationChoice, ctx: &egui::Context) {
         let street = matches!(choice, LocationChoice::Search(_))
             && wxdata::geocode::is_street_address(&self.lean_warnings.query);
@@ -496,6 +507,10 @@ impl HookEchoApp {
     fn show_lean_location_at(&mut self, choice: LocationChoice, ctx: &egui::Context, street: bool) {
         let Some(place) = choice.place(&self.settings.markers).filter(|place| valid_point(place.point)) else { return; };
         let [lon, lat] = place.point;
+        if self.settings.layout.experience() {
+            self.analysis_pin = None;
+            self.analysis_pick = false;
+        }
         self.center_lean_location(lon, lat, if street { 12.0 } else { 9.0 });
         self.set_lean_location(Some(choice));
         self.lean_warnings.place = Some(place);

@@ -13,83 +13,94 @@ impl HookEchoApp {
     ) {
         let national = self.lean_national_active();
         let analysis = self.analyst_open;
-        ui.horizontal(|ui| {
-            let width = ui.available_width();
-            let half = (width - ui.spacing().item_spacing.x) * 0.5;
-            if !national {
-                let code = self.views[self.active]
-                    .site
-                    .as_deref()
-                    .filter(|_| half >= 175.);
-                let label = code.map(|id| format!("Radar sites  ·  {id}"));
+        let original = !self.settings.layout.experience() || self.embed;
+        if original {
+            ui.horizontal(|ui| {
+                let width = ui.available_width();
+                let half = (width - ui.spacing().item_spacing.x) * 0.5;
+                if !national {
+                    let code = self.views[self.active]
+                        .site
+                        .as_deref()
+                        .filter(|_| half >= 175.);
+                    let label = code.map(|id| format!("Radar sites  ·  {id}"));
+                    if shortcut(
+                        ui,
+                        half,
+                        ph::BROADCAST,
+                        "Radar sites",
+                        label.as_deref(),
+                        style::ACCENT,
+                    ) {
+                        self.site_dialog = Some(Default::default());
+                        *page = None;
+                    }
+                }
                 if shortcut(
                     ui,
-                    half,
-                    ph::BROADCAST,
-                    "Radar sites",
-                    label.as_deref(),
+                    if national { width } else { half },
+                    ph::MAGNIFYING_GLASS,
+                    "Find a location",
+                    None,
                     style::ACCENT,
                 ) {
-                    self.site_dialog = Some(Default::default());
+                    self.open_lean_location(None);
                     *page = None;
                 }
-            }
-            if shortcut(
-                ui,
-                if national { width } else { half },
-                ph::MAGNIFYING_GLASS,
-                "Find a location",
-                None,
-                style::ACCENT,
-            ) {
-                self.open_lean_location(None);
-                *page = None;
-            }
-        });
-        if self.lean_warning_shortcut(ui) {
+            });
+        }
+        if original && self.lean_warning_shortcut(ui) {
             *page = None;
         }
         if !national {
-            self.quick_playback(ui);
+            if original {
+                self.quick_playback(ui);
+            } else {
+                self.lean_loop_controls(ui);
+            }
         }
         if analysis {
             self.radar_recovery(ui);
             self.lean_analysis_controls(ui, ctx);
         }
 
-        group(ui, |ui| {
-            if !analysis {
-                let ready = self.can_monitor();
-                let hint = if ready {
-                    "Full-screen radar with rotating alerts"
-                } else {
-                    "Switch to live radar to use this view"
-                };
-                let monitor = ui
-                    .add_enabled_ui(ready, |ui| {
-                        destination(
-                            ui,
-                            ph::MONITOR_PLAY,
-                            style::MINT,
-                            "Monitor mode",
-                            hint,
-                            "Monitor mode",
-                            None,
-                        )
-                    })
-                    .inner;
-                if monitor {
-                    self.start_monitor();
-                    *page = None;
+        if !analysis || original {
+            group(ui, |ui| {
+                if !analysis {
+                    let ready = self.can_monitor();
+                    let hint = if ready {
+                        "Full-screen radar with rotating alerts"
+                    } else {
+                        "Switch to live radar to use this view"
+                    };
+                    let monitor = ui
+                        .add_enabled_ui(ready, |ui| {
+                            destination(
+                                ui,
+                                ph::MONITOR_PLAY,
+                                style::MINT,
+                                "Monitor mode",
+                                hint,
+                                "Monitor mode",
+                                None,
+                            )
+                        })
+                        .inner;
+                    if monitor {
+                        self.start_monitor();
+                        *page = None;
+                    }
+                    if original {
+                        divider(ui);
+                    }
                 }
-                divider(ui);
-            }
-            if self.map_colors_shortcut(ui) {
-                *page = Some(ControlsPage::MapColors {
-                    from_display: false,
-                });
-            }
-        });
+                if original && self.map_colors_shortcut(ui) {
+                    *page = Some(ControlsPage::MapColors {
+                        from_display: false,
+                    });
+                }
+            });
+        }
         ui.horizontal(|ui| {
             let width = ui.available_width();
             let tour = (width * 0.55).max(147.).min(width * 0.58);
@@ -97,14 +108,7 @@ impl HookEchoApp {
             if shortcut(ui, settings, ph::GEAR, "Settings", None, style::MUTED) {
                 *page = Some(ControlsPage::Settings);
             }
-            if shortcut(
-                ui,
-                tour,
-                ph::LAYOUT,
-                "Layout & theme",
-                None,
-                style::GOLD,
-            ) {
+            if shortcut(ui, tour, ph::LAYOUT, "Layout & theme", None, style::GOLD) {
                 *page = None;
                 self.tour.start();
             }

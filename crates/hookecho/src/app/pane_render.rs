@@ -3225,17 +3225,18 @@ impl HookEchoApp {
         }
 
         self.paint_velocity_pins(idx, cam, prect, &painter);
-        if profiling {
+        let inspect = self.interface_pin_enabled() && !radar_only;
+        if profiling || (inspect && self.analysis_pin.is_none() && self.settings.layout != crate::workspace_style::Layout::Sweep) {
             lean_chrome::analysis::reticle(&painter, prect.center(), false);
         }
 
         // A linked geographic probe is projected independently in every pane. This remains at
         // the same lon/lat even when the panes use different cameras or radar sites.
-        if let Some(ll) = self.linked_probe.filter(|_| self.views.len() > 1) {
+        if let Some(ll) = self.linked_probe.filter(|_| self.views.len() > 1 || inspect) {
             let w = crate::render::mercator::lonlat_to_world(ll[0], ll[1]);
             let (sx, sy) = cam.world_to_screen(w, vp);
             let p = egui::pos2(prect.left() + sx, prect.top() + sy);
-            if analysis && prect.contains(p) {
+            if (analysis || inspect) && prect.contains(p) {
                 lean_chrome::analysis::reticle(&painter, p, self.analysis_pin.is_some());
             } else if prect.contains(p) {
                 let col = crate::theme::accent(self.settings.theme);
@@ -3523,12 +3524,12 @@ impl HookEchoApp {
         if view.show_legend && (LIGHTWEIGHT_VIEWER || !cfg!(target_os = "android")) {
             // The moment's scale floats over this pane's right edge (no panel, no card) so the map
             // keeps the pixels; the field/wind ramps still need their cards.
-            if view.volume.is_some() && view.show_radar && !native_srm {
+            if view.volume.is_some() && view.show_radar && !native_srm && !self.floating_legend() {
                 let (df, dl) = display_units(view.moment, &self.settings);
                 let draw_scale = if LIGHTWEIGHT_VIEWER || (self.settings.radar_workspace && !chrome::compact(ctx)) { ui::legend::draw_horizontal } else { ui::legend::draw_vertical };
                 draw_scale(
                     &painter,
-                    if analysis { prect.translate(egui::vec2(0., lean_chrome::analysis::HEADER_HEIGHT)) } else { prect },
+                    if analysis { prect.intersect(ui.clip_rect()).translate(egui::vec2(0., lean_chrome::analysis::HEADER_HEIGHT)) } else { prect },
                     view.moment,
                     &view.appearance.table(&self.palettes, view.moment, self.settings.theme),
                     (view.active_threshold(), view.appearance.upper_bounds[view.moment.index()].filter(|_| view.custom_product.is_none())),

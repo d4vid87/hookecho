@@ -6,9 +6,11 @@
 
 The default HookEcho viewer opens in **Radar**. The three view buttons sit at the left end of the bottom toolbar on wide screens. On phones, they sit beside **Map tools** in the lowest row. Open **Controls** for additional options.
 
-Choose a layout, a theme and a location. **Harbor** and **Signal** are preselected. Search for an address, city, ZIP or radar ID, use GPS, or pick a saved place or station. Selecting a location opens live radar. The preview uses archived data.
+First run opens the layout, theme and location picker. **Sweep** and **Signal** are preselected for new users. Existing users keep their saved choices.
 
-Open **Controls → Layout & theme** to change your workspace later. Choose **Keep current location** to stay on the same area. Themes change the controls. Radar palettes and alert styles stay under **Map & colors**.
+Tap the interface name in the top bar or press **I** to open the gallery. Choose **Original** for the Harbor layout. **Shift+I** returns to the previous interface in this session. [Compare the seven interfaces](GUIDE.md#choose-your-workspace).
+
+**Controls → Layout & theme** offers all 27 layouts and 10 themes. Choose **Keep current location** to stay on the same area. Radar palettes and alert styles are under **Map & colors**.
 
 ![The radar map and open Controls drawer](../site/public/shots/hookecho-radar-controls.webp)
 
@@ -24,8 +26,10 @@ Open **Controls → Layout & theme** to change your workspace later. Choose **Ke
 | **Fronts & pressure** and **Jet stream** in Live radar | Show or hide surface features and upper-level winds independently. Each has its own analysis time. |
 | **Weather legend** in Live radar | Match the map symbols to descriptions of fronts, troughs, pressure centers and jet stream speeds. |
 | **Play loop** in HRRR forecast | Cycle through the available hours from one run. Tap **Pause** or select +3, +6, +9, +12, or +18 hours to stop. |
-| **Radar sites** | Find a radar. You can also tap the station code beside the scan time or a station marker on the map. |
-| **Places** on the bottom toolbar | Search for a business, address, town or ZIP code, use your location, or manage saved places. **Controls → Find a location** opens the same panel. |
+| **GPS** and **Archive** in the top bar | In the seven new interfaces, use the crosshair to locate your device or the calendar to choose an archive date in UTC. |
+| **Product legend** beside **Play** | In local Radar, choose Reflectivity (REF), Radial velocity (VEL), Particle similarity (CC) or Drop shape (ZDR). In Analysis, use each pane’s title. |
+| **Station code** beside the scan time | Search for a radar or tap a station marker on the map. |
+| **Places** on the bottom toolbar | Search for a business, address, town or ZIP code, use your location, or manage saved places. In **Original**, **Controls → Find a location** opens the same panel. |
 | **Source** and **Tilt** | One button just to the right of **Controls** opens both settings. On live NEXRAD radar, select **Auto**, **Level II**, or **Level III**. Tap an available elevation in the tilt grid. |
 | **Controls → Radar loop** | Play or pause the loop and adjust **Loop length** and **Speed**. The default is six frames at 10 frames per second. |
 | **Controls → Monitor mode** | Cycle through alerts on live Radar or National Overview. Use **Follow** to center the map, **Temperature** for station readings and **Exit** to return. |
@@ -35,8 +39,8 @@ Open **Controls → Layout & theme** to change your workspace later. Choose **Ke
 | **Map tools** at the far right | Draw, measure distance and bearing, project a storm track or identify nearby landmarks. Tap the pencil and ruler again to close the palette. |
 | **Settings → Display** | Open Map & colors, adjust opacity, or reduce motion. Choose **Crisp** to see individual radar gates or **Smooth** to blend neighboring gates. |
 | **Settings → Warning preferences** | Choose a storm track length of 15, 30 or 45 minutes (default), hide tracks, or mute the warning tone. |
-| **Play** or **Pause** | Tap the blue triangle to start the loop. While it runs, tap the two bars to pause it. |
-| **Rain**, **Velocity**, **MRMS** | Select a local product or toggle the national radar mosaic. The station card shows **Loading MRMS**, then the mosaic’s observation time. If loading fails, tap **Retry**. |
+| **Play** or **Pause** | Tap the triangle to start the loop. While it runs, tap the two bars to pause it. |
+| **MRMS** | Toggle the national radar mosaic. The station card shows **Loading MRMS**, then the mosaic’s observation time. If loading fails, tap **Retry**. |
 | **SPC** and the day menu | Toggle outlooks and choose **Day 1**, **Day 2**, or **Day 3**. The checkmark identifies the selected day. |
 | **Warnings** | See active warnings first, filter by alert type, or search by event, statement topic, area or saved place. **Details** opens the bulletin. **Show on map** fits the warning area. |
 | **Go live** | Leave archive playback at the current map position. |
@@ -53,7 +57,7 @@ You can also read the advisory, open the forecast discussion, choose a **34**, *
 
 ## Map and radar appearance
 
-Tap **Map & colors** on the toolbar or choose **Controls → Map & colors**. In **Map**, tap a thumbnail to change the background. In **Rain**, **Velocity**, **CC**, or **ZDR**, tap a color strip. A checkmark shows the saved choice. **Done** closes the picker. Use **Rain** or **Velocity** on the toolbar to change the product on the map.
+Tap **Map & colors** on the toolbar. In **Map**, tap a thumbnail to change the background. In **Rain**, **Velocity**, **CC**, or **ZDR**, tap a color strip. A checkmark shows the saved choice. **Done** closes the picker. Change the product from the legend or use **Rain** and **Velocity** on the **Original** toolbar.
 
 In **Analysis**, **CC** changes the Particle similarity colors and **ZDR** changes the Drop shape colors. Each includes ten WxTools choices. To reset one product, select **Ben's BR** for Rain, **SamBV** for Velocity, **Russian CC** for CC, or **WDT CU ZDR** for ZDR.
 

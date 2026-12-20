@@ -32,7 +32,7 @@ pub(super) struct Tools {
 
 impl HookEchoApp {
     pub(super) fn forecast_target(&self) -> ([f64; 2], &'static str) {
-        if let Some(pin) = self.analysis_pin.filter(|_| self.analyst_open) {
+        if let Some(pin) = self.analysis_pin.filter(|_| self.analyst_open || self.interface_pin_enabled()) {
             return (pin, "Analysis pin");
         }
         let (x, y) = self.views[self.active].camera.center;

@@ -6,7 +6,9 @@ Release notes for the browser, desktop, and Android apps. See the
 
 ## Unreleased
 
-- Set up a workspace in three steps. Choose from 20 layouts and 10 themes, then select a location to open live radar. Harbor and Signal are the defaults. Return to **Controls → Layout & theme** to make changes.
+- Added seven radar interfaces. Sweep and the Signal theme are preselected for new users. Saved choices stay in place. Try Almanac for station reports, Pulse for echo history, Dispatch for bulletins, Lookout for saved places, Prism for linked comparisons and Ascent for storm profiles.
+- Tap the interface name in the top bar or press **I** to open the gallery. **Shift+I** returns to the previous interface in this session. **Original** opens Harbor. All 20 earlier layouts remain available alongside the new seven in **Controls → Layout & theme**.
+- On the new local radar maps, switch products from the legend beside **Play** and reach **GPS** and **Archive** from the top bar.
 - Switch between one, two and four panes. Compare radar with satellite or MRMS and check the time on each map.
 - On small screens the shortcut row folds away while you draw or browse forecasts. In landscape, the scan clock stays visible while the retry panel gives the location picker room. Each view keeps its own weather layers when you switch maps.
 

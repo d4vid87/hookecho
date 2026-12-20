@@ -41,7 +41,7 @@
       /* Only ever visible when the browser has said the app is installable, and only for a few
          seconds — it floats over the map, and a permanent button there is a permanent dead zone. */
       #install-prompt {
-        position: absolute; left: 12px; bottom: 12px; display: none;
+        position: absolute; left: 12px; bottom: 132px; display: none;
         align-items: center; gap: 4px; padding: 4px; border-radius: 12px; z-index: 10;
         background: #2b2b36; color: #e6e6ee; font: 13px system-ui, sans-serif;
         box-shadow: 0 2px 10px #0008;
@@ -140,6 +140,9 @@
          boot and hot-adds them; see crates/hookecho/src/fonts.rs. -->
     <script>
       globalThis.__fontUrls = __FONT_URLS__;
+      // Standalone volume previews omit the optional interface artwork.
+      const interfaceUrls = '__INTERFACE_URLS__';
+      globalThis.__interfaceUrls = interfaceUrls.startsWith("{") ? JSON.parse(interfaceUrls) : {};
       globalThis.__stormChimeUrl = "__STORM_CHIME_URL__";
     </script>
     <script>
@@ -167,6 +170,7 @@
         const btn = document.getElementById("install");
         const banner = document.getElementById("install-prompt");
         banner.style.display = "flex";
+        document.getElementById("hookecho").addEventListener("pointerdown", () => { banner.style.display = "none"; }, {once:true});
         document.getElementById("dismiss-install").onclick = () => { banner.style.display = "none"; };
         setTimeout(() => (banner.style.display = "none"), 15000);
         btn.onclick = async () => {

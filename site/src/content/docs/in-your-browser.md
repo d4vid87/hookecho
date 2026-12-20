@@ -4,11 +4,17 @@ description: HookEcho runs as a web app at app.hookecho.io — live data, nothin
 order: 7
 ---
 
-[Open HookEcho](https://app.hookecho.io/) in a browser without an account or installation. Choose a layout, a theme and a location. **Harbor** and **Signal** are preselected. Search for an address, city, ZIP or radar ID, use GPS, or pick a saved place or station. Selecting a location opens live radar. The preview uses archived data. Open **Controls → Layout & theme** to change your workspace later. Choose **Keep current location** to stay on the same area. Themes change the controls. Radar palettes and alert styles stay under **Map & colors**.
+[Open HookEcho](https://app.hookecho.io/) in a browser without an account or installation. New browser profiles start with the **Sweep** layout and **Signal** theme. Pick a location to go live. HookEcho remembers your choices in this browser.
+
+Tap the interface name in the top bar or press **I** to open the gallery. Choose **Original** for the Harbor layout. **Shift+I** returns to the previous interface in this session.
+
+Open **Controls → Layout & theme** to explore the seven new interfaces, all 20 original layouts and 10 themes. **Keep current location** preserves the area you’re viewing. Set radar palettes and alert styles under **Map & colors**.
 
 ## What you can do
 
-Choose a live radar site, switch between rain intensity and velocity, and see current warnings. Use **Places** on the bottom toolbar to search or manage saved places. The **Source** and **Tilt** button opens the radar source options and elevation grid. Use the bottom toolbar to switch between **Radar**, **National Overview**, and four linked **Analysis** panes. Under **Controls → Settings**, adjust playback, display, and warning preferences. Turn on **SPC** and select **Day 1**, **Day 2**, or **Day 3** to display the current convective outlook.
+In the seven new interfaces, use **GPS** or **Archive** at the top of the local radar map to find your position or replay a past date. Tap the product legend beside **Play** to change measurements.
+
+Use **Places** on the bottom toolbar to search or manage saved places. The **Source** and **Tilt** button opens the radar source options and elevation grid. Use the bottom toolbar to switch between **Radar**, **National Overview**, and four linked **Analysis** panes. Under **Controls → Settings**, adjust playback, display, and warning preferences. Turn on **SPC** and select **Day 1**, **Day 2**, or **Day 3** to display the current convective outlook.
 
 See [Radar and Analysis modes](/docs/radar-and-analyst/) for the controls shared with the installed viewer.
 
@@ -22,7 +28,7 @@ Return to the [main viewer](https://app.hookecho.io/) for panning, archived stor
 
 The browser asks before sharing your position. If that permission is unavailable, choose a saved Home location or search for a town or ZIP code. Keep the page open to receive in-app warning cues. Where Web Push is configured, a saved place can subscribe separately to notifications. See [Alerts and notifications](/docs/alerts-and-notifications/).
 
-The viewer stores preferences in the current browser profile. Clearing site data can remove saved places and tutorial progress. The browser loads some weather feeds through HookEcho’s proxy. See the [data source guide](https://github.com/d4vid87/hookecho/blob/main/docs/DATA.md) for details.
+The viewer stores preferences in the current browser profile. Clearing site data can remove saved places and workspace choices. The browser loads some weather feeds through HookEcho’s proxy. See the [data source guide](https://github.com/d4vid87/hookecho/blob/main/docs/DATA.md) for details.
 
 ## Putting a radar on your own page
 

@@ -4625,7 +4625,8 @@ impl eframe::App for HookEchoApp {
             // cameras warm so restoring the grid doesn't discard a comparison.
             let analysis = self.analysis_grid();
             let solo = self.uses_single_phone_pane(ctx) || self.analysis_focused();
-            let rects = if solo {
+            let wipe = self.prism_wipe(ctx, full);
+            let rects = if solo || wipe.is_some() {
                 vec![full; n]
             } else if analysis && n==2 && self.settings.layout==crate::workspace_style::Layout::Atlas && self.views[0].fields_on.contains(&crate::render::FieldLayer::Mrms) {
                 lean_chrome::presets::atlas_rects(full)
@@ -4685,7 +4686,7 @@ impl eframe::App for HookEchoApp {
                 .get(self.active)
                 .map_or((full.width(), full.height()), |r| (r.width(), r.height()));
 
-            self.linked_probe = if analysis && self.analysis_pin.is_some() {
+            self.linked_probe = if (analysis || self.interface_pin_enabled()) && self.analysis_pin.is_some() {
                 self.analysis_pin
             } else if n > 1 && (self.link_cameras || self.link_times) {
                 ui.input(|input| input.pointer.hover_pos()).and_then(|pos| {
@@ -4719,6 +4720,11 @@ impl eframe::App for HookEchoApp {
                     continue;
                 }
                 let first = i == head;
+                // Both wipe panes use identical camera geometry. Only the scissor and
+                // hit-test bounds differ, so the two radar textures align at any split.
+                let before = ui.clip_rect();
+                let visible = wipe.map_or(*prect, |halves| halves[i]);
+                if wipe.is_some() { ui.set_clip_rect(before.intersect(visible)); }
                 self.render_pane(
                     ui,
                     ctx,
@@ -4731,15 +4737,18 @@ impl eframe::App for HookEchoApp {
                     &placefile_labels,
                 );
                 if analysis {
-                    self.analysis_header(ui, i, *prect);
+                    self.analysis_header(ui, i, visible);
                 } else {
                     self.paint_lean_analysis_caption(ui, i, *prect);
                 }
+                if wipe.is_some() { ui.set_clip_rect(before); }
             }
 
             // Pane borders; the active pane gets an accent outline. Nothing to outline under
             // `solo` — there is one pane on screen and the strip says which.
-            if n > 1 && !solo {
+            if let Some([left, _]) = wipe {
+                self.prism_handle(ui, full, left.right());
+            } else if n > 1 && !solo {
                 for (i, prect) in rects.iter().enumerate() {
                     let (w, col) = if i == self.active {
                         (2.0, if analysis { crate::theme::glacier::ACCENT } else { crate::theme::accent(self.settings.theme) })

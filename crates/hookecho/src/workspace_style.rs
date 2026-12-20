@@ -27,6 +27,13 @@ pub fn active() -> Ink {
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Hash)]
 pub enum Layout {
     #[default]
+    Sweep,
+    Almanac,
+    Pulse,
+    Dispatch,
+    Lookout,
+    Prism,
+    Ascent,
     Harbor,
     Horizon,
     Beacon,
@@ -49,7 +56,42 @@ pub enum Layout {
     Gallery,
 }
 impl Layout {
-    pub const ALL: [Self; 20] = [
+    pub const PRIMARY: [Self; 8] = [
+        Self::Sweep,
+        Self::Almanac,
+        Self::Pulse,
+        Self::Dispatch,
+        Self::Lookout,
+        Self::Prism,
+        Self::Ascent,
+        Self::Harbor,
+    ];
+    pub fn experience(self) -> bool {
+        matches!(
+            self,
+            Self::Sweep
+                | Self::Almanac
+                | Self::Pulse
+                | Self::Dispatch
+                | Self::Lookout
+                | Self::Prism
+                | Self::Ascent
+        )
+    }
+    pub fn pins_map(self) -> bool {
+        matches!(
+            self,
+            Self::Sweep | Self::Pulse | Self::Ascent | Self::Prism | Self::Lookout
+        )
+    }
+    pub const ALL: [Self; 27] = [
+        Self::Sweep,
+        Self::Almanac,
+        Self::Pulse,
+        Self::Dispatch,
+        Self::Lookout,
+        Self::Prism,
+        Self::Ascent,
         Self::Harbor,
         Self::Horizon,
         Self::Beacon,
@@ -73,6 +115,13 @@ impl Layout {
     ];
     pub fn name(self) -> &'static str {
         match self {
+            Self::Sweep => "Sweep",
+            Self::Almanac => "Almanac",
+            Self::Pulse => "Pulse",
+            Self::Dispatch => "Dispatch",
+            Self::Lookout => "Lookout",
+            Self::Prism => "Prism",
+            Self::Ascent => "Ascent",
             Self::Harbor => "Harbor",
             Self::Horizon => "Horizon",
             Self::Beacon => "Beacon",
@@ -97,7 +146,14 @@ impl Layout {
     }
     pub fn audience(self) -> &'static str {
         match self {
-            Self::Harbor => "Everyday users",
+            Self::Sweep => "Full-screen radar",
+            Self::Almanac => "Local conditions",
+            Self::Pulse => "Return history",
+            Self::Dispatch => "Warning timeline",
+            Self::Lookout => "Places & radii",
+            Self::Prism => "Linked products",
+            Self::Ascent => "Storm profile",
+            Self::Harbor => "Original interface",
             Self::Horizon => "Map minimalists",
             Self::Beacon => "First-time users",
             Self::Meridian => "Desktop forecasters",
@@ -121,6 +177,13 @@ impl Layout {
     }
     pub fn concept(self) -> &'static str {
         match self {
+            Self::Sweep => "Tap a point, change products and follow the radar loop.",
+            Self::Almanac => "Read surface observations beside the storm.",
+            Self::Pulse => "Scrub through measured returns at one point.",
+            Self::Dispatch => "Follow official bulletins alongside radar.",
+            Self::Lookout => "Check alerts around your saved places.",
+            Self::Prism => "Compare linked products side by side or with a wipe.",
+            Self::Ascent => "Explore elevation scans and a vertical slice.",
             Self::Harbor => "A calm map with a permanent home for every essential.",
             Self::Horizon => "Leave the center entirely to the storm.",
             Self::Beacon => "Answer “what is moving toward me?” with plain-language controls.",
@@ -147,6 +210,13 @@ impl Layout {
     }
     pub fn category(self) -> &'static str {
         match self {
+            Self::Sweep => "Everyday",
+            Self::Almanac => "Everyday",
+            Self::Pulse => "Analysis",
+            Self::Dispatch => "Desk",
+            Self::Lookout => "Everyday",
+            Self::Prism => "Analysis",
+            Self::Ascent => "Analysis",
             Self::Harbor => "Everyday",
             Self::Horizon => "Everyday",
             Self::Beacon => "Everyday",
@@ -171,7 +241,7 @@ impl Layout {
     }
     pub fn panes(self) -> usize {
         match self {
-            Self::Vector | Self::Crosscheck => 4,
+            Self::Prism | Self::Vector | Self::Crosscheck => 4,
             Self::Tandem | Self::Stratus | Self::Gallery => 2,
             _ => 1,
         }
@@ -347,13 +417,18 @@ mod tests {
     use crate::settings::Settings;
     use std::collections::HashSet;
     #[test]
-    fn old_settings_keep_their_completion_and_get_harbor_signal() {
+    fn old_settings_keep_their_completion_and_get_sweep_signal() {
         let s: Settings =
             serde_json::from_str(r#"{"setup_done":true,"default_site":"KRTX"}"#).unwrap();
-        assert_eq!((s.layout, s.colorway), (Layout::Harbor, Colorway::Signal));
+        assert_eq!((s.layout, s.colorway), (Layout::Sweep, Colorway::Signal));
         assert!(s.setup_done);
         assert_eq!(s.default_site, "KRTX");
         assert!(!Settings::default().setup_done);
+        assert_eq!(Settings::default().layout, Layout::Sweep);
+        let saved: Settings =
+            serde_json::from_str(r#"{"setup_done":true,"layout":"Harbor"}"#).unwrap();
+        assert_eq!(saved.layout, Layout::Harbor);
+        assert!(Layout::PRIMARY.contains(&saved.layout));
     }
     #[test]
     fn every_workspace_and_theme_pair_round_trips() {
@@ -371,6 +446,6 @@ mod tests {
                 assert_eq!((s.layout, s.colorway), (layout, colorway));
             }
         }
-        assert_eq!(pairs.len(), 200);
+        assert_eq!(pairs.len(), 270);
     }
 }

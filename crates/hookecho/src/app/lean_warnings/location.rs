@@ -256,7 +256,7 @@ fn result_row(ui: &mut Ui, address: &str, suggested: bool) -> (bool, bool, bool)
 }
 
 impl HookEchoApp {
-    fn save_place_settings(&mut self) {
+    pub(in crate::app) fn save_place_settings(&mut self) {
         self.settings_checked = None;
         self.marker_window.briefings_at = None;
         self.lean_warnings.point_status = None;

@@ -19,6 +19,8 @@ mod rotation;
 pub(super) struct WeatherLayers {
     storm: storm::State,
     pub(super) obs: obs::State,
+    // An Almanac visit should never rewrite the user's saved Radar layers.
+    pub(super) almanac_obs: bool,
     satellite: satellite::State,
     cameras: cameras::State,
     rotation: rotation::State,
@@ -136,8 +138,17 @@ impl HookEchoApp {
         self.layer_prefs().storm && !self.layers_paused() && self.layer_local_radar()
     }
 
+    fn almanac_active(&self) -> bool {
+        self.settings.layout == crate::workspace_style::Layout::Almanac && self.layer_slot() == 0
+    }
+
     pub(super) fn layer_obs_on(&self) -> bool {
-        self.monitor.as_ref().map_or(self.layer_prefs().obs, |m| m.temperature) && !self.layers_paused()
+        let enabled = if self.almanac_active() {
+            self.weather_layers.almanac_obs
+        } else {
+            self.layer_prefs().obs
+        };
+        self.monitor.as_ref().map_or(enabled, |m| m.temperature) && !self.layers_paused()
     }
 
     pub(super) fn layer_sat_on(&self) -> bool {
@@ -341,7 +352,7 @@ impl HookEchoApp {
                 Rect::from_min_size(rect.min + vec2(0., i as f32 * 56.), vec2(rect.width(), 54.))
             };
             let remote = layer == Layer::Storm && !local;
-            let on = !remote && layer.enabled(self.layer_prefs());
+            let on = if layer == Layer::Obs { self.layer_obs_on() } else { !remote && layer.enabled(self.layer_prefs()) };
             let subtitle = if !on {
                 match layer {
                     Layer::Storm if remote => "Open local radar".into(),
@@ -376,7 +387,11 @@ impl HookEchoApp {
                 if remote {
                     self.open_lean_radar(ui.ctx());
                 }
-                layer.set(self.layer_prefs_mut(), value);
+                if layer == Layer::Obs && self.almanac_active() {
+                    self.weather_layers.almanac_obs = value;
+                } else {
+                    layer.set(self.layer_prefs_mut(), value);
+                }
                 if layer == Layer::Tropical {
                     self.sync_layers_tropical();
                 }

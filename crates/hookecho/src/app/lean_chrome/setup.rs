@@ -126,6 +126,7 @@ impl Setup {
         use Layout::*;
         let c = self.theme.ink();
         let l = self.layout;
+        if self.step == 0 && super::interfaces::thumbnail(ui, l, r, false) { return; }
         let small = r.height() < 230.;
         let h = if small { 21. } else { 35. };
         ui.painter()
@@ -341,7 +342,9 @@ impl Setup {
                     );
                     let thumb =
                         Rect::from_center_size(pos2(r.left() + 43., r.center().y), vec2(66., 43.));
-                    if layouts {
+                    if layouts && super::interfaces::thumbnail(ui, l, thumb, true) {
+                        // Primary choices use the same gallery previews as the map switcher.
+                    } else if layouts {
                         let panes = if l == Layout::Atlas { 2 } else { l.panes() };
                         let cols = panes.min(2);
                         let dim = vec2(
@@ -866,6 +869,7 @@ impl HookEchoApp {
             if apply {
                 let reset =
                     self.settings.layout != d.layout || !self.settings.setup_done || choice_made;
+                if self.settings.layout != d.layout { self.record_interface_change(ctx); }
                 self.settings.layout = d.layout;
                 self.settings.colorway = d.theme;
                 self.settings.setup_done = true;

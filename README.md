@@ -46,11 +46,13 @@
 
 ## Start with a place
 
-**[Choose your workspace](https://app.hookecho.io/?setup).** Start with Harbor and Signal or explore 20 layouts and 10 themes. Pick a location to go live. Change your choices anytime under **Controls → Layout & theme**.
+**[Choose your workspace](https://app.hookecho.io/?setup).** New users start with **Sweep** and the **Signal** theme. Pick a location to go live. HookEcho remembers your choices.
+
+Tap the interface name in the top bar or press **I** to explore [seven radar interfaces](docs/GUIDE.md#choose-your-workspace) or select **Original** for Harbor. **Shift+I** returns to the previous interface in this session. **Controls → Layout & theme** has all 27 layouts and 10 themes.
 
 | What do you want to know? | Try this |
 | --- | --- |
-| Is rain heading my way? | Open **Places**, find a town, address or business and check the pin. Select **Rain → Play** and watch the last few scans. [Follow a location](docs/GUIDE.md#watch-a-storm-near-a-place) |
+| Is rain heading my way? | Open **Places**, find a town, address or business and check the pin. Choose **Reflectivity** from the legend and tap **Play**. [Follow a location](docs/GUIDE.md#watch-a-storm-near-a-place) |
 | Does that warning cover my family? | Save Home, Work or a custom place. Set a radius for each, then tap the polygon for the affected area, timing and official instructions. [Read a bulletin](docs/GUIDE.md#read-warning-information) |
 | When can I get outside? | Open **Forecast tools → Local forecast → Plan**. Pick how long you need and set limits for rain, temperature and gusts. [Plan a window](https://hookecho.io/docs/forecast-tools/) |
 

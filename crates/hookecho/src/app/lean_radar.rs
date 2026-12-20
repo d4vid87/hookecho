@@ -130,7 +130,11 @@ impl HookEchoApp {
         let eligible = !self.analyst_open && pane.show_radar && pane.timeline.following
             && pane.site.as_deref().is_some_and(wxdata::sites::is_nexrad)
             && matches!(pane.moment, Moment::Reflectivity | Moment::Velocity);
-        let level = self.settings.radar_data_level;
+        // A cross section needs a volume. Leave explicit source choices intact.
+        let level = match (self.settings.layout, self.settings.radar_data_level) {
+            (crate::workspace_style::Layout::Ascent, RadarDataLevel::Auto) => RadarDataLevel::LevelII,
+            (_, level) => level,
+        };
         let detail_zoom = auto_detail_zoom(pane.camera.zoom, crate::family_hub());
         let detail = eligible && level == RadarDataLevel::Auto && detail_zoom;
         let detailed_volume = !site_changed && pane.preview_base_product.is_none() && pane.retained_station.is_none()
@@ -152,6 +156,7 @@ impl HookEchoApp {
             pane.loading = false;
             pane.last_poll = None;
             pane.timeline.frames.clear();
+            pane.timeline.frames_key = None;
             pane.timeline.playhead = 0;
             pane.timeline.buffered_live_end = None;
             pane.timeline.starting_live_loop = pane.timeline.following && pane.timeline.playing;

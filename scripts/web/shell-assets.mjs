@@ -11,7 +11,7 @@ const localPath = value => {
 };
 
 export function pageAssets(html) {
-  const assets = [...html.matchAll(/["']((?:\.\/|\/)[^\s"'<>]+\.(?:js|wasm|ttf|mp3|png|webmanifest)(?:\?[^\s"'<>]*)?)["']/g)]
+  const assets = [...html.matchAll(/["']((?:\.\/|\/)[^\s"'<>]+\.(?:js|wasm|ttf|mp3|png|jpg|webmanifest)(?:\?[^\s"'<>]*)?)["']/g)]
     .map(match => localPath(match[1])).filter(asset => asset !== '/sw.js');
   if (!assets.some(asset => /^\/dist\/hookecho-[a-f0-9]+\.js\?boot=2$/.test(asset)) ||
       !assets.some(asset => /^\/dist\/hookecho_bg-[a-f0-9]+\.wasm$/.test(asset))) {

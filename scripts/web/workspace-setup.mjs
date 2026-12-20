@@ -93,7 +93,7 @@ try {
       await click('Choose location');
       await click('Use linked location');
       await expectMap();
-      await persisted('Harbor', 'Signal');
+      await persisted('Sweep', 'Signal');
     } else {
       const saved = scenario === 'saved place';
       if (saved) await page.evaluateOnNewDocument(() => {
@@ -127,7 +127,7 @@ try {
         await click(await station.jsonValue());
       }
       await expectMap();
-      await persisted(saved ? 'Tandem' : 'Harbor', saved ? 'Dusk' : 'Signal');
+      await persisted(saved ? 'Tandem' : 'Sweep', saved ? 'Dusk' : 'Signal');
       await capture('-map');
       await visible('Dual panes');
       await visible('Four panes');

@@ -116,7 +116,7 @@ impl HookEchoApp {
             .is_none_or(|pos| map_input_at(ui.ctx(), pos, &self.mobile_occlusion)
                 && !self.lens_contains(idx, prect, pos));
         let response = ui.interact(
-            prect,
+            prect.intersect(ui.clip_rect()),
             egui::Id::new(("pane", idx)),
             if map_input { egui::Sense::click_and_drag() } else { egui::Sense::hover() },
         );
@@ -353,7 +353,7 @@ impl HookEchoApp {
             // the root ui's available rect — so it answered true over bare map and killed every
             // pinch. Ask about the gesture's own center instead: any layer above the background
             // there is real chrome.
-            if prect.contains(mt.center_pos)
+            if prect.contains(mt.center_pos) && ui.clip_rect().contains(mt.center_pos)
                 && map_input_at(ui.ctx(), mt.center_pos, &self.mobile_occlusion) {
                 self.active = idx;
                 let cursor = (mt.center_pos.x - prect.left(), mt.center_pos.y - prect.top());
@@ -420,7 +420,7 @@ impl HookEchoApp {
                 }
                 // Pin mode explicitly asks for the reading underneath a warning or
                 // marker. Ordinary taps continue through the normal hit tests.
-                if analysis && self.analysis_pick && !long_press && tool == MapTool::Interrogate {
+                if (analysis || self.interface_pin_enabled()) && self.analysis_pick && !long_press && tool == MapTool::Interrogate {
                     self.analysis_pin = Some([lon, lat]);
                     self.analysis_pick = false;
                     ctx.request_repaint();
@@ -958,7 +958,7 @@ impl HookEchoApp {
                                         });
                                         if convective { self.select_outlook_at(ctx, lon, lat); }
                                         if self.detail.is_none() && !radar_only && !self.comparing_forecast() {
-                                            if analysis && !long_press && !egui::Popup::is_any_open(ctx) {
+                                            if (analysis || self.interface_pin_enabled()) && !long_press && !egui::Popup::is_any_open(ctx) {
                                                 self.analysis_pin = Some([lon, lat]);
                                                 ctx.request_repaint();
                                             } else {

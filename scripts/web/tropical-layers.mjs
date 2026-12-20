@@ -80,11 +80,17 @@ try {
       },
     });
     const waitFor = fn => page.waitForFunction(fn, {timeout: 15000});
-    // The phone sheet scrolls independently from the map. Reveal the controls
-    // below the layer picker using the same touch gesture as the viewer.
+    // The Layers sheet scrolls independently from the map. Sweep's playback
+    // shelf can put the surge switch below the fold even on desktop.
     const scrollDetails = async () => {
-      if (!phone) return;
       await new Promise(resolve => setTimeout(resolve, 400));
+      if (!phone) {
+        const {x, y} = await targetPoint(page, 'Refresh tropical data');
+        await page.mouse.move(x, y);
+        await page.mouse.wheel({deltaY: 180});
+        await new Promise(resolve => setTimeout(resolve, 350));
+        return;
+      }
       await page.touchscreen.touchStart(206, 588);
       for (let step = 1; step <= 10; step++) {
         await page.touchscreen.touchMove(206, 588 - step * 15);

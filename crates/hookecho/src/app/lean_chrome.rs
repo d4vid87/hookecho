@@ -13,6 +13,11 @@ mod playback;
 mod recovery;
 pub(super) mod monitor;
 mod toolbar;
+mod artwork;
+mod daily;
+mod dispatch;
+mod dimensions;
+pub(super) mod interfaces;
 pub(super) mod setup;
 pub(super) mod presets;
 
@@ -71,6 +76,7 @@ impl HookEchoApp {
         // Apply after session recovery, before explicit scene or goto overrides.
         self.set_station_gate(self.settings.gate_filter(false));
         self.firstrun.open = false;
+        self.weather_layers.almanac_obs = true;
         // Ordinary station and scene links can be someone's first visit. Leave
         // bookmarked appliance feeds, alerts and program output unobstructed.
         #[cfg(target_arch = "wasm32")]
@@ -130,7 +136,10 @@ impl HookEchoApp {
     }
 
     pub(super) fn lean_chrome(&mut self, ctx: &egui::Context, root: &mut egui::Ui) {
-        if self.monitor.is_none() && !self.comparing_forecast() {
+        if self.monitor.is_none() {
+            self.interface_chrome(root);
+        }
+        if self.monitor.is_none() && !self.comparing_forecast() && !self.settings.layout.experience() {
             self.preset_panels(root);
         }
         let map = root.available_rect_before_wrap();
@@ -286,7 +295,9 @@ impl HookEchoApp {
             return;
         }
         let national = self.lean_national_active();
-        let inset = if national { 12.0 } else { 32.0 };
+        let modern = self.settings.layout.experience() && !national && !self.embed;
+        let inset = if modern || national { 12.0 } else { 32.0 };
+        let alerts_rect = if modern { egui::Rect::from_min_size(map.right_top(), egui::Vec2::ZERO) } else {
         let alerts = egui::Area::new(egui::Id::new("lightweight_warning_button"))
             .order(egui::Order::Foreground)
             .constrain_to(map)
@@ -304,18 +315,22 @@ impl HookEchoApp {
             });
         self.tour_anchors.alerts = Some(alerts.response.rect);
         self.mobile_occlusion.push(alerts.response.rect);
+        alerts.response.rect
+        };
         // Keep the view switch under the legend. On phones the station card can
         // occupy the entire left side, so stack the switch below Warnings.
-        let wide = map.width() >= 890.0;
+        let wide = map.width() >= 890.0 && !modern;
         let stacked = national && map.width() < 380.0;
         let short_drawer = self.drawer.is_open() && toolbar.response.rect.top() - map.top() < 400.;
         if !short_drawer && (page.is_none() || (wide && map.height() >= 720.0)) {
-            let (anchor, offset) = if wide {
+            let (anchor, offset) = if modern {
+                (egui::Align2::RIGHT_TOP, egui::vec2(-10., inset))
+            } else if wide {
                 (egui::Align2::CENTER_TOP, egui::vec2(0.0, inset))
             } else if stacked {
                 (egui::Align2::LEFT_TOP, egui::vec2(12.0, inset))
             } else {
-                (egui::Align2::RIGHT_TOP, egui::vec2(-12.0, alerts.response.rect.bottom() - map.top() + glacier::GAP))
+                (egui::Align2::RIGHT_TOP, egui::vec2(-12.0, alerts_rect.bottom() - map.top() + glacier::GAP))
             };
             let projection = egui::Area::new("lightweight_projection".into())
                 .order(egui::Order::Foreground)
@@ -330,7 +345,7 @@ impl HookEchoApp {
             }
         }
         if !self.analyst_open {
-            let status_y = if stacked { alerts.response.rect.bottom() - map.top() + glacier::GAP } else { inset };
+            let status_y = if stacked { alerts_rect.bottom() - map.top() + glacier::GAP } else { inset };
             let status = egui::Area::new(egui::Id::new("lightweight_status"))
                 .order(egui::Order::Foreground)
                 .constrain_to(map)
@@ -341,13 +356,13 @@ impl HookEchoApp {
                         glacier::apply(ui);
                         if national {
                             let available = if stacked { map.width() - 24.0 } else {
-                                alerts.response.rect.left() - map.left() - 20.0
+                                alerts_rect.left() - map.left() - 20.0
                             };
                             let compact = self.drawer.is_open() || (page.is_some() && (map.width() < 1160.0 || map.height() < 710.0))
                                 || (page.is_none() && self.perspective_expanded(ctx) && map.height() < 800.);
                             self.lean_national_panel(ui, map, available, compact);
                         } else {
-                            let available = alerts.response.rect.left() - ui.cursor().left() - glacier::GAP;
+                            let available = alerts_rect.left() - ui.cursor().left() - glacier::GAP - if modern { 116. } else { 0. };
                             ui.set_max_width((available - frame.total_margin().right).clamp(88., 330.));
                             self.lean_radar_status(ui);
                             // Keep the clock visible, but the expanded recovery buttons
@@ -378,6 +393,9 @@ impl HookEchoApp {
                     });
                 });
             self.mobile_occlusion.push(status.response.rect);
+        }
+        if modern && page.is_none() && !self.weather_layers.open && !self.drawer.is_open() && !self.map_tools_active() && !self.forecast_tools.open {
+            self.interface_map_controls(ctx, map, toolbar.response.rect);
         }
         if page.is_none() { self.lean_perspective(ctx, map, toolbar.response.rect); }
         self.lean_warning_details(ctx);

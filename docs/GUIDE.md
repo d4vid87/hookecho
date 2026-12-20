@@ -12,11 +12,25 @@
 
 ## Choose your workspace
 
-Choose a layout, a theme and a location. **Harbor** and **Signal** are preselected. Search for an address, city, ZIP or radar ID, use GPS, or pick a saved place or station. Selecting a location opens live radar. The preview uses archived data.
+Choose a layout, a theme and a location. HookEcho starts with **Sweep** and **Signal** on a new installation or browser profile and keeps your saved choices on return visits. The preview uses archived data. Search for an address, city, ZIP or radar ID, use GPS, or pick a saved place or station to open live radar.
 
-Open **Controls → Layout & theme** to change your workspace later. Choose **Keep current location** to stay on the same area. Themes change the controls. Radar palettes and alert styles stay under **Map & colors**.
+Tap the interface name in the top bar or press **I** to open the gallery. Choose **Original** for the Harbor layout. To switch back during this session, select the card marked **Previous** or press **Shift+I**.
 
-| Workspace | What changes |
+| Interface | Try this |
+| --- | --- |
+| **Sweep** | Keep the map in focus. Tap a point to pin a reading, then drag the timeline to see how it changes. |
+| **Almanac** | Choose a nearby station and tap a measurement to feature it. Open **METAR** to check the original report against the radar scan time. |
+| **Pulse** | Pin a point or use the map center. Drag across **Echo history** to jump to a scan and inspect the peak reading. |
+| **Dispatch** | Select an alert in view, follow its timeline and open the official bulletin. Replay uses the warnings for the displayed scan. |
+| **Lookout** | Select a saved place and adjust its radius. Check whether a warning covers the pin or just touches its circle. |
+| **Prism** | Start with four linked products. Choose **Dual** for two panes or drag the **Wipe** divider to compare two products over the same map. |
+| **Ascent** | Select a Level II tilt to compare measurements at estimated beam heights above the radar. Larger screens also show a south-to-north cross section. |
+
+In the seven interfaces above, open **Radar** and tap the legend beside **Play** to switch products. The top bar has **GPS** and **Archive** shortcuts. On small screens, look for the crosshair and calendar icons.
+
+Open **Controls → Layout & theme** for all 27 layouts, including the 20 original ones, and 10 themes. Choose **Keep current location** to stay on the same area. Themes change the controls. Radar palettes and alert styles stay under **Map & colors**.
+
+| Original layouts | What changes |
 | --- | --- |
 | Harbor, Horizon, Beacon | Try the floating dock, edge controls or plain-language playback shelf. |
 | Tandem, Crosscheck, Vector | Compare two products, all four products or four with a scan ledger. |
@@ -34,8 +48,8 @@ Open **Controls → Layout & theme** to change your workspace later. Choose **Ke
 
 ## Watch a storm near a place
 
-1. Tap **Places** on the bottom toolbar. You can also choose **Controls → Find a location**. Search for a business, U.S. town, ZIP code, or street address. Include a city and state or ZIP code with a business name or street address. Check the full match before selecting it.
-2. Use **Rain** for reflectivity or **Velocity** for motion toward or away from the radar. The mint Sweep marks the active station. Tap a nearby mast or open **Controls → Radar sites** to switch stations.
+1. Tap **Places** on the bottom toolbar. In **Original**, **Controls → Find a location** opens the same panel. Search for a business, U.S. town, ZIP code, or street address. Include a city and state or ZIP code with a business name or street address. Check the full match before selecting it.
+2. Choose **Reflectivity** for rain intensity or **Radial velocity** for motion toward or away from the radar. A mint sweep marks the active station. Tap a nearby mast or the station code beside the scan time to switch stations.
 3. The upper-left card shows the station and scan time. On NEXRAD, **Level II** or **Level III** beside the clock identifies the scan on screen, including while a new source loads.
 4. Tap a saved place to center the map. Reopen **Places** to see its warning coverage. Active warnings also appear on the map. Live local radar selects the nearest available NEXRAD site. During replay, the map moves while the station and scan time stay the same.
 
@@ -47,7 +61,7 @@ At close zoom, a quiet map may show a hint about the center of the view. Try **A
 
 On desktop, hold **Shift** and drag from one corner of an area to the opposite corner. Release to fit the box in the map, or press **Escape** to cancel. The default map pans and zooms within the North American region.
 
-Tap **Play** (the blue triangle) on the bottom toolbar to start the loop. While scans are looping, the button changes to **Pause** (two bars).
+Tap **Play** (the triangle) beside the timeline to start the loop. While scans are looping, the button changes to **Pause** (two bars).
 
 By default, live radar loops up to six frames at 10 frames per second, with a two-second hold on the newest scan.
 
@@ -112,7 +126,7 @@ The profile reads the tilts available in the displayed scan. Each row pairs the 
 
 ## Change the map and radar colors
 
-Tap **Map & colors** on the bottom toolbar or choose **Controls → Map & colors**.
+Tap **Map & colors** on the bottom toolbar.
 
 1. Choose **Map** for the background, **Site** for the station marker, or **Alerts** for alert polygons. The other tabs control **Rain**, **Velocity**, **CC** (correlation coefficient), and **ZDR** (differential reflectivity).
 2. Tap a map thumbnail or color strip. A checkmark shows the saved choice. You can try several before tapping **Done**.
@@ -126,7 +140,7 @@ Open **Map & colors → Rain → Display range** to see how far the sweep extend
 
 Under **Map & colors → CC** or **ZDR**, **Filter by reflectivity** applies to both products. **Off** keeps the original data visible. **Valid REF** requires a measured reflectivity value. **Match Rain** also applies the station gate filter when enabled. **Custom** sets an independent minimum. Filtering can hide real echoes. **Raw · No matching REF** means that the selected scan lacks a matching reflectivity sweep and the filter could not be applied.
 
-Use **Rain** or **Velocity** on the toolbar to switch the product shown on the map. Its color scale updates with your selection.
+Tap the product legend to change the measurement. In **Analysis**, use the pane title. In **Original**, use **Rain** or **Velocity** on the toolbar. The color scale updates with your selection.
 
 ### Adjust alert polygons
 
@@ -231,7 +245,7 @@ Choose an angle under **Tilt** to apply it across the panes where available. Ope
 
 ## Open archived radar
 
-Start with a [historical radar replay](https://hookecho.io/storms/), or open a shared link for an exact radar time. Playback uses the archive scan time, and available warning polygons follow the recording. SPC shows the current operational outlook when enabled. Select **Go live** to return to current radar.
+In the seven new interfaces, choose **Archive** in the top bar and select a date in UTC. You can also start with a [historical radar replay](https://hookecho.io/storms/) or open a shared link for an exact radar time. Playback uses the archive scan time, and available warning polygons follow the recording. SPC shows the current operational outlook when enabled. Select **Go live** to return to current radar.
 
 ## If the map looks wrong
 

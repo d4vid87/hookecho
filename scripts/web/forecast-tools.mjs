@@ -170,7 +170,7 @@ try {
     await toolsClosed();
     await visible('Expand pane 4');
     await click('Local radar');
-    await visible('Show rain intensity');
+    await visible('Choose radar product');
     await click('National Overview');
     const timeline = await visible('National radar timeline');
     await wait(400);

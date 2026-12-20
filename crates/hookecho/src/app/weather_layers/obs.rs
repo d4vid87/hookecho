@@ -99,7 +99,7 @@ impl State {
 
     // Inspection is independent of label placement. Opening the sheet can
     // hide a station, and a playback step invalidates last frame's hit boxes.
-    fn in_view(&self, (w, s, e, n): Bounds) -> impl Iterator<Item = &SurfaceOb> {
+    pub(in crate::app) fn in_view(&self, (w, s, e, n): Bounds) -> impl Iterator<Item = &SurfaceOb> {
         self.current
             .iter()
             .map(|&i| &self.reports[i])
@@ -125,6 +125,10 @@ impl State {
 
     pub(in crate::app) fn select_station(&mut self, icao: String) {
         self.selected = Some(icao);
+    }
+
+    pub(in crate::app) fn station_selection(&self) -> Option<&str> {
+        self.selected.as_deref()
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -442,7 +446,7 @@ impl HookEchoApp {
 }
 
 impl HookEchoApp {
-    pub(super) fn layers_obs_subtitle(&self) -> String {
+    pub(in crate::app) fn layers_obs_subtitle(&self) -> String {
         let st = &self.weather_layers.obs;
         if !self.layer_obs_on() {
             return "Temperature, dew point & wind".into();

@@ -22,7 +22,9 @@ export RUSTFLAGS="${RUSTFLAGS:-} --cfg getrandom_backend=\"wasm_js\""
 # `--profile web` is release + opt-level="s", with the decode crates pinned back to 3. See the
 # `[profile.web]` block in the workspace Cargo.toml.
 viewer_features=()
-viewer_budget=5720000
+# Seven live interfaces and the switcher measure 5,769,611 bytes gzip
+# with Binaryen 130. Gallery previews are separate hashed shell assets.
+viewer_budget=5790000
 if [ "${HOOKECHO_LIGHTWEIGHT:-1}" = 0 ]; then
   viewer_features+=(--no-default-features)
   # Shared radar and alert updates bring the full analyst viewer to 5,734,783 bytes gzip.
@@ -106,6 +108,18 @@ done
 # Trailing comma trimmed: this is pasted into the page as a JS object literal.
 font_urls="{${font_urls%,}}"
 
+# Keep the layout gallery and Almanac art out of the startup wasm. The worker
+# discovers these URLs in the generated page and caches them after load.
+find web/dist -maxdepth 1 -type f -name 'interface-*.jpg' -delete
+interface_urls=""
+for src in crates/hookecho/data/interfaces/*.jpg crates/hookecho/assets/almanac.jpg; do
+  name="$(basename "$src" .jpg)"
+  url="/dist/interface-$name-$(hash_of "$src").jpg"
+  cp "$src" "web$url"
+  interface_urls="$interface_urls\"$name\":\"$url\","
+done
+interface_urls="{${interface_urls%,}}"
+
 # Reuse the native deep chime without putting MP3 bytes on the wasm critical path.
 chime="crates/hookecho/assets/severe-warning-chime.mp3"
 chime_url="/dist/severe-warning-chime-$(hash_of "$chime").mp3"
@@ -146,6 +160,7 @@ sed \
   -e "s#web-push\.js#dist/web-push-$web_push_hash.js#g" \
   -e '/__FAMILY_HUB__/r web/family-hub.js' \
   -e "s#__FONT_URLS__#$font_urls#" \
+  -e "s#__INTERFACE_URLS__#$interface_urls#" \
   -e "s#__STORM_CHIME_URL__#$chime_url#" \
   web/index.src.html > web/index.html
 

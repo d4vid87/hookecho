@@ -17,7 +17,7 @@ const PRODUCTS: [(Moment, &str, &str); 4] = [
     (Moment::DifferentialReflectivity, "ZDR", "Drop shape"),
 ];
 
-fn key(ui: &mut Ui, r: Rect, label: &str, name: &str, on: bool) -> egui::Response {
+pub(super) fn key(ui: &mut Ui, r: Rect, label: &str, name: &str, on: bool) -> egui::Response {
     let c = active();
     let res = ui
         .interact(r, ui.id().with(name), egui::Sense::click())
@@ -49,11 +49,11 @@ fn key(ui: &mut Ui, r: Rect, label: &str, name: &str, on: bool) -> egui::Respons
     );
     res.named_toggle(name, on)
 }
-fn cells(r: Rect, i: usize, n: usize) -> Rect {
+pub(super) fn cells(r: Rect, i: usize, n: usize) -> Rect {
     let w = r.width() / n as f32;
     Rect::from_min_size(r.min + vec2(w * i as f32, 0.), vec2(w, r.height()))
 }
-fn frame(ui: &Ui, r: Rect) {
+pub(super) fn frame(ui: &Ui, r: Rect) {
     let c = active();
     ui.painter().rect(
         r,
@@ -64,7 +64,7 @@ fn frame(ui: &Ui, r: Rect) {
     );
 }
 impl HookEchoApp {
-    fn compare(&mut self, ctx: &egui::Context, count: usize) {
+    pub(super) fn compare(&mut self, ctx: &egui::Context, count: usize) {
         let pin = self.analysis_pin;
         self.open_lean_analysis(ctx);
         self.set_pane_count(count);
@@ -74,6 +74,10 @@ impl HookEchoApp {
     }
     pub(super) fn apply_layout(&mut self, ctx: &egui::Context) {
         let l = self.settings.layout;
+        if l.experience() || l == Harbor {
+            self.apply_interface(ctx, l);
+            return;
+        }
         self.open_lean_radar(ctx);
         let map = &mut self.views[0];
         map.camera.set_orientation(0., 0.);
@@ -153,7 +157,7 @@ impl HookEchoApp {
             }
         }
     }
-    fn scrub_line(&mut self, ui: &mut Ui, r: Rect) {
+    pub(super) fn scrub_line(&mut self, ui: &mut Ui, r: Rect) {
         let c = active();
         let t = &mut self.views[self.active].timeline;
         let n = t.frames.len();
@@ -353,8 +357,13 @@ impl HookEchoApp {
                     _ => {}
                 }
             }
-            if i == 4 {
-                egui::Popup::menu(&res).show(|ui| {
+            if i == 4 { self.archive_menu(&res); }
+        }
+        ui.spacing_mut().item_spacing.y = space;
+    }
+    pub(super) fn archive_menu(&mut self, res: &egui::Response) {
+        let ctx = res.ctx.clone();
+        egui::Popup::menu(res).show(|ui| {
                     ui.label("Archive date · UTC");
                     let t = &mut self.views[self.active].timeline;
                     if let Some(day) = crate::app::archive_date::archive_day_input(ui, t.date) {
@@ -368,10 +377,7 @@ impl HookEchoApp {
                         self.apply_palette(PaletteAction::GoLive, &ctx);
                         ui.close();
                     }
-                });
-            }
-        }
-        ui.spacing_mut().item_spacing.y = space;
+        });
     }
 
     pub(super) fn preset_panels(&mut self, root: &mut Ui) {

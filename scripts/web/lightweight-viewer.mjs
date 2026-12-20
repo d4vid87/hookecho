@@ -19,21 +19,23 @@ const warning = {
 const json = value => ({status: 200, contentType: 'application/geo+json', body: JSON.stringify(value)});
 const sites = {KINX: [-95.5647, 36.1750], KTLX: [-97.2778, 35.3331], KFWS: [-97.3031, 32.5731]};
 
-// Analysis reserves space above the first map. Other views use the central panel inset.
+// Analysis exposes the first map. In Harbor, infer the top of the single map
+// from the rendered height and bottom inset so the interface switcher is included.
 // Use the rendered camera, since a warning or station handoff can move it before the next tap.
 async function mapPoint(page, [lon, lat]) {
   return page.evaluate(([lon, lat]) => {
     const frames = globalThis.__hookechoMapTrace.frames;
     const [, , , zoom, centerX, centerY, width, height] = frames.findLast(frame => frame[1] === 0);
     const controls = globalThis.__hookechoUiTargets.controls;
-    const {x: left, y: top} = controls['Analysis map 1']?.[0] ?? {x: 8, y: 8};
     const canvas = document.getElementById('hookecho');
     const rect = canvas.getBoundingClientRect();
+    const {scale: pixels} = controls['Map controls'][0];
+    const {x: left, y: top} = controls['Analysis map 1']?.[0] ??
+      {x: 8, y: canvas.height / pixels - height - 8};
     const worldHeight = 0.5 - Math.asinh(Math.tan(lat * Math.PI / 180)) / (2 * Math.PI);
     const scale = 256 * 2 ** zoom;
     const x = left + width / 2 + ((lon + 180) / 360 - centerX) * scale;
     const y = top + height / 2 + (worldHeight - centerY) * scale;
-    const {scale: pixels} = controls['Map controls'][0];
     return {x: rect.left + x * pixels * rect.width / canvas.width,
       y: rect.top + y * pixels * rect.height / canvas.height};
   }, [lon, lat]);
@@ -81,7 +83,9 @@ async function zoomAnalysis(page, phone, direction) {
 const browser = await puppeteer.launch({headless: true, executablePath: process.env.CHROME_BIN,
   args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader']});
 try {
-  for (const phone of [false, true]) {
+  for (const device of process.argv.length > 2 ? process.argv.slice(2) : ['desktop', 'phone']) {
+    assert(['desktop', 'phone'].includes(device), 'Expected desktop or phone');
+    const phone = device === 'phone';
     const context = await browser.createBrowserContext();
     try {
       const page = await context.newPage();
@@ -91,7 +95,7 @@ try {
       await page.evaluateOnNewDocument(() => {
         Object.defineProperty(navigator, 'gpu', {value: undefined});
         localStorage.setItem('hookecho-settings', JSON.stringify({
-          setup_done: true, seeded_workspaces: true, default_site: 'KTLX',
+          layout: 'Harbor', setup_done: true, seeded_workspaces: true, default_site: 'KTLX',
           radar_feed: 'ArchiveOnly', radar_workspace: true, ui_scale: 1, mute_alerts: true,
           markers: location.search === '?archive' ? [] : [{id: 'home', name: 'Home', lat: 35.47, lon: -97.51, home: true}],
         }));
@@ -972,7 +976,8 @@ try {
       // A non-default center catches source switches that reopen the national map.
       await waitForNationalCamera();
       const [, nationalLon] = await mapPosition();
-      await dragMap(Math.round(width / 2), Math.round(height / 2));
+      // The expanded national controls cover the center of a short phone screen.
+      await dragMap(Math.round(width / 2), Math.round(height * (phone ? 0.65 : 0.5)));
       await where(lon => Math.abs(readTestScene().workspace.panes[0].lon - lon) > 0.001, nationalLon);
       await waitForNationalCamera();
       const nationalPosition = await mapPosition();
@@ -1104,7 +1109,15 @@ try {
       }
       const legend = async () => {
         await afterPaint();
-        return page.screenshot({clip: {x: 65, y: 17, width: width - 130, height: 3}, captureBeyondViewport: false, encoding: 'base64'});
+        // Sample the legend nine points below the map edge, clear of the interface bar.
+        const y = await page.evaluate(() => {
+          const canvas = document.getElementById('hookecho');
+          const rect = canvas.getBoundingClientRect();
+          const {scale} = globalThis.__hookechoUiTargets.controls['Map controls'][0];
+          const mapHeight = globalThis.__hookechoMapTrace.frames.findLast(frame => frame[1] === 0)[7];
+          return Math.round(rect.bottom - (mapHeight + 8 - 9) * scale * rect.height / canvas.height);
+        });
+        return page.screenshot({clip: {x: 65, y, width: width - 130, height: 3}, captureBeyondViewport: false, encoding: 'base64'});
       };
       const defaultLegend = await legend();
       await displayChoice('Rain intensity palette', 'Colorblind-safe (viridis)');
