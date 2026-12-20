@@ -171,6 +171,14 @@ impl<'a> NativeVolume<'a> {
         })
     }
 
+    /// Selected cuts only, including each cut's actual acquisition interval.
+    pub fn acquisition(&self) -> impl Iterator<Item = (u8, i64, i64)> + '_ {
+        self.cuts.iter().filter_map(|c| {
+            let times = c.rays.iter().map(|r| r.collection_timestamp());
+            Some((c.number, times.clone().min()?, times.max()?))
+        })
+    }
+
     /// Local east/north offsets on a radar-centered azimuthal equidistant plane.
     pub fn column_xy(
         &self,
@@ -280,6 +288,22 @@ impl NativeVolume<'_> {
         half_km: f64,
         top_km: f64,
     ) -> Option<MeasuredGrid> {
+        self.peak_window([0., 0.], n, nz, half_km, top_km)
+    }
+
+    /// Crop in physical radar-relative coordinates before aggregating. This
+    /// keeps the smaller grid at high resolution without allocating the rest.
+    pub fn peak_window(
+        &self,
+        center_km: [f64; 2],
+        n: usize,
+        nz: usize,
+        half_km: f64,
+        top_km: f64,
+    ) -> Option<MeasuredGrid> {
+        if !center_km.iter().all(|v| v.is_finite()) {
+            return None;
+        }
         let mut winners: Vec<Option<Winner>> = empty_cells(n, nz, half_km, top_km)?;
         let mut sources = Vec::new();
         let count = self.cuts.iter().map(|c| c.rays.len()).sum::<usize>();
@@ -323,7 +347,7 @@ impl NativeVolume<'_> {
                         continue;
                     }
                     let ground = xsection::ground_from_slant_km(slant_km, el);
-                    let (x, y) = (ground * east, ground * north);
+                    let (x, y) = (ground * east - center_km[0], ground * north - center_km[1]);
                     if x.abs() > half_km || y.abs() > half_km {
                         continue;
                     }

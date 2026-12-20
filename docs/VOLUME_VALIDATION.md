@@ -2,6 +2,24 @@
 
 **Status — research only.** The default viewer offers a tilted map with optional intensity peaks from one sweep. For a vertical reading, use **Rain → Tilt → Storm profile**. Heights are estimated above the radar. A taller peak in the map effect means stronger reflectivity.
 
+## Interactive archive preview
+
+The [local preview](../scripts/web/volume-preview/) uses multiple measured reflectivity elevations. Select an archive, drag to orbit and click a return. **Slice** opens an east–west section through the selection. **Top** shows the uppermost visible sample at each location. **Find peak** selects the strongest return in the current view, including peaks hidden inside the volume. Open **Source ray** for the original cut, gate index, angles, range and horizontal offset. The profile includes dimmed samples below the current filter. Selecting one lowers the filter.
+
+The [Rust exporter](../crates/wxdata/examples/volume_preview.rs) crops each observation in radar-relative coordinates before assigning gate centers to a 161 × 161 × 37 grid. The window spans 80 × 80 km and 0–18 km above the radar with 500 m spacing. Edge cells are clipped. A cell retains its strongest measured gate and its source time. An empty cell has no qualifying measurement. The display leaves those gaps open. The boxes represent the grid spacing, not physical beam width. Vertical exaggeration changes only the display.
+
+[Independent MetPy reconstruction](../scripts/checks/volume-preview.py) checked 1,968,408 in-window gates. All 562,604 occupied cells matched the independently computed maximum and an actual source gate, including its timestamp. The reference checks every selected cut's acquisition interval. The two decoders share the same selection and propagation assumptions.
+
+| Archive | Center east, north (km) | In-window gates | Occupied cells | Peak (dBZ) | Height shift, median / p95 / max (m) | Shifts ≥250 m |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| KTLX · May 20, 2013 | −15, 8 | 817,565 | 192,378 | 69.5 | 16.3 / 50.7 / 102.7 | 0 |
+| KBMX · Mar 15, 2025 | −20, −76 | 280,307 | 137,844 | 65.0 | 98.6 / 250.9 / 333.3 | 7,087 |
+| KTLH · Sep 26, 2024 | −28, −14 | 870,536 | 232,382 | 51.5 | 27.6 / 90.9 / 147.6 | 0 |
+
+The sensitivity check changes the assumed effective Earth radius from 4/3 to 1× at fixed slant range and elevation for each winning gate. It does not regrid the volume or establish real atmospheric error bounds. In the Alabama example, 7,087 estimated heights shifted by at least half the vertical spacing. The highest visible sample cannot establish cloud-top height.
+
+**Projection.** The browser uses CPU ray–box intersections with a shared depth and selection buffer. A [separate grid traversal](../scripts/web/volume-preview/validation.test.mjs) checked every seventh pixel along both axes in 15 views, including slices and top-down views. All 58,575 probes agreed on the first visible cell or empty space, including 8,093 returns. Chromium interaction checks passed at 1392 × 925 and in 393 × 852 touch emulation. Physical phone performance and live data updates remain untested.
+
 ## Baseline display checks
 
 The [archive test](../crates/wxdata/src/volume3d.rs) checked three archived Level II files. It selects the latest available reflectivity sweep for each displayed elevation. The acquisition span covers the selected rays. The count of displayed elevations can differ from the number of cuts in a file.
@@ -54,7 +72,7 @@ The [experimental sampler](../crates/wxdata/src/volume3d/native.rs) addresses th
 
 All probes agreed. The largest height difference was 9.91 × 10⁻¹⁰ km at a 10⁻⁶ km tolerance. Both paths assume a 4/3 effective Earth radius, so this is numerical agreement under one model. Actual refraction and beam spread remain uncertain. No folded REF samples occurred in these probes. Synthetic tests cover folded gates.
 
-**Partial acquisition.** The live scan merger retained 9,000–9,630 older radials as 90, 360, 719 and 720 rays from the first cut of a second KTLH archive arrived. With the actual new volume start time, all 23,040 queries matched the new data alone, including gaps. This is a replay of two consecutive archives. Live start-time detection, out-of-order chunks, scan plan changes and missing intermediate cuts need additional testing.
+**Partial acquisition.** The live scan merger retained 9,000–9,630 older radials as 90, 360, 719 and 720 rays from the first cut of a second KTLH archive arrived. With the actual new volume start time, all 23,040 queries matched the new data alone, including gaps. This is a replay of two consecutive archives. A separate KTLX replay removed cut 11 and reversed the other sweeps. On the 65 × 65 × 25 test grid, 2,119 previously occupied cells became empty. Cells whose maximum came from another cut stayed identical. For cut 11 alone, the first half matched a time-limited scan. Inserting the second half first, then the first half, then repeating the second half produced the original cut's maxima and source metadata. Live start-time detection and strategy changes still need field testing.
 
 ## What a voxel represents
 
@@ -154,4 +172,23 @@ for site in KTLX KBMX KFWS KTLH KFTG PAHG PHKI; do
 done
 cargo test --locked -p hookecho --features experimental-volume \
   --lib gpu_volume_respects_palette_color_and_transparency -- --ignored
+```
+
+### Run the standalone preview
+
+Use the KTLX, KBMX and KTLH files from above. The exporter writes to the ignored `target/volume-preview` directory. The server listens only on loopback at [port 4363](http://127.0.0.1:4363/). After the initial export, omit the argument to restart with the same files.
+
+```bash
+HOOKECHO_VOLUME="$out/KTLX" cargo test --locked -p wxdata --features experimental-volume \
+  --lib recorded_interrupted -- --ignored --nocapture
+scripts/web/volume-preview/run.sh "$out"
+```
+
+In a second shell, set `out` to the same archive directory.
+
+```bash
+uv run scripts/checks/volume-preview.py "$out" target/volume-preview
+HOOKECHO_PREVIEW=target/volume-preview node --test scripts/web/volume-preview/validation.test.mjs
+# Optional browser checks with Puppeteer 23.11.1 installed. Set CHROME_PATH for system Chromium.
+node scripts/web/volume-preview/smoke.mjs
 ```

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Storm volume · HookEcho Research</title>
+    <link rel="icon" href="icon-192.png" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <img src="icon-192.png" alt="" /><b>HookEcho</b><span class="divider"></span
+      ><span class="headTitle">Storm volume</span><span class="tag">Research preview</span>
+      <button id="about"><span class="info">i</span> Reading this view</button>
+    </header>
+    <main>
+      <section class="workspace">
+        <div class="toolbar">
+          <div class="region">
+            <div class="kicker"><span class="archive">ARCHIVE</span><span id="date"></span></div>
+            <label
+              ><select id="scan" aria-label="Archived Level II volume">
+                <option value="KTLX">Moore, Oklahoma</option>
+                <option value="KBMX">Central Alabama</option>
+                <option value="KTLH">Tallahassee, Florida</option>
+              </select></label
+            >
+            <div id="period"></div>
+          </div>
+          <div class="seg" id="views" aria-label="View">
+            <button data-view="3d" aria-pressed="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M12 2 22 7.5V17L12 22 2 17V7.5ZM2 7.5 12 13 22 7.5M12 13V22" /></svg
+              >3D
+            </button>
+            <button data-view="top" aria-pressed="false">
+              <svg viewBox="0 0 24 24">
+                <path d="M2 12 12 5 22 12 12 19Z" />
+                <circle cx="12" cy="12" r="2" /></svg
+              >Top
+            </button>
+            <button data-view="slice" aria-pressed="false">
+              <svg viewBox="0 0 24 24"><path d="M2 6H22V18H2ZM12 2V22" /></svg>Slice
+            </button>
+          </div>
+        </div>
+        <div class="stage" id="stage">
+          <canvas
+            id="scene"
+            tabindex="0"
+            aria-label="Measured radar volume. Drag or use arrows to orbit. Click an echo to inspect. Plus or minus to zoom."
+          ></canvas>
+          <div id="loading" role="status">Loading Level II archive…</div>
+          <div class="zoom">
+            <button id="plus" aria-label="Zoom in">+</button
+            ><button id="minus" aria-label="Zoom out">−</button
+            ><button id="reset" title="Reset camera" aria-label="Reset camera">↺</button>
+          </div>
+          <div class="hint" id="hint"></div>
+        </div>
+        <div id="controls">
+          <div class="slider" id="section" hidden>
+            <label for="slice">North–south position</label
+            ><input id="slice" type="range" min="-40" max="40" step=".5" value="0" /><output
+              for="slice"
+              id="distance"
+            ></output>
+          </div>
+          <div class="settings">
+            <div class="slider">
+              <label for="floor">Minimum return</label
+              ><input id="floor" type="range" min="-32" max="65" value="35" step=".5" /><output
+                for="floor"
+                id="threshold"
+              ></output>
+            </div>
+            <div class="scale">
+              Height
+              <div class="seg" id="scales">
+                <button data-scale="1" aria-pressed="true">1×</button
+                ><button data-scale="2" aria-pressed="false">2×</button
+                ><button data-scale="3" aria-pressed="false">3×</button>
+              </div>
+            </div>
+          </div>
+          <div class="legend">
+            <span>dBZ</span>
+            <div>
+              <div id="ramp"></div>
+              <div id="ticks"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <aside>
+        <div class="asidehead">
+          <span class="kicker">Gate inspector</span><button id="peak">Find peak</button>
+        </div>
+        <div id="empty" hidden>
+          No measured returns at this setting. Lower the threshold or move the slice.
+        </div>
+        <div id="selection">
+          <div class="big"><span id="dbz"></span> <small>dBZ</small></div>
+          <div class="muted" id="status"></div>
+          <div class="metrics">
+            <div>Beam height<strong id="height"></strong></div>
+            <div>Ray time · UTC<strong id="time"></strong></div>
+          </div>
+          <div class="profilehead"><b>Vertical profile</b><span>km</span></div>
+          <canvas
+            id="profile"
+            tabindex="0"
+            aria-label="Peak reflectivity by height in selected grid column. Select a bar or use up and down arrows."
+          ></canvas>
+          <p class="muted">Select a bar to inspect its strongest gate. Gaps have no measured return.</p>
+          <details id="details">
+            <summary>Source ray</summary>
+            <dl id="source"></dl>
+          </details>
+        </div>
+        <div class="notes">
+          <span id="stats"></span>
+          <p>
+            Each cell shows its strongest measured return. Heights are estimates above radar level. Scans
+            span several minutes.
+          </p>
+        </div>
+      </aside>
+    </main>
+    <dialog id="guide">
+      <form method="dialog"><button aria-label="Close guide">×</button></form>
+      <div class="kicker">Level II · Archive</div>
+      <h2>Reading a storm in 3D</h2>
+      <p>
+        Drag to orbit the storm. Use the wheel or + and − to zoom. Select an echo to see the radar ray that
+        measured it. The marker identifies the selected grid cell.
+      </p>
+      <p>
+        <b>Top</b> looks down from above. <b>Slice</b> shows one east–west row through the storm. Use the
+        position slider to move it north or south of the window center. A slice starts at your selection.
+      </p>
+      <p>
+        <b>Minimum return</b> hides weaker cells. The profile keeps them dimmed for context. Color shows
+        reflectivity. Lighter and darker faces help show depth.
+      </p>
+      <p>
+        <b>1×</b> uses equal horizontal and vertical scale. 2× and 3× stretch heights for inspection. The 80
+        km window uses a 500 m grid with no interpolation. A single strong gate can color an entire cell.
+      </p>
+      <p>
+        A dashed marker labeled <b>Inside</b> locates a selected cell behind the surface. Choose Slice to
+        see its layer. Heights use a 4/3 Earth-radius model. Source ray shows how height would change using
+        a 1× Earth radius at the same slant range. This is a sensitivity check, not an uncertainty bound.
+        The topmost colored cell is the highest displayed sample, not a measured cloud top. Different tilts
+        can be minutes apart. This experimental archive is for exploration only.
+      </p>
+    </dialog>
+    <script type="module" src="app.mjs"></script>
+  </body>
+</html>

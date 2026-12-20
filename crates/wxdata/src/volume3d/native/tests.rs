@@ -518,3 +518,92 @@ fn recorded_resolution_sensitivity() {
         );
     }
 }
+
+#[test]
+fn offset_window_preserves_gate_identity_and_collection_bounds() {
+    let s = Sweep::new(2, vec![ray(0., 0.6, 10, 2), ray(180., 0.6, 11, 2)]);
+    let v = NativeVolume {
+        lon: 0.,
+        lat: 0.,
+        cuts: vec![Cut::new(&s, 10, 11)],
+    };
+    assert_eq!(v.acquisition().collect::<Vec<_>>(), [(2, 10, 11)]);
+    assert!(v.peak_window([f64::NAN, 0.], 3, 3, 1., 1.).is_none());
+    let north = v.peak_window([0., 2.875], 3, 3, 0.1, 1.).unwrap();
+    let south = v.peak_window([0., -2.875], 3, 3, 0.1, 1.).unwrap();
+    for (grid, time) in [(north, 10), (south, 11)] {
+        let b = grid.sample(4).unwrap();
+        assert_eq!(grid.samples().flatten().count(), 1);
+        assert_eq!((b.gate, b.collected_ms), (3, time));
+        assert_eq!(b.reflectivity, MomentValue::Value(22.));
+        assert!(grid.sample(27).is_none());
+    }
+}
+
+/// Remove a complete middle elevation, then replay its rays out of order.
+#[test]
+#[ignore = "requires HOOKECHO_VOLUME (KTLX)"]
+fn recorded_interrupted_volume_preserves_real_gaps() {
+    let scan =
+        level2::decode_volume(std::fs::read(std::env::var_os("HOOKECHO_VOLUME").unwrap()).unwrap())
+            .unwrap();
+    let all = NativeVolume::new(&scan, i64::MIN, i64::MAX).unwrap();
+    let (number, first, last) = all.acquisition().nth(all.cuts.len() / 2).unwrap();
+    let build = |sweeps| {
+        Scan::with_site(
+            scan.site().unwrap().clone(),
+            scan.coverage_pattern().clone(),
+            sweeps,
+        )
+    };
+    let missing = build(
+        scan.sweeps()
+            .iter()
+            .rev()
+            .filter(|s| s.elevation_number() != number)
+            .cloned()
+            .collect(),
+    );
+    let gap = NativeVolume::new(&missing, i64::MIN, i64::MAX).unwrap();
+    assert!(gap
+        .acquisition()
+        .eq(all.acquisition().filter(|c| c.0 != number)));
+    let grid = all.peak_grid(65, 25, 150., 18.).unwrap();
+    let reduced = gap.peak_grid(65, 25, 150., 18.).unwrap();
+    let mut lost = 0;
+    for (before, after) in grid.samples().zip(reduced.samples()) {
+        assert!(!after.is_some_and(|b| b.cut == number));
+        if before.is_some_and(|b| b.cut == number) {
+            lost += usize::from(after.is_none());
+        } else {
+            assert_eq!(before, after);
+        }
+    }
+    assert!(lost > 0);
+    let rays = scan
+        .sweeps()
+        .iter()
+        .find(|s| s.elevation_number() == number)
+        .unwrap()
+        .radials();
+    let mid = rays.len() / 2;
+    let chunk = |r: &[Radial]| build(vec![Sweep::new(number, r.to_vec())]);
+    let later = chunk(&rays[mid..]);
+    let earlier = chunk(&rays[..mid]);
+    let whole = chunk(rays);
+    let stitched = crate::live::merge_scan(&later, earlier.clone()).0;
+    let replayed = crate::live::merge_scan(&stitched, later.clone()).0;
+    for (source, end) in [
+        (&earlier, rays[mid - 1].collection_timestamp()),
+        (&stitched, last),
+        (&replayed, last),
+    ] {
+        let expected = NativeVolume::new(&whole, first, end).unwrap();
+        let actual = NativeVolume::new(source, first, last).unwrap();
+        assert!(expected.acquisition().eq(actual.acquisition()));
+        let a = expected.peak_grid(65, 25, 150., 18.).unwrap();
+        let b = actual.peak_grid(65, 25, 150., 18.).unwrap();
+        assert!(a.samples().eq(b.samples()));
+    }
+    eprintln!("cut {number} omitted: {lost} empty nodes, reordered and duplicate replay matched");
+}

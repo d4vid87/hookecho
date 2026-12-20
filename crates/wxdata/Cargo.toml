@@ -93,3 +93,7 @@ harness = false
 
 [lints]
 workspace = true
+
+[[example]]
+name = "volume_preview"
+required-features = ["experimental-volume"]
