@@ -123,7 +123,7 @@ test('tile cache migration clears previous entries and preserves explicitly save
   const listeners = {};
   const deleted = [];
   const context = vm.createContext({
-    __SHELL__: [], __VERSION__: 'test',
+    __SHELL__: [], __PAGE_ASSETS__: [], __VERSION__: 'test',
     caches: { keys: async () => [kept, kept + '-generation', 'tiles-v2', 'tiles-v3', 'shell-test', 'shell-old'], delete: async (name) => deleted.push(name) },
     self: { addEventListener: (event, callback) => listeners[event] = callback, clients: { claim() {} } },
   });

@@ -51,6 +51,7 @@ export async function buildShell(root) {
   const version = createHash('sha256').update(source);
   for (const asset of assets) version.update(asset).update(await read(asset));
   const worker = source.replace('__SHELL__', JSON.stringify(assets))
+    .replace('__PAGE_ASSETS__', JSON.stringify(pageAssets(html)))
     .replace('__VERSION__', JSON.stringify(version.digest('hex').slice(0, 16)));
   await writeFile(path.join(root, 'sw.js'), worker);
   return assets;

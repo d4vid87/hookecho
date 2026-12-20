@@ -37,7 +37,8 @@ function worker(fetch) {
     delete: async name => stores.delete(name),
   };
   const context = vm.createContext({
-    __SHELL__: ['/', '/dist/hookecho-12345678.js?boot=2'], __VERSION__: 'test',
+    __SHELL__: ['/', '/dist/hookecho-12345678.js?boot=2'],
+    __PAGE_ASSETS__: ['/', '/dist/hookecho-12345678.js?boot=2'], __VERSION__: 'test',
     caches, fetch, Response, Headers, URL, URLSearchParams, TextDecoder,
     self: {location: new URL('https://app.test/'), addEventListener: (name, callback) => listeners[name] = callback},
   });
@@ -70,6 +71,13 @@ test('radar listings, live chunks, completed volumes and mutable latest products
     '/proxy/noaa-mrms-pds.s3.amazonaws.com/CONUS/MergedReflectivityQCComposite_00.50/20261118/file.grib2.gz',
   ]) assert.equal(w.intercepts(`https://app.test${path}`), false, path);
   assert.equal(w.stores.size, 0);
+});
+
+test('install caches nested volume modules even when only the host appears in HTML', async () => {
+  const w = worker(async () => page());
+  w.context.__SHELL__.push('/dist/volume-app-12345678.js');
+  await w.install();
+  assert.ok(w.stores.get('shell-test').has('/dist/volume-app-12345678.js'));
 });
 
 test('503 and network failures preserve the installed offline app', async () => {

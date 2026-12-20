@@ -15,6 +15,9 @@
 // Replaced at build time. Every entry is either a content-hashed bundle file or the page
 // itself, which is revalidated on every navigation.
 const SHELL = __SHELL__;
+// Only direct page references appear in HTML. Their content hashes pin the
+// rest of the module graph, which still goes through cache.addAll before activation.
+const PAGE_ASSETS = __PAGE_ASSETS__;
 
 // Named for the shell it holds, so installing a new worker never collides with the old cache and
 // the activate step can delete every cache that is not this one.
@@ -175,7 +178,7 @@ self.addEventListener("install", (e) => {
       const html = await page.text();
       // A deploy racing installation must not mix its index with this worker's bundle.
       if (!page.headers.get('content-type')?.includes('text/html') ||
-          SHELL.filter(path => path.startsWith('/dist/') && !path.includes('/snippets/'))
+          PAGE_ASSETS.filter(path => path.startsWith('/dist/'))
             .some(path => !html.includes(path.slice(1)))) throw new Error('App shell changed during installation');
     } catch (error) {
       await caches.delete(CACHE);

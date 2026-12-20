@@ -50,7 +50,7 @@ export default defineConfig([
   },
   {
     files: ["web/sw.src.js"],
-    languageOptions: { globals: { __SHELL__: "readonly", __VERSION__: "readonly" } },
+    languageOptions: { globals: { __SHELL__: "readonly", __PAGE_ASSETS__: "readonly", __VERSION__: "readonly" } },
   },
   {
     files: ["site/src/landing/intro.js"],
