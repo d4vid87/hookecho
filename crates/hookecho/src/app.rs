@@ -2333,6 +2333,7 @@ pub struct HookEchoApp {
     firstrun: ui::firstrun::FirstRun,
     /// The optional spotlight tour, and where the chrome drew the things it points at this frame.
     tour: ui::tour::Tour,
+    setup: Option<lean_chrome::setup::Setup>,
     quick_start_offer: bool,
     tour_anchors: ui::tour::TourAnchors,
     settings_window: ui::settings_window::SettingsWindow,
@@ -3958,6 +3959,7 @@ impl eframe::App for HookEchoApp {
 
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ui_started = Instant::now();
+        self.settings.colorway.activate();
         let (was_muted, warnings_were_spoken) = (self.settings.mute_alerts, self.settings.speak_warnings);
         crate::profiling::new_frame();
         crate::prof_scope!("ui");
@@ -4381,9 +4383,13 @@ impl eframe::App for HookEchoApp {
             self.sidebar_focus_search = false;
         }
         if LIGHTWEIGHT_VIEWER && !bare {
-            self.alert_margin(root);
-            self.lean_chrome(ctx, root);
-            self.sync_permalink();
+            if !self.tour.open {
+                self.alert_margin(root);
+                self.lean_chrome(ctx, root);
+                self.sync_permalink();
+            } else {
+                self.chrome_rect = root.available_rect_before_wrap();
+            }
         } else if !bare {
             self.alert_margin(root);
             self.chrome_rect = root.available_rect_before_wrap();
@@ -4452,7 +4458,7 @@ impl eframe::App for HookEchoApp {
 
         // The spotlight tour, over the chrome it points at. Paused under the first-run card and
         // the cheat sheet — all three draw on `Order::Foreground` and would fight for it.
-        if self.tour.open && !self.firstrun.open && !self.show_cheatsheet {
+        if !LIGHTWEIGHT_VIEWER && self.tour.open && !self.firstrun.open && !self.show_cheatsheet {
             let v = &self.views[self.active];
             let sig = ui::tour::Signals {
                 moment: v.moment,
@@ -4463,14 +4469,6 @@ impl eframe::App for HookEchoApp {
             let accent = crate::theme::accent(self.settings.theme);
             let anchors = self.tour_anchors;
             self.tour.show(ctx, &anchors, sig, accent);
-            if std::mem::take(&mut self.tour.open_places) { self.open_lean_location(None); }
-            if LIGHTWEIGHT_VIEWER && (self.settings.radar_lesson != self.tour.checkpoint
-                || (!self.tour.open && !self.settings.setup_done)) {
-                self.settings.radar_lesson.clone_from(&self.tour.checkpoint);
-                self.settings.setup_done |= !self.tour.open;
-                self.settings_checked = None;
-                self.request_settings_save();
-            }
         }
 
         if !LIGHTWEIGHT_VIEWER && self.quick_start_offer && !self.firstrun.open && !self.tour.open && !self.show_cheatsheet {
@@ -4629,6 +4627,8 @@ impl eframe::App for HookEchoApp {
             let solo = self.uses_single_phone_pane(ctx) || self.analysis_focused();
             let rects = if solo {
                 vec![full; n]
+            } else if analysis && n==2 && self.settings.layout==crate::workspace_style::Layout::Atlas && self.views[0].fields_on.contains(&crate::render::FieldLayer::Mrms) {
+                lean_chrome::presets::atlas_rects(full)
             } else {
                 pane_rects(full, n, ctx.data(|d| d.get_temp(egui::Id::new(COMPARE_ORIENTATION))))
             };
@@ -4755,6 +4755,7 @@ impl eframe::App for HookEchoApp {
                 }
             }
         });
+        if LIGHTWEIGHT_VIEWER { self.workspace_setup(ctx); }
         let map_ms = map_started.elapsed().as_secs_f32() * 1000.0;
         let tail_started = Instant::now();
 

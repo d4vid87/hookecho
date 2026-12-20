@@ -6,6 +6,9 @@ Release notes for the browser, desktop, and Android apps. See the
 
 ## Unreleased
 
+- Set up a workspace in three steps. Choose from 20 layouts and 10 themes, then select a location to open live radar. Harbor and Signal are the defaults. Return to **Controls → Layout & theme** to make changes.
+- Switch between one, two and four panes. Compare radar with satellite or MRMS and check the time on each map.
+
 - The web app now opens the latest completed Level II storm volume from **Rain → 3D** on live NEXRAD stations. Inspect a return, compare its source time and beam height, or take a vertical slice. The viewer keeps unsampled gaps empty and flags aging scans.
 - **Map** brings back the camera controls and storm profile. Archive playback and linked maps keep their existing time and view controls.
 

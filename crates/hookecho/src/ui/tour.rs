@@ -1,16 +1,6 @@
-//! The default radar tour and the optional guide for the full analyst viewer.
-//! Both follow the controls drawn in the current frame, including on narrow maps.
-
-#[cfg(feature = "lightweight-viewer")]
-mod radar;
-#[cfg(feature = "lightweight-viewer")]
-mod bolt;
-#[cfg(feature = "lightweight-viewer")]
-mod example;
-
+//! Optional guide for the alternate analyst viewer.
 use wxdata::level2::Moment;
 
-#[cfg(not(feature = "lightweight-viewer"))]
 use crate::ui::style;
 
 /// Where the chrome actually drew the controls the tour points at, this frame.
@@ -41,12 +31,8 @@ pub struct Signals {
     pub following: bool,
 }
 
-#[cfg(feature = "lightweight-viewer")]
-const STEP_COUNT: usize = radar::STOPS.len() + 1; // Include the welcome card.
-#[cfg(not(feature = "lightweight-viewer"))]
 const STEP_COUNT: usize = TITLES.len();
 
-#[cfg(not(feature = "lightweight-viewer"))]
 const TITLES: [&str; 4] = [
     "Time travel",
     "The products",
@@ -58,14 +44,6 @@ const TITLES: [&str; 4] = [
 pub struct Tour {
     pub open: bool,
     step: usize,
-    pub(crate) checkpoint: String,
-    pub(crate) open_places: bool,
-    #[cfg(feature = "lightweight-viewer")]
-    reduce_motion: bool,
-    #[cfg(feature = "lightweight-viewer")]
-    practice: example::Practice,
-    #[cfg(all(feature = "lightweight-viewer", target_arch = "wasm32"))]
-    announced: Option<(usize, usize)>,
 }
 
 impl Tour {
@@ -73,20 +51,6 @@ impl Tour {
     pub fn start(&mut self) {
         self.open = true;
         self.step = 0;
-        self.open_places = false;
-        self.checkpoint.clear();
-        #[cfg(feature = "lightweight-viewer")]
-        { self.practice = example::Practice::default(); }
-    }
-
-    pub(crate) fn resume(&mut self, checkpoint: &str) {
-        self.start();
-        #[cfg(feature = "lightweight-viewer")]
-        if let Some(idx) = radar::STOPS.iter().position(|s| s.key() == checkpoint) {
-            self.step = idx + 1;
-            self.checkpoint = checkpoint.into();
-        }
-        let _ = checkpoint;
     }
 
     fn next(&mut self) {
@@ -98,15 +62,6 @@ impl Tour {
 
     pub fn dismiss(&mut self) {
         self.open = false;
-        #[cfg(all(feature = "lightweight-viewer", target_arch = "wasm32"))]
-        if self.announced.take().is_some() {
-            radar::announce("");
-        }
-        #[cfg(feature = "lightweight-viewer")]
-        {
-            self.practice = example::Practice::default();
-            crate::platform::set_back_consumed(false);
-        }
     }
 
     fn back(&mut self) {
@@ -123,7 +78,6 @@ impl Tour {
         false
     }
 
-    #[cfg(not(feature = "lightweight-viewer"))]
     fn body(&self, sig: Signals, phone: bool) -> String {
         match self.step {
             0 => if phone {
@@ -167,7 +121,6 @@ impl Tour {
         }
     }
 
-    #[cfg(not(feature = "lightweight-viewer"))]
     /// Draw a readable guide and outline its target without obscuring the map.
     pub fn show(
         &mut self,

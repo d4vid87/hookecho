@@ -310,6 +310,7 @@ impl HookEchoApp {
                 w
             },
             tour: Default::default(),
+            setup: None,
             quick_start_offer: false,
             tour_anchors: Default::default(),
             settings_window: Default::default(),
@@ -907,7 +908,7 @@ impl HookEchoApp {
         #[cfg(target_arch = "wasm32")]
         app.apply_goto_hash(&cc.egui_ctx, true);
         #[cfg(target_arch = "wasm32")]
-        if opened_on_default && !recovered_session {
+        if opened_on_default && !recovered_session && !app.tour.open && app.settings.last_view.is_none() {
             app.locate_by_ip(&cc.egui_ctx.clone());
         }
         // Not on the web: this is a burst of six fetches, and on the one thread a browser gives

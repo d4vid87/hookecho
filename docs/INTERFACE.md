@@ -6,9 +6,9 @@
 
 The default HookEcho viewer opens in **Radar**. The three view buttons sit at the left end of the bottom toolbar on wide screens. On phones, they sit beside **Map tools** in the lowest row. Open **Controls** for additional options.
 
-Bolt offers a radar tour the first time you open HookEcho in each browser profile or local installation. If you follow a shared radar link, the selected map is waiting when you leave the tour. Alert notifications open directly to the weather.
+Choose a layout, a theme and a location. **Harbor** and **Signal** are preselected. Search for an address, city, ZIP or radar ID, use GPS, or pick a saved place or station. Selecting a location opens live radar. The preview uses archived data.
 
-Use **Back** and **Next** or the left and right arrow keys to move through the examples. Choose **Skip tour** or press Escape to go straight to the map. HookEcho remembers when you finish or skip on this device. To take the tour again, open **Controls → Replay radar tour**.
+Open **Controls → Layout & theme** to change your workspace later. Choose **Keep current location** to stay on the same area. Themes change the controls. Radar palettes and alert styles stay under **Map & colors**.
 
 ![The radar map and open Controls drawer](../site/public/shots/hookecho-radar-controls.webp)
 

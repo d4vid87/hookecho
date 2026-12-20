@@ -4,7 +4,7 @@ description: Follow one echo through Rain, Velocity, Particle similarity and Dro
 order: 1.5
 ---
 
-Open **Controls → Replay radar tour** to practice with the Moore, Oklahoma, storm. For a longer exercise, open a [historical storm](/storms/), pause on a scan, and choose **Analysis**. Pick one feature and tap it to pin the same point in all four panes. Inside an alert, choose **Pin readings** first.
+Open a [historical storm](/storms/), pause on a scan and choose **Analysis**. Tap one feature to pin the same point in all four panes. Inside an alert, choose **Pin readings** first.
 
 ## Start with Rain
 

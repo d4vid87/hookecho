@@ -39,6 +39,9 @@ pub(super) fn analysis_field(view: &MapView) -> Option<(FieldLayer, &'static str
             (FieldLayer::Cape, "Storm energy", "CAPE"),
             (FieldLayer::Srh, "Helicity", "SRH"),
             (FieldLayer::GoesC13, "Cloud tops", "GOES IR"),
+            (FieldLayer::GoesVisible, "Visible", "GOES VIS"),
+            (FieldLayer::GoesMidWaterVapor, "Water vapor", "GOES WV"),
+            (FieldLayer::Mrms, "National", "MRMS"),
         ] {
             if view.fields_on.contains(&layer) { return Some((layer, name, source)); }
         }
@@ -63,12 +66,12 @@ pub(super) fn live_environment_limit(view: &MapView, layer: FieldLayer) -> Optio
     match layer {
         FieldLayer::RtmaDewpoint2m | FieldLayer::Cape | FieldLayer::Srh =>
             Some(chrono::Duration::hours(2)),
-        FieldLayer::GoesC13 if view.satellite.follow_radar => Some(chrono::Duration::minutes(15)),
+        FieldLayer::GoesC13 | FieldLayer::GoesVisible | FieldLayer::GoesMidWaterVapor if view.satellite.follow_radar => Some(chrono::Duration::minutes(15)),
         _ => None,
     }
 }
 
-fn national_camera(rect: egui::Rect) -> Camera {
+pub(super) fn national_camera(rect: egui::Rect) -> Camera {
     let (west, north) = lonlat_to_world(-125.0, 50.0);
     let (east, south) = lonlat_to_world(-66.0, 24.0);
     let fit = (f64::from(rect.width()) / (east - west))

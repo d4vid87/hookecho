@@ -1,4 +1,4 @@
-// Station links preserve the chosen location during the first-visit tour.
+// Station links set the initial map for first-visit setup.
 // The launch marker also offers it on Family Hub. Embedded maps skip it.
 export function radarUrl({site, lon, lat}, embed = false) {
   const view = `#goto=${site},${lon},${lat},8`

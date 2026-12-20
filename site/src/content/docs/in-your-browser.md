@@ -4,7 +4,7 @@ description: HookEcho runs as a web app at app.hookecho.io — live data, nothin
 order: 7
 ---
 
-[Open HookEcho](https://app.hookecho.io/) in a browser without an account or installation. Choose **Start tour** for guided practice or **Skip tour** to open your map. To replay the lessons later, choose **Controls → Replay radar tour**.
+[Open HookEcho](https://app.hookecho.io/) in a browser without an account or installation. Choose a layout, a theme and a location. **Harbor** and **Signal** are preselected. Search for an address, city, ZIP or radar ID, use GPS, or pick a saved place or station. Selecting a location opens live radar. The preview uses archived data. Open **Controls → Layout & theme** to change your workspace later. Choose **Keep current location** to stay on the same area. Themes change the controls. Radar palettes and alert styles stay under **Map & colors**.
 
 ## What you can do
 

@@ -1,4 +1,4 @@
-export function openVolume(latest_storm_volume, station, lon, lat) {
+export function openVolume(latest_storm_volume, station, lon, lat, section = false) {
   if (document.querySelector('#storm-volume') || !/^[A-Z0-9]{4}$/.test(station)) return;
   const modal = document.createElement('dialog'),
     frame = document.createElement('iframe');
@@ -16,6 +16,7 @@ export function openVolume(latest_storm_volume, station, lon, lat) {
     job = null;
   }
   frame.liveVolume = {
+    section,
     station,
     lon,
     lat,

@@ -658,7 +658,7 @@ cargo install wasm-bindgen-cli --version "$version" --locked
 cargo run --release -p hookecho -- --serve 8080 --web-root web
 ```
 
-Open <http://127.0.0.1:8080/>. The local service provides the web files and an allowlisted proxy for weather feeds. For [guided practice](GUIDE.md#practice-with-bolt), append `?tour` to the local URL.
+Open <http://127.0.0.1:8080/>. The local service provides the web files and an allowlisted proxy for weather feeds. For [workspace setup](GUIDE.md#choose-your-workspace), append `?setup` to the local URL.
 
 The web viewer uses browser storage for preferences, browser audio for alerts and speech synthesis for spoken bulletins. Location and notification access depend on browser permissions. See [notification delivery](https://hookecho.io/docs/alerts-and-notifications/#notification-delivery) for closed-tab requirements.
 

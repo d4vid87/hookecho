@@ -31,7 +31,7 @@ pub(super) struct Tools {
 }
 
 impl HookEchoApp {
-    fn forecast_target(&self) -> ([f64; 2], &'static str) {
+    pub(super) fn forecast_target(&self) -> ([f64; 2], &'static str) {
         if let Some(pin) = self.analysis_pin.filter(|_| self.analyst_open) {
             return (pin, "Analysis pin");
         }

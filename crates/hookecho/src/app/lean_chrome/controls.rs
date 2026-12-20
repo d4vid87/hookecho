@@ -100,19 +100,15 @@ impl HookEchoApp {
             if shortcut(
                 ui,
                 tour,
-                ph::LIGHTNING,
-                if self.settings.radar_lesson.is_empty() { "Replay radar tour" } else { "Continue tour" },
+                ph::LAYOUT,
+                "Layout & theme",
                 None,
                 style::GOLD,
             ) {
                 *page = None;
-                self.tour.resume(&self.settings.radar_lesson);
+                self.tour.start();
             }
         });
-        if !self.settings.radar_lesson.is_empty() && ui.link("Restart tour").clicked() {
-            *page = None;
-            self.tour.start();
-        }
     }
 }
 

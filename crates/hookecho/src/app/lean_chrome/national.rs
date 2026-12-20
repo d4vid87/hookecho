@@ -21,7 +21,7 @@ const EDGE: Color32 = Color32::from_rgb(49, 68, 90);
 
 pub(super) fn surface() -> egui::Frame {
     egui::Frame::new()
-        .fill(Color32::from_rgb(18, 30, 45))
+        .fill(glacier::panel())
         .stroke(Stroke::new(1., Color32::from_rgb(66, 88, 112)))
         .corner_radius(14)
         .inner_margin(egui::Margin::symmetric(11, 5))
@@ -69,7 +69,7 @@ fn source_switch(ui: &mut Ui, forecast: bool, preview: bool) -> Option<bool> {
                         egui::Button::new((RichText::new(icon).size(17.).color(color), text))
                     };
                     let button = if active {
-                        button.fill(glacier::ACCENT).stroke(Stroke::NONE)
+                        button.fill(glacier::accent()).stroke(Stroke::NONE)
                     } else {
                         button.frame_when_inactive(false)
                     };
@@ -151,7 +151,7 @@ fn timeline_picker(ui: &mut Ui, selected: Step) -> Option<Step> {
         for (first, last, color) in [
             (0, 4, MINT),
             (4, 6, AMBER),
-            (7, LAST_INDEX, glacier::ACCENT),
+            (7, LAST_INDEX, glacier::accent()),
         ] {
             painter.line_segment(
                 [at(first), at(last)],
@@ -162,7 +162,7 @@ fn timeline_picker(ui: &mut Ui, selected: Step) -> Option<Step> {
             let color = match timeline_step(i) {
                 Step::History(_) | Step::Now => MINT,
                 Step::Projection(_) => AMBER,
-                Step::Lead(_) => glacier::ACCENT,
+                Step::Lead(_) => glacier::accent(),
             };
             painter.circle_filled(at(i), if i == 4 { 4. } else { 1.8 }, color);
         }
@@ -170,7 +170,7 @@ fn timeline_picker(ui: &mut Ui, selected: Step) -> Option<Step> {
         for (i, text, align, color) in [
             (0, "−1h", Align2::LEFT_TOP, MUTED),
             (4, "Now", Align2::CENTER_TOP, MINT),
-            (LAST_INDEX, "HRRR +18h", Align2::RIGHT_TOP, glacier::ACCENT),
+            (LAST_INDEX, "HRRR +18h", Align2::RIGHT_TOP, glacier::accent()),
         ] {
             painter.text(
                 at(i) + vec2(0., 9.),
@@ -197,7 +197,7 @@ fn timeline_picker(ui: &mut Ui, selected: Step) -> Option<Step> {
                 Step::History(_) => ("Observed", MINT),
                 Step::Now => ("MRMS", MINT),
                 Step::Projection(_) => ("Estimate", AMBER),
-                Step::Lead(_) => ("Forecast", glacier::ACCENT),
+                Step::Lead(_) => ("Forecast", glacier::accent()),
             };
             let label = if focus != current { "Seek to" } else { source };
             ui.label(RichText::new(step.label()).strong().color(INK).size(14.));
@@ -291,7 +291,7 @@ impl HookEchoApp {
                 ui.label(
                     RichText::new(ph::GLOBE_HEMISPHERE_WEST)
                         .size(21.)
-                        .color(glacier::ACCENT),
+                        .color(glacier::accent()),
                 );
             }
             ui.label(
@@ -466,7 +466,7 @@ impl HookEchoApp {
             } else {
                 ui.horizontal_wrapped(|ui| {
                     if self.national_timeline.loading() {
-                        ui.add(egui::Spinner::new().size(14.).color(glacier::ACCENT));
+                        ui.add(egui::Spinner::new().size(14.).color(glacier::accent()));
                     }
                     let label = if self.national_timeline.loading() {
                         "Seeking"
@@ -499,7 +499,7 @@ impl HookEchoApp {
             }
         } else if let Some(done) = progress.filter(|_| folded || stamp.is_none()) {
             ui.horizontal(|ui| {
-                ui.add(egui::Spinner::new().size(14.).color(glacier::ACCENT));
+                ui.add(egui::Spinner::new().size(14.).color(glacier::accent()));
                 ui.label(
                     RichText::new(format!(
                         "Preparing loop  ·  {done} of {}",
@@ -525,7 +525,7 @@ impl HookEchoApp {
             };
             ui.horizontal(|ui| {
                 if !retry {
-                    ui.add(egui::Spinner::new().size(14.).color(glacier::ACCENT));
+                    ui.add(egui::Spinner::new().size(14.).color(glacier::accent()));
                 }
                 ui.label(
                     RichText::new(label)
@@ -619,7 +619,7 @@ impl HookEchoApp {
             if ui
                 .add_sized(
                     [width, 36.],
-                    egui::Button::new(RichText::new(label).color(glacier::ACCENT)),
+                    egui::Button::new(RichText::new(label).color(glacier::accent())),
                 )
                 .named("Compare forecast with radar")
                 .on_hover_text(
@@ -632,7 +632,7 @@ impl HookEchoApp {
             if ui
                 .add_sized(
                     [width, 36.],
-                    egui::Button::new(RichText::new("Briefing").color(glacier::ACCENT)),
+                    egui::Button::new(RichText::new("Briefing").color(glacier::accent())),
                 )
                 .named("Forecast briefing")
                 .on_hover_text("Compare three model runs for cities and check SPC outlook changes")
@@ -643,7 +643,7 @@ impl HookEchoApp {
         });
         if self.national_timeline.comparing() {
             ui.horizontal_wrapped(|ui| {
-                ui.add(egui::Spinner::new().size(14.).color(glacier::ACCENT));
+                ui.add(egui::Spinner::new().size(14.).color(glacier::accent()));
                 ui.small("Loading earlier HRRR forecast…");
             });
         }
@@ -663,7 +663,7 @@ impl HookEchoApp {
             ui.spacing_mut().item_spacing.x = 4.;
             let clock = match (run, self.national_loop.progress()) {
                 (Some(_), Some(done)) => {
-                    ui.add(egui::Spinner::new().size(14.).color(glacier::ACCENT));
+                    ui.add(egui::Spinner::new().size(14.).color(glacier::accent()));
                     format!("Loading {done} of {}", FORECAST_HOURS.len())
                 }
                 (Some(t), None) => format!("{t} run"),
@@ -678,7 +678,7 @@ impl HookEchoApp {
                 let (fill, text) = if playing {
                     (glacier::SELECTED, INK)
                 } else {
-                    (glacier::TINT, glacier::ACCENT)
+                    (glacier::TINT, glacier::accent())
                 };
                 let button = egui::Button::new((
                     RichText::new(icon).size(16.).color(text),
@@ -866,7 +866,7 @@ fn layer_row(
         if on && failed { AMBER } else { MUTED },
     );
     let toggle = Rect::from_center_size(r.right_center() - vec2(19., 0.), vec2(35., 20.));
-    p.rect_filled(toggle, 10, if on { glacier::ACCENT } else { EDGE });
+    p.rect_filled(toggle, 10, if on { glacier::accent() } else { EDGE });
     p.circle_filled(
         toggle.center() + vec2(if on { 7.5 } else { -7.5 }, 0.),
         7.5,
@@ -895,7 +895,7 @@ fn legend_button(ui: &mut Ui, key: egui::Id) {
         Stroke::new(
             1.,
             if highlight {
-                glacier::ACCENT
+                glacier::accent()
             } else {
                 glacier::EDGE
             },
@@ -908,7 +908,7 @@ fn legend_button(ui: &mut Ui, key: egui::Id) {
         Align2::CENTER_CENTER,
         ph::BOOK_OPEN,
         FontId::proportional(18.),
-        glacier::ACCENT,
+        glacier::accent(),
     );
     p.text(
         origin + vec2(35., 0.),
@@ -927,7 +927,7 @@ fn legend_button(ui: &mut Ui, key: egui::Id) {
         Align2::CENTER_CENTER,
         ph::CARET_RIGHT,
         FontId::proportional(15.),
-        glacier::ACCENT,
+        glacier::accent(),
     );
     ui.add_space(3.);
     if response.clicked() {
@@ -943,7 +943,7 @@ fn section(ui: &mut Ui, title: &str) {
             RichText::new(title)
                 .size(11.)
                 .strong()
-                .color(glacier::ACCENT),
+                .color(glacier::accent()),
         );
         ui.painter().hline(
             ui.available_rect_before_wrap().x_range(),
@@ -982,7 +982,7 @@ fn weather_legend(ui: &mut Ui, map: Rect, key: egui::Id) {
         ui.label(
             RichText::new(ph::BOOK_OPEN)
                 .size(20.)
-                .color(glacier::ACCENT),
+                .color(glacier::accent()),
         );
         ui.label(
             RichText::new("Weather legend")

@@ -121,6 +121,7 @@ pub mod webcache;
 pub mod wind_draw;
 pub mod wind_gpu;
 pub mod workspace;
+pub mod workspace_style;
 
 pub use app::HookEchoApp;
 

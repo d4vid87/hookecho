@@ -10,11 +10,23 @@
 | [Check a warning](#read-warning-information) | [Draw and measure](#use-map-tools) | [Read a vertical profile](#check-how-a-storm-changes-with-height) |
 | [Plan ahead](#plan-with-forecast-tools) | [Change the map](#change-the-map-and-radar-colors) | [Replay an event](#open-archived-radar) |
 
-## Practice with Bolt
+## Choose your workspace
 
-Choose **Start tour** to play three archived scans of the May 20, 2013 Moore storm with Professor Bolt. Tap **Read warning** to see the historical bulletin. Then choose **Go to my map**, **Set my warning radius** or **More lessons** for six optional exercises. Practice leaves your live map and preferences alone.
+Choose a layout, a theme and a location. **Harbor** and **Signal** are preselected. Search for an address, city, ZIP or radar ID, use GPS, or pick a saved place or station. Selecting a location opens live radar. The preview uses archived data.
 
-Choose **Skip tour** on the welcome screen to open the map immediately. During practice, **Save & exit** remembers your place on this device. Open **Controls → Continue tour** to resume or **Restart tour** to start over. After finishing or skipping, use **Controls → Replay radar tour**.
+Open **Controls → Layout & theme** to change your workspace later. Choose **Keep current location** to stay on the same area. Themes change the controls. Radar palettes and alert styles stay under **Map & colors**.
+
+| Workspace | What changes |
+| --- | --- |
+| Harbor, Horizon, Beacon | Try the floating dock, edge controls or plain-language playback shelf. |
+| Tandem, Crosscheck, Vector | Compare two products, all four products or four with a scan ledger. |
+| Meridian, Briefing, Watchtower | Keep tools, local bulletins or saved places in a side column on wide displays. |
+| Atlas, Stratus | Pair local radar with a national mosaic or infrared imagery. Check each source time. |
+| Summit, Section | Start in 3D or a vertical slice on supported live web stations. Other builds offer tilt and a beam profile. |
+| Pocket, Relay, Fieldbook | Reach products from below, use both edges in landscape or view surface observations. |
+| Reel, Magnet | Scrub through recent scans or reposition the floating instruments. |
+| Outlook, Gallery | Launch point guidance or show a larger clock above paired maps. |
+
 
 [![Moore, Oklahoma, radar replay with a historical warning boundary](shots/showcase/radar.webp)](https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z)
 

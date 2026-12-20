@@ -55,7 +55,7 @@ impl HookEchoApp {
                     if self.settings.remember_radar_site(site) { self.request_settings_save(); }
                 }
             }
-            if idx == self.active && self.analyst_open && self.link_cameras && self.views.len() == 4
+            if idx == self.active && self.analyst_open && self.link_cameras && (self.views.len() == 4 || self.analysis_grid())
                 && (LIGHTWEIGHT_VIEWER || !self.views[idx].camera_placed) {
                 // Lightweight Analysis compares one radar. Full workspaces may restore separate stations.
                 let site = self.views[idx].site.clone();

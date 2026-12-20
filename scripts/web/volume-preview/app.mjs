@@ -330,6 +330,7 @@ if (window.frameElement?.liveVolume || new URLSearchParams(location.search).has(
     follow(host, (data) => {
       const { meta } = data;
       if (!state.data) {
+        if (host.section) state.view = 'slice';
         state.floor = Math.max(-32, Math.min(35, Math.floor(meta.peak - 3)));
         reset();
       } else if (state.selected === state.visible.peak) state.selected = -1;

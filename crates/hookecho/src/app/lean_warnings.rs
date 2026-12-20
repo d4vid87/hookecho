@@ -166,7 +166,7 @@ impl HookEchoApp {
         }
     }
 
-    fn request_lean_fix(&mut self) {
+    pub(super) fn request_lean_fix(&mut self) {
         self.lean_warnings.location_unavailable = false;
         if self.gps_rx.is_none() {
             self.clear_device_fix();
@@ -275,7 +275,7 @@ impl HookEchoApp {
                 }
             }
         }
-        if let Some(([lon, lat], _)) = self.lean_warnings.device_fix.filter(|_| self.lean_warnings.locating.is_some()) {
+        if let Some(([lon, lat], _)) = self.lean_warnings.device_fix.filter(|_| !self.tour.open && self.lean_warnings.locating.is_some()) {
             self.lean_warnings.locating = None;
             self.lean_warnings.search = None;
             self.lean_warnings.query.clear();
@@ -403,9 +403,6 @@ impl HookEchoApp {
         }
         if interrupt {
             self.tour.dismiss();
-            self.settings.radar_lesson.clone_from(&self.tour.checkpoint);
-            self.settings.setup_done = true;
-            self.request_settings_save();
             self.lean_warnings.selected = self.lean_warnings.saved_match.as_ref().map(|m| m.0.clone());
         }
         if !self.settings.reduce_motion && !ui::motion::reduced() {
@@ -510,7 +507,7 @@ impl HookEchoApp {
         ctx.request_repaint();
     }
 
-    fn center_lean_location(&mut self, lon: f64, lat: f64, zoom: f64) {
+    pub(super) fn center_lean_location(&mut self, lon: f64, lat: f64, zoom: f64) {
         // A replay is tied to its original station and time. Change station only
         // on local live radar, without resetting playback or a tilted camera.
         if self.lean_local_live() {
@@ -654,6 +651,22 @@ impl HookEchoApp {
                 painter.galley(anchor, text, egui::Color32::WHITE);
             }
         }
+    }
+}
+
+impl HookEchoApp {
+    pub(super) fn cancel_setup_fix(&mut self) { self.lean_warnings.locating = None; }
+
+    pub(super) fn setup_fix(&self) -> Option<[f64; 2]> {
+        self.lean_warnings.device_fix.map(|(p, _)| p)
+    }
+
+    pub(super) fn setup_locating(&self) -> bool {
+        self.lean_warnings.locating.is_some()
+    }
+
+    pub(super) fn setup_place(&mut self, label: String, point: [f64; 2]) {
+        self.set_lean_location(Some(LocationChoice::Search(Place { label, point })));
     }
 }
 

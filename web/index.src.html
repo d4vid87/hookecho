@@ -298,9 +298,10 @@
         await init({ module_or_path: module });
         if (latest_storm_volume) {
           // The 2D map can start independently of the optional 3D viewer.
-          import("./volume/host.mjs").then(({ openVolume }) => {
-            globalThis.__openStormVolume = (...args) => openVolume(latest_storm_volume, ...args);
-          }).catch(error => console.warn("Storm volume unavailable", error));
+          // Register before Rust restores Summit or Section, even on a cold cache.
+          globalThis.__openStormVolume = (...args) => import("./volume/host.mjs")
+            .then(({ openVolume }) => openVolume(latest_storm_volume, ...args))
+            .catch(error => console.warn("Storm volume unavailable", error));
         }
         stage = "starting graphics";
         performance.mark("hookecho-initialized");

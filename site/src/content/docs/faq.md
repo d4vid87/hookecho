@@ -16,7 +16,7 @@ It’s a hook-shaped pattern in reflectivity that can form as precipitation wrap
 
 **Can I try a storm when the weather is quiet?**
 
-Yes. Open **Controls → Replay radar tour** for guided practice on archived scans, or choose a [historical storm](/storms/) and explore it yourself. Use **Go live** after a replay to return to current observations.
+Yes. Choose a [historical storm](/storms/) and explore the archived scans. Use **Go live** to return to current observations.
 
 **Where does the data come from?**
 The viewer uses NEXRAD Level II and Level III for individual radar sites, MRMS for the national mosaic and analysis grids, official National Weather Service warnings, and Storm Prediction Center outlooks.

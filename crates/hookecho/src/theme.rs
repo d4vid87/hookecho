@@ -20,6 +20,15 @@ pub(crate) mod glacier {
     use egui::{Color32, Stroke};
 
     pub const ACCENT: Color32 = Color32::from_rgb(152, 197, 255);
+    // Floating radar tools always use dark backplates for legibility over returns.
+    pub fn accent() -> Color32 {
+        let c = crate::workspace_style::active();
+        if c.bg.r() > 190 { c.accent.lerp_to_gamma(Color32::WHITE, 0.64) } else { c.accent }
+    }
+    pub fn panel() -> Color32 {
+        let c = crate::workspace_style::active();
+        if c.bg.r() > 190 { Color32::from_rgb(20, 29, 42) } else { c.surface }
+    }
     pub const SELECTED: Color32 = Color32::from_rgb(36, 76, 123);
     pub const ON_ACCENT: Color32 = Color32::from_rgb(7, 19, 31);
     pub const TINT: Color32 = Color32::from_rgb(25, 45, 69);
@@ -40,9 +49,9 @@ pub(crate) mod glacier {
     pub fn apply(ui: &mut egui::Ui) {
         let visuals = ui.visuals_mut();
         visuals.selection.bg_fill = SELECTED;
-        visuals.selection.stroke.color = ACCENT;
-        visuals.widgets.hovered.bg_stroke.color = ACCENT;
-        visuals.widgets.active.bg_stroke.color = ACCENT;
+        visuals.selection.stroke.color = accent();
+        visuals.widgets.hovered.bg_stroke.color = accent();
+        visuals.widgets.active.bg_stroke.color = accent();
         visuals.widgets.active.bg_fill = SELECTED;
         visuals.widgets.active.weak_bg_fill = SELECTED;
     }
@@ -51,7 +60,7 @@ pub(crate) mod glacier {
     pub fn tab<'a>(selected: bool, label: impl egui::IntoAtoms<'a>) -> egui::Button<'a> {
         let button = egui::Button::selectable(selected, label);
         if selected {
-            button.stroke(Stroke::new(1.0, ACCENT))
+            button.stroke(Stroke::new(1.0, accent()))
         } else {
             button
         }

@@ -9,12 +9,12 @@ The [README radar loop](radar-loop.webp) shows 11 consecutive KTLX Level II refl
 | Open the example | What to try |
 | --- | --- |
 | [Radar](https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z) | Find Moore inside the red polygon. Select the warning and open **Storm history** to step through revisions. [Map](radar.webp) · [Warning panel](warning.webp) |
-| [Controls](https://app.hookecho.io/#goto=KTLX,-97.13,35.38,10.65,2013-05-20T20:31:10Z) | Open **Controls** to adjust the loop speed or replay the radar tour. [Screenshot](controls.webp) |
+| [Controls](https://app.hookecho.io/#goto=KTLX,-97.13,35.38,10.65,2013-05-20T20:31:10Z) | Open **Controls** to adjust the loop speed or change the layout and theme. [Screenshot](controls.webp) |
 | [Map & colors](https://app.hookecho.io/#goto=KTLX,-97.18,35.383,10.35,2013-05-20T20:31:10Z) | Select **Alerts**. Zoom out to see the fill return while the outline and label stay visible. [Screenshot](colors.webp) |
 | [Tilt](https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z) | Switch to **Tilt** and set intensity peaks to **Normal**. Height represents echo strength. [Screenshot](3d.webp) |
 | [Linked panes](https://app.hookecho.io/#goto=KTLX,-97.48,35.386,10.38,2013-05-20T20:25:30Z) | Select **Analysis**. Compare reflectivity, radial velocity, correlation coefficient and differential reflectivity over the same location. [Screenshot](analysis.webp) |
 | [Phone](https://app.hookecho.io/#goto=KTLX,-97.49,35.34,9.9,2013-05-20T20:31:10Z) | Compare the [radar view](phone.webp) with the [Layers menu](layers.webp), then open [Places](places.webp) to find a location. |
-| [Guided tour](https://app.hookecho.io/?tour) | Select **Start tour** to practice with the archived storm. [Screenshot](tutorial.webp) |
+| [Workspace setup](https://app.hookecho.io/?setup) | Choose a layout, theme and location. [Screenshot](workspace.webp) |
 
 The desktop captures use a 1720 × 946 viewport. The radar still shows 20:29:45 UTC. In Analysis, rain intensity shows 20:25:28 UTC and radial velocity shows 20:25:43 UTC. Check the timestamp in each pane when comparing products.
 

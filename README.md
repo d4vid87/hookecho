@@ -8,7 +8,7 @@
 <p align="center">
   <a name="get-hookecho"></a>
   <a href="https://app.hookecho.io/"><img src="docs/downloads/live-radar.svg" width="360" alt="Open live radar"></a>
-  <a href="https://app.hookecho.io/?tour"><img src="docs/downloads/guided-tour.svg" width="360" alt="Take the guided tour"></a><br>
+  <a href="https://app.hookecho.io/?setup"><img src="docs/downloads/workspace.svg" width="360" alt="Choose your workspace"></a><br>
   <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-setup-x86_64.exe"><img src="docs/downloads/windows.svg" width="360" alt="Download HookEcho for Windows (EXE, Windows 10+ x64)"></a>
   <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-x86_64.AppImage"><img src="docs/downloads/linux.svg" width="360" alt="Download HookEcho for Linux (AppImage, x86-64)"></a><br>
   <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-arm64-v8a.apk"><img src="docs/downloads/android.svg" width="360" alt="Download HookEcho for Android (APK, Android 10+ ARM64)"></a>
@@ -46,7 +46,7 @@
 
 ## Start with a place
 
-**New to radar?** [Practice with Professor Bolt](https://app.hookecho.io/?tour). Play three archived scans and read a warning, then explore your own area or try six optional lessons. Skip the tour on arrival or save your place and resume from **Controls**.
+**[Choose your workspace](https://app.hookecho.io/?setup).** Start with Harbor and Signal or explore 20 layouts and 10 themes. Pick a location to go live. Change your choices anytime under **Controls → Layout & theme**.
 
 | What do you want to know? | Try this |
 | --- | --- |
@@ -55,7 +55,7 @@
 | When can I get outside? | Open **Forecast tools → Local forecast → Plan**. Pick how long you need and set limits for rain, temperature and gusts. [Plan a window](https://hookecho.io/docs/forecast-tools/) |
 
 <p align="center">
-  <a href="https://app.hookecho.io/?tour"><img src="docs/shots/showcase/tutorial.webp" width="23%" alt="Professor Bolt introduces the Moore practice tour"></a>
+  <a href="https://app.hookecho.io/?setup"><img src="docs/shots/showcase/workspace.webp" width="23%" alt="Workspace picker showing Harbor and Signal"></a>
   <a href="docs/GUIDE.md#save-and-edit-places"><img src="docs/shots/showcase/places.webp" width="23%" alt="Places offers search, GPS and a pin at the map center"></a>
   <a href="docs/GUIDE.md#follow-a-cell-and-check-its-surroundings"><img src="docs/shots/showcase/layers.webp" width="23%" alt="Mobile Layers menu over the Moore storm"></a>
   <a href="https://app.hookecho.io/#goto=KTBW,-82.225,26.976,7.55,2022-09-28T19:00:00Z"><img src="docs/shots/showcase/hurricane.webp" width="23%" alt="Hurricane Ian’s eyewall reaches southwest Florida on September 28, 2022"></a>

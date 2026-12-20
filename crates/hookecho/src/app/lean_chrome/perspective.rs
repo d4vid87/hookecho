@@ -38,6 +38,10 @@ pub(super) fn toggle(ctx: &Context, tilted: bool) {
     show(ctx, next);
 }
 
+pub(super) fn preset(ctx: &Context, profile: bool) {
+    show(ctx, if profile { Panel::Profile } else { Panel::Camera });
+}
+
 pub(super) fn clear(ctx: &Context) {
     show(ctx, Panel::Compact);
 }

@@ -1,6 +1,6 @@
 # HookEcho field guide
 
-[Open radar](https://app.hookecho.io/) · [Install](https://hookecho.io/docs/install/) · [Try the guided tour](https://app.hookecho.io/?tour) · [Troubleshoot](https://hookecho.io/docs/troubleshooting/)
+[Open radar](https://app.hookecho.io/) · [Install](https://hookecho.io/docs/install/) · [Choose your workspace](https://app.hookecho.io/?setup) · [Troubleshoot](https://hookecho.io/docs/troubleshooting/)
 
 [Multi-tilt validation results and limitations](VOLUME_VALIDATION.md)
 

@@ -2,6 +2,7 @@
 use super::{lean_surface, ControlsPage, HookEchoApp, Moment, PaletteAction};
 use crate::app::lean_modes::elevation_volume;
 use crate::theme::glacier;
+use crate::workspace_style::active as paint;
 use crate::ui::a11y::Named as _;
 use egui::{pos2, vec2, Align2, Color32, FontId, Rect, Response, Sense, Stroke, StrokeKind, Ui};
 use egui_phosphor::regular as ph;
@@ -58,14 +59,8 @@ const VIEWS: [Key; 3] = [Key::Radar, Key::National, Key::Analysis];
 const VIEW_GAP: f32 = 12.;
 const PRODUCT_GAP: f32 = 8.;
 const LAYER_GAP: f32 = 12.;
-const RULE: Color32 = Color32::from_rgb(63, 79, 98);
-const LABEL: Color32 = Color32::from_rgb(227, 234, 244);
-const SYMBOL: Color32 = Color32::from_rgb(184, 201, 221);
 const BUTTON_HEIGHT: f32 = 44.;
 const MARGIN: f32 = 6.;
-
-/// Reserve a whole row before painting it, so adding Go live or an SPC day can
-/// never push just the last button past the edge. Positions are relative to the bar.
 fn row_widths(keys: &[Key]) -> (f32, f32) {
     keys.iter()
         .map(|key| key.widths())
@@ -197,26 +192,11 @@ fn surface(ui: &Ui, bar: Rect) {
         color: Color32::from_black_alpha(110),
     };
     painter.add(shadow.as_shape(bar, radius));
-    let id = ui.id().with("toolbar_gradient");
-    let texture = ui
-        .data(|d| d.get_temp::<egui::TextureHandle>(id))
-        .unwrap_or_else(|| {
-            let image = egui::ColorImage::new(
-                [1, 2],
-                vec![Color32::from_rgb(32, 46, 64), Color32::from_rgb(19, 30, 44)],
-            );
-            let texture = ui
-                .ctx()
-                .load_texture("Radar toolbar", image, egui::TextureOptions::LINEAR);
-            ui.data_mut(|d| d.insert_temp(id, texture.clone()));
-            texture
-        });
-    let uv = Rect::from_min_max(pos2(0., 0.25), pos2(1., 0.75));
-    painter.add(egui::epaint::RectShape::filled(bar, radius, Color32::WHITE).with_texture(texture.id(), uv));
+    painter.rect_filled(bar, radius, paint().surface);
     painter.rect_stroke(
         bar,
         radius,
-        Stroke::new(1., Color32::from_rgb(67, 82, 101)),
+        Stroke::new(1., paint().border),
         StrokeKind::Inside,
     );
 }
@@ -230,26 +210,26 @@ fn button(ui: &Ui, key: Key, rect: Rect, selected: bool) -> Response {
     let (fill, border) = if key == Key::Live || (selected && (key == Key::Layers || VIEWS.contains(&key))) {
         (
             if hot {
-                Color32::from_rgb(199, 224, 255)
+                paint().accent.lerp_to_gamma(paint().secondary,0.3)
             } else {
-                glacier::ACCENT
+                paint().accent
             },
             Stroke::NONE,
         )
     } else if selected {
         (
-            glacier::SELECTED,
-            Stroke::new(1., Color32::from_rgb(104, 149, 207)),
+            paint().selected(),
+            Stroke::new(1., paint().accent),
         )
     } else if hot {
-        (Color32::from_rgb(48, 66, 89), Stroke::NONE)
+        (paint().selected(), Stroke::NONE)
     } else if key == Key::Detail {
-        (Color32::from_rgb(16, 25, 36), Stroke::NONE)
+        (paint().bg, Stroke::NONE)
     } else {
         (Color32::TRANSPARENT, Stroke::NONE)
     };
     let border = if response.has_focus() {
-        Stroke::new(2., Color32::WHITE)
+        Stroke::new(2., paint().accent)
     } else {
         border
     };
@@ -263,15 +243,11 @@ fn icon_button(ui: &Ui, key: Key, rect: Rect, icon: &str, label: &str, selected:
     let painter = ui.painter_at(rect);
     let center = rect.center();
     let (symbol, ink) = if key == Key::Live || (selected && (key == Key::Layers || VIEWS.contains(&key))) {
-        (glacier::ON_ACCENT, glacier::ON_ACCENT)
-    } else if selected {
-        (Color32::from_rgb(190, 223, 255), Color32::WHITE)
-    } else if key == Key::Play {
-        (glacier::ACCENT, LABEL)
-    } else if response.hovered() {
-        (Color32::WHITE, Color32::WHITE)
+        (paint().bg, paint().bg)
+    } else if selected || key==Key::Play || response.hovered() {
+        (paint().accent, paint().text)
     } else {
-        (SYMBOL, LABEL)
+        (paint().muted(), paint().text)
     };
     let wrap = key == Key::Colors && rect.width() < 82.;
     let label = if wrap { "Map &\ncolors" } else { label };
@@ -333,6 +309,9 @@ impl HookEchoApp {
         let go_live = !national && (!timeline.following || timeline.cut_playback);
         let day = self.filters.outlook_day;
         let (size, keys) = layout(width, national, self.analyst_open && !national, day != 0, go_live);
+        if !national {
+            self.transport(ui, size.x, page);
+        }
         let (_, bar) = ui.allocate_space(size);
         surface(ui, bar);
         let inline = size.y == BUTTON_HEIGHT;
@@ -341,8 +320,8 @@ impl HookEchoApp {
             let views = keys.iter().filter(|(key, _)| VIEWS.contains(key))
                 .fold(Rect::NOTHING, |bounds, (_, rect)| bounds.union(*rect))
                 .translate(bar.min.to_vec2());
-            ui.painter().rect_filled(views, 10, Color32::from_rgb(14, 26, 41));
-            ui.painter().vline(views.right() + VIEW_GAP / 2., views.y_range().shrink(5.), Stroke::new(1., RULE));
+            ui.painter().rect_filled(views, 10, paint().bg);
+            ui.painter().vline(views.right() + VIEW_GAP / 2., views.y_range().shrink(5.), Stroke::new(1., paint().border));
         }
         let ctx = ui.ctx().clone();
         let open = page.is_some();
@@ -395,7 +374,7 @@ impl HookEchoApp {
                         ui.painter().vline(
                             rect.left() - VIEW_GAP / 2.,
                             rect.y_range().shrink(5.),
-                            Stroke::new(1., RULE),
+                            Stroke::new(1., paint().border),
                         );
                     }
                     let active = open && !detail && !colors;
@@ -426,7 +405,7 @@ impl HookEchoApp {
                         ui.painter().vline(
                             rect.left() - LAYER_GAP / 2.,
                             rect.y_range().shrink(5.),
-                            Stroke::new(1., RULE),
+                            Stroke::new(1., paint().border),
                         );
                     }
                     let active = self.weather_layers.open;
@@ -439,8 +418,8 @@ impl HookEchoApp {
                     let count = self.weather_layer_count();
                     if count > 0 {
                         let pos = pos2(rect.center().x + (rect.width()/2. - 8.).min(19.), rect.top() + 10.);
-                        let (bg, fg) = if active { (glacier::SELECTED, Color32::WHITE) }
-                            else { (glacier::ACCENT, glacier::ON_ACCENT) };
+                        let (bg, fg) = if active { (paint().selected(), paint().text) }
+                            else { (paint().accent, paint().bg) };
                         ui.painter().circle_filled(pos, 7., bg);
                         ui.painter().text(pos, Align2::CENTER_CENTER, count.to_string(), FontId::proportional(11.), fg);
                     }
@@ -455,7 +434,7 @@ impl HookEchoApp {
                         ui.painter().hline(
                             (bar.left() + 10.)..=(bar.right() - 10.),
                             rect.bottom() + 0.5,
-                            Stroke::new(1., RULE),
+                            Stroke::new(1., paint().border),
                         );
                     }
                     let active = self.forecast_tools.open;
@@ -526,7 +505,7 @@ impl HookEchoApp {
                     if let Some((current,total)) = self.loop_progress() {
                         let rect = play.rect.shrink(3.);
                         ui.painter().hline(rect.left()..=rect.left()+rect.width()*current as f32/total as f32,
-                            rect.bottom(),egui::Stroke::new(1.5,crate::theme::glacier::ACCENT));
+                            rect.bottom(),egui::Stroke::new(1.5,paint().accent));
                     }
                     if play.clicked() {
                         self.toggle_radar_loop();
@@ -656,14 +635,14 @@ impl HookEchoApp {
                 Align2::CENTER_CENTER,
                 value,
                 FontId::proportional(if compact { 12. } else { 15. }),
-                if open { Color32::WHITE } else { glacier::ACCENT },
+                if open { paint().text } else { paint().accent },
             );
             painter.text(
                 pos2(x, rect.center().y + 10.),
                 Align2::CENTER_CENTER,
                 title,
                 FontId::proportional(if compact { 11. } else { 12.5 }),
-                Color32::from_rgb(210, 223, 241),
+                paint().muted(),
             );
         }
         if caret {
@@ -672,7 +651,7 @@ impl HookEchoApp {
                 Align2::CENTER_CENTER,
                 if open { ph::CARET_DOWN } else { ph::CARET_UP },
                 FontId::proportional(14.),
-                SYMBOL,
+                paint().muted(),
             );
         }
         response

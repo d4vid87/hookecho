@@ -5,11 +5,14 @@ use wxdata::level2;
 
 #[wasm_bindgen(inline_js = r#"
 export function volumeAvailable(){return typeof globalThis.__openStormVolume === 'function'}
+export function openSection(site,lon,lat){globalThis.__openStormVolume(site,lon,lat,true)}
 export function openVolume(site,lon,lat){globalThis.__openStormVolume(site,lon,lat)}
 "#)]
 extern "C" {
     #[wasm_bindgen(js_name=volumeAvailable)]
     pub fn available() -> bool;
+    #[wasm_bindgen(js_name=openSection)]
+    pub fn section(site: &str, lon: f64, lat: f64);
     #[wasm_bindgen(js_name=openVolume)]
     pub fn open(site: &str, lon: f64, lat: f64);
 }

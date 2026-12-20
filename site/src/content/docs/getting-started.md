@@ -6,11 +6,11 @@ order: 1
 
 ## Open your first radar
 
-Choose **Start tour** to play three archived scans of the May 20, 2013 Moore storm with Professor Bolt. Tap **Read warning** to see the historical bulletin. Then choose **Go to my map**, **Set my warning radius** or **More lessons** for six optional exercises. Practice leaves your live map and preferences alone.
+Choose a layout, a theme and a location. **Harbor** and **Signal** are preselected. Search for an address, city, ZIP or radar ID, use GPS, or pick a saved place or station. Selecting a location opens live radar. The preview uses archived data.
 
-Choose **Skip tour** on the welcome screen to open the map immediately. During practice, **Save & exit** remembers your place on this device. Open **Controls → Continue tour** to resume or **Restart tour** to start over. After finishing or skipping, use **Controls → Replay radar tour**.
+Open **Controls → Layout & theme** to change your workspace later. Choose **Keep current location** to stay on the same area. Themes change the controls. Radar palettes and alert styles stay under **Map & colors**.
 
-If you open a shared storm link on your first visit, the tour leaves the shared map in place. Alert notifications take you straight to the weather.
+Direct alert links open immediately. Setup runs once per browser profile or local installation.
 
 1. [Open HookEcho in your browser](https://app.hookecho.io/), or launch the [installed app](/docs/install/).
 2. Tap a radar marker on the map, or choose **Controls → Radar sites** and search by site ID or city.

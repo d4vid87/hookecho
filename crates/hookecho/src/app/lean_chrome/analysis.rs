@@ -44,7 +44,7 @@ fn products() -> [Product; 8] {
             "Rain intensity",
             "Intensity",
             ph::CLOUD_RAIN,
-            glacier::ACCENT,
+            glacier::accent(),
             "Reflectivity  ·  Weak to strong echoes",
         ),
         product(
@@ -131,7 +131,7 @@ pub(in crate::app) fn reticle(painter: &egui::Painter, point: egui::Pos2, pinned
 
 impl HookEchoApp {
     pub(in crate::app) fn analysis_grid(&self) -> bool {
-        LIGHTWEIGHT_VIEWER && self.analyst_open && self.views.len() == 4 && !self.obs_mode
+        LIGHTWEIGHT_VIEWER && self.analyst_open && matches!(self.views.len(), 2 | 4) && !self.obs_mode && !self.comparing_forecast()
     }
 
     pub(in crate::app) fn analysis_focused(&self) -> bool {
@@ -139,7 +139,7 @@ impl HookEchoApp {
     }
 
     pub(super) fn analysis_top_bar(&mut self, root: &mut Ui, map: Rect, toolbar: Rect) {
-        let frame = egui::Frame::NONE.fill(Color32::from_rgb(11, 19, 30));
+        let frame = egui::Frame::NONE.fill(glacier::panel());
         // Reserve the toolbar's actual height so compact layouts don't lose
         // the center of the two lower maps behind playback controls.
         let available = (map.height() - 52. - 190.).max(0.);
@@ -226,7 +226,7 @@ impl HookEchoApp {
                 Align2::CENTER_CENTER,
                 ph::BROADCAST,
                 FontId::proportional(20.),
-                glacier::ACCENT,
+                glacier::accent(),
             );
             label.x += 12.;
         } else if site.width() >= 64. {
@@ -238,7 +238,7 @@ impl HookEchoApp {
                 Align2::CENTER_CENTER,
                 ph::CARET_DOWN,
                 FontId::proportional(13.),
-                glacier::ACCENT,
+                glacier::accent(),
             );
         }
         let size = if site.width() >= 100. { 17. } else { 14. };
@@ -297,7 +297,7 @@ impl HookEchoApp {
             if pinned || pinning {
                 AMBER
             } else {
-                glacier::ACCENT
+                glacier::accent()
             },
         );
         if button.clicked() {
@@ -360,7 +360,7 @@ impl HookEchoApp {
             let tint = if !live || self.lightweight_waiting_for_fresh_radar(self.active) {
                 AMBER
             } else if view.timeline.playing {
-                glacier::ACCENT
+                glacier::accent()
             } else {
                 MINT
             };
@@ -549,13 +549,13 @@ impl HookEchoApp {
         let (icon, color) = if let Some((layer, _, _)) = layer {
             match layer {
                 FieldLayer::Cape => (ph::LIGHTNING, AMBER),
-                FieldLayer::GoesC13 => (ph::CLOUD, glacier::ACCENT),
+                FieldLayer::GoesC13 => (ph::CLOUD, glacier::accent()),
                 FieldLayer::RtmaDewpoint2m => (ph::DROP, MINT),
                 FieldLayer::Srh => (ph::SPIRAL, LILAC),
-                _ => (ph::STACK, glacier::ACCENT),
+                _ => (ph::STACK, glacier::accent()),
             }
         } else if custom.is_some() {
-            (ph::STACK, glacier::ACCENT)
+            (ph::STACK, glacier::accent())
         } else {
             (product.icon, product.color)
         };
@@ -597,7 +597,7 @@ impl HookEchoApp {
                     p.rect_stroke(
                         response.rect,
                         7,
-                        Stroke::new(1., glacier::ACCENT),
+                        Stroke::new(1., glacier::accent()),
                         StrokeKind::Inside,
                     );
                 }
@@ -816,7 +816,7 @@ fn status_button(ui: &Ui, rect: Rect, id: &str, name: &str, active: bool) -> egu
         Color32::TRANSPARENT
     };
     let edge = if response.has_focus() {
-        Stroke::new(1., glacier::ACCENT)
+        Stroke::new(1., glacier::accent())
     } else {
         Stroke::NONE
     };
@@ -848,7 +848,7 @@ pub(super) fn projection_segment(
         ui.allocate_exact_size(vec2(projection_width(wide), 44.), Sense::click());
     let painter = ui.painter_at(rect);
     let fill = if active {
-        glacier::ACCENT
+        glacier::accent()
     } else if response.hovered() {
         glacier::SELECTED
     } else {
@@ -894,7 +894,7 @@ fn product_button(ui: &mut Ui, product: &Product, active: bool) -> bool {
         );
     }
     if response.has_focus() {
-        p.rect_stroke(r, 8, Stroke::new(1., glacier::ACCENT), StrokeKind::Inside);
+        p.rect_stroke(r, 8, Stroke::new(1., glacier::accent()), StrokeKind::Inside);
     }
     let center = r.center().y;
     let x = r.left() + 50.;

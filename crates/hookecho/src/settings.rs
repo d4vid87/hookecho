@@ -408,6 +408,8 @@ pub struct Settings {
     pub radar_feed: RadarFeed,
     pub radar_data_level: RadarDataLevel,
     pub theme: Theme,
+    pub layout: crate::workspace_style::Layout,
+    pub colorway: crate::workspace_style::Colorway,
     /// Desktop Radar Zeta layout; compact phone layouts use their responsive UI.
     pub radar_workspace: bool,
     /// Show TDWR station markers. Does not disable the selected station or its radar feed.
@@ -1637,6 +1639,8 @@ impl Default for Settings {
             radar_feed: RadarFeed::default(),
             radar_data_level: RadarDataLevel::default(),
             theme: Theme::Dark,
+            layout: Default::default(),
+            colorway: Default::default(),
             radar_workspace: true,
             show_tdwr_sites: true,
             site_marker: SiteMarker::default(),
@@ -2792,6 +2796,8 @@ mod tests {
             beam_height_msl: true,
             beam_height_meters: true,
             theme: Theme::Synthwave,
+            layout: Default::default(),
+            colorway: Default::default(),
             radar_workspace: true,
             show_tdwr_sites: true,
             site_marker: SiteMarker::Focus,

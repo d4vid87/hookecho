@@ -10,7 +10,7 @@ not a Family Hub hardware result. Keep a failed or untested device marked that w
 
 Use a fresh test profile and a test location. Record the build identifier separately from the time of the displayed scan.
 
-- Launch the viewer, complete or skip Professor Bolt’s tour, then relaunch and verify the map opens directly. Replay it from **Controls** and confirm that practice leaves saved places and palettes unchanged.
+- Launch with fresh settings, select a layout, theme and location, then relaunch. Check that the chosen workspace opens directly. Reopen **Controls → Layout & theme** and verify saved places and palettes survive a change.
 - Select a live station. Confirm MRMS starts off in **Radar**, loads on request and starts on in **National Overview**. Check the observation age before changing to **HRRR forecast** and checking its run and valid time.
 - Check **Layers** in each of the three views. Enable **Surface obs** and **Satellite** separately and together, select a station and check the displayed report time. On a recorded storm, try **Storm tracks** and check for missing estimates.
 - Pin a location in Analysis. Open **Forecast tools**, verify its target and compare all four **Storm environment** clocks. Choose **Restore radar panes**.

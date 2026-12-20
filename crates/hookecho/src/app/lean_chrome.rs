@@ -13,6 +13,8 @@ mod playback;
 mod recovery;
 pub(super) mod monitor;
 mod toolbar;
+pub(super) mod setup;
+pub(super) mod presets;
 
 pub(super) fn open_warning_preferences(ctx: &egui::Context) {
     let id = egui::Id::new("lightweight_controls_drawer");
@@ -56,9 +58,9 @@ impl ControlsPage {
     }
 }
 
-fn offer_radar_tour(setup_done: bool, query: &str, hub_bookmark: bool) -> bool {
+fn offer_workspace_setup(setup_done: bool, query: &str, hub_bookmark: bool) -> bool {
     let mut flags = query.trim_start_matches('?').split('&');
-    let requested = flags.clone().any(|p| p == "tour");
+    let requested = flags.clone().any(|p| matches!(p, "tour" | "setup"));
     let bulletin = flags.any(|p| p.starts_with("bulletin="));
     !bulletin && (requested || (!setup_done && !hub_bookmark))
 }
@@ -72,20 +74,18 @@ impl HookEchoApp {
         // Ordinary station and scene links can be someone's first visit. Leave
         // bookmarked appliance feeds, alerts and program output unobstructed.
         #[cfg(target_arch = "wasm32")]
-        let (query, hub_bookmark) = web_sys::window().map(|window| {
+        let (query, hub_bookmark, linked) = web_sys::window().map(|window| {
             let location = window.location();
             let bookmark = crate::family_hub() && location.hash().is_ok_and(|h| {
                 h.starts_with("#scene=") || (h.starts_with("#goto=") && !h.ends_with(",launch"))
             });
-            (location.search().unwrap_or_default(), bookmark)
+            (location.search().unwrap_or_default(), bookmark, location.hash().is_ok_and(|h| h.starts_with("#scene=") || h.starts_with("#goto=")))
         }).unwrap_or_default();
         #[cfg(not(target_arch = "wasm32"))]
-        let (query, hub_bookmark) = (String::new(), false);
+        let (query, hub_bookmark, linked) = (String::new(), false, false);
         if !self.embed && program_output().is_none() &&
-            offer_radar_tour(self.settings.setup_done, &query, hub_bookmark) {
-            if !self.settings.setup_done && !query.contains("tour") {
-                self.tour.resume(&self.settings.radar_lesson);
-            } else { self.tour.start(); }
+            offer_workspace_setup(self.settings.setup_done, &query, hub_bookmark) {
+            self.tour.start();
         }
         self.quick_start_offer = false;
         self.station_inspector_due = None;
@@ -119,6 +119,10 @@ impl HookEchoApp {
         view.timeline.go_head();
         view.satellite.time = None;
         self.rebuild_overlays();
+        if !self.tour.open && !self.embed && !linked && program_output().is_none()
+            && !query.contains("bulletin=") && self.settings.layout != crate::workspace_style::Layout::Harbor {
+            self.apply_layout(ctx);
+        }
     }
 
     pub(super) fn uses_single_phone_pane(&self, ctx: &egui::Context) -> bool {
@@ -126,6 +130,9 @@ impl HookEchoApp {
     }
 
     pub(super) fn lean_chrome(&mut self, ctx: &egui::Context, root: &mut egui::Ui) {
+        if self.monitor.is_none() && !self.comparing_forecast() {
+            self.preset_panels(root);
+        }
         let map = root.available_rect_before_wrap();
         self.chrome_rect = map;
         self.update_map_tools(ctx);
@@ -218,7 +225,7 @@ impl HookEchoApp {
                                 if back.clicked() { page = Some(parent); }
                             }
                             if current == ControlsPage::Home {
-                                ui.label(egui::RichText::new(ph::SLIDERS_HORIZONTAL).size(23.0).color(glacier::ACCENT));
+                                ui.label(egui::RichText::new(ph::SLIDERS_HORIZONTAL).size(23.0).color(glacier::accent()));
                             }
                             let title = if current == ControlsPage::WarningPreferences && width < 300. {
                                 "Warnings"
@@ -229,7 +236,7 @@ impl HookEchoApp {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 let close = if picker || current == ControlsPage::RadarDetail {
                                     egui::Button::new(egui::RichText::new("Done").strong().color(glacier::ON_ACCENT))
-                                        .fill(glacier::ACCENT).corner_radius(9).min_size(egui::vec2(66.0, glacier::TARGET))
+                                        .fill(glacier::accent()).corner_radius(9).min_size(egui::vec2(66.0, glacier::TARGET))
                                 } else {
                                     glacier::header_button(ph::X)
                                 };
@@ -570,7 +577,7 @@ impl HookEchoApp {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().interact_size.y = 18.0;
             ui.spacing_mut().item_spacing.x = 5.0;
-            let color = if retry { egui::Color32::from_rgb(255, 211, 129) } else { glacier::ACCENT };
+            let color = if retry { egui::Color32::from_rgb(255, 211, 129) } else { glacier::accent() };
             if loading {
                 ui.add(egui::Spinner::new().size(13.0).color(color));
             } else {
@@ -629,7 +636,7 @@ impl HookEchoApp {
         };
         ui.horizontal(|ui| {
             let label = egui::RichText::new(format!("{displayed} {}", egui_phosphor::regular::CARET_DOWN))
-                .size(15.0).strong().color(glacier::ACCENT);
+                .size(15.0).strong().color(glacier::accent());
             let station = egui::Button::new(label).min_size(egui::vec2(0.0, glacier::TARGET));
             if ui.add(station).named("Choose radar station").clicked() {
                 self.site_dialog = Some(Default::default());
@@ -643,7 +650,7 @@ impl HookEchoApp {
                 status.append(&clock, 0., style(size, ui.visuals().strong_text_color()));
                 if let Some(level) = level {
                     let label = level.label().replace(' ', "\u{a0}");
-                    status.append(&format!("  {label}"), 0., style(13., glacier::ACCENT));
+                    status.append(&format!("  {label}"), 0., style(13., glacier::accent()));
                 }
                 status.append("\n", 0., style(12., secondary));
             }
@@ -663,17 +670,17 @@ impl HookEchoApp {
 
 fn lean_surface() -> egui::Frame {
     egui::Frame::new()
-        .fill(egui::Color32::from_rgb(21, 26, 32))
+        .fill(glacier::panel())
         .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(81, 97, 107)))
         .corner_radius(10)
         .inner_margin(6)
 }
 
 #[test]
-fn radar_tour_starts_on_a_new_device_and_respects_direct_alerts() {
-    assert!(offer_radar_tour(false, "", false));
-    assert!(!offer_radar_tour(true, "", false));
-    assert!(!offer_radar_tour(false, "?hub=rf27", true));
-    assert!(offer_radar_tour(true, "?archive&tour", false));
-    assert!(!offer_radar_tour(false, "?tour&bulletin=alert", false));
+fn workspace_setup_starts_on_a_new_device_and_respects_direct_alerts() {
+    assert!(offer_workspace_setup(false, "", false));
+    assert!(!offer_workspace_setup(true, "", false));
+    assert!(!offer_workspace_setup(false, "?hub=rf27", true));
+    assert!(offer_workspace_setup(true, "?archive&tour", false));
+    assert!(!offer_workspace_setup(false, "?tour&bulletin=alert", false));
 }
