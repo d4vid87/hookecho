@@ -103,7 +103,7 @@ async function exercise(context, device) {
     await checkDesk(name);
   };
   const linked = count => page.waitForFunction(expected => {
-    const scene = readTestScene();
+    const scene = globalThis.readTestScene();
     if (!scene) return false;
     const w = scene.workspace;
     return w.link_times && w.link_cameras && scene.lock_source_frame && w.panes.length === expected.length
@@ -112,7 +112,7 @@ async function exercise(context, device) {
   const testFilterScale = async () => {
     const station = 'Choose radar station', scale = 'Adjust station gate filter';
     // The longer archive timestamp must not squeeze the scale out of the panel.
-    await page.waitForFunction(() => readTestScene()?.radar_sources?.[0]?.object);
+    await page.waitForFunction(() => globalThis.readTestScene()?.radar_sources?.[0]?.object);
     await visible(station);
     await visible(scale);
     await settle();
@@ -136,7 +136,7 @@ async function exercise(context, device) {
 
     // The scale should open the station slider directly, even on a phone.
     const expectGate = expected => page.waitForFunction(expected => {
-      const pane = readTestScene()?.workspace.panes[0];
+      const pane = globalThis.readTestScene()?.workspace.panes[0];
       const gate = pane?.thresholds.find(([moment]) => moment === 'Reflectivity')?.[1] ?? null;
       return pane?.site === 'KDMX' && pane.moment === 'Reflectivity'
         && gate === JSON.parse(localStorage.getItem('hookecho-settings')).gate_filter_dbz
@@ -272,7 +272,7 @@ async function exercise(context, device) {
       await visible(product);
     }
     await click('Show velocity');
-    await page.waitForFunction(() => readTestScene()?.workspace.panes[0].moment === 'Velocity');
+    await page.waitForFunction(() => globalThis.readTestScene()?.workspace.panes[0].moment === 'Velocity');
     await hidden('Adjust station gate filter');
     await visible('Choose radar station');
     if (!phone) {
