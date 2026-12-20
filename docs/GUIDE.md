@@ -63,7 +63,9 @@ Choose **Customize bottom bar** on the **Layout** or **Theme** screen during set
 
 Street addresses are approximate. If you see **Did you mean?**, check the spelling and select the suggestion to view it before saving. Verify the marker on the map before checking warning coverage.
 
-The station clock describes the scan on screen. **Loop 3/6** means the third of six scans is showing. **Buffering** means the next frame is pending. **Delayed** means radar updates need attention. Check the separate MRMS time when the mosaic is on. Warning updates have their own status.
+The station clock describes the scan on screen. **Loop 3 of 6** means the third of six scans is showing. **Buffering** means the next frame is pending. **Delayed** means radar updates need attention. Check the separate MRMS time when the mosaic is on. Warning updates have their own status.
+
+On live or archived **Reflectivity**, look below the clock for **Display filter**. The white line marks the minimum signal strength. Stripes show what the filter hides. For example, at 16 dBZ the filter hides a 12 dBZ return and keeps a 20 dBZ return. Tap the scale to lower the cutoff or turn it off. Use the product legend to match colors to the radar image.
 
 At close zoom, a quiet map may show a hint about the center of the view. Try **Adjust filter** for weak returns or **MRMS** outside station coverage. A blank radar image cannot establish that the area is safe.
 

@@ -6,6 +6,7 @@ Release notes for the browser, desktop, and Android apps. See the
 
 ## Unreleased
 
+- The station card now shows a filter scale on live and archived reflectivity. Stripes mark weaker returns hidden by the current cutoff. Tap the scale to adjust it or turn it off in **Map & colors**.
 - Customize the bottom bar during layout or theme selection. Drag shortcuts, move them with arrows, hide individual buttons or hide the entire bar. Tap the interface name at the top or press **T** to edit or restore it anytime.
 - The radar header now uses the multicolor hook from our social profiles.
 - Added seven radar interfaces. Sweep and the Signal theme are preselected for new users. Saved choices stay in place. Try Almanac for station reports, Pulse for echo history, Dispatch for bulletins, Lookout for saved places, Prism for linked comparisons and Ascent for storm profiles.

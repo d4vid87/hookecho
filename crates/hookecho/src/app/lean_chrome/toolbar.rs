@@ -329,7 +329,16 @@ impl HookEchoApp {
         let using_tools = self.map_tools_active() || self.forecast_tools.open;
         // A short or hidden shortcut row must never squeeze the separate player.
         let mut span = size.x;
-        if !(tight && using_tools) && (player || (!national && !modern)) {
+        let picker = matches!(page, Some(ControlsPage::MapColors { .. }));
+        let clearance = self.chrome_rect.height() - size.y;
+        // On a landscape phone even the slider can fall behind the bar.
+        // Give the picker the map until Done or Back restores the shortcuts.
+        if picker && clearance < 250. {
+            ui.allocate_space(vec2(span, 0.));
+            return;
+        }
+        let short_picker = picker && clearance < 360.;
+        if !(short_picker || (tight && using_tools)) && (player || (!national && !modern)) {
             if !standard {
                 span = span.max((width - 8.).clamp(1., if player { 788. } else { 980. }));
             }

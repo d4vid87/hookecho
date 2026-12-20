@@ -130,13 +130,15 @@ impl HookEchoApp {
     pub(super) fn lean_colors(&mut self, ui: &mut Ui, height: f32, entering: bool) -> bool {
         let top = ui.cursor().top();
         let id = ui.make_persistent_id("color_tab");
+        // Use the same source selector when the slider moves into a scroll area.
+        let gate_source = ui.make_persistent_id("gate_source");
         let initial = initial_tab(self.lean_national_active(), self.views[self.active].moment);
         let mut tab = if entering { initial } else { ui.data(|d| d.get_temp::<Tab>(id)).unwrap_or(initial) };
         let before = tab;
         if let Some(moment) = ui.ctx().data_mut(|d| d.remove_temp::<Option<Moment>>(
             egui::Id::new("lightweight_controls_drawer").with("palette"))).flatten() {
             tab = Tab::Palette(moment);
-            ui.data_mut(|d| d.insert_temp(ui.make_persistent_id("gate_source"),false));
+            ui.data_mut(|d| d.insert_temp(gate_source, false));
         }
         ui.spacing_mut().item_spacing.y = glacier::GAP;
         if height < 300. {
@@ -162,19 +164,21 @@ impl HookEchoApp {
             Tab::Alerts => (alert_description(self.settings.alert_style).0, "Warnings, watches & advisories"),
         };
         ui.spacing_mut().interact_size.y = 28.0;
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(hint).size(13.0).color(MUTED));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add(egui::Label::new(RichText::new(current).size(13.0).strong().color(glacier::ACCENT)).truncate());
+        if height - (ui.cursor().top() - top) >= 140. {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(hint).size(13.0).color(MUTED));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add(egui::Label::new(RichText::new(current).size(13.0).strong().color(glacier::ACCENT)).truncate());
+                });
             });
-        });
+        }
         // Keep sliders with the scrolling choices on short screens so they
         // never push the choices or the toolbar off screen.
         let pin_sliders = height - (ui.cursor().top() - top) >= 265.;
         if tab == Tab::Alerts && pin_sliders {
             self.alert_fill_controls(ui);
         } else if tab == Tab::Palette(Moment::Reflectivity) && pin_sliders {
-            self.gate_controls(ui);
+            self.gate_controls(ui, gate_source);
         }
         let space = (height - (ui.cursor().top() - top)).clamp(52.0, 338.0);
         let mut scroll = egui::ScrollArea::vertical()
@@ -197,7 +201,7 @@ impl HookEchoApp {
             }
             Tab::Palette(moment) => {
                 if moment == Moment::Reflectivity && !pin_sliders {
-                    self.gate_controls(ui);
+                    self.gate_controls(ui, gate_source);
                 }
                 if matches!(moment, Moment::CorrelationCoefficient | Moment::DifferentialReflectivity) {
                     self.dual_pol_controls(ui);
@@ -256,13 +260,12 @@ impl HookEchoApp {
         ui.separator();
     }
 
-    fn gate_controls(&mut self, ui: &mut Ui) {
+    fn gate_controls(&mut self, ui: &mut Ui, gate_source: egui::Id) {
         let active = &self.views[self.active];
         let mut national = self.lean_national_active() || self.comparing_forecast();
         // With both layers visible, make it explicit which set of echoes will change.
         if !national && active.fields_on.contains(&crate::render::FieldLayer::Mrms) {
-            let id = ui.make_persistent_id("gate_source");
-            national = ui.data(|d| d.get_temp(id)).unwrap_or(false);
+            national = ui.data(|d| d.get_temp(gate_source)).unwrap_or(false);
             ui.horizontal(|ui| {
                 let width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
                 for (grid, label) in [(false, "Station"), (true, "MRMS")] {
@@ -270,7 +273,7 @@ impl HookEchoApp {
                         .named_toggle(&format!("{label} gate filter"), national == grid).clicked()
                     {
                         national = grid;
-                        ui.data_mut(|d| d.insert_temp(id, grid));
+                        ui.data_mut(|d| d.insert_temp(gate_source, grid));
                     }
                 }
             });

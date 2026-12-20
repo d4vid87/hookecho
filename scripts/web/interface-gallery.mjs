@@ -26,6 +26,8 @@ async function exercise(context, device) {
   await installUiTargets(page);
   await page.evaluateOnNewDocument(() => {
     Object.defineProperty(navigator, 'gpu', {value: undefined});
+    globalThis.readTestScene = () => location.hash.startsWith('#scene=')
+      ? JSON.parse(atob(location.hash.slice(7).replaceAll('-', '+').replaceAll('_', '/'))) : null;
     if (location.protocol === 'about:' || localStorage.getItem('hookecho-settings')) return;
     // Omit layout and colorway so this exercises the shipping defaults.
     localStorage.setItem('hookecho-settings', JSON.stringify({
@@ -37,6 +39,7 @@ async function exercise(context, device) {
   // Historical KDMX sweep with synthetic listing times. Never depend on today's storm coverage.
   await fixtureRadar(page, {
     emptyOverlays: true, forecast: true, loopFrames: true, frameCount: 3, vector: true,
+    mrmsResponse: () => ({status: 404, body: 'No matching mosaic'}),
     vectorResponse: () => ({status: 200, contentType: 'application/json',
       body: JSON.stringify({tiles: [base.origin + '/vector-fixture/{z}/{x}/{y}.pbf']})}),
     warningArchiveResponse: () => ({status: 200, contentType: 'application/geo+json',
@@ -100,12 +103,104 @@ async function exercise(context, device) {
     await checkDesk(name);
   };
   const linked = count => page.waitForFunction(expected => {
-    if (!location.hash.startsWith('#scene=')) return false;
-    const scene = JSON.parse(atob(location.hash.slice(7).replaceAll('-', '+').replaceAll('_', '/')));
+    const scene = readTestScene();
+    if (!scene) return false;
     const w = scene.workspace;
     return w.link_times && w.link_cameras && scene.lock_source_frame && w.panes.length === expected.length
       && w.panes.every((p, i) => p.moment === expected[i] && p.show_radar && p.site === 'KDMX');
   }, {}, products.slice(0, count));
+  const testFilterScale = async () => {
+    const station = 'Choose radar station', scale = 'Adjust station gate filter';
+    // The longer archive timestamp must not squeeze the scale out of the panel.
+    await page.waitForFunction(() => readTestScene()?.radar_sources?.[0]?.object);
+    await visible(station);
+    await visible(scale);
+    await settle();
+    const controls = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
+    const [site] = controls[station], [rail] = controls[scale];
+    assert(rail.y >= site.y + site.h - 1 && rail.h >= 44,
+      'the filter scale has its own touch row below the station');
+    for (const name of ['Open weather alerts', '2D map', '3D map']) {
+      const [other] = controls[name];
+      for (const rect of [site, rail]) {
+        assert(rect.x + rect.w <= other.x || other.x + other.w <= rect.x
+          || rect.y + rect.h <= other.y || other.y + other.h <= rect.y,
+          'the station panel must not overlap ' + name);
+      }
+    }
+    await snapshot('filter-scale');
+    await click(station);
+    await visible('Radar site search');
+    await click('Close');
+    await hidden('Radar site search');
+
+    // The scale should open the station slider directly, even on a phone.
+    const expectGate = expected => page.waitForFunction(expected => {
+      const pane = readTestScene()?.workspace.panes[0];
+      const gate = pane?.thresholds.find(([moment]) => moment === 'Reflectivity')?.[1] ?? null;
+      return pane?.site === 'KDMX' && pane.moment === 'Reflectivity'
+        && gate === JSON.parse(localStorage.getItem('hookecho-settings')).gate_filter_dbz
+        && (expected === 'raised' ? gate > 16 : gate === expected);
+    }, {}, expected);
+    for (const [action, gate, shot] of [
+      ['Gate filter', 'raised', 'raised-filter'], // Slider midpoint is above 16 dBZ.
+      ['Turn off gate filter', null, 'filter-off'],
+      ['Reset gate filter', 16],
+    ]) {
+      await click(scale);
+      if (gate === 'raised') {
+        await visible('Gate filter');
+        await settle();
+        const targets = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
+        const [back] = targets['Back to map controls'];
+        // A full-height phone picker temporarily replaces the station card.
+        const filter = targets[scale]?.[0];
+        assert((phone && !filter) || filter.y + filter.h < back.y || filter.x + filter.w < back.x,
+          'the color picker must not partially cover the station scale');
+        await snapshot('filter-menu');
+      }
+      await click(action);
+      await expectGate(gate);
+      await click('Close controls');
+      await hidden('Gate filter');
+      if (shot) await snapshot(shot);
+    }
+    const viewport = page.viewport();
+    if (phone) {
+      await page.setViewport({...viewport, width: 640, height: 360});
+      await page.waitForFunction(() => {
+        const c = globalThis.__hookechoUiTargets.controls;
+        const rail = c['Adjust station gate filter']?.[0];
+        const legend = c['Choose radar product']?.[0];
+        return rail && legend && rail.x > 200 && rail.y + rail.h < legend.y;
+      });
+      await snapshot('short-scale');
+      await click(scale);
+      await visible('Gate filter');
+      await hidden('Map controls');
+      await snapshot('short-picker');
+      await click('Close controls');
+      await visible('Map controls');
+    } else {
+      // On short desktops the selector lives inside the palette scroll area.
+      // A prior MRMS edit must never redirect the station scale to that filter.
+      await page.setViewport({...viewport, width: 1160, height: 480});
+      await settle();
+      await click('MRMS mosaic');
+      await click(scale);
+      await click('MRMS gate filter');
+      await visible('Turn on gate filter');
+      await click('Close controls');
+      await hidden('Gate filter');
+      await click(scale);
+      await visible('Turn off gate filter');
+      await snapshot('station-with-mrms');
+      await click('Close controls');
+      await click('MRMS mosaic');
+    }
+    await page.setViewport(viewport);
+    await settle();
+  };
   const testWipe = async () => {
     await linked(4);
     await click('Wipe comparison');
@@ -140,6 +235,7 @@ async function exercise(context, device) {
     await page.goto(url.href, {waitUntil: 'domcontentloaded'});
     await page.waitForFunction(() => !document.getElementById('boot'), {timeout: 90000});
     await checkDesk('Sweep');
+    await testFilterScale();
     if (!phone) {
       await page.focus('#hookecho');
       await page.keyboard.press('KeyI');
@@ -176,11 +272,9 @@ async function exercise(context, device) {
       await visible(product);
     }
     await click('Show velocity');
-    await page.waitForFunction(() => {
-      if (!location.hash.startsWith('#scene=')) return false;
-      const data = atob(location.hash.slice(7).replaceAll('-', '+').replaceAll('_', '/'));
-      return JSON.parse(data).workspace.panes[0].moment === 'Velocity';
-    });
+    await page.waitForFunction(() => readTestScene()?.workspace.panes[0].moment === 'Velocity');
+    await hidden('Adjust station gate filter');
+    await visible('Choose radar station');
     if (!phone) {
       await page.focus('#hookecho');
       for (const previous of ['Original', 'Sweep']) {

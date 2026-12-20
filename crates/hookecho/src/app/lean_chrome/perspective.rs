@@ -172,7 +172,7 @@ impl HookEchoApp {
         self.camera_tools_available() && panel(ctx) != Panel::Compact
     }
 
-    fn rain_map(&self) -> bool {
+    pub(super) fn rain_map(&self) -> bool {
         let view = &self.views[self.active];
         view.show_radar
             && view.site.is_some()
@@ -230,6 +230,8 @@ impl HookEchoApp {
             };
         let mut top = if self.analysis_grid() {
             map.top() + 64.
+        } else if rain && !self.lean_national_active() {
+            map.top() + 172.
         } else if map.width() < 500. {
             map.top() + 148.
         } else {

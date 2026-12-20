@@ -352,7 +352,10 @@ impl HookEchoApp {
         let previous = ctx
             .data(|d| d.get_temp::<Layout>(Id::new(PREVIOUS)))
             .filter(|&l| l != self.settings.layout);
-        if !ctx.text_edit_focused()
+        // The site picker is a modeless window. During a resize its search
+        // field can lose focus between a tap and the first letter of a site ID.
+        if self.site_dialog.is_none()
+            && !ctx.text_edit_focused()
             && !egui::Popup::is_any_open(&ctx)
             && ctx.memory(|m| m.top_modal_layer().is_none())
         {

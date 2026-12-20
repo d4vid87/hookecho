@@ -31,6 +31,7 @@ Tap the interface name in the top bar or press **I** to open the gallery. Choose
 | **GPS** and **Archive** in the top bar | In the seven new interfaces, use the crosshair to locate your device or the calendar to choose an archive date in UTC. |
 | **Product legend** beside **Play** | In local Radar, choose Reflectivity (REF), Radial velocity (VEL), Particle similarity (CC) or Drop shape (ZDR). In Analysis, use each pane’s title. |
 | **Station code** beside the scan time | Search for a radar or tap a station marker on the map. |
+| **Display filter** below the station code | On Reflectivity, tap the scale to open **Map & colors → Rain**. Stripes show the range below the station cutoff. When MRMS is on, **Station filter** opens the station setting. Switch to **MRMS** in the same menu to adjust the mosaic separately. |
 | **Places** on the bottom toolbar | Search for a business, address, town or ZIP code, use your location, or manage saved places. In **Original**, **Controls → Find a location** opens the same panel. |
 | **Source** and **Tilt** | One button just to the right of **Controls** opens both settings. On live NEXRAD radar, select **Auto**, **Level II**, or **Level III**. Tap an available elevation in the tilt grid. |
 | **Controls → Radar loop** | Play or pause the loop and adjust **Loop length** and **Speed**. The default is six frames at 10 frames per second. |

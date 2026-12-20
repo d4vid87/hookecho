@@ -11,6 +11,7 @@ pub(super) mod perspective;
 mod storm_profile;
 mod playback;
 mod recovery;
+mod station;
 pub(super) mod monitor;
 mod toolbar;
 mod artwork;
@@ -198,6 +199,7 @@ impl HookEchoApp {
                 self.quick_tools(ctx, map, toolbar.response.rect);
             }
         }
+        let mut controls_top = None;
         if let Some(current) = page {
             use egui_phosphor::regular as ph;
             let picker = matches!(current, ControlsPage::MapColors { .. });
@@ -210,7 +212,10 @@ impl HookEchoApp {
             let bottom = toolbar.response.rect.top() - glacier::GAP;
             // Leave the station and warning buttons exposed when there is room.
             let available = bottom - map.top();
-            let height = available - padding.y - if available >= 560. { 98. } else { glacier::GAP };
+            let reserve = if available < 560. { glacier::GAP }
+                else if !beside && !national && !self.analyst_open && self.rain_map() { 174. }
+                else { 98. };
+            let height = available - padding.y - reserve;
             let drawer = egui::Area::new(id)
                 .order(egui::Order::Foreground)
                 .constrain_to(map)
@@ -276,6 +281,7 @@ impl HookEchoApp {
                         scroll.show(ui, |ui| self.lean_controls_page(ui, ctx, current, &mut page));
                     });
                 });
+            if !beside { controls_top = Some(drawer.response.rect.top()); }
             self.mobile_occlusion.push(drawer.response.rect);
         }
         if page != previous {
@@ -347,14 +353,16 @@ impl HookEchoApp {
                 crate::ui::drawer::avoid_toolbar(ctx, projection.response.rect);
             }
         }
-        if !self.analyst_open {
+        // A full-height picker owns this space until Done is tapped.
+        let covered = controls_top.is_some_and(|y| y - map.top() < 90.);
+        if !self.analyst_open && !covered {
             let status_y = if stacked { alerts_rect.bottom() - map.top() + glacier::GAP } else { inset };
             let status = egui::Area::new(egui::Id::new("lightweight_status"))
                 .order(egui::Order::Foreground)
                 .constrain_to(map)
                 .anchor(egui::Align2::LEFT_TOP, egui::vec2(12.0, status_y))
                 .show(ctx, |ui| {
-                    let frame = if national { national::surface() } else { lean_surface() };
+                    let frame = if national { national::surface() } else { station::surface(map.width()) };
                     frame.show(ui, |ui| {
                         glacier::apply(ui);
                         if national {
@@ -365,12 +373,17 @@ impl HookEchoApp {
                                 || (page.is_none() && self.perspective_expanded(ctx) && map.height() < 800.);
                             self.lean_national_panel(ui, map, available, compact);
                         } else {
-                            let available = alerts_rect.left() - ui.cursor().left() - glacier::GAP - if modern { 116. } else { 0. };
-                            ui.set_max_width((available - frame.total_margin().right).clamp(88., 330.));
-                            self.lean_radar_status(ui);
+                            // Leave room for both the view switch and Warnings on narrow maps.
+                            let edge = if wide { map.center().x - 82. } else { map.right() - 120. };
+                            let available = edge.min(alerts_rect.left()) - ui.cursor().left() - glacier::GAP;
+                            let room = toolbar.response.rect.top() - ui.cursor().top();
+                            let compact = short_drawer || room < 185.
+                                || (page.is_some() && (map.width() < 980. || map.height() < 710.))
+                                || (room < 385. && (self.perspective_expanded(ctx) || self.interrupted_station()));
+                            self.lean_radar_status(ui, available - frame.total_margin().right, compact, room);
                             // Keep the clock visible, but the expanded recovery buttons
                             // would cover the drawer's location picker on a short screen.
-                            if short_drawer { return; }
+                            if short_drawer || controls_top.is_some() { return; }
                             self.radar_recovery(ui);
                             if let Some(filter) = self.mask_caption(self.active) {
                                 if ui.link(filter).clicked() { open_colors(ui.ctx(),self.views[self.active].moment); }
@@ -382,7 +395,9 @@ impl HookEchoApp {
                                 }
                             }
                             self.lean_warning_status(ui);
-                            if page.is_none() { self.local_echo_hint(ui, map.size()); }
+                            if page.is_none() && room >= 284. && !self.perspective_expanded(ctx) {
+                                self.local_echo_hint(ui, map.size());
+                            }
                         }
                         let day = self.filters.outlook_day;
                         if day != 0 {
@@ -614,79 +629,6 @@ impl HookEchoApp {
             if retry && ui.button("Retry").named("Retry MRMS").clicked() {
                 self.fields.entry(Mrms).or_default().last_fetch = None;
                 ui.ctx().request_repaint();
-            }
-        });
-    }
-
-    fn lean_radar_status(&mut self, ui: &mut egui::Ui) {
-        let view = &self.views[self.active];
-        let scan = view.presented_time();
-        let selected = view.site.as_deref().unwrap_or("Radar");
-        let displayed = view.painted_frame_details().and_then(|frame| frame["site"].as_str())
-            .or_else(|| view.displayed_station()).unwrap_or(selected);
-        let tz = self.settings.tz_for(Some(displayed));
-        let archive = !view.timeline.following;
-        let waiting = self.lightweight_waiting_for_fresh_radar(self.active)
-            && (scan.is_some() || self.boot_at.elapsed() >= Duration::from_secs(5));
-        let clock = scan.map(|time| crate::timefmt::fmt_clock(time, tz, false));
-        let level = view.painted_nexrad_level();
-        let detail = if !view.show_radar { "Station radar off".into() } else if let Some(time) = scan {
-            if displayed != selected {
-                format!("Showing {displayed} · Loading {selected}")
-            } else if archive {
-                let day = tz.map_or(time.date_naive(), |zone| time.with_timezone(&zone).date_naive());
-                if ui.available_width() < 275. && !view.timeline.playing {
-                    format!("Replay · {}", day.format("%b %-d, %Y"))
-                } else {
-                    format!("{} · {}", self.scan_state(), day.format("%b %-d, %Y"))
-                }
-            } else if waiting {
-                "Waiting for fresh radar".into()
-            } else {
-                let age = (Utc::now() - time).num_minutes().max(0);
-                format!("{} · {age} min ago", self.scan_state())
-            }
-        } else if archive {
-            "Loading archive".into()
-        } else if waiting {
-            "Waiting for fresh radar".into()
-        } else {
-            "Loading latest scan".into()
-        };
-        let secondary = if archive || waiting || displayed != selected {
-            egui::Color32::from_rgb(255, 211, 129)
-        } else {
-            egui::Color32::from_rgb(188, 207, 220)
-        };
-        ui.horizontal(|ui| {
-            let label = egui::RichText::new(format!("{displayed} {}", egui_phosphor::regular::CARET_DOWN))
-                .size(15.0).strong().color(glacier::accent());
-            let station = egui::Button::new(label).min_size(egui::vec2(0.0, glacier::TARGET));
-            if ui.add(station).named("Choose radar station").clicked() {
-                self.site_dialog = Some(Default::default());
-            }
-            // One multiline label lets the horizontal layout center the whole
-            // readout beside the station, including the one-line loading state.
-            let mut status = egui::text::LayoutJob::default();
-            let style = |size, color| egui::TextFormat::simple(egui::FontId::proportional(size), color);
-            if let Some(clock) = clock {
-                let size = if ui.available_width() < 100. { 12. } else if ui.available_width() < 155. { 14. } else { 15. };
-                status.append(&clock, 0., style(size, ui.visuals().strong_text_color()));
-                if let Some(level) = level {
-                    let label = level.label().replace(' ', "\u{a0}");
-                    status.append(&format!("  {label}"), 0., style(13., glacier::accent()));
-                }
-                status.append("\n", 0., style(12., secondary));
-            }
-            status.append(&detail, 0., style(12., secondary));
-            if scan.is_none() && view.show_radar && view.loading { ui.add(egui::Spinner::new().size(14.)); }
-            ui.add(egui::Label::new(status).wrap());
-            if view.show_radar && view.moment == Moment::Reflectivity && ui.available_width() >= 73. {
-                let label = view.active_threshold().map_or_else(|| "Filter off".to_owned(), |dbz| format!("≥{dbz} dBZ"));
-                if ui.add_sized([72.,glacier::TARGET],egui::Button::new(egui::RichText::new(label).size(12.)))
-                    .named_hint("Adjust station gate filter","Minimum reflectivity · Map & colors").clicked() {
-                    open_colors(ui.ctx(),Moment::Reflectivity);
-                }
             }
         });
     }

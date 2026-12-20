@@ -93,6 +93,11 @@ try {
   await open();
   for (const [width, height] of [[390, 844], [320, 568]]) {
     await page.setViewport({width, height}); await wait(800);
+    // A station ID beginning with T must never launch the bottom bar editor.
+    await page.keyboard.press('KeyT');
+    await wait(200);
+    assert(!await page.evaluate(() => globalThis.__hookechoUiTargets.controls['Save bottom bar']),
+      'the station picker owns the keyboard while open');
     await search('TFLL');
     await click('Favorite TFLL');
     await page.waitForFunction(expected =>
