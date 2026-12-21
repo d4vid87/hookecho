@@ -1,6 +1,6 @@
 ---
 title: Advanced storm analysis
-description: Build a four-product workspace, verify the source and scan time, and investigate storm structure with linked views.
+description: Compare four linked radar products, explore a live 3D storm volume and check the measurements behind a slice.
 order: 2.5
 ---
 
@@ -8,16 +8,16 @@ Start with a question about one storm. Use **Analysis** to compare measurements 
 
 ## Build the workspace
 
-1. In **Radar**, tap a station marker or choose **Controls → Radar sites** to select a radar near the storm.
-2. Select **Analysis** on the bottom toolbar. Four panes open with **reflectivity**, **velocity**, **correlation coefficient (CC)**, and **differential reflectivity (ZDR)**. Their map positions and playback are linked.
+1. In **Radar**, tap a station marker or tap the station code beside the scan time to select a radar near the storm.
+2. Select **Analysis** on the bottom toolbar or **Quad** in Sweep. Four panes open with **reflectivity**, **velocity**, **correlation coefficient (CC)**, and **differential reflectivity (ZDR)**. Their map positions and playback are linked.
 3. Tap a pane’s title to see product codes and descriptions and choose a measurement. Open **Controls → Products** for additional fields.
 4. Choose an elevation under **Tilt** to apply it across the panes where available. Tap the corner brackets to enlarge one pane or restore the grid. **Radar** returns to the local map.
 
-![Four linked radar products in the HookEcho Analysis workspace](/shots/hookecho-analysis.webp?v=20261216)
+![Four linked radar products in the HookEcho Analysis workspace](/shots/hookecho-analysis.webp?v=20261220)
 
 *Archived KTLX radar from the May 20, 2013 Moore event.*
 
-For local and national map controls, see [Radar and Analysis modes](/docs/radar-and-analyst/).
+To compare two products over the same street, [switch to Prism](/docs/getting-started/#change-the-interface), choose **Wipe** and drag the divider across the feature. For local and national map controls, see [Radar and Analysis modes](/docs/radar-and-analyst/).
 
 ## Compare readings at one point
 
@@ -55,7 +55,23 @@ Compare reflectivity with ZDR and CC. These products describe different properti
 
 Move through the available tilts and keep the feature geographically aligned. Remember that beam height increases with distance from the radar. Differences across tilts can reflect sampling geometry as well as storm structure.
 
-For a sampled vertical profile, switch to **Radar → Rain**, choose a Level II scan and open **Storm profile** in the tilted map controls (in the web app use **3D**, then **Map** if the volume opens). Move the crosshair over the same feature and record the estimated beam height and reflectivity at each tilt. Keep track of gaps and the time between tilts. The Tilt peaks outside the profile encode reflectivity strength.
+**Does the strongest echo extend higher up?** In the [full web app](https://app.hookecho.io/), return to **Radar**, select **Reflectivity** (Rain) at a live NEXRAD station and center the storm. Tap **3D** to open the latest completed Level II volume.
+
+1. Drag to orbit, then tap the feature or choose **Find peak** to locate the strongest return. A marker labeled **Inside** means other echoes obscure the selection.
+2. Choose **Slice** for an east–west section through the selection. Move **North–south position** to compare adjacent sections. Lower **Minimum return** to reveal weaker echoes.
+3. Select a bar in **Vertical profile**. Compare dBZ, estimated beam height above the radar and ray time across levels. Expand **Source ray** for the antenna angle, range and estimated beam depth.
+
+![Moore storm in the archive preview with a 69.5 dBZ return selected inside the volume and its vertical profile](/shots/hookecho-volume.webp?v=20261220)
+
+*KTLX over Moore, Oklahoma, May 20, 2013. This separate archive preview combines 14 tilts. The selected 69.5 dBZ return was sampled at an estimated 0.44 km above the radar. During public archive replay, the **3D** button opens the tilted map.*
+
+![East–west section of the same volume 3 km south of center with a strong return selected high in the storm](/shots/hookecho-volume-slice.webp?v=20261220)
+
+*Move the slice 3 km south of center. Here the strongest return in the slice is 67 dBZ at an estimated 5.75 km above KTLX. The height setting stretches the picture 3× without changing the measurement.*
+
+Each 500 m grid cell keeps its strongest measured return. A blank space can reflect missing coverage. The highest colored cell cannot establish cloud-top height. In this example the selected column spans about four minutes, enough time for the storm to move between measurements.
+
+**For a replay or a native app**, choose Level II reflectivity and open **Storm profile** in the tilted map controls. On the web, tap **3D**, then **Map** if the volume opens. Move the crosshair to compare the same point across tilts. The optional **Intensity peaks** on the map show the strength of a single sweep.
 
 Open **Controls → MRMS** in Analysis for estimated hail size or rotation tracks. Compare those fields with the radar panes and their source times. Read [Reading the radar](/docs/reading-the-radar/) for product definitions and interpretation limits.
 

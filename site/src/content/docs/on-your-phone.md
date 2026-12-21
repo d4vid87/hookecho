@@ -14,24 +14,26 @@ order: 6
 
 ## Getting around
 
-The viewer opens in live **Radar**. Tap **Radar**, **National Overview**, or **Analysis** in the bottom row to switch views. Tap a radar marker on the map, or use **Controls → Radar sites** to change stations. The top row of the toolbar holds **Controls**, the combined **Source** and **Tilt** button, **Places**, and **Map & colors**. In the row below, tap **Play** or **Pause** to control the loop and **Rain** or **Velocity** to switch products.
+In **Sweep**, tap the legend beside **Play** to switch between **Reflectivity** and **Radial velocity**. Drag the timeline to review a scan. Tap the station code or a radar marker to change stations. The default bottom row includes **Radar**, **National** and **Analysis**.
 
-- Tap the **Source** and **Tilt** button just to the right of **Controls**. On live NEXRAD radar, choose **Auto**, **Level II**, or **Level III**. Tap an available angle in the grid to change the radar elevation.
-- Tap **Tilt** below **Warnings** to tilt the map. In **Rain**, optional peaks show radar intensity. Tap **2D** to return to a flat, north-up map.
-- Open **Controls → Radar loop** and tap **−** or **+** to change **Loop length** or **Speed**. Tap **Play** to see the result. Under **Settings → Playback**, choose a timed loop or adjust the hold on the newest scan.
+Tap the interface name at the top to [switch layouts](/docs/getting-started/#change-the-interface) or choose **Customize bottom bar**. Use the arrows to move **Places** closer to your thumb. Tap an eye to hide a button, then **Done**. If you hide the entire bar, the same menu brings it back.
+
+- Tap the combined **Source** and **Tilt** button to change the radar elevation. On live NEXRAD radar, choose **Auto**, **Level II**, or **Level III**. Tap an available angle in the grid.
+- In the full web app, center live NEXRAD **Reflectivity** on a storm and tap **3D** to [inspect the volume](/docs/storm-analysis/#examine-hail-and-vertical-structure). Tap **Map** for the tilted map. In the native Android app, choose **Tilt** above the map. Use **Storm profile** with Level II reflectivity to check estimated beam heights. **2D** restores a flat, north-up map.
+- Open **Controls** and tap **−** or **+** to change **Loop length** or **Speed**. Tap **Play** to see the result. Under **Settings → Playback**, choose a timed loop or adjust the hold on the newest scan.
 - **National Overview** shows MRMS and active warnings across the country. Turn on **SPC** to choose a Day 1–3 outlook.
 - **Analysis** opens four linked panes. Pinching or panning one pane keeps the others on the same place.
-- Tap **Places** on the bottom toolbar to search for an address, use your location, or pin the center of the map. **Controls → Find a location** opens the same panel.
+- Tap **Places** on the bottom toolbar to search for an address, use your location, or pin the center of the map. In **Original**, **Controls → Find a location** opens the same panel.
 - Tap **Map & colors** to change the map, product palettes, station marker or alert shading.
 - In **Layers**, turn on **Storm tracks** and tap a cell to inspect it. Choose **Map tools → Measure** to check the distance between two points.
 - **Controls → Settings → Display** adjusts radar edges, opacity, and motion.
 - **Warnings** opens the alert list. Tap a warning to read its details in the bottom sheet.
 
-![Native HookEcho Android radar replaying the archived Moore storm](/shots/hookecho-android.webp?v=20261209)
+![Native HookEcho Android radar replaying the archived Moore storm](/shots/hookecho-android.webp?v=20261220)
 
-*Native Android app on a Pixel 7 emulator. Both the browser and installed viewer use the same map controls.*
+*Native Android app on a Pixel 7 emulator. The button arrangement depends on your layout and shortcut settings.*
 
-![The Find a location dialog showing address search and saved places in the mobile browser](/shots/hookecho-mobile-location.webp?v=20261216)
+![Places in the mobile browser with address search, location access and a map-center pin](/shots/hookecho-mobile-location.webp?v=20261220)
 
 ## Notifications with the app closed
 

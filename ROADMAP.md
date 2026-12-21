@@ -4,8 +4,11 @@
 
 ## In the 0.13.0 viewer
 
-- Eight practice lessons use archived radar from Moore, Oklahoma.
-- Local Radar, the national mosaic and linked Analysis share one toolbar. Layers brings together cell tracks, surface observations, satellite and tropical forecasts.
+- [First run](docs/GUIDE.md#choose-your-workspace) opens live radar after three choices. Pick a layout, theme and location. **Sweep** and **Signal** are the defaults among 27 layouts and 10 themes.
+- [Switch interfaces](docs/INTERFACE.md#find-a-control) to follow a pinned point from **Sweep** to **Pulse** for recent history or **Ascent** for a height profile. Compare products in **Prism** with a draggable divider, or return to **Original** for Harbor.
+- [Customize the bottom bar](docs/GUIDE.md#customize-the-bottom-bar) across local Radar, National Overview and Analysis. Keep frequently used tools together or hide the bar to give the map more room.
+- [Live 3D in the full web app](docs/GUIDE.md#explore-a-live-storm-volume) combines measured NEXRAD Level II reflectivity from multiple elevations. Find the strongest return, slice through it and inspect the source ray’s time and estimated beam height. The tilted map and storm profile remain available on native devices.
+- Layers brings together cell tracks, surface observations, satellite and tropical forecasts.
 - Forecast tools range from an hourly planner to point soundings and ensemble comparisons.
 - Every saved place has its own watch radius. Alert polygon fill fades at a configurable zoom while outlines and labels stay visible.
 
@@ -13,6 +16,7 @@
 
 | Area | What still needs work | How to help |
 | --- | --- | --- |
+| Live 3D | Check physical phone performance, selection accuracy and refresh recovery across browsers. | Follow the [live volume checks](docs/device-release-checks.md#live-volume-in-the-full-web-app) and record the browser, station, scan and map center. Compare with the [validation results](docs/VOLUME_VALIDATION.md#live-3d). |
 | macOS | Verify the experimental Intel bundle and its ad-hoc signature on real Macs. | Record the model, OS and launch behavior in a [device report](docs/device-release-checks.md). |
 | Android | Check tablet layouts, background delivery and device-specific screen insets. | Try the [phone guide](https://hookecho.io/docs/on-your-phone/) on a large screen or in landscape. |
 | Distribution | Check store-specific requirements for each packaging target. | Review [submission steps](packaging/SUBMITTING.md) and verify the actual package before listing a channel. |

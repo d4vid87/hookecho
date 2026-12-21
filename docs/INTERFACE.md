@@ -4,17 +4,19 @@
 
 ## Find a control
 
-The default HookEcho viewer opens in **Radar**. The three view buttons sit at the left end of the bottom toolbar on wide screens. On phones, they sit beside **Map tools** in the lowest row. Open **Controls** for additional options.
+The default **Sweep** layout puts the interface switcher at the top and the product legend and timeline above the bottom bar. **Radar**, **National Overview** and **Analysis** change the map view. Switching the interface changes the tools arranged around the map.
 
-First run opens the layout, theme and location picker. **Sweep** and **Signal** are preselected for new users. Existing users keep their saved choices.
+| Action | On the map | Keyboard |
+| --- | --- | --- |
+| Switch interfaces | Tap the current name in the top bar to open **Switch interface**. [Compare the seven interfaces](GUIDE.md#choose-your-workspace) or choose **Original** for Harbor. | **I** |
+| Return to the last interface | Choose **Previous** in the gallery after switching once in this session. | **Shift+I** |
+| Rearrange shortcuts | Tap the interface name → [Customize bottom bar](GUIDE.md#customize-the-bottom-bar). This also works when the bar is hidden. | **T** |
 
-Choose **Customize bottom bar** during layout or theme selection, or press **T** on the map to [reorder or hide shortcuts](GUIDE.md#customize-the-bottom-bar). The interface name at the top opens the same option even when the entire bar is hidden. Button positions below describe the default arrangement.
+![Bottom bar editor with a visibility switch, shortcut order and individual visibility controls](shots/showcase/shortcuts.webp)
 
-Tap the interface name in the top bar or press **I** to open the gallery. Choose **Original** for the Harbor layout. **Shift+I** returns to the previous interface in this session. [Compare the seven interfaces](GUIDE.md#choose-your-workspace).
+The [first-run picker](https://app.hookecho.io/?setup) starts with **Sweep** and **Signal**. **Controls → Layout & theme** reopens all 27 layouts and 10 themes. Choose **Keep current location** to stay in the same area. You can also customize the bar during either the layout or theme step.
 
-**Controls → Layout & theme** offers all 27 layouts and 10 themes. Choose **Keep current location** to stay on the same area. Radar palettes and alert styles are under **Map & colors**.
-
-![The radar map and open Controls drawer](../site/public/shots/hookecho-radar-controls.webp)
+Button positions below describe the default arrangement. **All buttons** in the editor shows which controls are available in other views.
 
 | Control | What it does |
 | --- | --- |
@@ -23,7 +25,7 @@ Tap the interface name in the top bar or press **I** to open the gallery. Choose
 | **National radar timeline** | Step through the past hour of radar, return to **Now**, then explore short motion estimates and hourly HRRR forecasts. |
 | **Compare** in National Overview | Check the earlier three-hour HRRR forecast against radar for the latest complete hour. |
 | **Layers** on the bottom toolbar | Add storm tracks, surface observations, satellite imagery or tropical guidance. Radar, National Overview and Analysis remember their switches separately. |
-| **Forecast tools** beside **Places** on the bottom toolbar | Open the local forecast, hazard outlooks, storm trends, atmospheric profile, ensembles, storm environment or briefing. The label shortens to **Forecast** when space is limited. Tap again to close. |
+| **Forecast tools** on the bottom toolbar | Open the local forecast, hazard outlooks, storm trends, atmospheric profile, ensembles, storm environment or briefing. The label shortens to **Forecast** when space is limited. Tap again to close. |
 | **Pin readings** in the Analysis top bar | Tap **Pin** on a small screen. Select a point on any map to compare readings across panes, including inside a warning. Tap the amber **×** to clear the pin. |
 | **Fronts & pressure** and **Jet stream** in Live radar | Show or hide surface features and upper-level winds independently. Each has its own analysis time. |
 | **Weather legend** in Live radar | Match the map symbols to descriptions of fronts, troughs, pressure centers and jet stream speeds. |
@@ -33,13 +35,14 @@ Tap the interface name in the top bar or press **I** to open the gallery. Choose
 | **Station code** beside the scan time | Search for a radar or tap a station marker on the map. |
 | **Display filter** below the station code | On Reflectivity, tap the scale to open **Map & colors → Rain**. Stripes show the range below the station cutoff. When MRMS is on, **Station filter** opens the station setting. Switch to **MRMS** in the same menu to adjust the mosaic separately. |
 | **Places** on the bottom toolbar | Search for a business, address, town or ZIP code, use your location, or manage saved places. In **Original**, **Controls → Find a location** opens the same panel. |
-| **Source** and **Tilt** | One button just to the right of **Controls** opens both settings. On live NEXRAD radar, select **Auto**, **Level II**, or **Level III**. Tap an available elevation in the tilt grid. |
-| **Controls → Radar loop** | Play or pause the loop and adjust **Loop length** and **Speed**. The default is six frames at 10 frames per second. |
+| **Source** and **Tilt** | One button opens both settings. On live NEXRAD radar, select **Auto**, **Level II**, or **Level III**. Tap an available elevation in the tilt grid. |
+| **Controls** | Adjust **Loop length** and **Speed**. In Sweep, play or pause beside the timeline. Original also has playback buttons in **Radar loop**. The default is six frames at 10 frames per second. |
 | **Controls → Monitor mode** | Cycle through alerts on live Radar or National Overview. Use **Follow** to center the map, **Temperature** for station readings and **Exit** to return. |
 | **Settings → Playback** | Switch to a timed loop or change the two-second hold on the newest scan. |
-| **2D** and **3D** above the map | In the full web app, **3D** opens a live NEXRAD Rain volume. Choose **Map** to return. Installed apps show **Tilt**. Tilt or turn with the lower-left controls. Tap the compass to face north. **Intensity peaks** are optional and show echo strength on one sweep. **Storm profile** compares Level II readings at estimated beam heights under the crosshair. |
+| **2D** and **3D** above the map | From a flat, live NEXRAD Reflectivity map in the full web app, **3D** opens the [storm volume](#live-storm-volume-controls). **Map** returns to the tilted map. **2D** faces north and flattens the map. |
+| **Tilt** above the map in native apps | Tilt or turn with the camera controls. Optional **Intensity peaks** show echo strength on one sweep. [Storm profile](GUIDE.md#check-how-a-storm-changes-with-height) compares Level II reflectivity at estimated beam heights. Both tools also work on the tilted web map. |
 | **Map & colors** on the toolbar | Choose a map, station marker, alert style, fill opacity, fade-out zoom, or colors for Rain, Velocity, CC, and ZDR. |
-| **Map tools** at the far right | Draw, measure distance and bearing, project a storm track or identify nearby landmarks. Tap the pencil and ruler again to close the palette. |
+| **Map tools** on the bottom toolbar | Draw, measure distance and bearing, project a storm track or identify nearby landmarks. Tap the pencil and ruler again to close the palette. |
 | **Settings → Display** | Open Map & colors, adjust opacity, or reduce motion. Choose **Crisp** to see individual radar gates or **Smooth** to blend neighboring gates. |
 | **Settings → Warning preferences** | Choose a storm track length of 15, 30 or 45 minutes (default), hide tracks, or mute the warning tone. |
 | **Play** or **Pause** | Tap the triangle to start the loop. While it runs, tap the two bars to pause it. |
@@ -66,7 +69,7 @@ In **Analysis**, **CC** changes the Particle similarity colors and **ZDR** chang
 
 The back arrow goes up one level in Settings. Press **Escape** to close the drawer.
 
-![Loop length, playback speed, and newest-scan hold settings](../site/public/shots/hookecho-controls-playback.webp)
+![Controls drawer with radar loop settings and access to Layout and theme](shots/showcase/controls.webp)
 
 In **Map & colors → Alerts**, choose one of eleven styles for warnings, watches and advisories. **Fill opacity** controls the shading strength. **Fade-out zoom** sets the zoom level where shading disappears, from 4.00 to 16.00. **Reset** restores **Veil** with 100% fill opacity and a fade-out zoom of 7.35. These settings affect the map only.
 
@@ -74,13 +77,13 @@ The selected radar has a mint sweep and a station code. Choose **Map & colors �
 
 Obsidian is the default map. At zoom 6, interstates appear in pale blue and major U.S. highways in gray. Red and blue shields repeat along long stretches of interstate. Zoom in for county boundaries, connecting roads, neighborhood streets and local street names.
 
-![SPC day picker with choices for Day 1, Day 2, and Day 3](../site/public/shots/hookecho-spc-outlook.webp)
+![Map and colors options for alert polygon styles and fill](shots/showcase/colors.webp)
 
 ## Linked Analysis controls
 
-**Analysis** opens four panes for reflectivity, velocity, correlation coefficient, and differential reflectivity. Pan, zoom, and playback stay linked.
+**Analysis** opens four panes for reflectivity, velocity, correlation coefficient and differential reflectivity. Pan, zoom and playback stay linked. Check each pane’s timestamp for differences in acquisition time.
 
-The top bar groups the radar station and scan status on the left, with **Pin readings**, **2D / Tilt**, and **Warnings** on the right. On narrow screens, check each pane header for its scan time. **Forecast tools** stays beside **Places** on the bottom bar.
+For a quick comparison from **Sweep**, tap **Dual** or **Quad** above the map. Tap the active choice again to return to one map. **Prism** adds **Single** to focus the active pane and **Wipe** to compare two products by dragging a divider.
 
 | Analysis control | What it does |
 | --- | --- |
@@ -94,7 +97,29 @@ The top bar groups the radar station and scan status on the left, with **Pin rea
 
 **Filtered** means the value is outside the display limits. **No data** means the reading is missing at that point.
 
-![Four linked panes in Analysis with archived KTLX radar](../site/public/shots/hookecho-analysis.webp)
+![Four linked panes in Analysis with archived KTLX radar](shots/showcase/analysis.webp)
+
+## Live storm volume controls
+
+In the [full web app](https://app.hookecho.io/), center a storm in live **Radar → Reflectivity** at a NEXRAD station and choose **3D**. If the map is already tilted, use **Live storm volume** in the camera controls. [Follow a storm through the volume](GUIDE.md#explore-a-live-storm-volume).
+
+| Control | What to look for |
+| --- | --- |
+| **3D** | Drag to orbit. Zoom with the wheel or **+** and **−**. **Height** at **1×** keeps horizontal and vertical scales equal. **2×** and **3×** stretch the display for inspection. |
+| **Top** | Look down on the highest visible sample in each column. Stronger echoes can sit underneath. |
+| **Find peak** | Select the strongest visible or interior return in the volume, or in the displayed slice. **Inside** means another cell blocks the view. |
+| **Slice** | Cut west to east through the selected return. **North–south position** moves the section in 500 m steps. |
+| **Minimum return** | Hide weaker cells in the volume. Dimmed bars in the profile show filtered measurements. Select one to lower the threshold to that value. |
+| **Gate inspector → Vertical profile** | Select a bar to see its reflectivity, estimated beam height above the radar and ray time in UTC. A gap marks a grid cell with no measurement. |
+| **Source ray** | Inspect the original radar sample, including its elevation, azimuth, slant range, gate index and estimated beam depth. |
+| **Refresh** or **Retry** | Check for a completed scan. A failed refresh can leave the last good volume on screen. Check its age. |
+| **Map** or **Escape** | Return to the tilted map. Pan, then reopen **Live storm volume** to move the 80 km window. |
+
+![East–west slice through the archived Moore storm and the selected column’s profile](shots/showcase/volume-slice.webp)
+
+*[Archive example](VOLUME_VALIDATION.md#interactive-archive-preview) · Moore, May 20, 2013. In this slice 3 km south of center, the strongest return is 67 dBZ at an estimated 5.75 km above the radar. Compare it with the [peak in the whole volume](GUIDE.md#explore-a-live-storm-volume).*
+
+In live use the map can already show part of the next scan. [Read about timing and coverage](DATA.md#live-storm-volumes).
 
 ## Places and alerts
 

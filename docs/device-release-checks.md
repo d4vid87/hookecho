@@ -10,11 +10,22 @@ not a Family Hub hardware result. Keep a failed or untested device marked that w
 
 Use a fresh test profile and a test location. Record the build identifier separately from the time of the displayed scan.
 
-- Launch with fresh settings, select a layout, theme and location, then relaunch. Check that the chosen workspace opens directly. Reopen **Controls → Layout & theme** and verify saved places and palettes survive a change.
+- Launch with fresh settings. Check that **Sweep** and **Signal** are preselected. Complete **Layout → Theme → Location** and verify live radar opens immediately. Relaunch and check that setup stays closed. Reopen **Controls → Layout & theme** and verify saved places and palettes survive a change.
+- In **Sweep**, pin a point. Tap the interface name or press **I**. Check all [seven interfaces and Original](GUIDE.md#choose-your-workspace). Confirm **Pulse** and **Ascent** use the pin. In **Prism**, drag the **Wipe** divider and return to **Quad**. Check **Previous** and **Shift+I** after switching. Relaunch in **Original** and switch back to **Sweep**.
+- During setup, use **Customize bottom bar** to reorder a shortcut and hide another. Finish setup, switch interfaces and relaunch. Verify the changes persist. From the top bar, hide the entire bar, then recover it through the same editor. Check **Reset → Cancel** retains the custom order and **Reset → Done** restores defaults. With a keyboard, test **T**.
 - Select a live station. Confirm MRMS starts off in **Radar**, loads on request and starts on in **National Overview**. Check the observation age before changing to **HRRR forecast** and checking its run and valid time.
 - Check **Layers** in each of the three views. Enable **Surface obs** and **Satellite** separately and together, select a station and check the displayed report time. On a recorded storm, try **Storm tracks** and check for missing estimates.
 - Pin a location in Analysis. Open **Forecast tools**, verify its target and compare all four **Storm environment** clocks. Choose **Restore radar panes**.
 - With controlled alert fixtures, check a warning that intersects only a custom place’s radius, a warning outside all radii, and a watch. Only the first should trigger the foreground tone. Check a Special Weather Statement with a long area list and confirm its topic comes first in the bulletin and read-aloud text.
+
+### Live volume in the full web app
+
+Run the [live volume checks](VOLUME_VALIDATION.md#run-locally) in a desktop browser and repeat the interaction checks on a physical phone. Record the station, map center, volume identifier and ray times. Keep the optional workbench’s GPU tests separate.
+
+- Choose a live NEXRAD site near visible echoes. From a single flat **Reflectivity** map, open **3D**. Check that the station and center match. The newest completed Level II file can lag the map’s partial scans.
+- Orbit and select **Find peak**. Change **Height** and verify the same gate’s dBZ, beam height and ray time stay fixed. Open **Slice**, move it north or south and select a bar in **Vertical profile**. Check the gate’s UTC time and open **Source ray** to inspect its range and elevation.
+- Interrupt the network after a successful load. Choose **Refresh** and check that **Refresh failed** appears while the age of the previous scan keeps advancing. Restore connectivity and choose **Retry**. Use **Map**, pan and reopen **Live storm volume**. Check the new center.
+- Return to **2D**. Test **3D** separately during archive playback, on Velocity and in linked Analysis. Confirm the map tilts and no current live volume replaces the selected data.
 
 ## Samsung Android phone
 
@@ -45,17 +56,21 @@ Then check these flows on the phone:
   and that route numbers stay clear of radar masts. Pan back to Dallas at
   zoom 10 and check for connecting roads, ramps and county lines. Zoom into
   a neighborhood at zoom 13 and check street names and playback while panning.
-  Tap a mast and verify the Sweep moves to that station. Zoom out to the
+  Tap a mast and verify the active station marker moves to it. Zoom out to the
   national view and check that nearby sites become dots. Save another map
   and reopen the app to confirm the choice persists.
-- Check that the bottom toolbar shows icons above their labels. On phones, verify
-  that the view buttons stay visible below playback and the radar products.
-  Tap the pencil and ruler at the far right of the bottom row. Verify the
-  palette opens above the bar and tap the same button again to close it.
-- Open **Controls** in Radar. Verify **Radar sites**, **Find a location** and
-  **Radar loop** are immediately available. Toggle playback and check that the
-  toolbar shows the same state. Close **Controls**. Tap **Source** and **Tilt** just to the
-  right of **Controls** to change the radar source and select an available elevation.
+- In **Sweep**, check the [narrow layout](shots/showcase/phone.webp) in portrait
+  and landscape. Keep the player, product legend and bottom bar clear of system
+  gestures. Tap **Map tools** (pencil and ruler) to open and close the palette.
+- Tap the station code to open site search. Tap **Display filter** on Reflectivity,
+  change the cutoff and verify the scale follows the value. Reset to 16 dBZ.
+  Select **Radial velocity** from the legend. Check that the scale disappears
+  and site search remains available. Switch back to **Reflectivity**.
+- In **Controls**, check **Loop length**, **Speed**, **Settings** and
+  **Layout & theme**. In **Original**, also check **Radar sites**, **Find a
+  location** and **Radar loop**. Start playback there and confirm the bar
+  shows the same state. Return to **Sweep**. Use the combined **Source** and
+  **Tilt** button on the bottom bar to select a source and elevation.
 - Open **Places** from the bottom toolbar. Choose **Pin map center** and save it as
   **Home**. Tap the **Edit** pencil, change the radius and tap **Save changes**.
   Reopen the editor and check that Back returns to the list. With no saved style,
@@ -63,9 +78,9 @@ Then check these flows on the phone:
   radius ring use the same orange as **Pin**.
 - Change **Loop length** and **Speed** directly in Controls. Reopen the drawer and
   check both values. Check the **Level II** and **Level III** labels against
-  the displayed scan before and after a source change. Switch to 3D and back
-  to 2D. Verify the scan, site and map center stay in place.
-- In **3D**, right-drag on desktop or twist two fingers on a phone. Tap the compass
+  the displayed scan before and after a source change. Pause, choose **Tilt**
+  above the map and return to **2D**. Verify the scan, site and center stay in place.
+- In **Tilt**, twist two fingers to turn the map. Tap the compass
   to face north without losing tilt. Check **Flat**, **Normal** and **High** on
   station Rain. Open **Storm profile** over a paused Level II storm, pan the
   map and check that the readings follow the crosshair. Confirm that closing
@@ -77,12 +92,12 @@ Then check these flows on the phone:
   Pan, zoom, play, step linked scans, and switch stations across all four panes.
   Change a product, pin a point, and enlarge a pane. Switch to **National Overview**
   and then back to **Analysis**. Verify all four original products are visible,
-  the pin is cleared, and the Inline toolbar is still available.
+  the pin is cleared, and the bottom bar keeps its saved order.
 - Turn on SPC and choose Day 1, Day 2, and Day 3 on a narrow screen. Verify the checkmark follows the selected day. Toggle SPC
   off and back on to verify the last selected day returns.
-- With playback stopped, check for a blue triangle above **Play**. Tap it and
-  verify that the loop starts and two bars appear above **Pause**. Tap **Pause**
-  to stop the loop and confirm **Play** returns.
+- Back in **Radar**, tap the triangle beside the legend. Verify the loop starts,
+  the timeline moves and two pause bars replace the triangle. Tap again to stop
+  the loop. Drag the timeline and check the station clock against the scan.
 - Open **Map & colors** directly from the toolbar on both narrow and wide screens.
   Change the map and rain and velocity colors. Reset **Rain** to **Ben's BR** and verify
   its legend changes while **Velocity** keeps the selected colors.
@@ -128,7 +143,8 @@ Then check these flows on the phone:
   `hookecho.io`. Confirm all open the full WebGL 2 viewer. Expand the embed
   and check the map still accepts touch input. Test `/?hub=1` on a generic UA.
 - On RF27CG5900SRAA, open a saved `/#scene=` link and `/?hub=rf27` with
-  browser bars visible. Tap Controls, Map & colors and Velocity. Check again
+  browser bars visible. Open **Controls** and **Map & colors**, then select
+  **Radial velocity** from the **Sweep** product legend. Check again
   after resuming. Verify the RF90 keeps the full available height.
 - With live warnings and advisories visible, pinch from a local station to the
   widest view and back several times. Include a densely outlined coastline.

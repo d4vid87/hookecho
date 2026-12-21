@@ -1,8 +1,6 @@
 # HookEcho media capture
 
-The website and GitHub guides share their current browser captures in
-`site/public/shots/`, replay videos and posters in `site/public/showcase/`, and
-historical case cards in `site/public/education/`. See
+Use the [GitHub gallery](../../docs/shots/showcase/README.md) for the full-size screenshots, the animated Sweep loop and its reduced-motion still. The website uses smaller copies in `site/public/shots/`, videos and posters in `site/public/showcase/` and historical case cards in `site/public/education/`. See
 [the capture record](../../site/DEMO_CAPTURE.md) for the scenes, data times, and
 viewport sizes used in this set.
 
@@ -14,9 +12,13 @@ and personal settings stay out of the captures.
 
 - Use the May 20, 2013 KTLX archive for the Radar and linked Analysis loops.
   Confirm the intended product and scan displayed before capturing each frame.
-- Capture Controls, Display, Playback, and Find a location at desktop and
-  mobile viewport widths. Capture both playback states and the open SPC day
-  picker.
+- Capture the interface gallery and bottom bar editor in Sweep. Pin a point
+  in Prism and compare Quad, Wipe and Ascent. Keep the time on each map visible.
+- Capture Controls, Display, Playback and Places at desktop and phone widths.
+  Include both playback states and the open SPC day picker.
+- For a live volume, record station, center, scan interval, tilt count, height
+  scale and threshold. Use the [standalone viewer](../../docs/VOLUME_VALIDATION.md#run-the-standalone-preview)
+  for repeatable archive examples. Label those separately from live 3D.
 - Use the displayed data time when captioning the MRMS and SPC captures.
   Confirm that a warning in an archive example belongs to that archived scan.
 - Use the replay links in the built site's `radar-education.json` for case

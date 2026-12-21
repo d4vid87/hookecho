@@ -5,25 +5,29 @@ import sites from "../data/nexrad-sites.json";
 
 // Keep the press screenshots aligned with the rolling app and GitHub gallery.
 const assets = [
-  { href: "/shots/hookecho-radar.webp?v=20261216", label: "Radar", note: "Current lightweight viewer replaying archived KTLX radar from May 20, 2013" },
-  { href: "/shots/hookecho-radar-controls.webp?v=20261216", label: "Controls drawer", note: "Map modes, radar sites, location search, and the Settings entry" },
-  { href: "/shots/hookecho-national.webp?v=20261216", label: "National Overview", note: "MRMS and surface analysis in the current viewer" },
-  { href: "/shots/hookecho-spc-outlook.webp?v=20261209", label: "SPC outlook picker", note: "The Day 1, Day 2, and Day 3 map overlay controls" },
-  { href: "/shots/hookecho-analysis.webp?v=20261216", label: "Analysis", note: "Four linked radar products over the archived Moore storm" },
-  { href: "/shots/hookecho-warning.webp?v=20261216", label: "Warning details", note: "Official warning information beside archived radar" },
-  { href: "/shots/hookecho-controls-settings.webp?v=20261209", label: "Settings menu", note: "Playback, Display, Radar detail, and Warning preferences" },
-  { href: "/shots/hookecho-controls-display.webp?v=20261209", label: "Display settings", note: "Basemap, radar palettes, opacity, and reduced motion" },
-  { href: "/shots/hookecho-controls-playback.webp?v=20261213", label: "Playback settings", note: "Loop length, speed, and hold on the newest scan" },
-  { href: "/shots/hookecho-playback-running.webp?v=20261209", label: "Playback running", note: "Green play icon" },
-  { href: "/shots/hookecho-playback-paused.webp?v=20261209", label: "Playback paused", note: "Yellow pause icon" },
-  { href: "/shots/hookecho-mobile.webp?v=20261216", label: "Mobile browser", note: "Current lightweight viewer at a phone viewport" },
-  { href: "/shots/hookecho-mobile-location.webp?v=20261216", label: "Mobile location search", note: "U.S. address search and saved places in the mobile web viewer" },
-  { href: "/shots/hookecho-home-radius.webp?v=20261209", label: "Home watch radius", note: "An example saved place in Chickasha, Oklahoma" },
-  { href: "/shots/hookecho-home-radius-settings.webp?v=20261209", label: "Edit a saved place", note: "Set Home and choose its watch radius" },
+  { href: "/shots/hookecho-radar.webp?v=20261220", label: "Radar", note: "Current lightweight viewer replaying archived KTLX radar from May 20, 2013" },
+  { href: "/shots/hookecho-interfaces.webp?v=20261220", label: "Interface switcher", note: "Seven radar interfaces, Original and access to bottom bar customization" },
+  { href: "/shots/hookecho-volume-live.webp?v=20261220", label: "Live 3D radar", note: "A 13-tilt KBUF volume captured in the web app on December 21, 2026 UTC" },
+  { href: "/shots/hookecho-volume.webp?v=20261220", label: "Moore in 3D", note: "14 KTLX tilts from May 20, 2013 in the standalone archive preview" },
+  { href: "/shots/hookecho-volume-slice.webp?v=20261220", label: "Vertical slice", note: "An east–west section through the same archived volume" },
+  { href: "/shots/hookecho-radar-controls.webp?v=20261220", label: "Controls drawer", note: "Loop length, speed, settings and workspace setup" },
+  { href: "/shots/hookecho-national.webp?v=20261220", label: "National Overview", note: "MRMS and surface analysis in the current viewer" },
+  { href: "/shots/hookecho-spc-outlook.webp?v=20261220", label: "SPC outlook picker", note: "The Day 1, Day 2, and Day 3 map overlay controls" },
+  { href: "/shots/hookecho-analysis.webp?v=20261220", label: "Analysis", note: "Four linked radar products over the archived Moore storm" },
+  { href: "/shots/hookecho-warning.webp?v=20261220", label: "Warning details", note: "Official warning information beside archived radar" },
+  { href: "/shots/hookecho-controls-settings.webp?v=20261220", label: "Settings menu", note: "Playback, Display and Warning preferences" },
+  { href: "/shots/hookecho-controls-display.webp?v=20261220", label: "Display settings", note: "Basemap, radar palettes, opacity, and reduced motion" },
+  { href: "/shots/hookecho-controls-playback.webp?v=20261220", label: "Playback settings", note: "Loop length, speed, and hold on the newest scan" },
+  { href: "/shots/hookecho-playback-running.webp?v=20261220", label: "Playback running", note: "Pause button beside the scan time" },
+  { href: "/shots/hookecho-playback-paused.webp?v=20261220", label: "Playback paused", note: "Play button beside the scan time" },
+  { href: "/shots/hookecho-mobile.webp?v=20261220", label: "Mobile browser", note: "Current lightweight viewer at a phone viewport" },
+  { href: "/shots/hookecho-mobile-location.webp?v=20261220", label: "Mobile location search", note: "U.S. address search and saved places in the mobile web viewer" },
+  { href: "/shots/hookecho-home-radius.webp?v=20261220", label: "Home watch radius", note: "An example saved place in Chickasha, Oklahoma" },
+  { href: "/shots/hookecho-home-radius-settings.webp?v=20261220", label: "Edit a saved place", note: "Set Home and choose its watch radius" },
   { href: "https://raw.githubusercontent.com/d4vid87/hookecho/main/assets/brand/hookecho-logo.png", label: "App icon", note: "Current artwork · PNG, 1254×1254" },
-  { href: "/shots/hookecho-android.webp?v=20261209", label: "Native Android radar", note: "Pixel 7 emulator showing the archived May 20, 2013 Moore storm" },
-  { href: "/showcase/android-current.mp4?v=20261209", label: "Native Android replay", note: "Native app on a Pixel 7 emulator, replaying the KTLX archive" },
-  { href: "/showcase/phone-current.mp4?v=20261209", label: "Mobile browser walkthrough", note: "Current web controls shown on a phone viewport" },
+  { href: "/shots/hookecho-android.webp?v=20261220", label: "Native Android radar", note: "Pixel 7 emulator showing the archived May 20, 2013 Moore storm" },
+  { href: "/showcase/android-current.mp4?v=20261209", label: "Native Android replay", note: "December 9 recording on a Pixel 7 emulator, replaying the KTLX archive" },
+  { href: "/showcase/phone-current.mp4?v=20261209", label: "Mobile browser walkthrough", note: "Mobile browser controls recorded December 9, 2026" },
   { href: "/showcase/moore-2013-four.mp4?v=20261209", label: "Recorded four-product replay", note: "Moore radar from May 20, 2013, in the December 9, 2026 viewer capture" },
 ];
 ---
@@ -43,18 +47,18 @@ const assets = [
 
       <h2>Boilerplate</h2>
       <blockquote>
-        HookEcho is a free, open-source weather radar viewer for the browser, Windows, macOS,
-        Linux, and Android. Watch live NEXRAD radar, check official warnings for a location,
-        view the national MRMS mosaic and SPC Day 1–3 outlooks, or compare four linked radar
-        products in Analysis. The app draws radar on your device and can replay archived
-        NEXRAD scans back to 1991. No account, subscription, ads, or app telemetry.
+        HookEcho is free, open-source weather radar for the web, Windows, Linux, Android
+        and experimental macOS. Follow rain near a saved place, check an official warning,
+        then switch to four linked maps to study a storm. The web app lets you rotate a live
+        NEXRAD volume and cut a vertical slice through it. Choose from 27 layouts and 10 themes.
+        No account, subscription, ads or app telemetry.
       </blockquote>
 
       <h2>Fact sheet</h2>
       <dl class="facts">
         <div><dt>Name</dt><dd>HookEcho (one word, capital H and E)</dd></div>
         <div><dt>What it is</dt><dd>Desktop, mobile and browser weather radar viewer</dd></div>
-        <div><dt>Platforms</dt><dd>Windows, macOS, Linux, Android, any modern browser</dd></div>
+        <div><dt>Platforms</dt><dd>Windows, Linux, Android, experimental macOS and modern browsers</dd></div>
         <div><dt>Price</dt><dd>Free. No paid tier, no in-app purchase</dd></div>
         <div><dt>Licence</dt><dd>GPL-3.0</dd></div>
         <div><dt>Data sources</dt><dd>NEXRAD Level II and III, MRMS, Storm Prediction Center, National Weather Service</dd></div>

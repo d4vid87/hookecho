@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Open live radar, pick a radar site, check warnings for a place, and play recent scans.
+description: Choose a radar layout, arrange the bottom bar, check warnings near a place and play recent scans.
 order: 1
 ---
 
@@ -10,19 +10,28 @@ Setup runs once per browser profile or local installation. **Sweep** and the **S
 
 1. [Open HookEcho in your browser](https://app.hookecho.io/), or launch the [installed app](/docs/install/).
 2. On first run, choose a layout, a theme and a location. The preview uses archived data. Search by address, city, ZIP or radar ID, use GPS, or choose a saved place or station to open live radar.
-3. Tap the product legend beside **Play**. Choose **Reflectivity** to see rain intensity or **Radial velocity** to see motion toward or away from the radar.
+3. In **Sweep**, tap the product legend beside **Play**. Choose **Reflectivity** to see rain intensity or **Radial velocity** to see motion toward or away from the radar.
 4. Tap **Play** (the triangle) to start the loop. Tap **Pause** (two bars) to pause on a scan. The time, age, and source of the displayed scan appear at the top of the map.
 5. To set the loop length, frame count, playback speed, or hold time on the latest scan, open **Controls → Settings → Playback**.
 
-![The HookEcho Controls drawer open during an archived KTLX replay](/shots/hookecho-radar-controls.webp?v=20261216)
+![The HookEcho Controls drawer open during an archived KTLX replay](/shots/hookecho-radar-controls.webp?v=20261220)
 
 To switch stations, tap a radar marker or the station code beside the scan time. A recent scan with no colored returns can mean it is dry. **Waiting for fresh radar** means the scan has not arrived or the cached scan is more than 15 minutes old. The location and current warning polygons stay on the map.
 
 ## Change the interface
 
-Tap the interface name in the top bar or press **I** to open the gallery. Choose **Original** for the Harbor layout. **Shift+I** returns to the previous interface in this session.
+Tap **Sweep** or your current interface name at the top of the map. You can also press **I**. Choose a card to switch immediately. The **Previous** badge marks the view you just left. Press **Shift+I** to go back during this session.
 
-Open **Controls → Layout & theme** for all 27 layouts, including the 20 original ones, and 10 themes. Choose **Keep current location** to stay on the same area. Themes change the controls. Radar palettes and alert styles stay under **Map & colors**.
+![Switch interface gallery with seven radar views, Original and the Customize bottom bar option](/shots/hookecho-interfaces.webp?v=20261220)
+
+- **For a quick check**, follow the rain in **Sweep** or compare nearby station readings in **Almanac**.
+- **For a saved place**, check whether a warning reaches your radius in **Lookout**. Open **Dispatch** to follow the bulletin’s timeline.
+- **For a closer look**, pin a point in **Sweep**. Try **Pulse** to see when the strongest echo passed, **Prism** to compare products or **Ascent** to check readings at different heights.
+- **For the familiar Harbor layout**, choose **Original**.
+
+**Arrange your shortcuts.** In the gallery, choose **Customize bottom bar** or press **T** on the map. Drag a handle or use the arrows to move **Places** within easy reach. Tap an eye to hide a shortcut. To clear the entire bar, switch **Visible** off and tap **Done**. The interface name stays accessible. Reopen the editor and switch **Hidden** to **Visible** to restore your order.
+
+**Explore all 27 layouts and 10 themes** in **Controls → Layout & theme**. The first two steps also offer **Customize bottom bar**. Choose **Keep current location** at the last step to stay in the same area. Themes style the controls. Radar palettes and alert styles stay under **Map & colors**.
 
 ## Check a location for warnings
 
@@ -36,13 +45,13 @@ Select a match or saved place to center the map. Live local radar switches to th
 
 To change the watch radius later, tap a preset such as **20 mi** on that place’s card. Each place has its own setting. The default **Tile** style draws a matching ring around each marker with a radius above zero. Open **Places → Map style** to switch to **Halo**, **Pin**, **Minimal**, or **Classic**.
 
-![A 20-mile Home watch radius around an example saved place in Chickasha, Oklahoma](/shots/hookecho-home-radius.webp?v=20261209)
+![A 20-mile Home watch radius around an example saved place in Chickasha, Oklahoma](/shots/hookecho-home-radius.webp?v=20261220)
 
 Tap **Warning details** for the warning covering the chosen place. If more than one warning covers it, the tornado warning opens first. Read the expiration in local time and the reported storm motion when the bulletin provides it. **Warnings**, at the top of the map, opens the alert list.
 
 ## Watch a storm
 
-Tap the **Source** and **Tilt** button just to the right of **Controls**. Choose **Level II** for more elevation angles, then tap one in the grid. Drag to pan and pinch or scroll to zoom. On desktop, hold **Shift** and drag across a region, then release to fit the box. Press **Esc** to cancel.
+Tap the combined **Source** and **Tilt** button on the bottom bar. Choose **Level II** for more elevation angles, then tap one in the grid. Drag to pan and pinch or scroll to zoom. On desktop, hold **Shift** and drag across a region, then release to fit the box. Press **Esc** to cancel.
 
 Choose **National Overview** on the bottom toolbar for the MRMS mosaic, active tornado and severe thunderstorm warnings, and surface analysis. Tap a warning or radar site to return to local radar. To see the severe weather outlook, turn on **SPC** and choose **Day 1**, **Day 2**, or **Day 3** beside it.
 
@@ -51,6 +60,7 @@ Choose **National Overview** on the bottom toolbar for the MRMS mosaic, active t
 - **Checking the afternoon commute?** Open [Forecast tools → Local forecast](/docs/forecast-tools/) and compare the hourly rain chances and gusts at work and home.
 - **Following one cell?** Open [Layers → Storm tracks](/docs/radar-and-analyst/#add-weather-layers), select a cell and check its motion, intensity and estimated arrivals.
 - **Comparing radar measurements?** Open [Analysis](/docs/storm-analysis/) and pin one point across all four panes.
+- **Wondering how far up an echo extends?** Center live NEXRAD reflectivity on the storm in the full web app. Tap **3D**, select a return and choose [Slice](/docs/storm-analysis/#examine-hail-and-vertical-structure) to look through it.
 
 ## Replay something that already happened
 

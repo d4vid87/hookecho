@@ -35,7 +35,10 @@ Low CC near strong reflectivity and rotation can support a debris signature. A l
 
 A station scans at a series of elevation angles, called **tilts**. The beam climbs with distance, so even a low tilt can sample high above a distant town.
 
-For a live NEXRAD example, select **Level II** under **Source**, then choose an available **Tilt**. In **Rain**, open **Storm profile** in the tilted map controls (on the web choose **3D**, then **Map**). Then move the crosshair over the feature to compare readings by estimated beam height. The peaks in the ordinary Tilt map represent return strength. Use the profile for height information.
+Select **Level II** under **Source**, then choose an available **Tilt** to see one elevation. To compare several elevations at once, try one of these views.
+
+- **Live 3D volume.** In the full web app, center a storm on live NEXRAD reflectivity, tap **3D** and select a return. Choose [Slice](/docs/storm-analysis/#examine-hail-and-vertical-structure) to see how the echo changes with height. Check the measurement times because the radar scans different heights in sequence.
+- **Storm profile.** For a replay or a native app, open the tilted reflectivity map and select **Storm profile**. Move the crosshair over the feature to compare estimated beam heights above the radar. On the tilted map, taller **Intensity peaks** mean stronger returns on one sweep.
 
 ## Check for missing observations
 

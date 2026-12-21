@@ -3,29 +3,34 @@
   <defs>
     <linearGradient id="surface">
       <stop stop-color="#40332a"/>
-      <stop offset=".55" stop-color="#101e31"/>
-      <stop offset="1" stop-color="#0c1829"/>
+      <stop offset=".48" stop-color="#101c26"/>
+      <stop offset="1" stop-color="#071118"/>
     </linearGradient>
-    <clipPath id="card"><rect x="4" y="4" width="352" height="78" rx="13"/></clipPath>
+    <clipPath id="card"><rect x="4" y="4" width="352" height="78" rx="14"/></clipPath>
   </defs>
-  <rect x="4" y="4" width="352" height="78" rx="13" fill="url(#surface)" stroke="#ffd078" stroke-opacity=".68"/>
+  <rect x="4" y="4" width="352" height="78" rx="14" fill="url(#surface)" stroke="#ffd078" stroke-opacity=".68"/>
   <!-- Platform glyph from site/src/components/Icon.astro (Phosphor Icons, MIT, see site/src/components/Phosphor-LICENSE.txt). -->
   <path fill="#ffd078" transform="translate(20 20) scale(.18)" d="M229,214.25A8,8,0,0,1,217.76,213C216.39,211.27,184,169.86,184,88A56,56,0,0,0,72,88c0,81.86-32.37,123.27-33.75,125a8,8,0,0,1-12.51-10c.15-.2,7.69-9.9,15.13-28.74C47.77,156.8,56,127.64,56,88a72,72,0,0,1,144,0c0,39.64,8.23,68.8,15.13,86.28,7.48,18.94,15.06,28.64,15.14,28.74A8,8,0,0,1,229,214.25ZM100,88a12,12,0,1,0,12,12A12,12,0,0,0,100,88Zm68,12a12,12,0,1,0-12,12A12,12,0,0,0,168,100ZM99.58,128.84a8,8,0,0,0-7.15,14.31l32,16a7.94,7.94,0,0,0,7.15,0l32-16a8,8,0,0,0-7.16-14.31L128,143.05ZM128,176a54.07,54.07,0,0,0-47,28.11,8,8,0,1,0,14,7.78,37.35,37.35,0,0,1,66,0,8,8,0,0,0,14-7.78A54.07,54.07,0,0,0,128,176Z"/>
   <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
-    <text x="80" y="39" font-size="22" font-weight="700" fill="#ffffff">Linux</text>
-    <text x="80" y="61" font-size="14" fill="#d2e3f5">AppImage  ·  x86-64</text>
+    <text x="76" y="39" letter-spacing="-.3" font-size="22" font-weight="700" fill="#ffffff">Linux</text>
+    <text x="76" y="61" font-size="14" fill="#cedeea">AppImage  ·  x86-64</text>
   </g>
   <g clip-path="url(#card)">
     <g transform="translate(312 43)" stroke="#ffd078">
-      <g fill="none" stroke-opacity=".22">
-        <circle r="32"/>
-        <circle r="45"/>
-        <circle r="58"/>
+      <g fill="none" stroke-opacity=".24">
+        <circle r="29"/>
+        <circle r="40"/>
+        <circle r="51"/>
+        <path d="M-51 0H51M0-51V51" stroke-opacity=".15"/>
       </g>
-      <path d="M0 0 21-55A59 59 0 0 1 53-26Z" fill="#ffd078" fill-opacity=".12" stroke="none"/>
-      <path d="M0 0 53-26" stroke-opacity=".55"/>
-      <circle r="22" fill="#ffd078" stroke="none"/>
-      <path d="M0-11V4m-6-6 6 6 6-6M-10 4v4q0 2 2 2H8q2 0 2-2V4" fill="none" stroke="#0c1829" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M0 0 6-51A51 51 0 0 1 45-24Z" fill="#ffd078" fill-opacity=".16" stroke="none"/>
+      <path d="M0 0 45-24" stroke-opacity=".65"/>
+      <g fill="#ffd078" stroke="none">
+        <circle cx="25" cy="-28" r="2.5"/>
+        <circle cx="31" cy="-23" r="1.5"/>
+        <circle r="21"/>
+      </g>
+      <path d="M0-11V4m-6-6 6 6 6-6M-10 4v4q0 2 2 2H8q2 0 2-2V4" fill="none" stroke="#071118" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
   </g>
 </svg>

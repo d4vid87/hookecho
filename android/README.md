@@ -2,7 +2,7 @@
 
 [Install the latest APK](https://github.com/d4vid87/hookecho/releases/latest) · [Phone controls](https://hookecho.io/docs/on-your-phone/) · [Warning delivery](https://hookecho.io/docs/alerts-and-notifications/)
 
-The first launch offers the Moore storm tour. Choose **Places** to search for a location and set its watch radius. **Layers** opens tracks, observations, satellite and tropical weather. Use **Forecast** for local guidance. The background notification service and widget are separate from the sound that plays while the live viewer is open.
+Choose a layout, theme and location to start on live radar. **Sweep** and **Signal** are preselected. Tap the interface name to switch views or choose **Original** for Harbor. Choose **Places** to search for a location and set its watch radius. **Layers** opens tracks, observations, satellite and tropical weather. Use **Forecast** for local guidance. The background notification service and widget are separate from the sound that plays while the live viewer is open.
 
 The Android app is the **same Rust codebase** as the desktop build, compiled to a `cdylib`
 (`libhookecho.so`) and loaded by a `GameActivity` — `android_main` in
@@ -21,21 +21,24 @@ creation.
   completed exports offer Save to files or Share ([`dialog.rs`](../crates/hookecho/src/dialog.rs)).
   The tray, gpsd GPS, and MP4 export (ffmpeg) are hidden. Field grids use the
   device's real texture cap.
-- **Default viewer:** Tap **Radar**, **National Overview**, or **Analysis** in
-  the bottom row of the toolbar to switch views. Use the **Controls** drawer for
-  **Find a location** and **Settings**. Radar source and elevation are
-  under **Radar detail**. Loop settings are under **Playback**. Toggle
-  **SPC** and choose **Day 1**, **Day 2**, or **Day 3** beside it.
+- **Default viewer.** In Sweep, tap the legend to change products, the station code to switch radars or **Quad** to compare four products. Use **Source** and **Tilt** to choose data and elevation. Adjust loop length and speed in **Controls**.
+- **Shortcuts.** Tap the interface name → **Customize bottom bar** to move or hide buttons, or restore the bar. [Compare all 27 layouts](../docs/GUIDE.md#choose-your-workspace).
+- **Vertical structure.** Use **Ascent** or **Storm profile** on Level II to check estimated beam heights. The [live storm volume](../docs/GUIDE.md#explore-a-live-storm-volume) opens in the full web app.
 - **Optional workbench:** the alternate build retains the phone-specific layout and
   Compose shelf. See [workbench build options](../docs/technical-reference.md#optional-full-workbench).
 
 ## Native viewer preview
 
-<img src="../docs/shots/android/map.jpg" alt="Native Android radar showing the Moore archive" width="250">
-<img src="../docs/shots/android/more.jpg" alt="Controls drawer in the native Android app" width="250">
+<p align="center">
+  <img src="../docs/shots/android/map.jpg" alt="Sweep on Android with the KTLX archive open over Moore" width="24%">
+  <img src="../docs/shots/android/switcher.webp" alt="Interface switcher with the seven new interfaces and Original" width="24%">
+  <img src="../docs/shots/android/toolbar.webp" alt="Bottom bar editor showing drag handles and visibility controls" width="24%">
+  <img src="../docs/shots/android/profile.webp" alt="Storm profile showing estimated beam heights and reflectivity with the bottom bar hidden" width="24%">
+</p>
 
-These captures show the May 20, 2013 KTLX archive in the current app on a Pixel 7
-emulator. [Watch the native replay](../site/public/showcase/android-current.mp4).
+The [Moore replay](https://app.hookecho.io/#goto=KTLX,-97.49,35.34,9.9,2013-05-20T20:31:10Z) shows how much space you can recover by hiding the bar. The product legend and playback controls stay available. Open [Controls](../docs/shots/android/more.jpg) to change the speed.
+
+Captured in the signed [Android build 555983ce](https://github.com/d4vid87/hookecho/releases/tag/build-555983cef8b283f3b15aa3f99d33d2537a777513) on a Pixel 7 emulator running Android 15. The [earlier replay video](../site/public/showcase/android-current.mp4) shows the December 9 interface.
 
 ## Build locally
 

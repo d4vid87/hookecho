@@ -2,18 +2,20 @@
 
 [Open radar](https://app.hookecho.io/) · [Install](https://hookecho.io/docs/install/) · [Choose your workspace](https://app.hookecho.io/?setup) · [Troubleshoot](https://hookecho.io/docs/troubleshooting/)
 
-[Multi-tilt validation results and limitations](VOLUME_VALIDATION.md)
+New here? Keep **Sweep** and **Signal** selected, then choose a location to open live radar. Tap **Sweep** above the map whenever you want a different view. Try **Pulse** to see how a storm changed at one spot, or **Prism** to compare its intensity and motion.
 
 ## Pick a starting point
 
 | I want to… | Start here | Then try |
 | --- | --- | --- |
+| Set up my screen | [Compare interfaces and layouts](GUIDE.md#choose-your-workspace) | [Move, hide or restore shortcuts](GUIDE.md#customize-the-bottom-bar) |
 | See what’s near home | [Find a place and play recent scans](GUIDE.md#watch-a-storm-near-a-place) | [Set a watch radius](GUIDE.md#save-and-edit-places) |
 | Understand a warning | [Read the bulletin and timing](GUIDE.md#read-warning-information) | [Adjust the shading](GUIDE.md#adjust-alert-polygons) |
-| Learn to read radar | [Practice with Bolt](GUIDE.md#practice-with-bolt) | [Compare rain, wind and dual-pol measurements](https://hookecho.io/docs/reading-the-radar/) |
+| Learn to read radar | [Replay the Moore storm](https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z) | [Compare rain, wind and dual-pol measurements](https://hookecho.io/docs/reading-the-radar/) |
 | Track a cell in the field | [Turn on tracks and station plots](GUIDE.md#follow-a-cell-and-check-its-surroundings) | [Measure a distance or sketch a track](GUIDE.md#use-map-tools) |
 | Plan around rain | [Compare hourly forecasts](GUIDE.md#plan-with-forecast-tools) | [Check model spread and storm trends](https://hookecho.io/docs/forecast-tools/) |
 | Study a storm | [Pin readings in four panes](GUIDE.md#compare-four-radar-products) | [Compare sampled heights](GUIDE.md#check-how-a-storm-changes-with-height) |
+| Look inside a storm | [Orbit a live Level II volume on the web](GUIDE.md#explore-a-live-storm-volume) | [Inspect a vertical slice and its source measurements](INTERFACE.md#live-storm-volume-controls) |
 | Replay a case | [Open archived radar](GUIDE.md#open-archived-radar) | [Verify source, scan time, units and tilt](https://hookecho.io/docs/storm-analysis/#verify-the-scan) |
 
 ## Viewer reference
@@ -22,6 +24,7 @@
 - [User guide](GUIDE.md) walks through the default viewer on the web, desktop and Android.
 - [Interface guide](INTERFACE.md) maps controls to tasks and explains the optional workbench separately.
 - [Data sources](DATA.md) lists providers, time stamps, coverage and credentials. [Worldwide radar](worldwide-radar.md) covers regional differences.
+- [How 3D uses radar data](DATA.md#live-storm-volumes) explains scan age, gaps and estimated heights. [Validation results](VOLUME_VALIDATION.md) document the measurement and rendering checks.
 - [Mobile controls](https://hookecho.io/docs/on-your-phone/), [browser options](https://hookecho.io/docs/in-your-browser/) and [notification delivery](https://hookecho.io/docs/alerts-and-notifications/) cover platform differences.
 - [Radar glossary](https://hookecho.io/glossary/) explains the abbreviations used on the maps.
 

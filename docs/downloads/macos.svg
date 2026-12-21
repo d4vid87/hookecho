@@ -3,29 +3,34 @@
   <defs>
     <linearGradient id="surface">
       <stop stop-color="#302e51"/>
-      <stop offset=".55" stop-color="#101e31"/>
-      <stop offset="1" stop-color="#0c1829"/>
+      <stop offset=".48" stop-color="#101c26"/>
+      <stop offset="1" stop-color="#071118"/>
     </linearGradient>
-    <clipPath id="card"><rect x="4" y="4" width="352" height="78" rx="13"/></clipPath>
+    <clipPath id="card"><rect x="4" y="4" width="352" height="78" rx="14"/></clipPath>
   </defs>
-  <rect x="4" y="4" width="352" height="78" rx="13" fill="url(#surface)" stroke="#c9b6ff" stroke-opacity=".68"/>
+  <rect x="4" y="4" width="352" height="78" rx="14" fill="url(#surface)" stroke="#c9b6ff" stroke-opacity=".68"/>
   <!-- Platform glyph from site/src/components/Icon.astro (Phosphor Icons, MIT, see site/src/components/Phosphor-LICENSE.txt). -->
   <path fill="#c9b6ff" transform="translate(20 20) scale(.18)" d="M223.3,169.59a8.07,8.07,0,0,0-2.8-3.4C203.53,154.53,200,134.64,200,120c0-17.67,13.47-33.06,21.5-40.67a8,8,0,0,0,0-11.62C208.82,55.74,187.82,48,168,48a72.2,72.2,0,0,0-40,12.13,71.56,71.56,0,0,0-90.71,9.09A74.63,74.63,0,0,0,16,123.4a127.06,127.06,0,0,0,40.14,89.73A39.8,39.8,0,0,0,83.59,224h87.68a39.84,39.84,0,0,0,29.12-12.57,125,125,0,0,0,17.82-24.6C225.23,174,224.33,172,223.3,169.59Zm-34.63,30.94a23.76,23.76,0,0,1-17.4,7.47H83.59a23.82,23.82,0,0,1-16.44-6.51A111.14,111.14,0,0,1,32,123,58.5,58.5,0,0,1,48.65,80.47,54.81,54.81,0,0,1,88,64h.78A55.45,55.45,0,0,1,123,76.28a8,8,0,0,0,10,0A55.44,55.44,0,0,1,168,64a70.64,70.64,0,0,1,36,10.35c-13,14.52-20,30.47-20,45.65,0,23.77,7.64,42.73,22.18,55.3A105.82,105.82,0,0,1,188.67,200.53ZM128.23,30A40,40,0,0,1,167,0h1a8,8,0,0,1,0,16h-1a24,24,0,0,0-23.24,18,8,8,0,1,1-15.5-4Z"/>
   <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
-    <text x="80" y="39" font-size="22" font-weight="700" fill="#ffffff">macOS</text>
-    <text x="80" y="61" font-size="14" fill="#d2e3f5">ZIP  ·  Intel  ·  Experimental</text>
+    <text x="76" y="39" letter-spacing="-.3" font-size="22" font-weight="700" fill="#ffffff">macOS</text>
+    <text x="76" y="61" font-size="14" fill="#cedeea">ZIP  ·  Intel  ·  Experimental</text>
   </g>
   <g clip-path="url(#card)">
     <g transform="translate(312 43)" stroke="#c9b6ff">
-      <g fill="none" stroke-opacity=".22">
-        <circle r="32"/>
-        <circle r="45"/>
-        <circle r="58"/>
+      <g fill="none" stroke-opacity=".24">
+        <circle r="29"/>
+        <circle r="40"/>
+        <circle r="51"/>
+        <path d="M-51 0H51M0-51V51" stroke-opacity=".15"/>
       </g>
-      <path d="M0 0 21-55A59 59 0 0 1 53-26Z" fill="#c9b6ff" fill-opacity=".12" stroke="none"/>
-      <path d="M0 0 53-26" stroke-opacity=".55"/>
-      <circle r="22" fill="#c9b6ff" stroke="none"/>
-      <path d="M0-11V4m-6-6 6 6 6-6M-10 4v4q0 2 2 2H8q2 0 2-2V4" fill="none" stroke="#0c1829" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M0 0 6-51A51 51 0 0 1 45-24Z" fill="#c9b6ff" fill-opacity=".16" stroke="none"/>
+      <path d="M0 0 45-24" stroke-opacity=".65"/>
+      <g fill="#c9b6ff" stroke="none">
+        <circle cx="25" cy="-28" r="2.5"/>
+        <circle cx="31" cy="-23" r="1.5"/>
+        <circle r="21"/>
+      </g>
+      <path d="M0-11V4m-6-6 6 6 6-6M-10 4v4q0 2 2 2H8q2 0 2-2V4" fill="none" stroke="#071118" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
   </g>
 </svg>

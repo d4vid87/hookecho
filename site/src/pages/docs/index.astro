@@ -3,9 +3,9 @@ import { getCollection } from "astro:content";
 import Docs from "../../layouts/Docs.astro";
 const pages = (await getCollection("docs")).sort((a,b) => a.data.order-b.data.order);
 const workflows = [
-  {number:"01",title:"Build an analysis workspace",text:"Compare four products with linked maps and time.",href:"/docs/radar-and-analyst/#compare-a-storm-in-analysis",tag:"RADAR → ANALYSIS"},
+  {number:"01",title:"Build an analysis workspace",text:"Choose Prism for linked maps or drag a divider between two products.",href:"/docs/radar-and-analyst/#compare-a-storm-in-analysis",tag:"RADAR → ANALYSIS"},
   {number:"02",title:"Investigate rotation",text:"Put velocity in context with reflectivity and successive scans.",href:"/docs/storm-analysis/#investigate-rotation-and-debris",tag:"VELOCITY / CC"},
-  {number:"03",title:"Examine storm structure",text:"Compare tilts, dual-pol products, and storm attributes.",href:"/docs/storm-analysis/#examine-hail-and-vertical-structure",tag:"Z / ZDR / TILTS"},
+  {number:"03",title:"Examine storm structure",text:"Orbit a live Level II volume and slice through a strong echo.",href:"/docs/storm-analysis/#examine-hail-and-vertical-structure",tag:"3D / SLICE / PROFILE"},
   {number:"04",title:"Add warning context",text:"Read official NWS warnings alongside the radar evidence.",href:"/docs/alerts-and-notifications/",tag:"OFFICIAL WARNINGS"},
   {number:"05",title:"Replay a historical storm",text:"Choose an archive date and inspect the event scan by scan.",href:"/docs/getting-started/#replay-something-that-already-happened",tag:"ARCHIVE / TIMELINE"},
   {number:"06",title:"Check a data problem",text:"Work through missing scans, freshness, and playback issues.",href:"/docs/troubleshooting/",tag:"SOURCE / FRESHNESS"},
@@ -14,7 +14,7 @@ const workflows = [
 <Docs title="Documentation" description="Go beyond the first radar image. Build a linked workspace, inspect the evidence, and understand what each scan can tell you.">
   <div class="analysis-feature">
     <div class="feature-copy"><span class="doc-label">START HERE / GUIDED WORKFLOW</span><h2>One storm.<br/>Four views.</h2><p>Follow a storm from reflectivity to velocity and dual-polarization. Keep the source, tilt, and scan time in view.</p><a class="manual-button" href="/docs/storm-analysis/">Start storm analysis <span>↗</span></a><a class="beginner-link" href="/docs/getting-started/">New to radar? Take the quick start →</a></div>
-    <figure><img src="/shots/hookecho-analysis.webp?v=20261216" alt="HookEcho Analysis workspace with four linked radar products" width="1440" height="900" fetchpriority="high"/><figcaption>HOOKECHO ANALYSIS / KTLX ARCHIVE · MAY 20, 2013</figcaption></figure>
+    <figure><img src="/shots/hookecho-analysis.webp?v=20261220" alt="Four linked radar products with a shared pin in Prism" width="1250" height="733" fetchpriority="high"/><figcaption>PRISM QUAD / KTLX ARCHIVE · MAY 20, 2013</figcaption></figure>
   </div>
   <div class="scan-check"><span class="doc-label">BEFORE YOU INTERPRET</span><a href="/docs/storm-analysis/#verify-the-scan"><span>01</span> Source</a><a href="/docs/storm-analysis/#verify-the-scan"><span>02</span> Scan time</a><a href="/docs/storm-analysis/#verify-the-scan"><span>03</span> Product & units</a><a href="/docs/storm-analysis/#verify-the-scan"><span>04</span> Tilt & range</a></div>
   <section class="manual-section" aria-labelledby="workflows-title"><div class="manual-section-head"><h2 id="workflows-title">Choose your investigation.</h2><span class="doc-label">SIX WAYS INTO THE DATA</span></div><div class="workflow-grid">{workflows.map(w => <a class="workflow" href={w.href}><div><span class="workflow-number">{w.number}</span><span class="workflow-arrow">↗</span></div><h3>{w.title}</h3><p>{w.text}</p><span class="doc-label">{w.tag}</span></a>)}</div></section>

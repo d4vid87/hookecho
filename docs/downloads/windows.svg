@@ -3,29 +3,34 @@
   <defs>
     <linearGradient id="surface">
       <stop stop-color="#143754"/>
-      <stop offset=".55" stop-color="#101e31"/>
-      <stop offset="1" stop-color="#0c1829"/>
+      <stop offset=".48" stop-color="#101c26"/>
+      <stop offset="1" stop-color="#071118"/>
     </linearGradient>
-    <clipPath id="card"><rect x="4" y="4" width="352" height="78" rx="13"/></clipPath>
+    <clipPath id="card"><rect x="4" y="4" width="352" height="78" rx="14"/></clipPath>
   </defs>
-  <rect x="4" y="4" width="352" height="78" rx="13" fill="url(#surface)" stroke="#79c7ff" stroke-opacity=".68"/>
+  <rect x="4" y="4" width="352" height="78" rx="14" fill="url(#surface)" stroke="#79c7ff" stroke-opacity=".68"/>
   <!-- Platform glyph from site/src/components/Icon.astro (Phosphor Icons, MIT, see site/src/components/Phosphor-LICENSE.txt). -->
   <path fill="#79c7ff" transform="translate(20 20) scale(.18)" d="M208,136H128a8,8,0,0,0-8,8v57.45a8,8,0,0,0,6.57,7.88l80,14.54A7.61,7.61,0,0,0,208,224a8,8,0,0,0,8-8V144A8,8,0,0,0,208,136Zm-8,70.41-64-11.63V152h64ZM96,136H32a8,8,0,0,0-8,8v40a8,8,0,0,0,6.57,7.87l64,11.64a8.54,8.54,0,0,0,1.43.13,8,8,0,0,0,8-8V144A8,8,0,0,0,96,136Zm-8,50.05-48-8.73V152H88ZM213.13,33.86a8,8,0,0,0-6.56-1.73l-80,14.55A8,8,0,0,0,120,54.55V112a8,8,0,0,0,8,8h80a8,8,0,0,0,8-8V40A8,8,0,0,0,213.13,33.86ZM200,104H136V61.22l64-11.63ZM101.13,54.22a8,8,0,0,0-6.56-1.73l-64,11.64A8,8,0,0,0,24,72v40a8,8,0,0,0,8,8H96a8,8,0,0,0,8-8V60.36A8,8,0,0,0,101.13,54.22ZM88,104H40V78.68L88,70Z"/>
   <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
-    <text x="80" y="39" font-size="22" font-weight="700" fill="#ffffff">Windows</text>
-    <text x="80" y="61" font-size="14" fill="#d2e3f5">EXE  ·  Windows 10+ x64</text>
+    <text x="76" y="39" letter-spacing="-.3" font-size="22" font-weight="700" fill="#ffffff">Windows</text>
+    <text x="76" y="61" font-size="14" fill="#cedeea">EXE  ·  Windows 10+ x64</text>
   </g>
   <g clip-path="url(#card)">
     <g transform="translate(312 43)" stroke="#79c7ff">
-      <g fill="none" stroke-opacity=".22">
-        <circle r="32"/>
-        <circle r="45"/>
-        <circle r="58"/>
+      <g fill="none" stroke-opacity=".24">
+        <circle r="29"/>
+        <circle r="40"/>
+        <circle r="51"/>
+        <path d="M-51 0H51M0-51V51" stroke-opacity=".15"/>
       </g>
-      <path d="M0 0 21-55A59 59 0 0 1 53-26Z" fill="#79c7ff" fill-opacity=".12" stroke="none"/>
-      <path d="M0 0 53-26" stroke-opacity=".55"/>
-      <circle r="22" fill="#79c7ff" stroke="none"/>
-      <path d="M0-11V4m-6-6 6 6 6-6M-10 4v4q0 2 2 2H8q2 0 2-2V4" fill="none" stroke="#0c1829" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M0 0 6-51A51 51 0 0 1 45-24Z" fill="#79c7ff" fill-opacity=".16" stroke="none"/>
+      <path d="M0 0 45-24" stroke-opacity=".65"/>
+      <g fill="#79c7ff" stroke="none">
+        <circle cx="25" cy="-28" r="2.5"/>
+        <circle cx="31" cy="-23" r="1.5"/>
+        <circle r="21"/>
+      </g>
+      <path d="M0-11V4m-6-6 6 6 6-6M-10 4v4q0 2 2 2H8q2 0 2-2V4" fill="none" stroke="#071118" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
   </g>
 </svg>

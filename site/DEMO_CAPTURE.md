@@ -1,13 +1,14 @@
-# HookEcho media capture · December 16, 2026
+# HookEcho media capture · December 20, 2026
 
 The current UI captures come from the HookEcho lightweight viewer. Archive labels identify the weather date. The capture date identifies the viewer and when the screenshot or recording was made.
 
 ## Web
 
-The December 16 refresh includes desktop Radar, Controls, National Overview, Analysis and the official warning bulletin at 1440 × 900. Mobile radar and Places use 430 × 932. [Replay links and source credits](../docs/shots/showcase/README.md) accompany the larger GitHub images.
+The web captures use build `555983ce` in Sweep and Prism. The interface gallery, Controls and warning history use 1480 × 850. The linked maps use 1580 × 926, National Overview and SPC use 1480 × 980, and the phone uses a 440 × 926 touch viewport. The volume viewer uses 1300 × 880 at 1.5× resolution. The site serves smaller copies. [Replay links and source credits](../docs/shots/showcase/README.md) accompany the larger GitHub images.
 
 - The desktop Radar, Controls, Display, Playback, warning details and linked Analysis captures use KTLX scans from May 20, 2013. Analysis shows reflectivity, velocity, correlation coefficient and differential reflectivity. The warning is from the Iowa Environmental Mesonet archive.
-- National Overview shows the December 16 MRMS mosaic, surface analysis and jet stream. The SPC screenshot uses December 9 guidance. The outlook picker displays the Day 1–3 choices and the selected day.
+- The live 3D example shows KBUF at 00:15–00:21 UTC on December 21. The Moore orbit and slice use the standalone archive preview. Both display the same recorded KTLX scan from May 20, 2013.
+- National Overview and the SPC picker were captured on the evening of December 20 in US Central time. The MRMS mosaic shows 00:18 UTC on December 21 with surface analysis and jet stream winds.
 - The Home radius stills use an example saved place at the center of Chickasha, Oklahoma, with a 20-mile radius.
 - The 12 educational case JPGs come from the archive links in the site's education manifest. Each capture was checked for the expected radar station, UTC archive date and displayed product before encoding. They also serve as the rotating replay-card images.
 - The mobile recording used a 390 × 844 CSS viewport with 2× capture sampling and was encoded to 640 × 1386. It shows six archived frames before opening Controls and location search. The Places still uses a fresh browser profile.
@@ -15,7 +16,9 @@ The December 16 refresh includes desktop Radar, Controls, National Overview, Ana
 
 ## Native Android
 
-The Android press images and replay show the May 20, 2013 KTLX archive in the app installed on an Android 15 / API 35 Pixel 7 emulator. The capture used a debug-signed x86_64 APK from app revision `56ad4faf`. Radar, Display, Warnings, and Controls were captured from the installed app. The Android bars were cropped from the 1080 × 2400 emulator display to preserve the 1080 × 2208 app area. The 540 × 1104 video shows ten consecutive scans from 3:21 to 3:59 p.m. CDT. The press poster uses 420 × 859.
+The current [Android stills](../android/README.md#native-viewer-preview) use the signed ARM64 APK from build `555983ce` on an Android 15 Pixel 7 emulator with ARM64 translation. Captures include the system bars at 1080 × 2400. The press still is 510 × 1133.
+
+The December 9 recording and its older posters show the May 20, 2013 KTLX archive in the app installed on an Android 15 / API 35 Pixel 7 emulator. The capture used a debug-signed x86_64 APK from app revision `56ad4faf`. Radar, Display, Warnings, and Controls were captured from the installed app. The Android bars were cropped from the 1080 × 2400 emulator display to preserve the 1080 × 2208 app area. The 540 × 1104 video shows ten consecutive scans from 3:21 to 3:59 p.m. CDT. The video poster uses 420 × 859.
 
 ## Website outputs
 

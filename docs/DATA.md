@@ -7,6 +7,7 @@
 | View | Clock to use | Why it matters |
 | --- | --- | --- |
 | Station radar and Analysis | Time of the displayed product and elevation | Linked panes can differ by seconds. A retained image keeps its original station and time. |
+| [Live 3D](#live-storm-volumes) | Scan interval and the selected ray’s time in UTC | A completed Level II volume can trail the map. Measurements at different elevations can be minutes apart. |
 | National Overview | MRMS valid time and individual layer times | The radar mosaic, surface fronts and 250 hPa winds update separately. |
 | HRRR forecast | Run time plus forecast lead | A 09:00 run at +3 h is valid at noon in the same time zone. Warnings remain live. |
 | Warnings | Bulletin issue, hazard start and expiration | A map loop can show old scans alongside current alerts. Archived radar uses historical warnings where available. |
@@ -45,6 +46,21 @@ In the local viewer, **Auto** uses the base Level III product first and loads Le
 when zoomed in. The radar status names the station, scan time, and source of the
 image on screen. On live NEXRAD sites, use the toolbar’s **Source** and **Tilt**
 button to select Auto, Level II, or Level III and an available elevation for the scan and product.
+
+### Live storm volumes
+
+The [full web viewer](GUIDE.md#explore-a-live-storm-volume) uses a single NEXRAD station’s latest completed Level II reflectivity scan. The station map can already show incoming sweeps from the next scan. While visible, the volume checks for a new file every minute. Its age starts at the last included reflectivity ray. **Stale** appears at 15 minutes. **Refresh failed** means the previous volume may still be on screen.
+
+| What the viewer shows | How to interpret it |
+| --- | --- |
+| A colored cell | The strongest measured return whose radar sample center falls in that cell. The grid spans 80 × 80 km horizontally and 0–18 km above the radar, with 500 m spacing. One strong sample can color a whole cell. |
+| An empty space | Lower **Minimum return** to check for weak echoes. Unsampled cells remain empty. HookEcho leaves gaps between measurements and does not fill them from previous scans. |
+| **Beam height** | Estimated height of the selected beam center above the radar using a 4/3 Earth-radius model. Local ground elevation may differ. The highest displayed sample cannot establish cloud-top height. |
+| **Ray time** and **Vertical profile** | Check the time at each height. The radar scans one elevation at a time, and the storm can move between sweeps. The volume does not adjust for this movement. |
+
+**Ascent** and **Storm profile** sample the available tilts at a point in the displayed scan. The volume’s **Vertical profile** instead shows the strongest return in each grid cell above the selected position. These values can differ, especially along a sharp edge. Optional peaks on the tilted map encode the strength of a single sweep.
+
+See the [volume control reference](INTERFACE.md#live-storm-volume-controls) and [validation results](VOLUME_VALIDATION.md) for source measurements, sampling tests and limitations.
 
 ## Warnings, outlooks and reports
 

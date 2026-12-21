@@ -7,7 +7,7 @@ This reference covers the 0.13.0 source tree. Start with the [interface guide](I
 | Need | Go to |
 | --- | --- |
 | Choose a build | [Install](#install) · [Browser](#in-a-browser) · [Android](#native-android) |
-| Inspect a storm | [Walkthrough](#walkthrough) · [Radar products](#products-computed-from-the-volume-itself) · [Keyboard](#keyboard) |
+| Inspect a storm | [Live 3D](#live-storm-volume) · [Workbench walkthrough](#walkthrough) · [Radar products](#products-computed-from-the-volume-itself) · [Keyboard](#keyboard) |
 | Automate output | [Headless commands](#without-opening-the-app) · [Local service](#as-a-service) · [HTTP API](local-api.md) |
 | Integrate | [Home Assistant](#in-home-assistant) · [MQTT](#over-mqtt) · [Extensions](#extending-it) · [Deep links](#deep-links) |
 | Contribute | [Repository layout](#repository-layout) · [Verification](#verification) · [Device checks](device-release-checks.md) |
@@ -36,21 +36,39 @@ Main builds use `build-<commit>` release tags. Publication depends on CI and suc
 
 ## The interface
 
-The default build starts in **Radar** at the latest available scan. Tap **Places**
-on the bottom toolbar to manage saved locations. The **Source** and **Tilt** button
-opens the radar source options and elevation grid. Switch between **Radar**,
-**National Overview**, and **Analysis** on the bottom toolbar. Adjust loop length
-and speed in **Controls → Radar loop**. Set a timed window or change the pause
-on the newest scan in **Controls → Settings → Playback**.
-**Map & colors** changes the basemap, selected station marker, alert polygon style
-and fill opacity, fade-out zoom and radar palettes. **Layers** adds station plots, satellite imagery, tracks and tropical guidance. **Forecast tools** opens point forecasts, model comparisons and briefings. **Settings → Display** adjusts radar edges,
-opacity and motion preferences. See the
-[interface guide](INTERFACE.md) and [user guide](GUIDE.md) for the default workflow.
+On first launch, choose a layout, theme and location. **Sweep** and **Signal** are
+preselected. Open **Controls → Layout & theme** to revisit all 27 layouts and 10
+themes. The [interface switcher](GUIDE.md#choose-your-workspace) in the top bar
+offers seven interfaces plus **Original** (Harbor) without repeating setup.
 
-On a live NEXRAD station, **Auto** uses Level III first and prepares Level II when
-the view zooms in. **Level II** and **Level III** pin a source. The status names the
-source that painted the visible image. Analysis uses Level II for its four linked
-radar products by default. Additional Level III fields are available under **Products**.
+- **Follow a point.** In **Sweep**, tap an empty spot on the map. Switch to **Pulse** to scrub through recent reflectivity at the pin or **Ascent** to compare Level II elevations. **Prism** opens four linked products and offers a draggable **Wipe** comparison.
+- **Choose shortcuts.** The bottom bar switches among **Radar**, **National Overview** and **Analysis**. Open the interface switcher → [Customize bottom bar](GUIDE.md#customize-the-bottom-bar) to reorder buttons, hide shortcuts or restore a hidden bar.
+- **Check a scan.** Tap the station code to change sites. The card gives the displayed scan’s time and source. On live NEXRAD, **Auto** typically starts with Level III and prepares Level II as you zoom in. Use **Source** and **Tilt** on the bottom bar to select a source and elevation. Analysis defaults to Level II.
+- **Play a loop.** In Sweep, use the player beside the product legend. Adjust **Loop length** and **Speed** in **Controls**. For a timed window or a different pause on the newest scan, open **Controls → Settings → Playback**.
+- **Adjust the display.** On Reflectivity, tap the station’s **Display filter** scale to change the cutoff. **Map & colors** also controls palettes, the basemap, site marker and alert styling. **Settings → Display** adjusts radar edges, opacity and motion.
+- **Add context.** Open **Places** for saved locations, **Layers** for station plots, satellite imagery, tracks and tropical guidance, or **Forecast tools** for point forecasts, model comparisons and briefings.
+
+### Live storm volume
+
+In the [full web app](https://app.hookecho.io/), center a storm on a single, flat
+**Radar** map showing live NEXRAD **Reflectivity**. Choose **3D** to inspect the
+latest completed Level II volume. Its clock can trail the partial sweeps on the
+map. The viewer checks for a new file every minute while visible.
+
+**Find peak** locates the strongest measured return in the 80 × 80 km window.
+**Slice** shows a west-to-east section through the selection. Check **Ray time**
+for the measurement time and **Source ray** for beam depth. Each 500 m grid cell
+retains its strongest gate. Heights are estimates above the radar. Gaps between
+beams can leave cells empty, and the highest colored cell cannot establish cloud
+height. See [volume controls](INTERFACE.md#live-storm-volume-controls) and
+[validation results](VOLUME_VALIDATION.md#live-3d).
+
+Choose **Map** to return to the tilted map. Pan and reopen **Live storm volume**
+to move the window. During archive playback and linked comparisons, **3D**
+tilts the map without opening a live volume. Native apps call this **Tilt**.
+Optional intensity peaks show the strength of a single sweep. For heights at a
+point, use [Storm profile](GUIDE.md#check-how-a-storm-changes-with-height) on
+Level II Reflectivity.
 
 ### Optional full workbench
 
@@ -173,7 +191,7 @@ layer draws its own scale and units.
   coefficient, high reflectivity, and a nearby low-level velocity couplet on the
   live volume. Repeated partial scans of the same location do not repeat the alert.
 - NOAA **ProbSevere** per-storm severe/tornado/hail/wind probabilities.
-- Cross-sections in any moment, a CAPPI altitude slicer, and a 3D volume view.
+- Cross-sections in any moment, a CAPPI altitude slicer and a separate **3D Reflectivity** window. The workbench uses a GPU raymarcher with adjustable quality and clipping planes. The [live web volume](#live-storm-volume) uses a measured grid with selectable source gates.
 - **Copy CSV or save it to a file** from the cell table, the cross-section, the
   verification report, the sounding — indices and profile both — and the tornado
   climatology, so the numbers can leave the app and be checked somewhere else.
@@ -261,15 +279,13 @@ layer draws its own scale and units.
 
 ### Workspaces
 
-A pane layout is a dozen clicks to rebuild — two sites, their products and
-tilts, the overlays and field layers that go with them — and it is the same
-dozen clicks every time. Save the arrangement from the command palette and
-restore it in one.
-
-Three are there on first run: **Chase** (reflectivity beside storm-relative
-velocity, cameras locked), **National overview** (the MRMS mosaic under the
-warnings), and **Analysis** (one storm at four heights). They adopt whichever
-radar is on screen, and deleting them is final.
+In the optional workbench, save a pane arrangement from the command palette to
+restore its sites, products, tilts and layers together. The three starter
+workspaces are **Chase** (reflectivity beside storm-relative velocity),
+**National overview** (MRMS with warnings) and **Analysis** (four reflectivity
+tilts). Chase and Analysis use the active radar. Deleting a starter removes it
+permanently. The [default viewer’s layouts](GUIDE.md#choose-your-workspace)
+have a separate picker.
 
 ### What is on your disk
 
@@ -355,11 +371,12 @@ clearing a cache costs the next fetch and nothing else.
 
 ### On your phone
 
-The default viewer uses the same Controls drawer and linked Analysis panes on
-phone and desktop. Warning details occupy a phone sheet or a side panel on a
-larger display.
+In **Sweep**, tap the interface name at the top to switch views or edit the
+bottom bar. **Dual** and **Quad** link the maps. The crosshair and calendar
+open GPS and Archive. Tap the legend beside the player to change products.
+Warning details open in a sheet on phones and a side panel on larger displays.
 
-<img src="../site/public/shots/hookecho-mobile.webp" alt="HookEcho with the Controls drawer in a mobile browser" width="320">
+<img src="shots/showcase/phone.webp" alt="Sweep on a narrow browser screen with a paused KTLX replay, station filter, timeline and two rows of shortcuts" width="320">
 
 <a id="native-android-captures"></a>
 
@@ -662,6 +679,11 @@ cargo run --release -p hookecho -- --serve 8080 --web-root web
 
 Open <http://127.0.0.1:8080/>. The local service provides the web files and an allowlisted proxy for weather feeds. For [workspace setup](GUIDE.md#choose-your-workspace), append `?setup` to the local URL.
 
+The standard build includes the [live storm volume](#live-storm-volume). It loads
+the viewer on demand. For repeatable 3D testing with archived data, run the
+[local archive viewer](VOLUME_VALIDATION.md#interactive-archive-preview). The
+separate `/lite/` route is a Canvas 2D viewer.
+
 The web viewer uses browser storage for preferences, browser audio for alerts and speech synthesis for spoken bulletins. Location and notification access depend on browser permissions. See [notification delivery](https://hookecho.io/docs/alerts-and-notifications/#notification-delivery) for closed-tab requirements.
 
 The service worker caches the app shell and basemap tiles. Live radar and weather requests through the proxy still need network access. Browser file imports and downloads use the file picker. Executable plugins and persistent paths to custom sound files require a native environment.
@@ -773,17 +795,26 @@ Layers without historical retrieval retain their normal source-time labels.
 
 ## Keyboard
 
-Every action in the command palette is bindable, and the defaults are listed in
-Settings → Hotkeys. `?` opens the cheat sheet over whatever is on screen. The
-ones worth knowing before you look:
+In the default viewer, use these shortcuts with the map focused.
+
+| Key | What it does |
+| --- | --- |
+| `I` | Open **Switch interface**. |
+| `Shift+I` | Return to the previous interface in this session. |
+| `T` | Edit or restore the bottom bar. |
+| `Space` | Play or pause local radar and Analysis. |
+| `←` `→` | Step through scans in Analysis. |
+
+In the optional full workbench, open **Settings → Hotkeys** to change bindings
+or press `?` for the shortcut list. These are the workbench defaults.
 
 | Key | What it does |
 | --- | --- |
 | `←` `→` | step one frame |
 | `R` | instant replay from the in-RAM buffer |
 | `Page Up` / `Page Down` | tilt up / down |
-| `1`–`6` | products: reflectivity, velocity, spectrum width, ZDR, PHI, CC |
-| `Ctrl+S` | open and focus global search |
+| `1`–`7` | reflectivity, velocity, spectrum width, ZDR, PHI, KDP, CC |
+| `Ctrl+K` or `Ctrl+S` | open command search (use Command on macOS) |
 | `L` | the panel |
 | `A` | the alert panel |
 | `Z` | cycle the basemap |
@@ -791,14 +822,10 @@ ones worth knowing before you look:
 | `F3` | change site |
 | `?` | cheat sheet |
 
-The whole interface is reachable from the keyboard, and the widget tree is
-published to screen readers (AT-SPI on Linux, UI Automation on Windows). There
-is a **High contrast** theme in Settings → General for low vision and for
-reading the screen in direct sun, an **OLED black** theme for night use, and
-colorblind-safe reflectivity and velocity color tables in Settings → Palettes
-(a viridis ramp whose brightness rises with dBZ, and a blue/orange diverging
-velocity table — red/green diverging tables do not survive protan or deutan
-vision).
+The workbench exposes the widget tree to screen readers through AT-SPI on Linux
+and UI Automation on Windows. **Settings → General** includes **High contrast**
+and **OLED black** themes. **Settings → Palettes** offers a viridis ramp for
+reflectivity and a blue/orange velocity scale.
 
 ## Repository layout
 

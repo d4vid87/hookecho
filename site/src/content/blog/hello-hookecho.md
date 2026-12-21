@@ -2,7 +2,7 @@
 title: "Hello, HookEcho"
 description: "A free, open-source weather radar app that talks straight to the public NOAA feeds — why it exists, and who it's for."
 date: 2026-08-26
-image: /shots/hookecho-radar.webp?v=20261216
+image: /shots/hookecho-radar.webp?v=20261220
 ---
 
 Every radar app on your phone is somebody's business model. The data underneath

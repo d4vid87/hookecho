@@ -4,7 +4,16 @@ HookEcho has one shared radar engine for desktop, Android and the web. Start wit
 
 ## Choose the right build
 
-The standard `hookecho` build enables `lightweight-viewer`. Its bottom toolbar switches between Radar, National Overview and Analysis. The optional full workbench uses `--no-default-features` or `HOOKECHO_LIGHTWEIGHT=0` in the web builder. Both share the radar pipeline and application state. The browser's `/lite/` route is a separate Canvas 2D viewer for devices without WebGL2.
+The standard `hookecho` build enables `lightweight-viewer` and `experimental-volume`.
+It starts with **Sweep** and **Signal**. The [interface switcher](docs/GUIDE.md#choose-your-workspace)
+changes how users inspect a storm. The bottom bar switches between Radar, National
+Overview and Analysis. The [live storm volume](#live-storm-volume) runs in the
+standard WebAssembly build. Native apps have map tilt and a Level II profile.
+
+The optional full workbench uses `--no-default-features` or `HOOKECHO_LIGHTWEIGHT=0`
+in the web builder. It shares the radar pipeline and application state and has
+its own GPU volume renderer. The browser’s `/lite/` route is a separate Canvas 2D
+viewer for devices without WebGL2.
 
 ## The crates
 
@@ -30,7 +39,7 @@ Desktop, Android and the full browser bundle start `HookEchoApp` through platfor
 
 - **Desktop** — `main.rs` dispatches any `--headless-*` verifier or `--serve`, then `run_desktop()`.
 - **Android** — `android_main()` takes the `AndroidApp` handle, points `paths` at the app-private dir, stashes the handle in `platform` for insets.
-- **Web/PWA** — `start(canvas_id)` from `web/index.html`. Rust/WASM runs egui on WebGPU or WebGL; transferable jobs run in a second WASM instance in a Web Worker. Live chunks run here too. IndexedDB holds optional offline objects; the same-origin feed proxy supplies CORS for allowlisted sources.
+- **Web/PWA** — `start(canvas_id)` from `web/index.src.html`, which the build turns into `web/index.html`. Rust/WASM runs egui on WebGPU or WebGL. A second WASM instance in a Web Worker handles transferable jobs. IndexedDB holds optional offline objects. The same-origin feed proxy supplies CORS for allowlisted sources.
 - **Headless** commands enter through `headless.rs`, which owns shared render options. Add radar, volume, gridded field and overlay commands in the corresponding `headless/` modules. Put text and data exports in `reports.rs`. The renderers share offscreen setup and image encoding in `gpu.rs`.
 - **HTTP** requests enter through `serve.rs`, which handles connection limits, authentication and routing. Under `serve/`, `api.rs` serves JSON and `images.rs` renders frames and loops. The JSON and metrics endpoints share one refresh through `status_cache.rs`. The dashboard and upstream proxy each have their own module.
 - **MQTT** connection and subscription handling lives in `mqtt.rs`. Under `mqtt/`, `inbox.rs` validates commands and bounds strike processing per frame, `discovery.rs` builds Home Assistant messages, and `local_warnings.rs` retains warning snapshots across reconnects.
@@ -48,6 +57,9 @@ Desktop, Android and the full browser bundle start `HookEchoApp` through platfor
 | To change | Start in `app/` |
 | --- | --- |
 | Startup, deep links and saved views | `startup`, `navigation`, `workspaces`, `cloud_sync` |
+| First run and interface switching | `lean_chrome/setup.rs`, `lean_chrome/interfaces.rs`, `lean_chrome/presets.rs` |
+| Bottom bar and shortcut editor | `lean_chrome/toolbar.rs`, `lean_chrome/toolbar/custom.rs`, `lean_chrome/toolbar/editor.rs` |
+| Station card, map tilt and storm profile | `lean_chrome/station.rs`, `lean_chrome/perspective.rs`, `lean_chrome/storm_profile.rs` |
 | Radar data and derived products | `radar_sites`, `radar_feed`, `radar_products`, `radar_derived` |
 | Weather layers and playback | `weather_layers/`, `mrms_playback`, `observation_feeds`, `imagery`, `archive_overlays` |
 | Alerts and notifications | `alert_panel`, `notifications`, `rule_engine` |
@@ -62,6 +74,8 @@ instead of burning battery behind a dark screen.
 
 - `view.rs` — one map pane: camera, product, tilt, loaded `Volume`, LRU of recent scans.
 - `workspace.rs` — a saved arrangement of panes, restored in one command.
+- `workspace_style.rs` — layout and theme choices. `Layout::PRIMARY` holds the seven interfaces and Harbor (shown as **Original**). `Layout::ALL` supplies all 27 setup choices. The ten colorways style controls independently of radar palettes.
+- `settings/toolbar.rs` — ordered shortcut keys, disabled keys and whole-bar visibility shared across layouts. The editor filters the visible list by mode without dropping other keys. During setup it edits a draft until location selection completes.
 - `settings.rs` — JSON at the platform config dir, `#[serde(default)]` so old files stay loadable. Writes are coalesced into a one-second dirty-diff save, because the Android alert service reads the same file while the app runs.
 - `paths.rs` — every persistent path in the app. The desktop config/data/cache split and Android's single private dir differ here and nowhere else.
 
@@ -71,12 +85,35 @@ instead of burning battery behind a dark screen.
 pass:
 
 - `render/mercator.rs` — projection and camera. World coordinates are normalized mercator in `[0,1]`, matching the XYZ tile scheme.
-- `render/mod.rs` — the slippy-map raster tile layer and the polar radar layer. Radar is drawn in polar space on the GPU; it is never resampled to a grid first.
+- `render/mod.rs` — raster tiles and the polar radar layer. The GPU draws station sweeps in polar space without resampling to a Cartesian grid.
 - `render/field_ramps.rs` — one table mapping every gridded field's values to colors *and* to its legend. Single source, so a scale cannot drift from its own key.
-- `render3d.rs` + `shaders/raymarch.wgsl` — maximum-intensity raymarch of the volume. Cost is the step count in `dims.w`; `ui/volume3d_window.rs` exposes it as the quality preset.
+- `render3d.rs` + `shaders/raymarch.wgsl` — the optional workbench’s **3D Reflectivity** window uses a GPU raymarcher. It defaults to maximum intensity. The quality presets in `ui/volume3d_window.rs` control the step count in `dims.w`.
 - `colormap.rs` — color tables, including GRLevelX `.pal` import/export.
 - `tiles.rs`, `vector_tiles.rs` — basemap fetch, LRU cache, visible-tile computation.
 - `wind_gpu.rs`, `stationlayer.rs`, `fronts_draw.rs`, … — the individual overlay layers.
+
+### Live storm volume
+
+The standard web viewer opens a separate measured volume from **3D** on a
+single flat map following live NEXRAD Reflectivity. `app/lean_chrome.rs` keeps
+the tilted map ready underneath. Archive playback and linked comparisons stay
+on that map. Its optional peaks encode the strength of one sweep.
+
+1. `storm_volume.rs` passes the station and map center to the browser.
+   `web/index.src.html` loads the [host](scripts/web/volume-preview/host.mjs)
+   on demand. The host requests the latest published Level II object through
+   the shared catalog and sends it to the decode worker.
+2. The worker calls `measured_volume`. The [snapshot builder](crates/wxdata/src/volume3d/native/snapshot.rs)
+   checks station, timing and volume boundaries. Each 500 m cell keeps its
+   strongest reflectivity gate and source information. Empty cells remain empty.
+3. [The live viewer](scripts/web/volume-preview/live.mjs) checks the snapshot’s
+   identity and time before replacing the previous view. A failed refresh leaves
+   the last good scan available. The [CPU renderer](scripts/web/volume-preview/render.mjs)
+   uses the same depth buffer for visible cells and selection, so a click
+   identifies the source gate behind the displayed color.
+
+For test cases, see the [volume validation report](docs/VOLUME_VALIDATION.md)
+and [renderer benchmarks](docs/radar-performance.md#web-volume-viewer).
 
 ## Web size and loading
 

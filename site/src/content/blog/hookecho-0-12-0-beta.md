@@ -2,7 +2,7 @@
 title: "Archive: HookEcho v0.12.0 beta interface announcement"
 description: "The August 2026 interface announcement, preserved for reference. This beta has been superseded."
 date: 2026-08-26
-image: /shots/hookecho-radar-controls.webp?v=20261216
+image: /shots/hookecho-radar-controls.webp?v=20261220
 ---
 
 > Historical announcement from August 26, 2026. This beta has been superseded. [Download the current build](/download/).

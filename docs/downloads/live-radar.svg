@@ -1,20 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="360" height="86" viewBox="0 0 360 86" role="img">
-  <title>Open live radar — Track storms in your browser</title>
+  <title>Open live radar — Live maps · 3D storm volumes</title>
   <defs>
     <linearGradient id="surface">
-      <stop stop-color="#103e45"/>
-      <stop offset=".55" stop-color="#101e31"/>
-      <stop offset="1" stop-color="#0c1829"/>
+      <stop stop-color="#103841"/>
+      <stop offset=".48" stop-color="#101c26"/>
+      <stop offset="1" stop-color="#071118"/>
     </linearGradient>
-    <clipPath id="card"><rect x="4" y="4" width="352" height="78" rx="13"/></clipPath>
+    <clipPath id="card"><rect x="4" y="4" width="352" height="78" rx="14"/></clipPath>
   </defs>
-  <rect x="4" y="4" width="352" height="78" rx="13" fill="url(#surface)" stroke="#55ebda" stroke-opacity=".68"/>
-  <g transform="translate(43 43)" stroke="#55ebda" fill="none" stroke-width="2" stroke-linecap="round">
+  <rect x="4" y="4" width="352" height="78" rx="14" fill="url(#surface)" stroke="#70e7f6" stroke-opacity=".68"/>
+  <g transform="translate(43 43)" stroke="#70e7f6" fill="none" stroke-width="2" stroke-linecap="round">
     <circle r="21"/>
     <circle r="13" stroke-opacity=".65"/>
-    <path d="M0 0V-20A20 20 0 0 1 17.32-10Z" fill="#55ebda" fill-opacity=".22" stroke="none"/>
+    <path d="M0 0V-20A20 20 0 0 1 17.32-10Z" fill="#70e7f6" fill-opacity=".22" stroke="none"/>
     <path d="M0 0 18.2-10.5"/>
-    <g fill="#75fff0" stroke="none">
+    <g fill="#70e7f6" stroke="none">
       <circle r="2.8"/>
       <circle cx="6" cy="-14" r="2.5"/>
       <circle cx="-8" cy="5" r="2.5"/>
@@ -22,20 +22,25 @@
     </g>
   </g>
   <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
-    <text x="74" y="39" font-size="20" font-weight="700" fill="#ffffff">Open live radar</text>
-    <text x="74" y="61" font-size="14" fill="#d2e3f5">Track storms in your browser</text>
+    <text x="76" y="39" letter-spacing="-.3" font-size="20" font-weight="700" fill="#ffffff">Open live radar</text>
+    <text x="76" y="61" font-size="14" fill="#cedeea">Live maps · 3D storm volumes</text>
   </g>
   <g clip-path="url(#card)">
-    <g transform="translate(312 43)" stroke="#55ebda">
-      <g fill="none" stroke-opacity=".22">
-        <circle r="32"/>
-        <circle r="45"/>
-        <circle r="58"/>
+    <g transform="translate(312 43)" stroke="#70e7f6">
+      <g fill="none" stroke-opacity=".24">
+        <circle r="29"/>
+        <circle r="40"/>
+        <circle r="51"/>
+        <path d="M-51 0H51M0-51V51" stroke-opacity=".15"/>
       </g>
-      <path d="M0 0 21-55A59 59 0 0 1 53-26Z" fill="#55ebda" fill-opacity=".12" stroke="none"/>
-      <path d="M0 0 53-26" stroke-opacity=".55"/>
-      <circle r="22" fill="#55ebda" stroke="none"/>
-      <path d="M-10 0H10M2-8l8 8-8 8" fill="none" stroke="#0c1829" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M0 0 6-51A51 51 0 0 1 45-24Z" fill="#70e7f6" fill-opacity=".16" stroke="none"/>
+      <path d="M0 0 45-24" stroke-opacity=".65"/>
+      <g fill="#70e7f6" stroke="none">
+        <circle cx="25" cy="-28" r="2.5"/>
+        <circle cx="31" cy="-23" r="1.5"/>
+        <circle r="21"/>
+      </g>
+      <path d="M-10 0H10M2-8l8 8-8 8" fill="none" stroke="#071118" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
   </g>
 </svg>
