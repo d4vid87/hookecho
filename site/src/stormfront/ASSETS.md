@@ -1,6 +1,6 @@
 # Homepage and weather dashboard artwork
 
-- `wall-cloud.webp` and `lift.webp` and their portrait variants are still frames from the procedural shader in `site/src/landing/wall-cloud.frag`. They cover startup, reduced motion and devices without WebGL 2. The opening storm is simulated.
+- The simulated storm in `intro/` uses the opening frame of `site/src/landing/wall-cloud.frag` at time and lift zero. Desktop renders are 2048 × 1152 and 2880 × 1620. Portrait renders are 896 × 1792 and 1280 × 2560. Each uses 240 ray steps with full lighting and 10-bit AVIF at quality 62. The same frame covers startup, still mode, reduced motion and devices without WebGL 2. `wall-cloud.webp` and its portrait version provide the WebP fallback. `lift.webp` and its portrait version are earlier renders of the raised cloud.
 - `moore-radar.webp`, `moore-analysis.webp` and `moore-3d.webp` are 1250-pixel exports of the archived HookEcho views in `docs/shots/showcase`. The live weather dashboard is at `/weather/`.
 
 - `storm.webp` is an illustrative storm landscape created with image generation. The photo does not depict a current weather event.

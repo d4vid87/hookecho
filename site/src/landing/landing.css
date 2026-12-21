@@ -23,7 +23,7 @@ a,button{transition:color .2s,background-color .2s,box-shadow .3s,transform .28s
 a:hover{color:var(--mint)}
 ::selection{background:#63dbd6;color:#071018}
 .ico{width:1.2em;height:1.2em;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-/* Storm stage. Both posters were rendered by the same shader below. */
+/* The first frame stays under the canvas and doubles as the still mode. */
 #storm{
   position:relative;isolation:isolate;height:100vh;height:100dvh;width:100%;
   background:#091621;overflow:hidden;display:grid;place-items:center;
@@ -31,14 +31,13 @@ a:hover{color:var(--mint)}
 }
 .still,.still img,#sky,.shade,#skip{position:absolute;inset:0;display:block;width:100%;height:100%}
 .still img{object-fit:cover;object-position:50% 70%}
-.after,#sky{opacity:0;transition:opacity 1.5s ease-in-out}
-#sky{transition:opacity .48s ease;pointer-events:none}
-#sky.active,.revealed .after{opacity:1}
+#sky{opacity:0;transition:opacity .22s ease;pointer-events:none}
+#sky.active{opacity:1}
 .shade{
   pointer-events:none;
   background:radial-gradient(ellipse 55% 51% at 50% 50%,rgba(2,10,21,.62),transparent 94%),
              linear-gradient(180deg,rgba(0,6,13,.1),rgba(1,7,14,.08) 64%,rgba(1,7,14,.24));
-  transition:opacity 1.6s;
+  transition:opacity .35s;
 }
 #skip{display:none}
 .js #storm:not(.revealed) #skip{display:block;cursor:pointer}
@@ -49,8 +48,6 @@ a:hover{color:var(--mint)}
 }
 #skip:hover span,#still-mode:hover{background:#183349;border-color:#96d6ff}
 #skip:focus-visible{outline-offset:-6px}
-.js #storm:not(.revealed) .after{transition:none}
-.js .revealed .after{transition-duration:var(--lift,2s)}
 .invitation{
   display:flex;flex-direction:column;position:relative;align-items:center;
   width:min(94%,840px);transform:translateY(1.7vh);color:white;
@@ -98,18 +95,18 @@ a:hover{color:var(--mint)}
 #motion{
   position:absolute;right:max(22px,env(safe-area-inset-right));bottom:max(21px,env(safe-area-inset-bottom));
   background:#07152375;border:1px solid #e3f4ff47;width:42px;height:42px;border-radius:50%;
-  color:#eff9ff;transition:opacity 1.3s 1s,background .2s;
+  color:#eff9ff;transition:opacity .3s,background .2s;
 }
 #motion:hover{background:#183349}
 #motion .ico{width:16px;height:16px}
 .js #storm:not(.revealed) :is(.shade,#motion,.invitation){opacity:0;visibility:hidden;pointer-events:none;transition:none}
-.js .revealed .invitation .wordmark{animation:rise 1.05s var(--ease) .29s both}
-.js .revealed .actions{animation:rise 1s var(--ease) .49s both}
-.js .revealed #enter{animation:rise .92s var(--ease) .79s both}
+.js .revealed .invitation .wordmark{animation:rise .32s var(--ease) both}
+.js .revealed .actions{animation:rise .32s var(--ease) .04s both}
+.js .revealed #enter{animation:rise .3s var(--ease) .08s both}
 .js .immediate *{animation:none!important;transition:none!important}
 /* Block accidental activation during the invisible part of the reveal. */
 .js .revealed .invitation:has(:focus-visible) *{animation:none!important}
-@keyframes rise{from{opacity:0;visibility:hidden;transform:translateY(18px)}to{opacity:1;visibility:visible;transform:translateY(0)}}
+@keyframes rise{from{opacity:0;visibility:hidden;transform:translateY(9px)}to{opacity:1;visibility:visible;transform:translateY(0)}}
 /* The site is always a normal document below the first viewport. */
 main{background:radial-gradient(ellipse 68% 56% at 76% 32%,#0d2635,transparent),var(--night)}
 #site:focus{outline:none}
@@ -129,7 +126,8 @@ h1 span{color:var(--mint)}
 .tour{font-size:15px;font-weight:650;min-height:44px}
 .tour svg{color:var(--mint);width:16px}
 #example{display:block;overflow:hidden;border:1px solid #385367;border-radius:15px;box-shadow:0 22px 58px #02090e80}
-#screen{width:100%;height:auto;display:block;aspect-ratio:1720/946}
+#example img{width:100%;height:auto;display:block;aspect-ratio:1720/946}
+#screen:not([src]){visibility:hidden}
 figcaption{margin-top:16px;font-size:13px;font-weight:550;color:#95adbf}
 figcaption a,.section-title a{font-weight:650;color:var(--mint);white-space:nowrap}
 figcaption a:hover,.section-title a:hover{color:white}

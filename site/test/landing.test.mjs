@@ -28,7 +28,7 @@ function storm(device) {
   const self = { postMessage: message => messages.push(message) };
   const render = {
     size: (w, h) => sizes.push([w, h]),
-    draw: (time, lift) => draws.push([time, lift]),
+    draw: (...args) => draws.push(args),
   };
   runInNewContext(script + "\ncreateStorm = () => render", {
     self, render, performance: { now: () => gl.now },
@@ -39,10 +39,10 @@ function storm(device) {
   };
   return {
     init: () => send({ canvas }),
-    frame: (status, time) => {
+    frame: (status, time, cloudWidth = 300, cloudHeight = 150) => {
       gl.status = status;
       gl.now = time;
-      return send({ width: 300, height: 150, time, lift: 0 });
+      return send({ width: 300, height: 150, cloudWidth, cloudHeight, time, lift: 0 });
     },
     gl, draws, sizes,
   };
@@ -62,8 +62,18 @@ test("storm initializes the default-size viewport and never queues a second GPU 
   assert.equal(await frame(gl.TIMEOUT_EXPIRED, 16), "busy");
   assert.equal(await frame(0, 32), "drawn");
   assert.equal(await frame(gl.WAIT_FAILED, 48), "still");
-  assert.deepEqual(draws, [[0, 0], [32, 0]]);
+  assert.deepEqual(draws, [[0, 0, 300, 150], [32, 0, 300, 150]]);
   assert.equal(sizes.length, 1);
+});
+
+test("adaptive cloud resolution leaves the horizon and canvas at full size", async () => {
+  const { init, frame, draws, sizes } = storm("hardware");
+  await init();
+  await frame(0, 0, 200, 100);
+  await frame(0, 16, 150, 75);
+  await frame(0, 32, 300, 150);
+  assert.deepEqual(sizes, [[300, 150]]);
+  assert.deepEqual(draws, [[0, 0, 200, 100], [16, 0, 150, 75], [32, 0, 300, 150]]);
 });
 
 test("permanently busy GPU falls back instead of polling indefinitely", async () => {

@@ -3,8 +3,11 @@ precision highp sampler3D;
 uniform vec2 uResolution;
 uniform float uTime, uReveal;
 uniform sampler3D uVolume;
+#ifdef COMPOSITE
+uniform sampler2D uClouds;
+#endif
 out vec4 fragColor;
-// STEPS, ECONOMY and LIGHTNING are set by the material.
+// Both passes share the same camera, lighting and simulation clock.
 float sq(float a){return a*a;}
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
 float hash(vec2 p) {
@@ -214,11 +217,11 @@ vec3 land(vec3 rgb, vec3 rd){
 }
 // Front-to-back Beer–Lambert integration. Skip the clear air underneath,
 // stop when transmittance drops below one percent and shorten overhead rays.
-vec3 march(vec3 rd,vec3 back){
+vec4 march(vec3 rd){
     vec3 origin=vec3(0.,.03,-uReveal*1.24-portrait*1.73);
     float minD=max(1.35,(.17+lift)/max(rd.y,.01));
     float maxD=min(11.8,(4.9+lift)/max(rd.y,.01));
-    if(minD>=maxD)return back;
+    if(minD>=maxD)return vec4(0.,0.,0.,1.);
     vec3 col=vec3(0.);
     float transmission=1.;
     float stepSize=(maxD-minD)/float(STEPS);
@@ -236,7 +239,7 @@ vec3 march(vec3 rd,vec3 back){
         }
         dist+=stepSize;
     }
-    return col+transmission*back;
+    return vec4(col,transmission);
 }
 void main(){
     t=uTime;
@@ -259,11 +262,21 @@ void main(){
     uv.x*=yawScale;
     vec3 rd=normalize(vec3(uv*fov,1.));
     rd.yz=rot(-atan((.372-.012*uReveal-.041*portrait)*fov))*rd.yz;
-    vec3 rgb=atmosphere(rd);
-    if(rd.y>0.)rgb=march(rd,rgb);
+    #ifndef COMPOSITE
+    // Premultiplied light and the fraction of sky still visible behind it.
+    fragColor=march(rd);
+    #else
+    // Only the soft volume is resampled. Preserve subpixel lightning, the
+    // horizon and foreground against the moving sky at full output density.
+    vec4 cloud=texture(uClouds,gl_FragCoord.xy/uResolution);
+    vec3 rgb=cloud.rgb;
+    // Skip the distant rain and lightning where the road or opaque cloud
+    // hides the sky. Keep the full transition band around the horizon.
+    if (rd.y>-.03) rgb+=cloud.a*atmosphere(rd);
     rgb=land(rgb,rd);
     rgb*=1.-.49*min(1.,dot(uv,uv));
     rgb=rgb*vec3(.974,1.024,1.042)+vec3(.004,.009,.014);
     rgb+=.017*(hash(gl_FragCoord.yx)-.5);
     fragColor=vec4(rgb,1.);
+    #endif
 }

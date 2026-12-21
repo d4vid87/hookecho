@@ -1,5 +1,5 @@
 ---
-import '../landing/landing.css'
+import styles from '../landing/landing.css?raw'
 import noise from '../landing/noise.js?raw'
 import renderer from '../landing/renderer.js?raw'
 import shader from '../landing/wall-cloud.frag?raw'
@@ -12,6 +12,14 @@ const githubURL = 'https://github.com/d4vid87/hookecho'
 const replayURL = 'https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z'
 const canonical = 'https://hookecho.io/'
 const image = canonical + 'stormfront/wall-cloud.webp'
+// Match the image preload to the exact crop and pixel density used by <picture>.
+const portrait = '(max-aspect-ratio: 4/5)'
+const phone = '/stormfront/intro/wall-cloud-portrait-896.avif 896w, /stormfront/intro/wall-cloud-portrait-1280.avif 1280w'
+const wide = '/stormfront/intro/wall-cloud-2048.avif 2048w, /stormfront/intro/wall-cloud-2880.avif 2880w'
+const phoneSize = 'max(100vw, 50vh)'
+const wideSize = 'max(100vw, 177.78vh)'
+const radarImage = '/stormfront/moore-radar.webp'
+const radarAlt = 'Moore storm with a red historical tornado warning outline'
 const title = 'HookEcho — Free, open-source NEXRAD weather radar'
 const description = 'Open live NEXRAD radar, follow storms, explore historical scans and compare four radar products. Free on the web, desktop and Android.'
 const jsonld = {
@@ -26,13 +34,15 @@ const jsonld = {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <link rel="preload" as="image" type="image/avif" media={portrait} imagesrcset={phone} imagesizes={phoneSize} fetchpriority="high" />
+  <link rel="preload" as="image" type="image/avif" media={`not all and ${portrait}`} imagesrcset={wide} imagesizes={wideSize} fetchpriority="high" />
   <title>{title}</title>
   <meta name="description" content={description} />
   <meta name="theme-color" content="#071019" />
   <link rel="canonical" href={canonical} />
   <link rel="alternate" type="application/rss+xml" title="HookEcho" href="/rss.xml" />
   <link rel="icon" href="/stormfront/mark.svg" type="image/svg+xml" />
-  <link rel="preload" href="/stormfront/manrope-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <style is:inline set:html={styles} />
   <meta property="og:type" content="website" />
   <meta property="og:title" content={title} />
   <meta property="og:description" content={description} />
@@ -53,15 +63,13 @@ const jsonld = {
     openDashboardBookmark()
     window.addEventListener('hashchange', openDashboardBookmark)
     const HOOKECHO = Object.freeze({
-      introMs: 4800,             // Hold the unobstructed storm before lifting
-      liftMs: 2000,              // Camera pullback and updraft duration
-      lightning: true,           // Set false for constant twilight
-      threeURL: 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js'
+      introMs: 520,              // Start showing links independently of WebGL
+      liftMs: 950,               // The camera keeps moving behind the links
+      lightning: true            // Set false for constant twilight
     })
     document.documentElement.classList.add('js','cinema')
-    document.documentElement.style.setProperty('--lift', HOOKECHO.liftMs+'ms')
   </script>
-  <noscript><style is:inline>#views button{cursor:default}#again{display:none}</style></noscript>
+  <noscript><style is:inline>#views button{cursor:default}#again,#example #screen{display:none}</style></noscript>
 </head>
 <body id="top">
   <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
@@ -84,12 +92,10 @@ const jsonld = {
   </svg>
   <section id="storm" aria-label="HookEcho introduction">
     <picture class="still">
-      <source media="(max-aspect-ratio: 4/5)" srcset="/stormfront/wall-cloud-portrait.webp">
+      <source media={portrait} type="image/avif" srcset={phone} sizes={phoneSize}>
+      <source media={portrait} srcset="/stormfront/wall-cloud-portrait.webp">
+      <source type="image/avif" srcset={wide} sizes={wideSize}>
       <img src="/stormfront/wall-cloud.webp" alt="" fetchpriority="high">
-    </picture>
-    <picture class="still after">
-      <source media="(max-aspect-ratio: 4/5)" srcset="/stormfront/lift-portrait.webp">
-      <img src="/stormfront/lift.webp" alt="">
     </picture>
     <canvas id="sky" aria-hidden="true"></canvas>
     <div class="shade"></div>
@@ -126,7 +132,8 @@ const jsonld = {
       </div>
       <figure id="showcase">
         <a id="example" href={replayURL} aria-label="Open Moore storm archive in HookEcho">
-          <img id="screen" width="1250" height="688" loading="lazy" src="/stormfront/moore-radar.webp" alt="Moore storm with a red historical tornado warning outline">
+          <img id="screen" width="1250" height="688" data-src={radarImage} alt={radarAlt}>
+          <noscript><img width="1250" height="688" src={radarImage} loading="lazy" alt={radarAlt}></noscript>
         </a>
         <figcaption><span>KTLX &nbsp; / &nbsp; Moore, Oklahoma &nbsp; · &nbsp; May 20, 2013</span><a id="replay" href={replayURL}>Replay storm <svg class="ico" aria-hidden="true"><use href="#ext"/></svg></a></figcaption>
       </figure>
