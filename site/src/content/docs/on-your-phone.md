@@ -33,7 +33,7 @@ Use **More → Edit shortcuts** to assign three tools to the current layout. Sel
 - Tap the **station** to check scan age, adjust the display filter or open **Source & tilt** for the elevation grid.
 - In the full web app, center live NEXRAD **Reflectivity** on a storm and tap the cube to [inspect the volume](/docs/storm-analysis/#examine-hail-and-vertical-structure). Tap **Map** for the tilted map. On Android, the cube opens the tilted map. **Storm profile** shows estimated beam heights on Level II reflectivity.
 - **Models** starts with HRRR simulated reflectivity. Tap **Play loop** to advance forecast hours. Check the run and valid times. Choose **Overlay observed radar** to compare forecasts with measurements.
-- **Warnings** opens the alert list. Tap an alert to see its details. A **Backup** badge means the alternate NOAA feed is in use. It can show affected areas without the full bulletin and does not trigger warning tones.
+- **Warnings** opens the alert list. Tap an alert to see its details. **Partial** means some alert areas may be missing from the map. **Backup** means the alternate NOAA feed is in use. It can show affected areas without the full bulletin and does not trigger warning tones.
 - Open **More** for tools outside your shortcuts. Use **National** for a countrywide mosaic, **Map tools** to measure distance or sketch a track, and **Map & colors** for radar palettes and alert shading.
 
 ## Notifications with the app closed
