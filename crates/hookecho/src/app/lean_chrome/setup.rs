@@ -54,6 +54,7 @@ const HEADINGS: [&str; 3] = [
     "Choose your location",
 ];
 const CATEGORIES: [&str; 5] = ["All", "Everyday", "Analysis", "Desk", "Mobile"];
+const MOBILE: usize = CATEGORIES.len() - 1;
 const IMAGES: [&[u8]; 8] = [
     include_bytes!("../../../data/setup/0.jpg"),
     include_bytes!("../../../data/setup/1.jpg"),
@@ -306,25 +307,26 @@ impl Setup {
             }
         }
     }
-    fn list(&mut self, ui: &mut Ui, c: Ink) {
-        if self.step == 0 {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 3.;
-                let w = ui.available_width() - 12.;
-                for (i, category) in CATEGORIES.iter().enumerate() {
-                    if action(
-                        ui,
-                        w * [0.12, 0.26, 0.24, 0.17, 0.21][i],
-                        33.,
-                        category,
-                        i == self.category,
-                        c,
-                    ) {
-                        self.category = i;
-                    }
+    fn categories(&mut self, ui: &mut Ui, c: Ink, allow_mobile: bool) {
+        let count = if allow_mobile { CATEGORIES.len() } else { MOBILE };
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.;
+            let w = ui.available_width() - 3. * (count - 1) as f32;
+            for (i, category) in CATEGORIES[..count].iter().enumerate() {
+                let fraction = if allow_mobile {
+                    [0.12, 0.26, 0.24, 0.17, 0.21][i]
+                } else {
+                    0.25
+                };
+                if action(ui, w * fraction, 33., category, i == self.category, c) {
+                    self.category = i;
+                    ui.ctx().request_repaint();
                 }
-            });
-        }
+            }
+        });
+    }
+
+    fn list(&mut self, ui: &mut Ui, c: Ink) {
         let layouts = self.step == 0;
         egui::ScrollArea::vertical()
             .id_salt(("presets", self.step, self.category))
@@ -510,10 +512,9 @@ impl Setup {
 }
 
 impl HookEchoApp {
-    fn setup_location(&mut self, ui: &mut Ui, d: &mut Setup, c: Ink) -> Option<(String, [f64; 2])> {
+    fn setup_location(&mut self, ui: &mut Ui, d: &mut Setup, c: Ink, phone: bool) -> Option<(String, [f64; 2])> {
         let mut chosen = None;
         let w = ui.available_width() - 10.;
-        let phone = self.phone_mode(ui.ctx());
         let row_height = if phone { 48. } else { 43. };
         let submit = ui
             .horizontal(|ui| {
@@ -673,7 +674,10 @@ impl HookEchoApp {
             .is_some_and(|h| h.starts_with("#goto=") || h.starts_with("#scene="));
         #[cfg(not(target_arch = "wasm32"))]
         let linked = false;
+        let allow_mobile = self.supports_phone_layouts();
+        let handset = allow_mobile && Self::handset_screen(ctx);
         let mut d = self.setup.take().unwrap_or_else(|| Setup {
+            category: if allow_mobile && self.settings.phone_on_desktop { MOBILE } else { 0 },
             layout: self.settings.layout,
             phone_layout: self.settings.phone_layout,
             theme: self.settings.colorway,
@@ -703,17 +707,19 @@ impl HookEchoApp {
             ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         crate::platform::set_back_consumed(d.step > 0 || self.settings.setup_done);
         let screen = ctx.content_rect();
-        let phone = self.phone_mode(ctx);
+        // The viewport controls the picker geometry. The selected tab controls
+        // which draft, theme samples and preview to use through all three steps.
+        let phone = handset || d.category == MOBILE;
         let c = if phone {
             preview_ink(d.phone_layout, d.theme)
         } else {
             d.theme.ink()
         };
-        let wide = !phone && screen.width() >= 830. && screen.height() > 430.;
+        let wide = !handset && screen.width() >= 830. && screen.height() > 430.;
         let pad = if wide { 34. } else { 14. };
         let mut canvas = screen.shrink2(vec2(pad, pad * 0.7));
         canvas.set_center(screen.center());
-        let max_width = if phone { 540. } else { 1320. };
+        let max_width = if handset { 540. } else { 1320. };
         if canvas.width() > max_width {
             canvas = Rect::from_center_size(canvas.center(), vec2(max_width, canvas.height()));
         }
@@ -769,35 +775,39 @@ impl HookEchoApp {
                     let w = (canvas.width() * 0.36).clamp(330., 430.);
                     left.max.x = left.left() + w;
                     let right = canvas.with_min_x(left.right() + pad);
-                    let h = (right.width() * 0.62).min(left.height() - 114.);
-                    let r = Rect::from_center_size(
-                        right.center() + vec2(0., -30.),
-                        vec2(right.width(), h),
-                    );
-                    d.preview(ui, r);
-                    let below = right.with_min_y(r.bottom() + 14.);
-                    text(
-                        ui,
-                        below,
-                        Align2::LEFT_TOP,
-                        &format!("{}   /   {}", d.layout.name(), d.theme.name()),
-                        22.,
-                        c.text,
-                    );
-                    ui.painter().text(
-                        below.min + vec2(0., 33.),
-                        Align2::LEFT_TOP,
-                        if d.step == 1 {
-                            d.theme.mood()
-                        } else {
-                            d.layout.concept()
-                        },
-                        FontId::proportional(if right.width() < 500. { 12. } else { 14. }),
-                        c.muted(),
-                    );
+                    if phone {
+                        d.phone_preview(ui, right.with_min_y(left.top()), c);
+                    } else {
+                        let h = (right.width() * 0.62).min(left.height() - 114.);
+                        let r = Rect::from_center_size(
+                            right.center() + vec2(0., -30.),
+                            vec2(right.width(), h),
+                        );
+                        d.preview(ui, r);
+                        let below = right.with_min_y(r.bottom() + 14.);
+                        text(
+                            ui,
+                            below,
+                            Align2::LEFT_TOP,
+                            &format!("{}   /   {}", d.layout.name(), d.theme.name()),
+                            22.,
+                            c.text,
+                        );
+                        ui.painter().text(
+                            below.min + vec2(0., 33.),
+                            Align2::LEFT_TOP,
+                            if d.step == 1 {
+                                d.theme.mood()
+                            } else {
+                                d.layout.concept()
+                            },
+                            FontId::proportional(if right.width() < 500. { 12. } else { 14. }),
+                            c.muted(),
+                        );
+                    }
                 }
                 let headline = left.with_max_y(left.top() + if short { 29. } else { 42. });
-                if phone && !short {
+                if handset && !short {
                     let image = crate::icon::texture(ui.ctx(), 64);
                     ui.painter().image(
                         image.id(),
@@ -815,7 +825,7 @@ impl HookEchoApp {
                     c.text,
                 );
                 left.min.y = headline.bottom() + 6.;
-                if phone && left.height() > 570. {
+                if handset && left.height() > 570. {
                     let tip = match d.step {
                         0 => "Switch layouts anytime on the map.",
                         1 => "Radar colors stay the same in every theme.",
@@ -838,13 +848,19 @@ impl HookEchoApp {
                         ui.spacing_mut().item_spacing = vec2(7., 8.);
                         ui.visuals_mut().override_text_color = Some(c.text);
                         ui.visuals_mut().extreme_bg_color = c.surface;
+                        if !handset && d.step == 0 {
+                            d.categories(ui, c, allow_mobile);
+                        }
                         if d.step == 2 {
                             egui::ScrollArea::vertical()
                                 .auto_shrink([false, false])
                                 .show(ui, |ui| {
-                                    choice = self.setup_location(ui, &mut d, c);
+                                    choice = self.setup_location(ui, &mut d, c, phone);
                                 });
-                        } else if phone {
+                        } else if handset || d.category == MOBILE {
+                            if !handset && d.step == 0 {
+                                ui.label(RichText::new("Use phone controls on this screen.").color(c.muted()));
+                            }
                             d.phone_list(ui, c);
                         } else {
                             if toolbar::editor::shortcut(ui, &d.toolbar, c) {
@@ -946,20 +962,23 @@ impl HookEchoApp {
             announce("", true);
             crate::platform::set_back_consumed(false);
             if apply {
-                let reset =
-                    self.settings.layout != d.layout || !self.settings.setup_done || choice_made;
+                let reset = self.phone_active != phone || !self.settings.setup_done || choice_made;
                 self.settings.colorway = d.theme;
                 self.settings.setup_done = true;
                 self.settings.radar_lesson.clear();
+                if !handset && allow_mobile {
+                    self.settings.phone_on_desktop = phone;
+                }
                 if phone {
                     if reset || self.settings.phone_layout != d.phone_layout {
                         self.apply_phone_layout(ctx, d.phone_layout);
                     }
                 } else {
-                    if self.settings.layout != d.layout { self.record_interface_change(ctx); }
+                    let changed = self.settings.layout != d.layout;
+                    if changed { self.record_interface_change(ctx); }
                     self.settings.layout = d.layout;
                     self.settings.toolbar = d.toolbar;
-                    if reset {
+                    if reset || changed {
                         self.apply_layout(ctx);
                     }
                 }

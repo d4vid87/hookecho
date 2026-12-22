@@ -22,6 +22,8 @@
 
 Tap the **HookEcho logo ▾** at the top left of the map. Pick a layout to switch immediately. HookEcho remembers the phone layout separately from your desktop choice. [See the five layouts together](../README.md#on-your-phone) or open a screenshot below.
 
+On a larger screen, open [workspace setup](https://app.hookecho.io/?setup) and choose **Mobile** to preview the five phone layouts. Finish setup to use the selected phone controls on that screen. To bring back your saved desktop layout, tap the **HookEcho logo ▾ → Return to desktop**.
+
 | Layout | Try it |
 | --- | --- |
 | [**Cove**](shots/showcase/phone-cove.webp) | Tap the product name to switch from rain intensity to velocity. Drag the timeline to scrub, or tap the clock to open the archive. |

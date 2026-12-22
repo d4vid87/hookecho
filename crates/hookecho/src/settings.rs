@@ -449,6 +449,9 @@ pub struct Settings {
     /// A narrow window uses this choice without replacing the desktop workspace.
     #[serde(default)]
     pub phone_layout: crate::workspace_style::PhoneLayout,
+    /// Opt into the phone interface even when the window fits a desktop layout.
+    #[serde(default)]
+    pub phone_on_desktop: bool,
     /// Arc can mirror its shortcut wheel for the left thumb.
     #[serde(default)]
     pub phone_left_handed: bool,
@@ -1688,6 +1691,7 @@ impl Default for Settings {
             theme: Theme::Dark,
             layout: Default::default(),
             phone_layout: Default::default(),
+            phone_on_desktop: false,
             phone_left_handed: false,
             phone_shortcuts: Vec::new(),
             colorway: Default::default(),
@@ -2859,6 +2863,7 @@ mod tests {
             theme: Theme::Synthwave,
             layout: Default::default(),
             phone_layout: crate::workspace_style::PhoneLayout::Arc,
+            phone_on_desktop: true,
             phone_left_handed: true,
             phone_shortcuts: vec!["Layers".into(), "Places".into(), "Models".into()],
             colorway: Default::default(),
@@ -3409,6 +3414,8 @@ mod standalone_profile_tests {
         use crate::workspace_style::{Colorway, Layout, PhoneLayout};
         let mut saved = Settings::from_json_lossy(r#"{"layout":"Prism","colorway":"Dusk"}"#);
         assert_eq!(saved.phone_layout, PhoneLayout::Cove);
+        assert!(!saved.phone_on_desktop);
+        saved.phone_on_desktop = true;
         assert!(!saved.phone_left_handed);
         assert!(saved.phone_shortcuts.is_empty());
         saved.phone_left_handed = true;
@@ -3418,6 +3425,7 @@ mod standalone_profile_tests {
             let json = serde_json::to_string(&saved).unwrap();
             let restored = Settings::from_saved_profile(Some(&json), false);
             assert_eq!(restored.phone_layout, layout);
+            assert!(restored.phone_on_desktop);
             assert!(restored.phone_left_handed);
             assert_eq!(restored.phone_shortcuts, saved.phone_shortcuts);
             assert_eq!(restored.layout, Layout::Prism);

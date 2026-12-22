@@ -358,6 +358,16 @@ impl HookEchoApp {
                     .show(ui, |ui| {
                         match sheet {
                             Sheet::Switch => {
+                                if self.settings.phone_on_desktop
+                                    && !Self::handset_screen(ctx)
+                                    && row(ui, ph::LAYOUT, "Return to desktop", false)
+                                {
+                                    self.settings.phone_on_desktop = false;
+                                    self.apply_layout(ctx);
+                                    self.sync_weather_layers(ctx);
+                                    self.request_settings_save();
+                                    close = true;
+                                }
                                 if let Some(next) =
                                     setup::phone_choices(ui, self.settings.phone_layout)
                                 {

@@ -222,9 +222,9 @@ impl Layout {
             Self::Atlas => "Travelers",
             Self::Summit => "Vertical structure explorers",
             Self::Section => "Meteorology students",
-            Self::Pocket => "One-handed phone users",
-            Self::Relay => "Landscape phone users",
-            Self::Fieldbook => "Mobile observers",
+            Self::Pocket => "Compact bottom controls",
+            Self::Relay => "Wide touchscreens",
+            Self::Fieldbook => "Field observations",
             Self::Vector => "Power users",
             Self::Stratus => "Satellite analysts",
             Self::Outlook => "Forecast planners",
@@ -254,7 +254,7 @@ impl Layout {
             Self::Summit => "Make the difference between intensity and altitude unmistakable.",
             Self::Section => "Read the column beneath a pinned return.",
             Self::Pocket => "Bring frequent actions to the thumb without shrinking the map.",
-            Self::Relay => "Make a wide phone usable with either hand.",
+            Self::Relay => "Reach controls on either side of a wide screen.",
             Self::Fieldbook => {
                 "Record a point and check nearby observations while watching the loop."
             }
@@ -286,9 +286,8 @@ impl Layout {
             Self::Atlas => "Everyday",
             Self::Summit => "Analysis",
             Self::Section => "Analysis",
-            Self::Pocket => "Mobile",
-            Self::Relay => "Mobile",
-            Self::Fieldbook => "Mobile",
+            Self::Pocket | Self::Relay => "Everyday",
+            Self::Fieldbook => "Desk",
             Self::Vector => "Desk",
             Self::Stratus => "Analysis",
             Self::Outlook => "Desk",

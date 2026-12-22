@@ -19,6 +19,11 @@ pub(super) fn image(ui: &Ui, name: &'static str) -> Option<TextureHandle> {
             "scope" => include_bytes!("../../../data/interfaces/scope.jpg"),
             "column" => include_bytes!("../../../data/interfaces/column.jpg"),
             "current" => include_bytes!("../../../data/interfaces/current.jpg"),
+            "cove" => include_bytes!("../../../data/interfaces/cove.jpg"),
+            "arc" => include_bytes!("../../../data/interfaces/arc.jpg"),
+            "beacon" => include_bytes!("../../../data/interfaces/beacon.jpg"),
+            "reel" => include_bytes!("../../../data/interfaces/reel.jpg"),
+            "tandem" => include_bytes!("../../../data/interfaces/tandem.jpg"),
             "almanac" => include_bytes!("../../../assets/almanac.jpg"),
             _ => return None,
         };

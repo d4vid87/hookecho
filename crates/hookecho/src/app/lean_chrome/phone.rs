@@ -127,10 +127,16 @@ fn handset(width: f32, height: f32, touch: bool) -> bool {
 }
 
 impl HookEchoApp {
+    pub(super) fn supports_phone_layouts(&self) -> bool {
+        LIGHTWEIGHT_VIEWER && !self.embed && !crate::family_hub() && program_output().is_none()
+    }
+
     pub(in crate::app) fn phone_mode(&self, ctx: &Context) -> bool {
-        if !LIGHTWEIGHT_VIEWER || self.embed || crate::family_hub() || program_output().is_some() {
-            return false;
-        }
+        self.supports_phone_layouts()
+            && (self.settings.phone_on_desktop || Self::handset_screen(ctx))
+    }
+
+    pub(super) fn handset_screen(ctx: &Context) -> bool {
         let r = ctx.content_rect();
         #[cfg(target_arch = "wasm32")]
         let touch = {
@@ -154,7 +160,11 @@ impl HookEchoApp {
     pub(in crate::app) fn apply_phone_layout(&mut self, ctx: &Context, chosen: Phone) {
         let previous = self.settings.phone_layout;
         self.settings.phone_layout = chosen;
-        if !self.lean_national_active() && !self.comparing_forecast() {
+        if !self.phone_active {
+            // A desktop comparison can have four panes even when the saved phone
+            // layout is Cove. Enter the selected layout with its own pane count.
+            self.phone_compare(ctx, if chosen == Phone::Tandem { 2 } else { 1 });
+        } else if !self.lean_national_active() && !self.comparing_forecast() {
             if chosen == Phone::Tandem && !self.analysis_grid() {
                 self.phone_compare(ctx, 2);
             } else if chosen != previous && chosen != Phone::Tandem && self.analysis_grid() {

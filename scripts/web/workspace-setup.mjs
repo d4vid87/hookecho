@@ -11,7 +11,7 @@ const browser = await puppeteer.launch({
   args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'],
 });
 try {
-  for (const scenario of ['desktop', 'touch phone', 'saved place', 'GPS', 'homepage', 'embed', 'bulletin']) {
+  for (const scenario of ['desktop', 'mobile tab', 'touch phone', 'saved place', 'GPS', 'homepage', 'embed', 'bulletin']) {
     const phone = scenario === 'touch phone';
     const customize = scenario === 'desktop';
     const context = await browser.createBrowserContext();
@@ -58,11 +58,11 @@ try {
       else await page.mouse.click(x, y, {delay: 50});
       await settle();
     };
-    const expectMap = async () => {
+    const expectMap = async (phoneMode = phone) => {
       await page.waitForFunction(() => document.getElementById('radar-tour')?.textContent === ''
         && !globalThis.__hookechoUiTargets.controls['Choose theme']);
       await settle();
-      await visible(phone ? 'Switch interface' : 'Map controls');
+      await visible(phoneMode ? 'Switch interface' : 'Map controls');
       assert.equal(await page.$eval('#radar-tour', el => el.textContent), '');
       assert(!await page.evaluate(() => !!globalThis.__hookechoUiTargets.controls['Choose theme']));
     };
@@ -98,7 +98,48 @@ try {
       }, {timeout: 15000}, hidden);
       await visible('Choose radar product');
     };
-    if (scenario === 'embed' || scenario === 'bulletin') {
+    if (scenario === 'mobile tab') {
+      await start(base.href + '?setup');
+      await click('Mobile');
+      for (const name of choices) await visible(name);
+      const controls = await page.evaluate(() => Object.keys(globalThis.__hookechoUiTargets.controls));
+      for (const legacy of ['Pocket', 'Relay', 'Fieldbook', 'Customize bottom bar']) {
+        assert(!controls.includes(legacy), legacy + ' belongs in desktop setup');
+      }
+      for (const choice of choices) {
+        if (choice !== 'Cove') await click(choice);
+        const name = choice.toLowerCase();
+        await page.waitForFunction(name => performance.getEntriesByType('resource')
+          .some(r => r.name.includes('/dist/interface-' + name + '-') && r.decodedBodySize > 0), {}, name);
+        await settle();
+        await capture('-' + name);
+      }
+      await click('Choose theme');
+      await click('Dusk');
+      await click('Choose location');
+      const station = await page.waitForFunction(() => Object.keys(globalThis.__hookechoUiTargets.controls)
+        .find(s => s.startsWith('KTLX ')), {timeout:15000});
+      await click(await station.jsonValue());
+      await expectMap(true);
+      await phoneLayout('Tandem', 'Dusk');
+      await visible('Swap panes');
+      await capture('-map');
+      await page.goto('about:blank');
+      await page.goto(base.href, {waitUntil:'domcontentloaded'});
+      await visible('Swap panes');
+      await click('Switch interface');
+      await click('Return to desktop');
+      await expectMap();
+      await visible('Dual panes');
+      await page.waitForFunction(() => !JSON.parse(localStorage.getItem('hookecho-settings')).phone_on_desktop);
+      await click('Map controls');
+      await click('Layout & theme');
+      await click('Mobile');
+      await click('Arc');
+      await click('Cancel changes');
+      await expectMap();
+      await phoneLayout('Tandem', 'Dusk');
+    } else if (scenario === 'embed' || scenario === 'bulletin') {
       await page.goto(base.href + (scenario === 'embed' ? '?embed' : '?bulletin=fixture'), {waitUntil:'domcontentloaded'});
       await expectMap();
     } else if (scenario === 'homepage') {

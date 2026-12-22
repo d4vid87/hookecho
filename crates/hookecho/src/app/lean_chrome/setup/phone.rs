@@ -92,7 +92,7 @@ fn check(ui: &Ui, mark: egui::Pos2, c: Ink) {
     );
 }
 
-fn miniature(ui: &Ui, r: Rect, layout: PhoneLayout, images: &mut [Option<egui::TextureHandle>; 2]) {
+fn miniature(ui: &Ui, r: Rect, layout: PhoneLayout, images: &mut [Option<egui::TextureHandle>]) {
     use PhoneLayout::*;
     let p = ui.painter_at(r);
     let tint = layout.accent();
@@ -178,6 +178,57 @@ fn miniature(ui: &Ui, r: Rect, layout: PhoneLayout, images: &mut [Option<egui::T
 }
 
 impl Setup {
+    /// Use the same on-demand archive gallery as desktop, with the phone
+    /// miniature as an immediate fallback while offline or still loading.
+    pub(super) fn phone_preview(&mut self, ui: &Ui, bounds: Rect, c: Ink) {
+        use PhoneLayout::*;
+        let name = match self.phone_layout {
+            Cove => "cove",
+            Arc => "arc",
+            Beacon => "beacon",
+            Reel => "reel",
+            Tandem => "tandem",
+        };
+        let image = super::super::artwork::image(ui, name);
+        let aspect = image.as_ref().map_or(393. / 852., |t| t.aspect_ratio());
+        let h = (bounds.height() - 96.)
+            .min(820.)
+            .min((bounds.width() - 24.) / aspect);
+        let r = Rect::from_center_size(bounds.center() - vec2(0., 32.), vec2(h * aspect, h));
+        ui.painter().rect(
+            r.expand(6.),
+            20,
+            c.surface,
+            Stroke::new(1., c.border),
+            StrokeKind::Inside,
+        );
+        if let Some(image) = image {
+            let uv = Rect::from_min_max(pos2(0., 0.), pos2(1., 1.));
+            ui.painter().add(
+                egui::epaint::RectShape::filled(r, 15, Color32::WHITE).with_texture(image.id(), uv),
+            );
+        } else {
+            miniature(ui, r, self.phone_layout, &mut self.images);
+        }
+        let title = bounds.with_min_y(r.bottom() + 20.);
+        text(
+            ui,
+            title,
+            Align2::CENTER_TOP,
+            self.phone_layout.name(),
+            21.,
+            c.text,
+        );
+        text(
+            ui,
+            title.with_min_y(title.top() + 30.),
+            Align2::CENTER_TOP,
+            "Archive preview  ·  Signal theme",
+            13.,
+            c.muted(),
+        );
+    }
+
     pub(super) fn phone_list(&mut self, ui: &mut Ui, c: Ink) {
         egui::ScrollArea::vertical()
             .id_salt(("phone setup", self.step))
