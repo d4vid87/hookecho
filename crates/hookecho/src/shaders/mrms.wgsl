@@ -31,7 +31,7 @@ struct Mrms {
     ny: f32,
     /// Layer opacity 0..1, rewritten per frame from the Layer Manager slider.
     opacity: f32,
-    /// 0 indexed, 1 direct RGBA, 2 indexed GOES blend.
+    /// 0 indexed, 1 direct RGBA, 2 indexed GOES blend, 3 continuous cell-centered grid.
     sampling: f32,
     origin: vec4<f32>,
 };
@@ -146,8 +146,7 @@ fn palette_at(cell: vec2<i32>) -> vec4<f32> {
 // GOES display-grid bounds describe the first and last sample centers.
 // Blend colors, never indices. At coverage edges retain the nearest sample
 // so missing pixels stay transparent and don't darken their neighbors.
-fn satellite_color(uv: vec2<f32>) -> vec4<f32> {
-    let p = uv * (vec2<f32>(mrms.nx, mrms.ny) - vec2<f32>(1.0));
+fn continuous_color(p: vec2<f32>) -> vec4<f32> {
     let lo = vec2<i32>(floor(p));
     let hi = vec2<i32>(ceil(p));
     let a = palette_at(lo);
@@ -185,10 +184,14 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         / (mrms.lat_north - mrms.lat_south);
     if (fu < 0.0 || fu >= 1.0 || fv < 0.0 || fv >= 1.0) { discard; }
 
-    if (mrms.sampling == 2.0) {
-        let sat = satellite_color(vec2<f32>(fu, fv));
-        if (sat.a == 0.0) { discard; }
-        return vec4<f32>(sat.rgb, sat.a * mrms.opacity);
+    if (mrms.sampling >= 2.0) {
+        let size = vec2<f32>(mrms.nx, mrms.ny);
+        let uv = vec2<f32>(fu, fv);
+        // Model bounds are the outer edges of the cells (see sample_bilinear).
+        let pos = select(uv * (size - 1.0), uv * size - 0.5, mrms.sampling == 3.0);
+        let blended = continuous_color(clamp(pos, vec2<f32>(0.0), size - 1.0));
+        if (blended.a == 0.0) { discard; }
+        return vec4<f32>(blended.rgb, blended.a * mrms.opacity);
     }
 
     let gx = i32(fu * mrms.nx);

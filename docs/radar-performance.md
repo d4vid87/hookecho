@@ -49,7 +49,11 @@ Cold startup used five alternating runs per build in fresh Chromium sessions wit
 
 The index test used five alternating runs after warmup with 512 new 8 KiB tiles in Chromium Cache Storage. Older tiles still use response lookups until replaced. The offline size sums each resource in the service worker manifest compressed independently at gzip level 9. This includes deferred assets. Optional speech models, downloaded weather data and browser storage overhead are outside that manifest.
 
-The main WebAssembly file grew from 5,769,611 to 5,771,853 bytes under the build script's gzip check. The limit remains 5,790,000 bytes. The Lite viewer's WebAssembly file stayed at 75,635 compressed bytes. Most savings were in JavaScript and CPU memory during playback.
+The main WebAssembly file grew from 5,769,611 to 5,771,853 bytes under the build script's gzip check. The limit at the time was 5,790,000 bytes. The Lite viewer's WebAssembly file stayed at 75,635 compressed bytes. Most savings were in JavaScript and CPU memory during playback.
+
+With model playback, simulated reflectivity, accumulated precipitation, 2 m temperature and the NOAA alert fallback, the main viewer measured 5,834,942 bytes gzip against a limit of 5,850,000 bytes. The analyst viewer shares the forecast decoder and NOAA fallback. Its budget increased from 5,760,000 to 5,770,000 bytes after measuring 5,762,575 bytes.
+
+The app keeps up to three decoded frames for manual selection. Playing a forecast caches up to six frames from one run, limited to three for EPS mean. Only one forecast step loads at a time. The map reuses these frames on subsequent laps and releases the cache after five minutes with the layer inactive. The Lite WebAssembly budget stays at 80,000 bytes.
 
 ## Live playback under load
 

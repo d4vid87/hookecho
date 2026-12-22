@@ -522,6 +522,7 @@ impl FireRefresh {
 #[derive(Clone, Copy, Default)]
 struct AlertCoverage {
     nws_zones: bool,
+    nws_backup: bool,
     canada: bool,
 }
 

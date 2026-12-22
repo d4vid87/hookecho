@@ -366,6 +366,11 @@ impl HookEchoApp {
             ui.add_space(2.);
         }
 
+        if let Some((product, time)) = self.model_header(self.active) {
+            ui.label(RichText::new(product).color(glacier::accent()));
+            ui.small(time);
+            return;
+        }
         let forecast = self.national_forecast();
         let preview = self.national_timeline.previewing();
         let layer = if forecast {

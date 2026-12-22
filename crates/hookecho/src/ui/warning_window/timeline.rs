@@ -22,6 +22,7 @@ pub(super) fn navigation(
     ui: &mut Ui,
     live: bool,
     ended: bool,
+    backup: bool,
     size: f32,
     inset: i8,
 ) -> MarginAction {
@@ -50,6 +51,8 @@ pub(super) fn navigation(
                         (ph::CLOCK_COUNTER_CLOCKWISE, "Archive")
                     } else if ended {
                         (ph::CLOCK, "Ended")
+                    } else if backup {
+                        (ph::MAP_PIN, "NOAA backup")
                     } else {
                         (ph::BROADCAST, "Live bulletin")
                     };
@@ -493,7 +496,9 @@ pub(super) fn body(
         }
         ui.add_space(20.);
         heading(ui, ph::MAP_PIN, "Affected area", strong);
-        if info.area.trim().is_empty() {
+        if wxdata::alerts::is_map_backup(info) {
+            ui.weak("See the highlighted area on the map.");
+        } else if info.area.trim().is_empty() {
             ui.weak("Affected area unavailable");
         } else {
             paragraph(ui, &info.area.replace("; ", ", "));

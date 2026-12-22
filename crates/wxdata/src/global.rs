@@ -1,40 +1,38 @@
-//! Global model fields: NOAA's GFS and ECMWF's open IFS.
+//! Global forecast maps from NOAA GFS / GEFS and ECMWF IFS Open Data.
 //!
-//! Both publish quarter-degree GRIB2 on a plain lat/lon grid with a sidecar index, so a field is
-//! two requests: read the index, range-GET the one message. That is the same shape as the HRRR
-//! path, and the decode and regrid are literally the same code — only the URL and the index
-//! format differ.
-//!
-//! * **GFS** — `noaa-gfs-bdp-pds`, NOAA's `.idx` text format, simple packing.
-//! * **ECMWF** — `data.ecmwf.int`, a JSON-lines `.index`, CCSDS packing (which the vendored
-//!   gribberish decodes in pure Rust, so this works on wasm too).
-//!
-//! Longitudes arrive on 0..360 and are wrapped to −180..180 inside the shared regrid, so a field
-//! that spans the dateline lands continuous instead of drawing one quad across the whole map.
-//!
-//! ponytail: one quad covering −180..180, so the field does not repeat past the antimeridian —
-//! pan east of +180 and it simply ends. Drawing a second copy is easy if anyone chases Fiji.
+//! Read the inventory and request only the GRIB2 messages for the selected
+//! field and lead. NOAA publishes GEFS statistics directly. For the IFS
+//! ensemble means we combine all 50 perturbations with the control
+//! for the same run, validating each message before accepting a frame.
 
-use crate::alerts::USER_AGENT;
+mod native;
+use native::Product;
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) use native::decode_worker;
+
 use crate::field::{
     DataClass, DataStamp, FieldDescriptor, FieldFamily, FieldFrame, FieldId, MissingData,
     ModelDefinition, QualitySummary, SamplingPolicy, ValueKind,
 };
+use crate::hrrr::MapProduct;
 use crate::mrms::MrmsField;
 use chrono::{DateTime, Datelike, Timelike, Utc};
 
 const GFS_BUCKET: &str = "https://noaa-gfs-bdp-pds.s3.amazonaws.com";
 const GEFS_BUCKET: &str = "https://noaa-gefs-pds.s3.amazonaws.com";
-const ECMWF_BASE: &str = "https://data.ecmwf.int/forecasts";
+const ECMWF_BASE: &str = "https://ecmwf-open-data.storage.googleapis.com";
 
-/// Quarter-degree source grids resample onto this. Coarser than the grid itself, so the scatter
-/// fills every cell; 1440×721 at 0.25° well under the 4096 texture cap either way.
+/// Legacy products use a coarser display grid. Model overlays retain native
+/// spacing of 0.1° for IFS high resolution, 0.5° for GEFS beyond day ten, or 0.25°.
 const RES_DEG: f64 = 0.3;
 
 fn available_members(model: GlobalModel) -> Option<u16> {
     match model {
-        GlobalModel::GefsMean | GlobalModel::GefsSpread => Some(31),
+        // GRIB2 template 4.2 on NOAA geavg / gespr reports 30 contributing
+        // perturbations. The separate GEFS control is available for plumes.
+        GlobalModel::GefsMean | GlobalModel::GefsSpread => Some(30),
         GlobalModel::GefsMember(_) => Some(1),
+        GlobalModel::EpsMean => Some(51),
         _ => None,
     }
 }
@@ -356,6 +354,10 @@ pub enum GlobalModel {
     /// NOAA GEFS control (`0`) or perturbed member (`1..=30`).
     GefsMember(u8),
     Ecmwf,
+    /// ECMWF IFS ensemble, 50 perturbed members and the control forecast.
+    EpsMean,
+    /// IFS 0.1° surface forecast, cropped to North America for model overlays.
+    EcmwfHighRes,
 }
 
 impl GlobalModel {
@@ -417,13 +419,28 @@ impl GlobalModel {
                 domain: "Global",
                 ensemble: true,
             },
+            Self::EcmwfHighRes => ModelDefinition {
+                id: "ecmwf-ifs-0p1",
+                label: "ECMWF IFS 0.1°",
+                grid: "0.1 degree latitude/longitude",
+                regrid_resolution_deg: 0.1,
+                domain: "North America",
+                ..Self::Ecmwf.definition()
+            },
+            Self::EpsMean => ModelDefinition {
+                id: "ecmwf-ifs-eps-mean",
+                label: "EPS mean",
+                regrid_resolution_deg: 0.25,
+                ensemble: true,
+                ..Self::Ecmwf.definition()
+            },
             Self::Ecmwf => ModelDefinition {
                 id: "ecmwf-open-ifs",
                 label: "ECMWF Open IFS",
                 provider: "ECMWF",
                 base_url: ECMWF_BASE,
                 cycle_hours: 6,
-                max_forecast_hour: 240,
+                max_forecast_hour: 360,
                 grid: "0.25 degree global latitude/longitude",
                 regrid_resolution_deg: RES_DEG,
                 index_suffix: ".index",
@@ -453,10 +470,14 @@ impl GlobalModel {
             Self::GefsMean | Self::GefsSpread | Self::GefsMember(_) => {
                 hour <= 240 && hour.is_multiple_of(3) || hour <= 384 && hour.is_multiple_of(6)
             }
-            Self::Ecmwf if cycle_hour == 0 || cycle_hour == 12 => {
-                hour <= 144 && hour.is_multiple_of(3) || hour <= 240 && hour.is_multiple_of(6)
+            Self::Ecmwf | Self::EcmwfHighRes | Self::EpsMean
+                if cycle_hour == 0 || cycle_hour == 12 =>
+            {
+                hour <= 144 && hour.is_multiple_of(3) || hour <= 360 && hour.is_multiple_of(6)
             }
-            Self::Ecmwf => hour <= 90 && hour.is_multiple_of(3),
+            Self::Ecmwf | Self::EcmwfHighRes | Self::EpsMean => {
+                hour <= 144 && hour.is_multiple_of(3)
+            }
         }
     }
 
@@ -471,7 +492,7 @@ impl GlobalModel {
 }
 
 /// A field a global model can draw. Kept to what both publish, so switching source keeps the map.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum GlobalField {
     Mslp,
     Height500,
@@ -598,7 +619,88 @@ pub async fn fetch(
     field: GlobalField,
     fh: u16,
 ) -> anyhow::Result<GlobalForecast> {
+    anyhow::ensure!(
+        !matches!(model, GlobalModel::EpsMean | GlobalModel::EcmwfHighRes)
+            || field == GlobalField::Temp2m,
+        "{} is available for 2 m temperature",
+        model.label()
+    );
+    fetch_product(http, model, Product::Standard(field), fh, None).await
+}
+
+fn accumulation_start(model: GlobalModel, fh: u16) -> anyhow::Result<u16> {
+    anyhow::ensure!(fh > 0, "precipitation requires a positive forecast hour");
+    match model {
+        GlobalModel::GefsMean => Ok((fh - 1) / 6 * 6),
+        GlobalModel::Gfs | GlobalModel::EcmwfHighRes | GlobalModel::Ecmwf | GlobalModel::EpsMean => Ok(0),
+        _ => anyhow::bail!("no accumulation for {}", model.label()),
+    }
+}
+
+/// Accumulated liquid-equivalent precipitation in mm and its starting lead.
+/// GEFS publishes 3/6-hour intervals. GFS and IFS publish totals since the run.
+/// This is distinct from [GlobalField::Precip] (atmospheric column water).
+pub async fn fetch_precipitation(
+    http: &reqwest::Client,
+    model: GlobalModel,
+    fh: u16,
+) -> anyhow::Result<(GlobalForecast, u16)> {
+    let start = accumulation_start(model, fh)?;
+    let forecast = fetch_product(http, model, Product::Precipitation { start }, fh, None).await?;
+    Ok((forecast, start))
+}
+
+/// GFS native composite reflectivity in dBZ. Other global feeds have no REFC.
+pub async fn fetch_reflectivity(
+    http: &reqwest::Client,
+    model: GlobalModel,
+    fh: u16,
+) -> anyhow::Result<GlobalForecast> {
+    fetch_product(http, model, Product::Reflectivity, fh, None).await
+}
+
+/// Fetch a map field, initialization time and optional accumulation start.
+/// A pinned run never falls back to an adjacent cycle during playback.
+pub async fn fetch_map_field(
+    http: &reqwest::Client,
+    model: GlobalModel,
+    product: MapProduct,
+    fh: u16,
+    run: Option<DateTime<Utc>>,
+) -> anyhow::Result<(MrmsField, DateTime<Utc>, Option<u16>)> {
+    let (product, start) = match product {
+        MapProduct::Reflectivity => (Product::Reflectivity, None),
+        MapProduct::Temperature => (Product::Standard(GlobalField::Temp2m), None),
+        MapProduct::Precipitation => {
+            let start = accumulation_start(model, fh)?;
+            (Product::Precipitation { start }, Some(start))
+        }
+    };
+    let fc = fetch_product(http, model, product, fh, run).await?;
+    Ok((fc.field, fc.run, start))
+}
+
+async fn fetch_product(
+    http: &reqwest::Client,
+    model: GlobalModel,
+    product: Product,
+    fh: u16,
+    run: Option<DateTime<Utc>>,
+) -> anyhow::Result<GlobalForecast> {
     model.validate_forecast_hour(fh)?;
+    anyhow::ensure!(
+        product != Product::Reflectivity || model == GlobalModel::Gfs,
+        "no REFC for {}", model.label()
+    );
+    if let Some(run) = run {
+        anyhow::ensure!(
+            run.minute() == 0 && run.second() == 0 && run.nanosecond() == 0
+                && run.hour().is_multiple_of(model.cycle_step())
+                && model.supports_forecast_hour(run.hour(), fh),
+            "invalid global run or lead"
+        );
+        return fetch_product_run(http, model, product, run, fh).await;
+    }
     anyhow::ensure!(
         (0..24).any(|cycle| model.supports_forecast_hour(cycle, fh)),
         "{} does not publish forecast hour {fh}",
@@ -609,7 +711,7 @@ pub async fn fetch(
         if !model.supports_forecast_hour(run.hour(), fh) {
             continue;
         }
-        match fetch_run(http, model, field, run, fh).await {
+        match fetch_product_run(http, model, product, run, fh).await {
             Ok(f) => return Ok(f),
             Err(e) => last_err = Some(e),
         }
@@ -768,129 +870,231 @@ async fn fetch_run(
     run: DateTime<Utc>,
     fh: u16,
 ) -> anyhow::Result<GlobalForecast> {
+    fetch_product_run(http, model, Product::Standard(field), run, fh).await
+}
+
+// NCEP publishes both rolling and run-total APCP records in the same file.
+// Wgrib2 sometimes formats complete days in days rather than hours.
+fn noaa_range(index: &str, product: Product, fh: u16) -> Option<(u64, Option<u64>)> {
+    let (var, level) = match product {
+        Product::Standard(field) => field.gfs_key(),
+        Product::Reflectivity => ("REFC", "entire atmosphere"),
+        Product::Precipitation { start } => {
+            let mut lines = index.lines();
+            while let Some(line) = lines.next() {
+                let (prefix, suffix) = match line.split_once(":APCP:surface:") {
+                    Some(parts) => parts,
+                    None => continue,
+                };
+                let interval = suffix.split(':').next()?;
+                let (range, scale) = if let Some(range) = interval.strip_suffix(" hour acc fcst") {
+                    (range, 1)
+                } else if let Some(range) = interval.strip_suffix(" day acc fcst") {
+                    (range, 24)
+                } else {
+                    continue;
+                };
+                let (a, b) = range.split_once('-')?;
+                if a.parse::<u16>().ok()?.checked_mul(scale)? != start
+                    || b.parse::<u16>().ok()?.checked_mul(scale)? != fh
+                {
+                    continue;
+                }
+                let offset = prefix.split(':').nth(1)?.parse().ok()?;
+                let end = lines.next()?.split(':').nth(1)?.parse().ok()?;
+                return (end > offset).then_some((offset, Some(end)));
+            }
+            return None;
+        }
+    };
+    crate::hrrr::field_byte_range(index, var, level)
+}
+
+async fn fetch_product_run(
+    http: &reqwest::Client,
+    model: GlobalModel,
+    product: Product,
+    run: DateTime<Utc>,
+    fh: u16,
+) -> anyhow::Result<GlobalForecast> {
     let date = format!("{:04}{:02}{:02}", run.year(), run.month(), run.day());
     let (base, range) = match model {
         GlobalModel::Gfs => {
             let base = gfs_url(run, fh);
             let idx = get_text(http, &format!("{base}.idx")).await?;
-            let (var, level) = field.gfs_key();
-            let r = crate::hrrr::field_byte_range(&idx, var, level)
-                .ok_or_else(|| anyhow::anyhow!("no {var}:{level} in GFS idx"))?;
+            let r = noaa_range(&idx, product, fh)
+                .ok_or_else(|| anyhow::anyhow!("no {product:?} in GFS idx"))?;
             (base, r)
         }
         GlobalModel::GefsMean | GlobalModel::GefsSpread | GlobalModel::GefsMember(_) => {
             let source = model.definition().base_url;
-            let product = match model {
+            let name_prefix = match model {
                 GlobalModel::GefsMean => "geavg".into(),
                 GlobalModel::GefsSpread => "gespr".into(),
                 GlobalModel::GefsMember(0) => "gec00".into(),
                 GlobalModel::GefsMember(member) => format!("gep{member:02}"),
                 _ => unreachable!(),
             };
-            let (directory, name) = if field == GlobalField::Height500 {
+            let (directory, name) = if product == Product::Standard(GlobalField::Height500) || fh > 240 {
                 ("pgrb2ap5", "pgrb2a.0p50")
             } else {
                 ("pgrb2sp25", "pgrb2s.0p25")
             };
             let base = format!(
-                "{source}/gefs.{date}/{:02}/atmos/{directory}/{product}.t{:02}z.{name}.f{fh:03}",
+                "{source}/gefs.{date}/{:02}/atmos/{directory}/{name_prefix}.t{:02}z.{name}.f{fh:03}",
                 run.hour(),
                 run.hour()
             );
             let idx = get_text(http, &format!("{base}.idx")).await?;
-            let (var, level) = field.gfs_key();
-            let r = crate::hrrr::field_byte_range(&idx, var, level)
-                .ok_or_else(|| anyhow::anyhow!("no {var}:{level} in GEFS idx"))?;
+            let r = noaa_range(&idx, product, fh)
+                .ok_or_else(|| anyhow::anyhow!("no {product:?} in GEFS idx"))?;
             (base, r)
         }
-        GlobalModel::Ecmwf => {
-            let source = model.definition().base_url;
-            let base = format!(
-                "{source}/{date}/{:02}z/ifs/0p25/oper/{date}{:02}0000-{fh}h-oper-fc.grib2",
-                run.hour(),
-                run.hour()
-            );
-            let idx = get_text(http, &format!("{}.index", strip_ext(&base))).await?;
-            let r = ecmwf_byte_range(&idx, field)
-                .ok_or_else(|| anyhow::anyhow!("no {:?} in ECMWF index", field))?;
-            (base, r)
+        GlobalModel::Ecmwf | GlobalModel::EcmwfHighRes | GlobalModel::EpsMean => {
+            let base = if model == GlobalModel::EcmwfHighRes {
+                ifs_object(run, fh, "0p1", "oper", "fc-sfc")
+            } else {
+                ifs_object(run, fh, "0p25", "oper", "fc")
+            };
+            let idx = get_text(http, &format!("{base}.index")).await?;
+            let r = ecmwf_byte_range(&idx, product)
+                .ok_or_else(|| anyhow::anyhow!("no {product:?} in ECMWF index"))?;
+            (format!("{base}.grib2"), r)
         }
     };
 
     let (start, end) = range;
     let cached = crate::object_cache::fetch_range(http, &base, start, end).await?;
-    let received_at = cached.received_at;
-
-    let raw = cached.bytes;
-    let field_out = crate::task::blocking(move || decode(&raw)).await??;
+    let mut received_at = cached.received_at;
+    let mut source_identity = base;
+    let field_out = if matches!(
+        product,
+        Product::Standard(GlobalField::Temp2m) | Product::Precipitation { .. } | Product::Reflectivity
+    ) {
+        let mut messages = vec![cached.bytes];
+        if model == GlobalModel::EpsMean {
+            use futures_util::{StreamExt, TryStreamExt};
+            let ensemble = ifs_object(run, fh, "0p25", "enfo", "ef");
+            let idx = get_text(http, &format!("{ensemble}.index")).await?;
+            let ranges = eps_ranges(&idx, product)?;
+            source_identity = format!("{ensemble}.grib2");
+            // Four requests at a time, typically ~17–33 MB of compressed messages.
+            // Ordered buffering preserves member identity, even if responses race.
+            let mut downloads = futures_util::stream::iter(ranges)
+                .map(|(start, end)| {
+                    crate::object_cache::fetch_range(http, &source_identity, start, Some(end))
+                })
+                .buffered(4);
+            while let Some(member) = downloads.try_next().await? {
+                received_at = received_at.max(member.received_at);
+                messages.push(member.bytes);
+            }
+        }
+        native::decode(native::Request { model, run, fh, product }, messages).await?
+    } else {
+        crate::task::blocking(move || decode(&cached.bytes)).await??
+    };
     Ok(GlobalForecast {
         field: field_out,
         run,
         fcst_hour: fh,
-        source_identity: base,
+        source_identity,
         received_at,
-        // NOAA publishes one control and 30 perturbed GEFS members. Mean/spread use the full set.
         available_members: available_members(model),
     })
 }
 
-/// `foo.grib2` → `foo`, for the sidecar whose extension replaces rather than appends.
-fn strip_ext(url: &str) -> &str {
-    url.strip_suffix(".grib2").unwrap_or(url)
+fn ifs_object(run: DateTime<Utc>, fh: u16, resolution: &str, stream: &str, kind: &str) -> String {
+    format!(
+        "{ECMWF_BASE}/{}/ifs/{resolution}/{stream}/{}-{fh}h-{stream}-{kind}",
+        run.format("%Y%m%d/%Hz"),
+        run.format("%Y%m%d%H0000"),
+    )
 }
 
 async fn get_text(http: &reqwest::Client, url: &str) -> anyhow::Result<String> {
-    Ok(http
-        .get(crate::net::fetch_url(url))
-        .timeout(crate::net::FEED_TIMEOUT)
-        .header("User-Agent", USER_AGENT)
-        .send()
-        .await?
-        .error_for_status()?
-        .text()
-        .await?)
+    // The IFS perturbation index is ~2 MB. Bound the response independently
+    // of the 4+ GB GRIB file to which it points.
+    let bytes = crate::opera::bounded_get(http, url, 8 * 1024 * 1024).await?;
+    Ok(String::from_utf8(bytes)?)
 }
 
-/// Byte range for a field in an ECMWF JSON-lines `.index`.
-///
-/// Each line is one message: `{"param":"2t","levtype":"sfc","_offset":N,"_length":M,…}`. Offsets
-/// and lengths are given outright, so unlike NOAA's `.idx` there is no next-line arithmetic.
-///
-/// ponytail: substring matching rather than a JSON parse — these lines are machine-generated and
-/// flat. A real parse is one `serde_json::from_str` away if the format ever grows nesting.
-fn ecmwf_byte_range(index: &str, field: GlobalField) -> Option<(u64, Option<u64>)> {
-    let (param, levtype, level) = field.ecmwf_key();
-    for line in index.lines() {
-        if !line.contains(&format!("\"param\": \"{param}\""))
-            && !line.contains(&format!("\"param\":\"{param}\""))
-        {
-            continue;
-        }
-        if !line.contains(&format!("\"{levtype}\"")) {
-            continue;
-        }
-        if let Some(lv) = level {
-            if !line.contains(&format!("\"levelist\": \"{lv}\""))
-                && !line.contains(&format!("\"levelist\":\"{lv}\""))
-            {
-                continue;
-            }
-        }
-        let offset = json_number(line, "_offset")?;
-        let length = json_number(line, "_length")?;
-        return Some((offset, Some(offset + length)));
+#[derive(serde::Deserialize)]
+struct IfsEntry<'a> {
+    param: &'a str,
+    levtype: &'a str,
+    levelist: Option<&'a str>,
+    number: Option<&'a str>,
+    #[serde(rename = "type")]
+    kind: Option<&'a str>,
+    #[serde(rename = "_offset")]
+    offset: u64,
+    #[serde(rename = "_length")]
+    length: u64,
+}
+
+impl IfsEntry<'_> {
+    fn range(&self) -> Option<(u64, u64)> {
+        (self.length > 0).then_some((self.offset, self.offset.checked_add(self.length)?))
     }
-    None
 }
 
-/// Pull an unquoted numeric value out of one flat JSON line.
-fn json_number(line: &str, key: &str) -> Option<u64> {
-    let at = line.find(&format!("\"{key}\""))? + key.len() + 2;
-    let rest = line[at..].trim_start_matches([':', ' ']);
-    let end = rest
-        .find(|c: char| !c.is_ascii_digit())
-        .unwrap_or(rest.len());
-    rest[..end].parse().ok()
+/// ECMWF JSON-lines inventories give both offset and length. Return only the
+/// deterministic (control) forecast, never an arbitrary ensemble member.
+fn ecmwf_byte_range(index: &str, product: Product) -> Option<(u64, Option<u64>)> {
+    let key = match product {
+        Product::Standard(field) => field.ecmwf_key(),
+        Product::Precipitation { .. } => ("tp", "sfc", None),
+        Product::Reflectivity => return None,
+    };
+    index.lines().find_map(|line| {
+        let entry: IfsEntry<'_> = serde_json::from_str(line).ok()?;
+        if (entry.param, entry.levtype, entry.levelist) != key
+            || entry.number.is_some()
+            || entry.kind.is_some_and(|kind| kind != "fc")
+        {
+            return None;
+        }
+        let (start, end) = entry.range()?;
+        Some((start, Some(end)))
+    })
+}
+
+/// IFS cycle 50r1 moved member 0 into oper/fc. The 50 perturbations in
+/// enfo/ef can arrive in any order, and a partial upload is never a mean.
+fn eps_ranges(index: &str, product: Product) -> anyhow::Result<[(u64, u64); 50]> {
+    let param = match product {
+        Product::Standard(GlobalField::Temp2m) => "2t",
+        Product::Precipitation { .. } => "tp",
+        _ => anyhow::bail!("unsupported EPS product"),
+    };
+    let quoted = format!(r#""{param}""#);
+    let mut ranges = [(0, 0); 50];
+    for line in index.lines().filter(|line| line.contains(&quoted)) {
+        let entry: IfsEntry<'_> = serde_json::from_str(line)?;
+        if entry.param != param || entry.levtype != "sfc" || entry.kind != Some("pf") {
+            continue;
+        }
+        let number = entry
+            .number
+            .and_then(|n| n.parse::<usize>().ok())
+            .filter(|n| (1..=50).contains(n))
+            .ok_or_else(|| anyhow::anyhow!("invalid EPS member"))?;
+        let slot = &mut ranges[number - 1];
+        anyhow::ensure!(slot.1 == 0, "duplicate EPS member {number}");
+        anyhow::ensure!(
+            entry.length <= 1024 * 1024,
+            "oversized EPS message"
+        );
+        *slot = entry
+            .range()
+            .ok_or_else(|| anyhow::anyhow!("invalid EPS message range"))?;
+    }
+    anyhow::ensure!(
+        ranges.iter().all(|&(_, end)| end > 0),
+        "incomplete EPS inventory"
+    );
+    Ok(ranges)
 }
 
 /// Decode one GRIB2 message onto the shared regular lat/lon grid.
@@ -966,25 +1170,113 @@ mod tests {
     }
 
     #[test]
+    fn accumulation_uses_the_requested_window_and_not_column_water() {
+        let index = "1:10:d=2026122112:PWAT:entire atmosphere:24 hour fcst:\n\
+                     2:20:d=2026122112:APCP:surface:18-24 hour acc fcst:\n\
+                     3:30:d=2026122112:APCP:surface:0-1 day acc fcst:\n\
+                     4:40:d=2026122112:REFC:entire atmosphere:24 hour fcst:\n\
+                     5:50:d=2026122112:REFD:1000 m above ground:24 hour fcst:";
+        let total = Product::Precipitation { start: 0 };
+        assert_eq!(noaa_range(index, total, 24), Some((30, Some(40))));
+        assert_eq!(noaa_range(index, total, 18), None);
+        assert_eq!(
+            noaa_range(index, Product::Precipitation { start: 18 }, 24),
+            Some((20, Some(30)))
+        );
+        assert_eq!(noaa_range(index, Product::Reflectivity, 24), Some((40, Some(50))));
+        assert_eq!(noaa_range(&index.replace("REFC", "REFD"), Product::Reflectivity, 24), None);
+        assert_eq!(noaa_range(&index.replace("APCP", "PWAT"), total, 24), None);
+        let ifs = r#"{"type":"fc","param":"tcwv","levtype":"sfc","_offset":30,"_length":20}
+{"type":"fc","param":"tp","levtype":"sfc","_offset":50,"_length":25}"#;
+        assert_eq!(ecmwf_byte_range(ifs, total), Some((50, Some(75))));
+        assert_eq!(ecmwf_byte_range(ifs, Product::Reflectivity), None);
+    }
+
+    #[tokio::test]
+    async fn pinned_map_field_checks_the_actual_cycle_and_product() {
+        let http = reqwest::Client::new();
+        let short = "2026-12-21T06:00:00Z".parse().unwrap();
+        let invalid = "2026-12-21T07:00:00Z".parse().unwrap();
+        for (m, p, h, run) in [
+            (GlobalModel::EpsMean, MapProduct::Temperature, 150, short),
+            (GlobalModel::EcmwfHighRes, MapProduct::Reflectivity, 6, short),
+            (GlobalModel::Gfs, MapProduct::Reflectivity, 6, invalid),
+            (GlobalModel::GefsMean, MapProduct::Precipitation, 243, short),
+        ] {
+            assert!(fetch_map_field(&http, m, p, h, Some(run)).await.is_err());
+        }
+        assert_eq!(accumulation_start(GlobalModel::GefsMean, 9).unwrap(), 6);
+        assert_eq!(accumulation_start(GlobalModel::GefsMean, 12).unwrap(), 6);
+        assert_eq!(accumulation_start(GlobalModel::Gfs, 12).unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn unsupported_sources_and_initial_accumulations_fail_before_fetching() {
+        let http = reqwest::Client::new();
+        for model in [GlobalModel::GefsMean, GlobalModel::EpsMean, GlobalModel::EcmwfHighRes] {
+            assert!(fetch_reflectivity(&http, model, 6).await.is_err());
+            assert!(fetch_precipitation(&http, model, 0).await.is_err());
+        }
+        assert!(fetch_precipitation(&http, GlobalModel::GefsMean, 243).await.is_err());
+        assert!(fetch_precipitation(&http, GlobalModel::Gfs, 0).await.is_err());
+    }
+
+    #[test]
     fn ecmwf_index_lines_resolve_to_ranges() {
         let idx = "{\"domain\": \"g\", \"param\": \"msl\", \"levtype\": \"sfc\", \"_offset\": 100, \"_length\": 250}\n\
                    {\"domain\": \"g\", \"param\": \"gh\", \"levtype\": \"pl\", \"levelist\": \"850\", \"_offset\": 400, \"_length\": 60}\n\
                    {\"domain\": \"g\", \"param\": \"gh\", \"levtype\": \"pl\", \"levelist\": \"500\", \"_offset\": 500, \"_length\": 75}\n\
                    {\"domain\": \"g\", \"param\": \"2d\", \"levtype\": \"sfc\", \"_offset\": 700, \"_length\": 90}\n";
         assert_eq!(
-            ecmwf_byte_range(idx, GlobalField::Mslp),
+            ecmwf_byte_range(idx, Product::Standard(GlobalField::Mslp)),
             Some((100, Some(350)))
         );
         // The right pressure level, not just the right parameter.
         assert_eq!(
-            ecmwf_byte_range(idx, GlobalField::Height500),
+            ecmwf_byte_range(idx, Product::Standard(GlobalField::Height500)),
             Some((500, Some(575)))
         );
         assert_eq!(
-            ecmwf_byte_range(idx, GlobalField::Dewpoint2m),
+            ecmwf_byte_range(idx, Product::Standard(GlobalField::Dewpoint2m)),
             Some((700, Some(790)))
         );
-        assert_eq!(ecmwf_byte_range(idx, GlobalField::Temp2m), None);
+        assert_eq!(ecmwf_byte_range(idx, Product::Standard(GlobalField::Temp2m)), None);
+    }
+
+    #[test]
+    fn eps_uses_every_perturbation_exactly_once_and_handles_large_offsets() {
+        let row = |n: u64| {
+            format!(
+                r#"{{"type":"pf","number":"{n}","param":"2t","levtype":"sfc","_offset":{},"_length":24}}"#,
+                4_300_000_000 + n * 24
+            )
+        };
+        let index = (1..=50).rev().map(row).collect::<Vec<_>>().join("\n");
+        let product = Product::Standard(GlobalField::Temp2m);
+        let ranges = eps_ranges(&index, product).unwrap();
+        let tp = Product::Precipitation { start: 0 };
+        assert!(eps_ranges(&index, tp).is_err());
+        assert_eq!(eps_ranges(&index.replace("2t", "tp"), tp).unwrap(), ranges);
+        assert_eq!(ranges[0], (4_300_000_024, 4_300_000_048));
+        assert_eq!(ranges[49], (4_300_001_200, 4_300_001_224));
+        assert!(ecmwf_byte_range(&index, Product::Standard(GlobalField::Temp2m)).is_none());
+        for replacement in [
+            "".to_owned(),
+            row(1),
+            row(51),
+            row(0),
+            row(2).replace("4300000048", "18446744073709551615"),
+        ] {
+            assert!(eps_ranges(&index.replace(&row(2), &replacement), product).is_err());
+        }
+        let run = "2026-12-21T06:00:00Z".parse().unwrap();
+        assert!(ifs_object(run, 6, "0p25", "enfo", "ef")
+            .ends_with("/20261221/06z/ifs/0p25/enfo/20261221060000-6h-enfo-ef"));
+        assert!(ifs_object(run, 6, "0p1", "oper", "fc-sfc")
+            .ends_with("/20261221/06z/ifs/0p1/oper/20261221060000-6h-oper-fc-sfc"));
+        assert!(crate::net::CORS_OK
+            .iter()
+            .any(|host| ECMWF_BASE.ends_with(host)));
     }
 
     #[test]
@@ -1043,19 +1335,27 @@ mod tests {
         assert_eq!(ecmwf.index_suffix, ".index");
         assert!(GlobalModel::Gfs.validate_forecast_hour(384).is_ok());
         assert!(GlobalModel::Gfs.validate_forecast_hour(385).is_err());
-        assert!(GlobalModel::Ecmwf.validate_forecast_hour(240).is_ok());
-        assert!(GlobalModel::Ecmwf.validate_forecast_hour(241).is_err());
-        assert!(GlobalModel::Ecmwf.supports_forecast_hour(0, 240));
-        assert!(!GlobalModel::Ecmwf.supports_forecast_hour(6, 93));
-        assert!(!GlobalModel::Ecmwf.supports_forecast_hour(0, 145));
+        for model in [
+            GlobalModel::Ecmwf,
+            GlobalModel::EcmwfHighRes,
+            GlobalModel::EpsMean,
+        ] {
+            assert!(model.validate_forecast_hour(360).is_ok());
+            assert!(model.validate_forecast_hour(361).is_err());
+            assert!(model.supports_forecast_hour(0, 360));
+            assert!(model.supports_forecast_hour(6, 144));
+            assert!(!model.supports_forecast_hour(6, 150));
+            assert!(!model.supports_forecast_hour(0, 147));
+        }
         assert!(GlobalModel::Gfs.supports_forecast_hour(18, 120));
         assert!(!GlobalModel::Gfs.supports_forecast_hour(18, 121));
         assert!(GlobalModel::Gfs.supports_forecast_hour(18, 123));
         assert!(GlobalModel::GefsMean.supports_forecast_hour(0, 240));
         assert!(!GlobalModel::GefsMean.supports_forecast_hour(0, 243));
         assert!(GlobalModel::GefsMean.supports_forecast_hour(0, 246));
-        assert_eq!(available_members(GlobalModel::GefsMean), Some(31));
-        assert_eq!(available_members(GlobalModel::GefsSpread), Some(31));
+        assert_eq!(available_members(GlobalModel::GefsMean), Some(30));
+        assert_eq!(available_members(GlobalModel::GefsSpread), Some(30));
+        assert_eq!(available_members(GlobalModel::EpsMean), Some(51));
         assert_eq!(available_members(GlobalModel::GefsMember(0)), Some(1));
         assert!(GlobalModel::GefsMember(0).validate_forecast_hour(0).is_ok());
         assert!(

@@ -64,7 +64,7 @@ pub(super) fn field_refresh_secs(layer: crate::render::FieldLayer) -> u64 {
         | FL::HailPosh => 60,
         // Gridded from the GLM feed the app already polls every 20 s; regridding is local work.
         FL::GlmFed => 60,
-        FL::CompareHrrr | FL::CompareMrms | FL::SatelliteBlend => u64::MAX,
+        FL::CompareHrrr | FL::CompareMrms | FL::SatelliteBlend | FL::ModelForecast => u64::MAX,
     }
 }
 

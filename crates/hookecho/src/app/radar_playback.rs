@@ -229,7 +229,7 @@ impl HookEchoApp {
     fn advance_station_playback(&mut self, idx: usize, ctx: &egui::Context, now: Instant) -> Option<Duration> {
         let pane = &self.views[idx];
         let token = self.pane_upload_tokens.get(&idx).copied().unwrap_or(0);
-        let drawn = if pane.show_radar && !self.satellite_only(idx) {
+        let drawn = if pane.show_radar && !self.radar_hidden_by_layer(idx) {
             crate::gpu_metrics::paint_recorded_at(idx)
                 .filter(|&(painted, _)| radar_frame_painted(pane, self.pane_shown.get(&idx), token, painted))
         } else {

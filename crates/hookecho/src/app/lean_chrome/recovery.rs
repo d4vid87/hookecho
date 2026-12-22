@@ -64,10 +64,14 @@ impl HookEchoApp {
         if health.last_update_failed() {
             "Alert update failed"
         } else if let Some(age) = health.last_success {
-            if age <= health.freshness_window {
-                "Alerts current"
-            } else {
+            if age > health.freshness_window {
                 "Alerts delayed"
+            } else if self.alert_coverage.nws_backup {
+                "NOAA backup · Limited coverage"
+            } else if !self.alert_coverage.nws_zones {
+                "Partial alert coverage"
+            } else {
+                "Alerts current"
             }
         } else {
             "Checking alerts"
@@ -78,7 +82,7 @@ impl HookEchoApp {
         let v = &self.views[self.active];
         if !v.show_radar
             || v.site.is_none()
-            || self.satellite_only(self.active)
+            || self.radar_hidden_by_layer(self.active)
             || !v.timeline.following
         {
             return false;
@@ -105,7 +109,7 @@ impl HookEchoApp {
             || !view.timeline.following
             || view.camera.zoom < LOCAL_RADAR_ZOOM
             || view.fields_on.contains(&FieldLayer::Mrms)
-            || self.satellite_only(self.active)
+            || self.radar_hidden_by_layer(self.active)
             || self.radar_only_active()
             || self.gesture_live
             || view.camera_motion.active()

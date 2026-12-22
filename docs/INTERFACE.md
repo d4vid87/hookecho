@@ -24,7 +24,7 @@ Button positions below describe the default arrangement. **All buttons** in the 
 | **Live radar** and **HRRR forecast** in National Overview | Compare observed MRMS with simulated radar. Warnings stay live. |
 | **National radar timeline** | Step through the past hour of radar, return to **Now**, then explore short motion estimates and hourly HRRR forecasts. |
 | **Compare** in National Overview | Check the earlier three-hour HRRR forecast against radar for the latest complete hour. |
-| **Layers** on the bottom toolbar | Add storm tracks, surface observations, satellite imagery or tropical guidance. Radar, National Overview and Analysis remember their switches separately. |
+| **Layers** on the bottom toolbar | Add storm tracks, surface observations, satellite imagery, model forecasts or tropical guidance. Radar, National Overview and Analysis remember their switches separately. |
 | **Forecast tools** on the bottom toolbar | Open the local forecast, hazard outlooks, storm trends, atmospheric profile, ensembles, storm environment or briefing. The label shortens to **Forecast** when space is limited. Tap again to close. |
 | **Pin readings** in the Analysis top bar | Tap **Pin** on a small screen. Select a point on any map to compare readings across panes, including inside a warning. Tap the amber **×** to clear the pin. |
 | **Fronts & pressure** and **Jet stream** in Live radar | Show or hide surface features and upper-level winds independently. Each has its own analysis time. |
@@ -54,6 +54,8 @@ Button positions below describe the default arrangement. **All buttons** in the 
 ## Layers and tropical forecasts
 
 Open **Layers** to inspect [storm tracks, rotation signatures, cameras, surface observations and satellite imagery](GUIDE.md#follow-a-cell-and-check-its-surroundings). **Map tools → Track** projects your own estimate. The dashed line on a warning uses motion from the issuing office.
+
+Open **Layers → Models** to [compare model forecasts](GUIDE.md#compare-model-forecasts). Start with simulated HRRR reflectivity, or choose precipitation or temperature. The scale shows the selected forecast hour, valid time and a reading for your pin or map center. Use **Play loop** beside the forecast slider or the play button on the floating scale. Tap the scale to change the model or turn on **Overlay observed radar**.
 
 Open **Layers → Tropical** to see National Hurricane Center tracks and forecast cones. Select a storm and tap **Show on map** to fit the current center and forecast points in view while keeping your radar station. Arrows show the direction of travel. The shaded cone shows uncertainty in the center's path.
 
@@ -132,6 +134,8 @@ Every saved place has its own watch radius. Tap **20 mi**, choose another preset
 Select a warning, watch, advisory or statement on the radar or in **Warnings**. The bulletin opens beside the radar on desktop and from the bottom on phones. It lists the times supplied by the issuer in chronological order. A bulletin can expire before the hazard ends. Open **Official bulletin** for the original text.
 
 For a **Special Weather Statement**, the alert list and panel show the weather office’s subject above the affected areas. If the subject is missing, HookEcho looks for the hazard or opening sentence in the bulletin. **Read aloud** reads the weather before the list of areas.
+
+A **Backup** badge means the U.S. polygons come from [NOAA’s map service](DATA.md#warnings-outlooks-and-reports). Some areas may be missing. Full bulletins and warning tones resume when the primary feed recovers. Check [weather.gov](https://www.weather.gov/) for official updates.
 
 Where alerts overlap, use **overlapping alerts** to switch bulletins in the same panel. If you tapped a storm cell or weather station under an alert, choose it under **Layers at this point**. Close the panel with **×** or **Escape** to return to the map.
 

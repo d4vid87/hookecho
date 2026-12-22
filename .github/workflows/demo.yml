@@ -172,6 +172,7 @@ jobs:
           HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/warning-sounds.mjs
           HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/forecast-tools.mjs
           HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/tropical-layers.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/model-layers.mjs
           HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/workspace-setup.mjs
           HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/interface-gallery.mjs
 

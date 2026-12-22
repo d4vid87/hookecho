@@ -197,7 +197,8 @@ impl HookEchoApp {
             let continue_archive = edge && state.follow_through_archive && state.requested_at.is_some();
             let interval = crate::timeline::playback_duration(pane.timeline.speed, edge && !continue_archive, self.settings.playback_end_hold());
             let now = Instant::now();
-            let painted = crate::gpu_metrics::field_painted_at(self.active, state.paint_token);
+            let painted = if self.radar_hidden_by_layer(self.active) { Some(state.last_step) }
+                else { crate::gpu_metrics::field_painted_at(self.active, state.paint_token) };
             let regular = crate::timeline::playback_duration(pane.timeline.speed, false, self.settings.playback_end_hold());
             let ready = painted.map_or(state.last_step + regular + regular.min(Duration::from_millis(500)), |at| {
                 let at = at.max(state.last_step);

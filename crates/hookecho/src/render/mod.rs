@@ -226,6 +226,8 @@ pub enum FieldLayer {
     CompareMrms,
     /// Transient Layers underlay, separate from each pane's primary weather product.
     SatelliteBlend,
+    /// Transient forecast with its own product-specific color scale.
+    ModelForecast,
 }
 
 impl FieldLayer {
@@ -247,6 +249,7 @@ impl FieldLayer {
                 | FieldLayer::CompareHrrr
                 | FieldLayer::CompareMrms
                 | FieldLayer::SatelliteBlend
+                | FieldLayer::ModelForecast
                 | FieldLayer::Cape
                 | FieldLayer::Srh
                 | FieldLayer::PrecipType
@@ -453,6 +456,7 @@ impl FieldLayer {
             FieldLayer::CompareHrrr => "compare-hrrr",
             FieldLayer::CompareMrms => "compare-mrms",
             FieldLayer::SatelliteBlend => "satellite-blend",
+            FieldLayer::ModelForecast => "model-forecast",
             FieldLayer::GlmFed => "glm-fed",
         }
     }
@@ -651,7 +655,7 @@ pub struct MrmsUpload {
     pub world_min: [f32; 2],
     pub world_max: [f32; 2],
     /// [lon_west, lat_north, lon_east, lat_south, nx, ny, opacity, sampling, origin x/y hi/lo].
-    /// Sampling is 0 for indexed grids and 1 for RGBA. Upload sets 2 for the GOES blend
+    /// Sampling is 0 for indexed grids and 1 for RGBA. Upload sets 2 for GOES and 3 for temperature
     /// and fills the split origin. Opacity is rewritten from `field_draws`.
     pub uniform: [f32; 12],
     pub lut: Vec<u8>,
@@ -2105,8 +2109,12 @@ impl RenderResources {
             gpu.lut_bytes.clone_from(&m.lut);
         }
         let mut uniform = m.uniform;
-        if layer == FieldLayer::SatelliteBlend && !m.rgba {
-            uniform[7] = 2.0;
+        if !m.rgba {
+            match layer {
+                FieldLayer::SatelliteBlend => uniform[7] = 2.0,
+                FieldLayer::ModelForecast => uniform[7] = 3.0,
+                _ => {}
+            }
         }
         uniform[8..12].copy_from_slice(&geographic_origin(m.uniform[0], m.uniform[1]));
         queue.write_buffer(&gpu.uni, 0, bytemuck::cast_slice(&uniform));
@@ -2224,7 +2232,7 @@ impl RenderResources {
     /// bottom-to-top order, using this pane's camera.
     fn draw_fields(&self, pane: &PaneGpu, pass: &mut wgpu::RenderPass<'_>, below: bool) {
         let cam = &pane.camera_bg;
-        for layer in std::iter::once(FieldLayer::SatelliteBlend)
+        for layer in [FieldLayer::SatelliteBlend, FieldLayer::ModelForecast].into_iter()
             .chain(FieldLayer::draw_order())
             .chain([FieldLayer::CompareHrrr, FieldLayer::CompareMrms])
         {

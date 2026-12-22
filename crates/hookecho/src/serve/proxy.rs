@@ -37,6 +37,7 @@ const ALLOWED_HOSTS: &[&str] = &[
     "noaa-goes18.s3.amazonaws.com",
     "noaa-goes16.s3.amazonaws.com",
     "noaa-gfs-bdp-pds.s3.amazonaws.com",
+    "noaa-gefs-pds.s3.amazonaws.com",
     "nomads.ncep.noaa.gov",
     "data.ecmwf.int",
     "mrms.ncep.noaa.gov",
@@ -119,6 +120,10 @@ const ARCHIVE_BUCKET: &str = "unidata-nexrad-level2.s3.amazonaws.com";
 /// one answer from the Pages deployment and a different one from `--serve` is a bug that only
 /// shows up as a loop that will not advance.
 fn cache_seconds(host: &str, query: &str, path: &str) -> u64 {
+    // A cached WWA page can miss a new CAP id even after NOAA publishes the boundary.
+    if host == "mapservices.weather.noaa.gov" && path.contains("/WWA/watch_warn_adv/MapServer/") {
+        return 30;
+    }
     if host == "www.jma.go.jp" || host == "cwaopendata.s3.ap-northeast-1.amazonaws.com" { return 60; }
     // Caltrans still URLs stay fixed while the image changes; match the open-card refresh cycle.
     if matches!(host, "cwwp2.dot.ca.gov" | "its.txdot.gov" | "www.spotternetwork.org") {
@@ -531,6 +536,7 @@ pub(super) fn proxy(server: &Server, path: &str, query: &str, if_none_match: Opt
 fn model_range_host(host: &str) -> bool {
     const HOSTS: &[&str] = &[
         "noaa-gfs-bdp-pds.s3.amazonaws.com",
+        "noaa-gefs-pds.s3.amazonaws.com",
         "noaa-hrrr-bdp-pds.s3.amazonaws.com",
         "noaa-rap-pds.s3.amazonaws.com",
         "noaa-nam-pds.s3.amazonaws.com",
@@ -926,6 +932,8 @@ mod tests {
         assert_eq!(cache_seconds("maps.dwd.de", "LAYERS=rv", ""), 15);
         assert_eq!(cache_seconds("geo.weather.gc.ca", "SERVICE=WFS", ""), 15);
         assert_eq!(cache_seconds("api.weather.gov", "", ""), 15);
+        assert_eq!(cache_seconds("mapservices.weather.noaa.gov", "", "eventdriven/rest/services/WWA/watch_warn_adv/MapServer/1/query"), 30);
+        assert_eq!(cache_seconds("mapservices.weather.noaa.gov", "", "tropical/"), 300);
         assert_eq!(cache_seconds("opendata.dwd.de", "", ""), 15);
         assert_eq!(cache_seconds("mesonet-nexrad.agron.iastate.edu", "", ""), 15);
         assert_eq!(cache_seconds("tgftp.nws.noaa.gov", "", ""), 300);
@@ -950,6 +958,9 @@ mod tests {
     #[test]
     fn model_ranges_are_bounded_and_host_scoped() {
         assert!(valid_model_range("noaa-rrfs-ops-pds.s3.amazonaws.com", "bytes=1234-4567"));
+        assert!(ALLOWED_HOSTS.contains(&"noaa-gefs-pds.s3.amazonaws.com"));
+        assert!(valid_model_range("noaa-gefs-pds.s3.amazonaws.com", "bytes=4064801-4795648"));
+        assert!(!valid_model_range("noaa-gefs-pds.s3.amazonaws.com", "bytes=0-67108864"));
         assert!(!model_range_host("unidata-nexrad-level3.s3.amazonaws.com"));
         assert!(valid_model_range("noaa-gfs-bdp-pds.s3.amazonaws.com", "bytes=0-1023"));
         assert!(valid_model_range("nomads.ncep.noaa.gov", "bytes=1024-"));

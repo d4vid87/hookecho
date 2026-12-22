@@ -952,7 +952,9 @@ impl HookEchoApp {
             15.,
             Color32::LIGHT_BLUE,
         );
-        if v.show_legend {
+        if self.model_only(self.active) {
+            label(ui, r.shrink2(vec2(10., 0.)).with_min_y(r.top() + 27.), "Choose to restore radar", 12., c.accent);
+        } else if v.show_legend {
             let scale = r.shrink2(vec2(7., 0.)).with_min_y(r.top() + 29.);
             crate::ui::legend::draw_horizontal(
                 &p,

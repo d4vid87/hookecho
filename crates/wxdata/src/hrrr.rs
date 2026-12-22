@@ -1,9 +1,8 @@
-//! HRRR "future radar": composite reflectivity (REFC) forecast grids from the NOAA HRRR AWS PDS.
+//! NOAA regional forecast grids, including HRRR and RRFS simulated radar.
 //!
-//! Fetches only the REFC message of a `wrfsfcf{HH}` file via an `.idx` byte-range request
-//! (~0.4 MB instead of the ~130 MB full file), decodes it with `gribberish` (Lambert-conformal
-//! grid), then scatter-regrids the native grid onto a regular lat/lon grid so it can reuse the
-//! MRMS field-layer render pipeline (a plate-carrée→mercator warp).
+//! Fetch the individual GRIB2 message via the model's `.idx` byte offsets.
+//! Reproject the Lambert grid onto the regular lat/lon grid used by the MRMS
+//! renderer. Preserve peak reflectivity, interpolate temperature and hourly QPF.
 
 use crate::alerts::USER_AGENT;
 use crate::field::{
@@ -406,15 +405,75 @@ impl HrrrForecast {
 /// Fetch the REFC forecast for `fcst_hour` from the most recent available HRRR run.
 /// Tries recent cycles (allowing for the ~1–2 h data latency), newest first.
 pub async fn fetch_forecast(http: &reqwest::Client, fcst_hour: u8) -> anyhow::Result<HrrrForecast> {
-    fetch_field(
-        http,
-        Model::Hrrr,
-        "REFC",
-        "entire atmosphere",
-        fcst_hour,
-        -30.0,
-    )
-    .await
+    fetch_reflectivity(http, Model::Hrrr, fcst_hour).await
+}
+
+/// Forecast quantities available in the map layer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MapProduct {
+    Reflectivity,
+    Precipitation,
+    Temperature,
+}
+
+/// Fetch a map field, initialization time and optional accumulation start.
+/// A pinned run never falls back to an adjacent cycle during playback.
+pub async fn fetch_map_field(
+    http: &reqwest::Client,
+    model: Model,
+    product: MapProduct,
+    fh: u16,
+    run: Option<DateTime<Utc>>,
+) -> anyhow::Result<(MrmsField, DateTime<Utc>, Option<u16>)> {
+    anyhow::ensure!(matches!(model, Model::Hrrr | Model::Rrfs), "select HRRR or RRFS");
+    let (var, level, min_valid, start) = match product {
+        MapProduct::Reflectivity => {
+            let level = if model == Model::Rrfs {
+                "entire atmosphere (considered as a single layer)"
+            } else {
+                "entire atmosphere"
+            };
+            ("REFC", level, -30.0, None)
+        }
+        MapProduct::Precipitation => {
+            anyhow::ensure!(fh > 0, "hourly precipitation begins at F001");
+            ("APCP", "surface", 0.0, Some(fh - 1))
+        }
+        MapProduct::Temperature => ("TMP", "2 m above ground", 0.0, None),
+    };
+    let hour = fh.try_into()?;
+    if let Some(run) = run {
+        anyhow::ensure!(
+            run.minute() == 0 && run.second() == 0 && run.nanosecond() == 0
+                && model.supports_forecast_hour(run.hour(), fh),
+            "invalid regional run or lead"
+        );
+        let field = fetch_run_field(http, model, run, hour, var, level, min_valid).await?;
+        return Ok((field, run, start));
+    }
+    let fc = fetch_field(http, model, var, level, hour, min_valid).await?;
+    Ok((fc.field, fc.run, start))
+}
+
+/// Instantaneous simulated composite reflectivity, in dBZ.
+pub async fn fetch_reflectivity(
+    http: &reqwest::Client,
+    model: Model,
+    fh: u8,
+) -> anyhow::Result<HrrrForecast> {
+    let (field, run, _) = fetch_map_field(http, model, MapProduct::Reflectivity, fh.into(), None).await?;
+    Ok(HrrrForecast { field, run, fcst_hour: fh })
+}
+
+/// Liquid equivalent of all precipitation in the hour ending at `fh`.
+/// GRIB2 APCP in kg/m² is numerically equal to mm of water. F000 has no interval.
+pub async fn fetch_precipitation(
+    http: &reqwest::Client,
+    model: Model,
+    fh: u8,
+) -> anyhow::Result<(HrrrForecast, u16)> {
+    let (field, run, _) = fetch_map_field(http, model, MapProduct::Precipitation, fh.into(), None).await?;
+    Ok((HrrrForecast { field, run, fcst_hour: fh }, u16::from(fh - 1)))
 }
 
 /// The same REFC grid as `fetch_forecast`, pinned to a loop's model run.
@@ -440,10 +499,7 @@ pub async fn fetch_field(
     let fh = fcst_hour;
     let now = Utc::now();
     let mut last_err = None;
-    for run in recent_cycles(model, now)
-        .into_iter()
-        .filter(|run| model.supports_forecast_hour(run.hour(), fh.into()))
-    {
+    for run in field_cycles(model, now, fh) {
         match fetch_run_field(http, model, run, fh, var, level, min_valid).await {
             Ok(field) => {
                 return Ok(HrrrForecast {
@@ -491,11 +547,10 @@ pub async fn fetch_point_temperature_trace(
     Ok(points)
 }
 
-/// The six most recent cycles of `model` that could plausibly be posted, newest first.
-///
-/// Stepping back an hour at a time is right for the hourly models and useless for the NAM nest,
-/// which runs every six: the run hour is floored onto the model's own cycle lattice first.
-pub(crate) fn recent_cycles(model: Model, now: DateTime<Utc>) -> Vec<DateTime<Utc>> {
+/// Up to six eligible cycles, newest first. Extended HRRR, RRFS and RAP leads
+/// publish every six hours. Look back twelve hours so a complete prior cycle
+/// is still a candidate while the newest extended run is being posted.
+fn field_cycles(model: Model, now: DateTime<Utc>, fh: u8) -> impl Iterator<Item = DateTime<Utc>> {
     let step = model.cycle_hours();
     // One step back before the first candidate: a cycle is not on the wire the moment it is named.
     let base = now - chrono::Duration::hours(step as i64);
@@ -508,9 +563,10 @@ pub(crate) fn recent_cycles(model: Model, now: DateTime<Utc>) -> Vec<DateTime<Ut
         .unwrap()
         .with_nanosecond(0)
         .unwrap();
-    (0..6)
-        .map(|i| floored - chrono::Duration::hours((i * step) as i64))
-        .collect()
+    (0..12)
+        .map(move |i| floored - chrono::Duration::hours((i * step) as i64))
+        .filter(move |run| model.supports_forecast_hour(run.hour(), fh.into()))
+        .take(6)
 }
 
 /// How many HRRR field fetches run at once. NOMADS is a shared public service; six is brisk
@@ -552,10 +608,7 @@ pub async fn fetch_fields_one_run_capped(
         .collect();
     let now = Utc::now();
     let mut last_err = None;
-    for run in recent_cycles(model, now)
-        .into_iter()
-        .filter(|run| model.supports_forecast_hour(run.hour(), fh.into()))
-    {
+    for run in field_cycles(model, now, fh) {
         let results: Vec<_> = futures_util::stream::iter(owned_specs.clone().into_iter().map(
             |(var, level, mv): (String, String, f64)| {
                 let http = http.clone();
@@ -750,6 +803,43 @@ async fn fetch_run_field(
     level: &str,
     min_valid: f64,
 ) -> anyhow::Result<MrmsField> {
+    let (bytes, submessage) = fetch_message(http, model, run, fh, var, level).await?;
+    if (var == "TMP" && level == "2 m above ground")
+        || (matches!(model, Model::Hrrr | Model::Rrfs) && matches!(var, "APCP" | "REFC"))
+    {
+        // A stale index or cached range can still yield an otherwise valid GRIB.
+        // Check the identity before accepting a field under the requested run.
+        crate::task::guarded(|| {
+            let raw = grib_submessage(&bytes, submessage)?;
+            let msg = gribberish::message::read_message(&raw, 0)
+                .ok_or_else(|| anyhow::anyhow!("missing model GRIB"))?;
+            let meta = gribberish::message_metadata::MessageMetadata::try_from(&msg)
+                .map_err(|e| anyhow::anyhow!("model metadata: {e:?}"))?;
+            let valid = run + chrono::Duration::hours(fh.into());
+            let expected = match var {
+                "APCP" => is_hourly_precipitation(&meta) && meta.forecast_end_date == Some(valid),
+                "REFC" => is_composite(&meta, model) && meta.forecast_date == valid,
+                _ => is_temperature_2m(&meta) && meta.forecast_date == valid,
+            };
+            anyhow::ensure!(
+                expected && meta.reference_date == run,
+                "unexpected {var} field, level or time"
+            );
+            Ok::<_, anyhow::Error>(())
+        })
+        .map_err(|_| anyhow::anyhow!("model metadata decode panicked"))??;
+    }
+    decode_model_async(bytes, model.res_deg(), min_valid, submessage).await
+}
+
+async fn fetch_message(
+    http: &reqwest::Client,
+    model: Model,
+    run: DateTime<Utc>,
+    fh: u8,
+    var: &str,
+    level: &str,
+) -> anyhow::Result<(Vec<u8>, usize)> {
     let date = format!("{:04}{:02}{:02}", run.year(), run.month(), run.day());
     let base = model.url(&date, run.hour(), fh);
 
@@ -763,12 +853,22 @@ async fn fetch_run_field(
         .error_for_status()?
         .text()
         .await?;
-    let (start, end, submessage) = field_request(&idx, var, level)
-        .ok_or_else(|| anyhow::anyhow!("no {var}:{level} in idx"))?;
+    // HRRR lists run totals first. RRFS lists hourly precipitation first.
+    let request = if var == "APCP" && matches!(model, Model::Hrrr | Model::Rrfs) {
+        let begin = fh
+            .checked_sub(1)
+            .ok_or_else(|| anyhow::anyhow!("no F000 precipitation"))?;
+        let period = format!("{begin}-{fh} hour acc fcst");
+        field_request_at(&idx, var, level, Some(&period))
+    } else {
+        field_request(&idx, var, level)
+    };
+    let (start, end, submessage) =
+        request.ok_or_else(|| anyhow::anyhow!("no {var}:{level} in idx"))?;
 
     let bytes = crate::object_cache::fetch_range(http, &base, start, end).await?;
 
-    decode_model_async(bytes.bytes, model.res_deg(), min_valid, submessage).await
+    Ok((bytes.bytes, submessage))
 }
 
 /// Find the `[start, end)` byte range of the message matching `var` (field 3) and `level`
@@ -778,13 +878,22 @@ pub(crate) fn field_byte_range(idx: &str, var: &str, level: &str) -> Option<(u64
 }
 
 fn field_request(idx: &str, var: &str, level: &str) -> Option<(u64, Option<u64>, usize)> {
+    field_request_at(idx, var, level, None)
+}
+
+fn field_request_at(
+    idx: &str,
+    var: &str,
+    level: &str,
+    period: Option<&str>,
+) -> Option<(u64, Option<u64>, usize)> {
     let lines: Vec<&str> = idx.lines().collect();
     for (i, line) in lines.iter().enumerate() {
         let f: Vec<&str> = line.split(':').collect();
         if f.len() < 5 {
             continue;
         }
-        if f[3] == var && f[4] == level {
+        if f[3] == var && f[4] == level && period.is_none_or(|p| f.get(5) == Some(&p)) {
             let start: u64 = f[1].parse().ok()?;
             let submessage = match f[0].split_once('.') {
                 Some((_, index)) => index.parse::<usize>().ok()?.checked_sub(1)?,
@@ -884,8 +993,13 @@ fn decode_model(raw: &[u8], resolution: f64, min_valid: f64, submessage: usize) 
 #[cfg(any(target_arch = "wasm32", test))]
 #[doc(hidden)]
 pub fn decode_worker(payload: Vec<u8>) -> anyhow::Result<Vec<u8>> {
-    let (bytes, resolution, min_valid, submessage): (&[u8], f64, f64, usize) = postcard::from_bytes(&payload)?;
-    postcard::to_allocvec(&decode_model(bytes, resolution, min_valid, submessage)?).map_err(Into::into)
+    if let Some(global) = payload.strip_prefix(b"HE-GLOBAL\0") {
+        return crate::global::decode_worker(global);
+    }
+    let (bytes, resolution, min_valid, submessage): (&[u8], f64, f64, usize) =
+        postcard::from_bytes(&payload)?;
+    postcard::to_allocvec(&decode_model(bytes, resolution, min_valid, submessage)?)
+        .map_err(Into::into)
 }
 
 /// Decode a single-message HRRR GRIB2 (Lambert grid) and scatter-regrid onto a regular lat/lon
@@ -906,8 +1020,13 @@ pub(crate) fn decode_regrid_at_resolution(
     use gribberish::data_message::DataMessage;
     use gribberish::message::read_message;
     let msg = read_message(raw, 0).ok_or_else(|| anyhow::anyhow!("no GRIB2 message"))?;
-    let time = msg.forecast_date().unwrap_or_else(|_| Utc::now());
     let dm = DataMessage::try_from(&msg).map_err(|e| anyhow::anyhow!("hrrr decode: {e:?}"))?;
+    let time = dm.metadata.forecast_date;
+    if (is_temperature_2m(&dm.metadata) || is_hourly_precipitation(&dm.metadata))
+        && dm.metadata.projector.proj_name() == "lcc"
+    {
+        return regrid_continuous(&dm, resolution_deg, min_valid);
+    }
     let (lats, lons) = dm.metadata.latlng();
     let data = dm.data;
     anyhow::ensure!(
@@ -916,6 +1035,117 @@ pub(crate) fn decode_regrid_at_resolution(
     );
 
     regrid(&lats, &lons, &data, time, resolution_deg, min_valid)
+}
+
+fn is_temperature_2m(meta: &gribberish::message_metadata::MessageMetadata) -> bool {
+    use gribberish::templates::product::tables::FixedSurfaceType;
+    (
+        meta.discipline_value,
+        meta.category_value,
+        meta.parameter_value,
+    ) == (0, 0, 0)
+        && meta.first_fixed_surface_type == FixedSurfaceType::SpecifiedHeightLevelAboveGround
+        && meta.first_fixed_surface_value == Some(2.0)
+}
+
+fn is_composite(meta: &gribberish::message_metadata::MessageMetadata, model: Model) -> bool {
+    use gribberish::templates::product::tables::FixedSurfaceType::{
+        EntireAtmosphere, EntireAtmosphereAsSingleLayer,
+    };
+    // Both .idx files label the field REFC but the GRIB2 codes differ.
+    meta.discipline_value == 0
+        && meta.category_value == 16
+        && matches!(
+            (model, meta.parameter_value, &meta.first_fixed_surface_type),
+            (Model::Hrrr, 196, EntireAtmosphere) | (Model::Rrfs, 5, EntireAtmosphereAsSingleLayer)
+        )
+        && meta.statistical_process.is_none()
+        && meta.forecast_end_date.is_none()
+        && meta.probability_type.is_none()
+        && meta.percentile_value.is_none()
+}
+
+fn is_hourly_precipitation(meta: &gribberish::message_metadata::MessageMetadata) -> bool {
+    use gribberish::templates::product::tables::{FixedSurfaceType, TypeOfStatisticalProcessing};
+    meta.discipline_value == 0
+        && meta.category_value == 1
+        && meta.parameter_value == 8
+        && meta.first_fixed_surface_type == FixedSurfaceType::GroundOrWater
+        && meta.probability_type.is_none()
+        && meta.percentile_value.is_none()
+        && meta.statistical_process == Some(TypeOfStatisticalProcessing::Accumulation)
+        && meta.forecast_end_date == Some(meta.forecast_date + chrono::Duration::hours(1))
+}
+
+/// Project each display cell's centre onto the native Lambert grid to avoid
+/// holes and the warm or wet bias of a maximum composite.
+/// Only perimeter coordinates are needed to get the bounds of the CONUS grid.
+fn regrid_continuous(
+    dm: &gribberish::data_message::DataMessage,
+    res_deg: f64,
+    min_valid: f64,
+) -> anyhow::Result<MrmsField> {
+    let (xs, ys) = dm.metadata.xy();
+    let (w, h) = (xs.len(), ys.len());
+    anyhow::ensure!(
+        w >= 2 && h >= 2 && w.checked_mul(h) == Some(dm.data.len()),
+        "invalid native model grid"
+    );
+    let p = &dm.metadata.projector;
+    let (mut west, mut east, mut south, mut north) = (180f64, -180f64, 90f64, -90f64);
+    for (x, y) in xs
+        .iter()
+        .flat_map(|&x| [(x, ys[0]), (x, ys[h - 1])])
+        .chain(ys.iter().flat_map(|&y| [(xs[0], y), (xs[w - 1], y)]))
+    {
+        let (lat, lon) = p.project_latlng(y, x);
+        (west, east) = (west.min(lon), east.max(lon));
+        (south, north) = (south.min(lat), north.max(lat));
+    }
+    let nx = ((east - west) / res_deg).ceil() as usize;
+    let ny = ((north - south) / res_deg).ceil() as usize;
+    anyhow::ensure!(
+        nx > 0 && ny > 0 && nx <= 8192 && ny <= 8192,
+        "invalid model map bounds"
+    );
+    let dlon = (east - west) / nx as f64;
+    let dlat = (north - south) / ny as f64;
+    let mut values = vec![f32::NAN; nx * ny];
+    for (j, row) in values.chunks_exact_mut(nx).enumerate() {
+        let lat = north - (j as f64 + 0.5) * dlat;
+        for (i, value) in row.iter_mut().enumerate() {
+            let lon = west + (i as f64 + 0.5) * dlon;
+            // gribberish forward projection returns (northing, easting).
+            let (y, x) = p.project_xy(lon, lat);
+            let x = (x - xs[0]) / (xs[1] - xs[0]);
+            let y = (y - ys[0]) / (ys[1] - ys[0]);
+            if !(0.0..(w - 1) as f64).contains(&x) || !(0.0..(h - 1) as f64).contains(&y) {
+                continue;
+            }
+            let k = y as usize * w + x as usize;
+            let data = &dm.data;
+            let corners = [data[k], data[k + 1], data[k + w], data[k + w + 1]];
+            if corners.iter().all(|v| v.is_finite() && *v >= min_valid) {
+                let [a, b, c, d] = corners;
+                let top = a + x.fract() * (b - a);
+                let bottom = c + x.fract() * (d - c);
+                *value = (top + y.fract() * (bottom - top)) as f32;
+            }
+        }
+    }
+    Ok(MrmsField {
+        values,
+        nx,
+        ny,
+        lon_west: west,
+        lon_east: east,
+        lat_north: north,
+        lat_south: south,
+        time: dm
+            .metadata
+            .forecast_end_date
+            .unwrap_or(dm.metadata.forecast_date),
+    })
 }
 
 /// Scatter native (lat, lon, value) triples onto a regular lat/lon grid (max per cell).
@@ -1055,6 +1285,29 @@ mod tests {
         assert_eq!(u.len(), v.len());
         assert!(u.iter().zip(&v).any(|(u, v)| (u - v).abs() > 1.0));
         assert!(grib_submessage(RAP_SHEAR, 2).is_err());
+    }
+
+    #[test]
+    fn temperature_samples_native_lambert_grid_at_display_cell_centres() {
+        let msg = gribberish::message::read_message(RAP_SHEAR, 0).unwrap();
+        let mut dm = gribberish::data_message::DataMessage::try_from(&msg).unwrap();
+        // Use the fixture's real projection and replace shear with a temperature plane.
+        let (xs, _) = dm.metadata.xy();
+        for (i, value) in dm.data.iter_mut().enumerate() {
+            *value = 270.0 + (i % xs.len()) as f64 * 0.05 + (i / xs.len()) as f64 * 0.02;
+        }
+        let field = regrid_continuous(&dm, 0.15, 0.0).unwrap();
+        // Independent PROJ forward projections of Moore, New York and Seattle.
+        for (lon, lat, expected) in [
+            (-97.46, 35.38, 284.0494),
+            (-73.98, 40.76, 292.7788),
+            (-122.33, 47.60, 279.1294),
+        ] {
+            let actual = field.sample_bilinear(lon, lat).unwrap();
+            assert!((actual - expected).abs() < 0.001, "{lon},{lat}: {actual}");
+        }
+        assert!(field.values[0].is_nan(), "outside the native domain");
+        assert_eq!(field.time, dm.metadata.forecast_date);
     }
 
     #[test]
@@ -1249,6 +1502,156 @@ mod tests {
         assert!(points.windows(2).all(|pair| pair[0].stamp.valid_time < pair[1].stamp.valid_time));
     }
 
+    #[test]
+    fn only_instantaneous_composite_and_hourly_accumulation_qualify() {
+        use gribberish::templates::product::tables::{
+            FixedSurfaceType, TypeOfStatisticalProcessing,
+        };
+        let msg = gribberish::message::read_message(RAP_SHEAR, 0).unwrap();
+        let mut m = gribberish::message_metadata::MessageMetadata::try_from(&msg).unwrap();
+        m.category_value = 16;
+        m.parameter_value = 196;
+        m.first_fixed_surface_type = FixedSurfaceType::EntireAtmosphere;
+        assert!(is_composite(&m, Model::Hrrr));
+        assert!(!is_composite(&m, Model::Rrfs));
+        m.parameter_value = 5;
+        m.first_fixed_surface_type = FixedSurfaceType::EntireAtmosphereAsSingleLayer;
+        assert!(is_composite(&m, Model::Rrfs));
+        m.statistical_process = Some(TypeOfStatisticalProcessing::Maximum);
+        assert!(!is_composite(&m, Model::Rrfs));
+        m.category_value = 1;
+        m.parameter_value = 8;
+        m.first_fixed_surface_type = FixedSurfaceType::GroundOrWater;
+        m.forecast_end_date = Some(m.forecast_date + chrono::Duration::hours(1));
+        assert!(!is_hourly_precipitation(&m));
+        m.statistical_process = Some(TypeOfStatisticalProcessing::Accumulation);
+        assert!(is_hourly_precipitation(&m));
+        m.forecast_end_date = Some(m.forecast_date + chrono::Duration::hours(3));
+        assert!(!is_hourly_precipitation(&m));
+    }
+
+    #[test]
+    fn hourly_index_rejects_totals_and_other_durations() {
+        let idx = "84:10:d=x:APCP:surface:0-3 hour acc fcst:\n\
+                   90:20:d=x:APCP:surface:2-3 hour acc fcst:\n\
+                   91:30:d=x:APCP:surface:0-3 hour acc fcst:\n";
+        assert_eq!(
+            field_request_at(idx, "APCP", "surface", Some("2-3 hour acc fcst")),
+            Some((20, Some(30), 0))
+        );
+        assert!(field_request_at(idx, "APCP", "surface", Some("1-2 hour acc fcst")).is_none());
+    }
+
+    #[tokio::test]
+    async fn pinned_map_field_rejects_short_runs_and_partial_hours() {
+        let http = reqwest::Client::new();
+        let short = "2026-12-21T13:00:00Z".parse().unwrap();
+        let partial = "2026-12-21T12:01:00Z".parse().unwrap();
+        for m in [Model::Hrrr, Model::Rrfs] {
+            for (p, h, run) in [
+                (MapProduct::Reflectivity, 19, short),
+                (MapProduct::Temperature, 6, partial),
+                (MapProduct::Precipitation, 0, short),
+            ] {
+                assert!(fetch_map_field(&http, m, p, h, Some(run)).await.is_err());
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn regional_products_reject_unsupported_leads_before_network() {
+        let http = reqwest::Client::new();
+        for (model, fh) in [(Model::Hrrr, 49), (Model::Rrfs, 85), (Model::Rap, 1)] {
+            assert!(fetch_reflectivity(&http, model, fh).await.is_err());
+            assert!(fetch_precipitation(&http, model, fh).await.is_err());
+        }
+        assert!(fetch_precipitation(&http, Model::Rrfs, 0).await.is_err());
+    }
+
+    #[tokio::test]
+    #[ignore = "network"]
+    async fn regional_reflectivity_and_precipitation_live() {
+        let http = reqwest::Client::new();
+        for (model, fh) in [
+            (Model::Rrfs, 3),
+            (Model::Hrrr, 3),
+            (Model::Rrfs, 0),
+            (Model::Hrrr, 0),
+            (Model::Hrrr, 1),
+            (Model::Rrfs, 1),
+            (Model::Hrrr, 48),
+            (Model::Rrfs, 84),
+        ] {
+            let reflectivity = fetch_reflectivity(&http, model, fh).await.unwrap();
+            let check = |fc: &HrrrForecast, min: f32, max: f32| {
+                assert_eq!(fc.field.time, fc.valid());
+                assert_eq!(fc.fcst_hour, fh);
+                assert!(model.supports_forecast_hour(fc.run.hour(), fh.into()));
+                let peak = fc.field.values.iter().copied().fold(f32::NAN, f32::max);
+                eprintln!(
+                    "{model:?} F{fh:03} run {} valid {} peak {peak}",
+                    fc.run,
+                    fc.valid()
+                );
+                assert!((min..max).contains(&peak));
+                assert!(fc.field.values.iter().filter(|n| n.is_finite()).count() > 500_000);
+            };
+            check(&reflectivity, 0., 110.);
+            if fh > 0 {
+                let (fc, start) = fetch_precipitation(&http, model, fh).await.unwrap();
+                assert_eq!(start, u16::from(fh - 1));
+                check(&fc, 0., 500.);
+            }
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "network"]
+    async fn regional_temperature_live() {
+        let http = reqwest::Client::new();
+        for (model, fh) in [
+            (Model::Hrrr, 3),
+            (Model::Rrfs, 3),
+            (Model::Hrrr, 48),
+            (Model::Rrfs, 84),
+        ] {
+            let fc = fetch_field(&http, model, "TMP", "2 m above ground", fh, 0.0)
+                .await
+                .unwrap_or_else(|e| panic!("{model:?} F{fh:03}: {e:#}"));
+            let g = &fc.field;
+            let point = g.sample_bilinear(-97.46, 35.38).expect("Moore, OK");
+            let finite = g.values.iter().filter(|n| n.is_finite()).count();
+            eprintln!(
+                "{model:?} F{fh:03} run {} valid {} grid {}x{} {finite} finite Moore {point:.2} K",
+                fc.run,
+                fc.valid(),
+                g.nx,
+                g.ny
+            );
+            assert_eq!(g.time, fc.valid());
+            assert_eq!(fc.fcst_hour, fh);
+            assert!(model.supports_forecast_hour(fc.run.hour(), fh.into()));
+            assert!((200.0..335.0).contains(&point));
+            assert!(finite > 500_000);
+            if fh == 3 {
+                let (raw, index) =
+                    fetch_message(&http, model, fc.run, fh, "TMP", "2 m above ground")
+                        .await
+                        .unwrap();
+                let payload =
+                    postcard::to_allocvec(&(raw, model.res_deg(), 0.0f64, index)).unwrap();
+                let wire = decode_worker(payload).unwrap();
+                let worker: MrmsField = postcard::from_bytes(&wire).unwrap();
+                assert_eq!((worker.nx, worker.ny, worker.time), (g.nx, g.ny, g.time));
+                assert!(worker
+                    .values
+                    .iter()
+                    .zip(&g.values)
+                    .all(|(a, b)| a.to_bits() == b.to_bits()));
+            }
+        }
+    }
+
     /// `cargo test -p wxdata rrfs_operational_live -- --ignored --nocapture`
     #[tokio::test]
     #[ignore = "network"]
@@ -1398,16 +1801,28 @@ mod tests {
     }
 
     #[test]
+    fn extended_temperature_keeps_a_fallback_when_new_run_is_incomplete() {
+        let now = "2026-08-25T01:15:00Z".parse::<DateTime<Utc>>().unwrap();
+        for (model, lead) in [(Model::Hrrr, 48), (Model::Rrfs, 84)] {
+            let cycles: Vec<_> = field_cycles(model, now, lead).collect();
+            assert_eq!(cycles.len(), 2);
+            assert_eq!((cycles[0].day(), cycles[0].hour()), (25, 0));
+            assert_eq!((cycles[1].day(), cycles[1].hour()), (24, 18));
+            assert_eq!(field_cycles(model, now, 3).count(), 6);
+        }
+    }
+
+    #[test]
     fn cycle_walks_follow_each_model_s_own_run_schedule() {
         let now = "2026-08-25T14:37:00Z".parse::<DateTime<Utc>>().unwrap();
 
-        let hrrr = recent_cycles(Model::Hrrr, now);
+        let hrrr: Vec<_> = field_cycles(Model::Hrrr, now, 0).collect();
         assert_eq!(hrrr[0].hour(), 13, "one hour back, on the hour");
         assert_eq!(hrrr[1].hour(), 12);
         assert_eq!(hrrr.len(), 6);
 
         // The nest runs 00/06/12/18: 14:37 minus a cycle is 08:37, which floors to 06z.
-        let nam = recent_cycles(Model::NamNest, now);
+        let nam: Vec<_> = field_cycles(Model::NamNest, now, 0).collect();
         assert_eq!(nam[0].hour(), 6);
         assert_eq!(nam[1].hour(), 0);
         assert_eq!(nam[2].hour(), 18, "and back into yesterday");

@@ -318,6 +318,18 @@ impl HookEchoApp {
         self.prepare_comparison_fields(idx, first, &mut field_uploads, &mut field_draws, &mut drop_fields);
         if first { self.prepare_national_preview(&mut field_uploads, &mut field_draws); }
         self.prepare_layers_sat(idx, &mut field_uploads, &mut field_draws, &mut drop_fields);
+        self.prepare_layers_model(idx, &mut field_uploads, &mut field_draws, &mut drop_fields);
+        let radar_hidden = self.radar_hidden_by_layer(idx);
+        if radar_hidden {
+            use crate::render::FieldLayer as FL;
+            field_draws.retain(|(layer, _)| {
+                !layer.is_l3_grid()
+                    && !matches!(layer, FL::CompareMrms | FL::Mosaic | FL::CompositeLocal | FL::StormRelativeVelocity)
+                    && layer
+                        .descriptor()
+                        .is_none_or(|d| d.family != wxdata::field::FieldFamily::Mrms)
+            });
+        }
         if radar_only { field_draws.clear(); }
         let field_paint = (idx == self.active && !draw_radar).then(|| {
             let layer = crate::render::FieldLayer::draw_order().rev()
@@ -369,7 +381,7 @@ impl HookEchoApp {
             });
         }
         let warning_overlay = self.pane_warning_mesh(idx, &pane_overlay, cam.zoom);
-        let draw_station = draw_radar && !native_srm && !self.satellite_only(idx);
+        let draw_station = draw_radar && !native_srm && !radar_hidden;
         let radar_relief = self.views[idx].appearance.radar_relief;
         // A raised echo is offset from its source on screen. Show the sweep on
         // the ground while sampling so the profile cursor points to that gate.
@@ -3524,7 +3536,7 @@ impl HookEchoApp {
         if view.show_legend && (LIGHTWEIGHT_VIEWER || !cfg!(target_os = "android")) {
             // The moment's scale floats over this pane's right edge (no panel, no card) so the map
             // keeps the pixels; the field/wind ramps still need their cards.
-            if view.volume.is_some() && view.show_radar && !native_srm && !self.floating_legend() {
+            if view.volume.is_some() && view.show_radar && !native_srm && !radar_hidden && !self.floating_legend() {
                 let (df, dl) = display_units(view.moment, &self.settings);
                 let draw_scale = if LIGHTWEIGHT_VIEWER || (self.settings.radar_workspace && !chrome::compact(ctx)) { ui::legend::draw_horizontal } else { ui::legend::draw_vertical };
                 draw_scale(
@@ -3546,7 +3558,7 @@ impl HookEchoApp {
             // categorical classifications were unlabeled color.
             if let Some(top) = crate::render::FieldLayer::draw_order()
                 .rev()
-                .find(|l| !radar_only && view.fields_on.contains(l) && self.field_aligned(idx, *l))
+                .find(|l| !radar_only && !radar_hidden && view.fields_on.contains(l) && self.field_aligned(idx, *l))
             {
                 y += if top == crate::render::FieldLayer::ModelDiff {
                     ui::legend::draw_diff(&painter, prect, self.diff_field, y)

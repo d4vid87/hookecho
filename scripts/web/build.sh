@@ -33,13 +33,13 @@ export RUSTFLAGS="${RUSTFLAGS:-} --cfg getrandom_backend=\"wasm_js\""
 # `--profile web` is release + opt-level="z", with faster settings for decoding. See the
 # `[profile.web]` block in the workspace Cargo.toml.
 viewer_features=()
-# Seven live interfaces, Harbor and the switcher share the existing size budget.
-# Gallery previews are separate hashed shell assets.
-viewer_budget=5790000
+# Six forecast sources and NOAA alert failover add ~60 KB gzip. Forecast
+# grids remain on demand and are never bundled in the startup payload.
+viewer_budget=5850000
 if [ "${HOOKECHO_LIGHTWEIGHT:-1}" = 0 ]; then
   viewer_features+=(--no-default-features)
-  # Shared radar and alert updates bring the full analyst viewer to 5,734,783 bytes gzip.
-  viewer_budget=5760000
+  # The analyst build shares the GRIB decoder and the NOAA alert fallback.
+  viewer_budget=5770000
 fi
 cargo build --profile web --target wasm32-unknown-unknown -p hookecho --lib "${viewer_features[@]}"
 wasm-bindgen --target web --no-typescript \

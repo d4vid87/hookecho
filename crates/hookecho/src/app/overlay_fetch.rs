@@ -129,8 +129,9 @@ impl OverlaySource {
                         (ready, pending.await)
                     }
                 };
+                let nws_backup = feats.first().and_then(|f| f.alert.as_ref()).is_some_and(alerts::is_map_backup);
                 feats.extend(extra);
-                let coverage = AlertCoverage { nws_zones, canada };
+                let coverage = AlertCoverage { nws_zones, nws_backup, canada };
                 OverlayMsg::Alerts(feats, coverage)
             }
             OverlaySource::Mds => {

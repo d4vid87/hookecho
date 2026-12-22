@@ -456,7 +456,14 @@ impl HookEchoApp {
         if self.warning_context.changes.as_ref().is_some_and(|changes| changes.key != revision_key(&card)) {
             self.warning_context.changes = None;
         }
-        let mut out = ui::warning_window::BulletinContext::default();
+        let mut out = ui::warning_window::BulletinContext {
+            cached: live && self.alert_coverage.nws_backup && card.info.nws_inline,
+            ..Default::default()
+        };
+        if alerts::is_map_backup(&card.info) {
+            // The map layer lacks the bulletin identifiers needed to query revision history.
+            return out;
+        }
         if card.is_warning() && !ended && !card.archive_ended() {
             let key = revision_key(&card);
             let generation = if live { self.overlay_gen } else { self.archive_warning_generation };

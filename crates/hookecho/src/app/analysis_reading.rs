@@ -7,6 +7,9 @@ use wxdata::level2::{GateSample, Moment};
 
 impl HookEchoApp {
     pub(super) fn analysis_reading(&self, idx: usize, [lon, lat]: [f64; 2]) -> String {
+        if let Some(reading) = self.model_probe(idx, [lon, lat]) {
+            return reading;
+        }
         let view = &self.views[idx];
         if let Some((layer, _, _)) = analysis_field(view) {
             // A missing value in a hail or accumulation grid must never leak

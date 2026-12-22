@@ -25,6 +25,9 @@
 pub const CORS_OK: &[&str] = &[
     "api.open-meteo.com",
     "ensemble-api.open-meteo.com",
+    // ECMWF Open Data on Google Cloud serves GRIB2 ranges with Content-Range exposed.
+    // Fetch the 51 IFS ensemble members directly to avoid proxying each range twice.
+    "ecmwf-open-data.storage.googleapis.com",
     "api.mapbox.com",
     "api.maptiler.com",
     // RainViewer publishes CORS for both its frame catalog and immutable PNG tiles; fetching

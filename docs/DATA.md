@@ -11,6 +11,7 @@
 | National Overview | MRMS valid time and individual layer times | The radar mosaic, surface fronts and 250 hPa winds update separately. |
 | HRRR forecast | Run time plus forecast lead | A 09:00 run at +3 h is valid at noon in the same time zone. Warnings remain live. |
 | Warnings | Bulletin issue, hazard start and expiration | A map loop can show old scans alongside current alerts. Archived radar uses historical warnings where available. |
+| Layers → Models | Forecast valid time | Model playback and radar playback run independently. Check the run and valid time after changing models. |
 | Forecast tools | Location, valid time and model run | Latest guidance updates independently of scan playback. A briefing marked **Replay** uses historical time. |
 
 This inventory spans the default viewer and the optional workbench. Native clients
@@ -67,6 +68,7 @@ See the [volume control reference](INTERFACE.md#live-storm-volume-controls) and 
 | Feed | Source | Cadence | Latency | Key |
 | --- | --- | --- | --- | --- |
 | Active alerts | `api.weather.gov/alerts/active` | polled while live | varies with refresh, connectivity and boundary lookup | no |
+| U.S. alert backup | [NOAA watch, warning and advisory maps](https://mapservices.weather.noaa.gov/eventdriven/rest/services/WWA/watch_warn_adv/MapServer) | source updates about every 5 minutes | boundaries may lag the NWS bulletin | no |
 | Archived warning polygons | IEM `sbw.py` GeoJSON | on demand, any past instant | archival | no |
 | SPC Day 1–3 outlooks | SPC static GeoJSON | per outlook issue | minutes | no |
 | SPC mesoscale discussions | NWS map service | as issued | minutes | no |
@@ -77,6 +79,8 @@ See the [volume control reference](INTERFACE.md#live-storm-volume-controls) and 
 | ProbSevere v3 | NOAA/CIMSS | ~2 min | ~2–4 min | no |
 | Aviation SIGMET/AIRMET | aviationweather.gov | as issued | minutes | no |
 | Winter storm severity index | WPC map service | per day/issue | minutes | no |
+
+**Backup** appears when HookEcho uses NOAA’s storm and county maps after a failed, empty, stale or slow national NWS response. Coverage can be incomplete. Map records lack full bulletin text and revision history, so warning tones pause during backup and the app retries NWS automatically. **Delayed** means the latest refresh failed or is stale. Check [weather.gov](https://www.weather.gov/) for official updates.
 
 The **SPC** day picker requests and refreshes the selected operational outlook.
 An outlook can contain a valid all-area status from SPC and no polygons. Archived
@@ -109,14 +113,38 @@ shows the current operational outlook.
 | Ensemble point forecasts (GEFS, IFS, AIFS) | Open-Meteo ensemble API | model dependent | check run and valid times | no |
 | HRRR future radar (REFC) | HRRR on AWS, byte-range GRIB2 | hourly runs, F00–F18 | **~1–2 h** behind the run hour | no |
 | HRRR fields (wind, CAPE, SRH, snow, smoke) | same | hourly runs | ~1–2 h | no |
+| Regional simulated reflectivity, precipitation and 2 m temperature | NOAA HRRR and RRFS 3 km grids on AWS | hourly, longer runs every 6 hours | varies by forecast hour | no |
 | RAP mesoanalysis | RAP on AWS | hourly runs | ~1 h | no |
 | NWS point forecast | `api.weather.gov` gridpoints | ~hourly | minutes | no |
 | Point forecast outside the US | Open-Meteo (ECMWF/GFS/ICON) | hourly | minutes | no |
 | Area forecast discussions | `api.weather.gov` products | per issue (~2×/day + updates) | minutes | no |
 | Surface fronts | WPC `CODSUS` bulletin | ~4×/day | ~1 h | no |
-| Global models (GFS, GEFS mean/spread and members, ECMWF open IFS) | `noaa-gfs-bdp-pds` / `noaa-gefs-pds` on AWS; `data.ecmwf.int` | 6-hourly runs | ~3–5 h behind the run hour | no |
+| GFS and GEFS | NOAA `noaa-gfs-bdp-pds` and `noaa-gefs-pds` on AWS | every 6 hours | varies by forecast hour | no |
+| ECMWF IFS and EPS mean | [ECMWF Open Data](https://www.ecmwf.int/en/forecasts/datasets/open-data) on Google Cloud | every 6 hours | varies by grid and forecast hour | no |
 | Tropical cyclones (positions, cones, tracks, wind radii) | NHC `CurrentStorms.json` + MapServer | per advisory (6 h, plus intermediates) | minutes | no |
 | Storm surge | NHC map service | per advisory | minutes | no |
+
+**Layers → Models** reads GRIB2 fields from the newest available run with the requested forecast hour. It checks the field, level, run and valid time. Readings use the forecast grid before color mapping. **Play loop** pins that run and uses its published spacing and horizon. A missing lead shortens the loop. If only one step is available, playback stops on that step.
+
+| Product | Models | What the map shows |
+| --- | --- | --- |
+| Simulated composite reflectivity (REFC) | HRRR, RRFS, GFS | Instantaneous simulated reflectivity in dBZ. Values below 5 dBZ stay transparent. |
+| Precipitation (APCP or tp) | HRRR, RRFS | Water equivalent in the **hour ending** at the selected lead |
+| Precipitation (APCP or tp) | GFS, ECMWF IFS, EPS mean | Total water equivalent **since the run began** |
+| Precipitation (APCP) | GEFS mean | Published mean for the preceding 3 or 6 hours. For example, +9 h covers +6 to +9 and +12 h covers +6 to +12. |
+| Air temperature (TMP or 2t) | All six | Instantaneous temperature 2 meters above ground |
+
+Accumulations start at the first positive forecast hour. NOAA reports water mass in kg/m², equivalent to depth in mm. HookEcho converts ECMWF totals from meters to mm. The map uses a logarithmic scale starting at 0.1 mm. Fahrenheit settings show depth in inches and Celsius settings show mm. The [NOAA GFS inventory](https://www.nco.ncep.noaa.gov/pmb/products/gfs/gfs.t00z.pgrb2.0p25.f003.shtml) lists composite reflectivity and total precipitation separately.
+
+| Model | Forecast hours available in the layer | Grid or statistic |
+| --- | --- | --- |
+| HRRR and RRFS | Hourly to 48 and 84 hours respectively | 3 km regional data, with runs beyond 18 hours at 00, 06, 12 and 18 UTC |
+| GFS | Hourly to 120, then every 3 hours to 384 | 0.25° |
+| ECMWF IFS | Every 3 hours to 144, then every 6 hours to 360 | 0.1° surface grid cropped to North America |
+| GEFS mean | Every 3 hours to 240, then every 6 hours to 384 | NOAA mean of 30 perturbations, 0.25° then 0.5° after day 10 |
+| EPS mean | Every 3 hours to 144, then every 6 hours to 360 | 0.25° mean of the control and all 50 perturbations from one run |
+
+The longer ECMWF forecasts use 00 or 12 UTC runs. The EPS layer requires all 51 fields. Downloads vary with the field and forecast hour, from about 18 MB for temperature to roughly 33 MB for some precipitation totals. ECMWF forecasts © ECMWF, provided under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). HookEcho computes the EPS mean, crops the detailed IFS surface field and renders both on the map.
 
 In **Layers**, Tropical checks the NHC storm list every 15 minutes while enabled on a live map. An empty list skips the map requests. With active storms, the app looks up layer IDs in the service catalog and requests cones and forecast points. It requests wind polygons only for the selected threshold and surge polygons only when you enable surge.
 

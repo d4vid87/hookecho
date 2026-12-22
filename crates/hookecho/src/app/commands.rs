@@ -395,6 +395,9 @@ impl HookEchoApp {
                     self.toast(ToastKind::Info, "This imagery source has no native radar moments or elevation scans. Choose a radar station for analysis.");
                     return;
                 }
+                if self.layer_model_on() && !self.layer_prefs().model_show_radar {
+                    self.layer_prefs_mut().models = false;
+                }
                 let v = &mut self.views[self.active];
                 v.moment = m;
                 v.custom_product = None;

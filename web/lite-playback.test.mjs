@@ -27,7 +27,7 @@ test("Lite paints cased warning perimeters in order and only fills the tornado",
     geometry: { type: "Polygon", coordinates: [[[-97, 33], [-97, 32.9], [-97.1, 32.9], [-97, 33]]] },
   }));
   const context = vm.createContext({
-    document, URLSearchParams, location: { search: "" },
+    document, URLSearchParams, AbortController, setTimeout, clearTimeout, location: { search: "" },
     fetch: async () => ({ ok: true, json: async () => ({ features: documentFeatures }) }),
   });
   vm.runInContext(appWithoutBoot, context);
@@ -47,6 +47,39 @@ test("Lite paints cased warning perimeters in order and only fills the tornado",
   await vm.runInContext("loadWarnings()", context);
   assert.equal(vm.runInContext("state.warnings.length", context), 3);
   assert(vm.runInContext("warningFailed", context));
+});
+
+test("Lite skips stale map records and retries the primary after a failed request", async () => {
+  const now = Date.now();
+  const record = (age) => ({
+    properties: {
+      prod_type: "Tornado Warning", cap_id: "fixture", idp_filedate: now - age,
+      issuance: new Date(now - 60000).toISOString(), expiration: new Date(now + 60000).toISOString(),
+    },
+    geometry: {type: "Polygon", coordinates: [[[-97, 33], [-97, 32.9], [-97.1, 32.9], [-97, 33]]]},
+  });
+  const calls = [];
+  const context = vm.createContext({
+    URLSearchParams, AbortController, setTimeout, clearTimeout, location: {search: ""},
+    fetch: async (url, {signal}) => {
+      calls.push(url);
+      assert(signal instanceof AbortSignal);
+      if (calls.length === 1) return {ok: false};
+      const features = calls.length === 2 ? [record(1000), record(3600000)] : [];
+      return {ok: true, json: async () => ({features})};
+    },
+  });
+  const run = code => vm.runInContext(code, context);
+  run(appWithoutBoot);
+  await run("drawWarnings = () => {}; loadWarnings()");
+  assert.equal(run("warningFeed.length"), 1);
+  assert.equal(run("warningBackup"), true);
+  assert.match(calls[1], /MapServer\/0\/query/);
+  await run("loadWarnings()");
+  assert.equal(run("warningFeed.length"), 0);
+  assert.equal(run("warningBackup"), false);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0], calls[2]);
 });
 
 test("Lite paints at the scan cadence, holds the newest scan, and retains decoded frames on refresh", async () => {

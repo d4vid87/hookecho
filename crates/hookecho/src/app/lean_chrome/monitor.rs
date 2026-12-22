@@ -234,7 +234,7 @@ impl HookEchoApp {
                 v.timeline.following
                     && v.show_radar
                     && v.site.is_some()
-                    && !self.satellite_only(self.active)
+                    && !self.radar_hidden_by_layer(self.active)
             }
     }
 

@@ -178,7 +178,7 @@ impl HookEchoApp {
             && view.site.is_some()
             && view.moment == Moment::Reflectivity
             && view.custom_product.is_none()
-            && !self.satellite_only(self.active)
+            && !self.radar_hidden_by_layer(self.active)
             && view.timeline.forecast_hour().is_none()
             && crate::app::lean_modes::analysis_field(view).is_none()
     }

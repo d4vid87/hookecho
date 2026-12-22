@@ -242,7 +242,9 @@ impl HookEchoApp {
             ("Radar off".into(), String::new(), String::new())
         } else if let Some(time) = scan {
             let clock = crate::timefmt::fmt_clock(time, tz, false);
-            let state = if switching {
+            let state = if self.model_only(self.active) {
+                "Radar hidden".into()
+            } else if switching {
                 format!("Loading {selected}")
             } else {
                 let s = self.scan_state();

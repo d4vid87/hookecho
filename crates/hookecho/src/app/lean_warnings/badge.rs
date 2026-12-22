@@ -101,6 +101,8 @@ impl HookEchoApp {
                     Some(("Loading…", "Checking for warnings, watches and advisories"))
                 } else if feed.last_update_failed() || feed.last_success.is_some_and(|age| age > feed.freshness_window) {
                     Some(("Delayed", "Alert update failed. Retrying automatically."))
+                } else if self.alert_coverage.nws_backup {
+                    Some(("Backup", "NOAA map backup. Coverage may be incomplete. Retrying the NWS feed."))
                 } else if limited {
                     Some(("Partial", "Some alert boundaries are unavailable. Retrying automatically."))
                 } else {

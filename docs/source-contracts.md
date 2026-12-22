@@ -22,30 +22,35 @@ These checks need no KMA credential and stay ignored in ordinary pull-request te
 
 Model schedule metadata follows NOAA's current HRRR/RAP/GFS product inventories and ECMWF's
 Cycle 50r1 open-data contract. Extended HRRR and RAP forecast hours are restricted to their
-documented cycles; ECMWF 00/12 UTC runs extend to F240 while 06/18 UTC runs stop at F90.
+documented cycles. ECMWF 00/12 UTC runs extend to F360 and 06/18 UTC runs stop at F144.
 
 - HRRR/RAP: <https://registry.opendata.aws/noaa-rap/> and
   <https://registry.opendata.aws/dynamical-noaa-hrrr/>
 - GFS: <https://www.nco.ncep.noaa.gov/pmb/products/gfs/>
 - GEFS: <https://registry.opendata.aws/noaa-gefs/>. HookEcho reads `geavg` mean, `gespr`
   standard deviation, `gec00` control, and `gep01` through `gep30` perturbed fields, using the
-  0.25-degree surface product and 0.5-degree pressure-level product. NOAA's operational inventory
-  documents one control plus 30 perturbed forecasts; aggregate provenance therefore reports 31
-  available members:
-  <https://www.nco.ncep.noaa.gov/pmb/products/gens/>.
+  0.25-degree surface product through F240 and 0.5-degree product for later leads and pressure levels.
+  The GRIB mean and spread use 30 perturbations. Plumes also include the separate control.
+  See [NOAA’s GEFS inventory](https://www.nco.ncep.noaa.gov/pmb/products/gens/).
 - ECMWF IFS: <https://confluence.ecmwf.int/spaces/DAC/pages/272310539/ECMWF+open+data+real-time+forecasts+from+IFS+and+AIFS>
 
-## NOAA RRFS v1 parallel
+The [model layer](DATA.md#models-and-forecasts) uses the 0.1° IFS surface file and
+the 0.25° control and perturbations for EPS. The ensemble decoder rejects duplicate members,
+mixed times and missing fields. For precipitation, match the start and end of the GRIB
+accumulation interval. For reflectivity, use the published composite REFC field from
+HRRR, RRFS or GFS. To test all 15 supported combinations in the browser, run
+`HOOKECHO_LIVE_MODELS=all node scripts/web/model-layers.mjs` against the default viewer
+with `HOOKECHO_BASE_URL` set to the local server.
 
-- Provider: NOAA's `noaa-rrfs-ops-pds` public bucket, using the operational directory contract
-  during pre-implementation parallel: <https://registry.opendata.aws/noaa-rrfs-ops/>.
+## NOAA RRFS v1
+
+- HookEcho reads [NOAA’s public RRFS bucket](https://registry.opendata.aws/noaa-rrfs-ops/) at `noaa-rrfs-ops-pds`.
 - Adapter: CONUS 3 km `2dfld` GRIB2 plus `.idx` range reads. Hourly cycles extend to F18;
   00/06/12/18 UTC cycles extend to F84.
 - REFS: combined `ensprod` probability files are range-read from their `.idx` sidecars. Published
   neighborhood probabilities above 10, 20, 30, 40, and 50 dBZ are selectable; each index-provided
   available-member count is preserved in field provenance.
-- Status: label the source as parallel/experimental until NOAA's announced operational promotion.
-  Scheduled CI requires a current or previous-day index object so naming drift fails visibly.
+- Scheduled CI requires a current or previous-day index object so naming drift fails visibly.
 
 ## NOAA GOES ABI CMIP
 

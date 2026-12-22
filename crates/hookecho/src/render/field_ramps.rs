@@ -505,6 +505,48 @@ static GLOBAL_DEWPOINT_2M: FieldRamp = FieldRamp {
     )
 };
 
+// The same transfer functions drive the model map, editor and floating scales.
+// Below 5 dBZ, including each provider's clear-air floor, leave the map clear.
+pub(crate) static MODEL_REFLECTIVITY: FieldRamp = ramp!(
+    "Simulated reflectivity", "dBZ", 5., 75., RampScale::Linear, 255,
+    &[
+        (0., [53, 78, 140]), (5./70., [44, 122, 208]), (10./70., [78, 204, 233]),
+        (15./70., [31, 152, 117]), (20./70., [16, 209, 85]), (25./70., [111, 226, 65]),
+        (30./70., [251, 233, 44]), (35./70., [255, 163, 25]), (40./70., [255, 85, 18]),
+        (45./70., [241, 31, 35]), (50./70., [176, 9, 40]), (55./70., [255, 95, 184]),
+        (60./70., [231, 66, 252]), (65./70., [166, 111, 255]), (1., [247, 234, 255]),
+    ]
+);
+
+// A log scale resolves light hourly totals and multi-day accumulations.
+pub(crate) static MODEL_PRECIPITATION: FieldRamp = ramp!(
+    "Precipitation", "mm", 0.1, 500., RampScale::Log, 255,
+    &[
+        (0., [47, 71, 125]), (0.16, [61, 139, 214]), (0.27, [90, 204, 252]),
+        (0.38, [43, 195, 167]), (0.5, [116, 222, 107]), (0.6, [251, 222, 67]),
+        (0.7, [251, 128, 57]), (0.8, [228, 60, 93]), (0.9, [183, 78, 229]),
+        (1., [253, 207, 255]),
+    ]
+);
+
+// Temperatures in kelvin. Anchor the ice-blue transition at freezing and
+// leave opacity to the user's blend slider, independent of the radar palette.
+pub(crate) static MODEL_TEMPERATURE: FieldRamp = ramp!(
+    "2 m temperature", "K", 233.15, 323.15, RampScale::Linear, 255,
+    &[
+        (0.0, [222, 171, 253]),
+        (1. / 9., [146, 100, 231]),
+        (2. / 9., [68, 85, 197]),
+        (3. / 9., [50, 161, 243]),
+        (4. / 9., [160, 237, 255]),
+        (5. / 9., [45, 195, 162]),
+        (6. / 9., [193, 222, 96]),
+        (7. / 9., [255, 179, 70]),
+        (8. / 9., [247, 80, 65]),
+        (1.0, [163, 29, 85]),
+    ]
+);
+
 static GLOBAL_TEMP_2M: FieldRamp = FieldRamp {
     // Kelvin → °C is an offset, not a scale, so the ramp is expressed in Kelvin and labelled °C
     // by the legend's own offset handling would be a lie — keep it in Kelvin-derived °C here.
@@ -907,6 +949,7 @@ pub fn ramp_for(layer: FieldLayer) -> Option<&'static FieldRamp> {
         FL::SnowAnalysis => &SNOW_ANALYSIS,
         FL::GlobalMslp => &GLOBAL_MSLP,
         FL::GlobalHeight500 => &GLOBAL_HEIGHT_500,
+        FL::ModelForecast => return None, // The selected forecast product supplies the ramp.
         FL::GlobalTemp2m => &GLOBAL_TEMP_2M,
         FL::GlobalDewpoint2m => &GLOBAL_DEWPOINT_2M,
         FL::GlobalWind10m => &GLOBAL_WIND_10M,

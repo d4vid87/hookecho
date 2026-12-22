@@ -13,9 +13,6 @@ const S3 = "/proxy/unidata-nexrad-level3.s3.amazonaws.com";
 // under no tile-usage policy this page could violate. Carto's keyless tiles now come back
 // watermarked "API KEY REQUIRED", so they are not an option here.
 const TILES = "/proxy/basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile";
-const ALERTS =
-  "/proxy/api.weather.gov/alerts/active?status=actual&event=" +
-  encodeURIComponent("Tornado Warning,Severe Thunderstorm Warning,Flash Flood Warning");
 const WARN_MS = 90000;
 // Lite caches a full RGBA raster per scan, plus two canvases and the projection tables.
 const familyHub = globalThis.hookechoFamilyHub;
@@ -354,6 +351,13 @@ const WARN_PAINT = {
   "Severe Thunderstorm Warning": { color: "#efc332", width: 5, order: 2 },
   "Tornado Warning": { color: "#e00002", width: 9, order: 3, fill: "#e000020f" },
 };
+const EVENTS = Object.keys(WARN_PAINT);
+const ALERTS = "/proxy/api.weather.gov/alerts/active?status=actual&event=" + encodeURIComponent(EVENTS.join(","));
+const BACKUP = "/proxy/mapservices.weather.noaa.gov/eventdriven/rest/services/WWA/watch_warn_adv/MapServer/0/query?" +
+  new URLSearchParams({
+    where: `prod_type IN ('${EVENTS.join("','")}')`, f: "geojson", geometryPrecision: 4,
+    outFields: "prod_type,cap_id,issuance,expiration,ends,idp_filedate",
+  });
 const EMERGENCY_PAINT = { color: "#ff2fe1", width: 10, order: 4, divider: 2 };
 const OTHER_WARN_PAINT = { color: "#ffffff", width: 3, order: 0 };
 const WARNING_INK = "#070e15";
@@ -377,6 +381,7 @@ let warningRequest = 0;
 let warningFeed = [];
 let warningChecked = 0;
 let warningFailed = false;
+let warningBackup = false;
 
 // Clip each edge to the viewport. A polygon with no crossing edges may still
 // surround the entire view, in which case the center's even-odd parity decides.
@@ -398,25 +403,53 @@ function visiblePolygon(poly, b) {
   return inside;
 }
 
-async function loadWarnings() {
-  const request = ++warningRequest;
-  const data = await fetch(ALERTS)
-    .then((r) => (r.ok ? r.json() : null))
-    .catch(() => null);
-  if (request !== warningRequest) return;
-  warningFailed = !Array.isArray(data?.features);
-  if (!warningFailed) {
-    warningChecked = Date.now();
-    warningFeed = [];
+async function fetchWarnings(backup) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const r = await fetch(backup ? BACKUP : ALERTS, { signal: controller.signal });
+    if (!r.ok) return null;
+    const data = await r.json();
+    if (!Array.isArray(data?.features)) return null;
+    const now = Date.now();
+    const fresh = ms => ms >= now - 15 * 60000 && ms <= now + 5 * 60000;
+    if (!backup && data.updated && !fresh(Date.parse(data.updated))) return null;
+    const feed = [];
     for (const { geometry: g, properties: p } of data.features) {
       if (!g || !p || p.messageType === "Cancel") continue;
+      const event = backup ? p.prod_type : p.event;
+      if (backup && (!p.cap_id || !EVENTS.includes(event) || !fresh(p.idp_filedate) ||
+          !(Date.parse(p.issuance) <= now))) continue;
       const polygons = g.type === "MultiPolygon" ? g.coordinates : g.type === "Polygon" ? [g.coordinates] : [];
-      const deadlines = [p.ends, p.expires].map(Date.parse).filter(Number.isFinite);
-      const expires = deadlines.length ? Math.min(...deadlines) : warningChecked + 2 * WARN_MS;
+      if (!polygons.length) continue;
+      const deadlines = [p.ends, backup ? p.expiration : p.expires].map(Date.parse).filter(Number.isFinite);
+      if (backup && !deadlines.length) continue;
+      const expires = deadlines.length ? Math.min(...deadlines) : now + 2 * WARN_MS;
+      if (expires <= now) continue;
       const emergency = [p.headline, p.description].some((text) => /TORNADO EMERGENCY|FLASH FLOOD EMERGENCY/i.test(text ?? ""));
-      warningFeed.push({ event: p.event, expires, polygons,
-        paint: emergency ? EMERGENCY_PAINT : WARN_PAINT[p.event] ?? OTHER_WARN_PAINT });
+      feed.push({ event, expires, polygons,
+        paint: emergency ? EMERGENCY_PAINT : WARN_PAINT[event] ?? OTHER_WARN_PAINT });
     }
+    // A filtered CAP response can legitimately be empty. An empty backup cannot verify coverage.
+    return backup && !feed.length ? null : feed;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function loadWarnings() {
+  const request = ++warningRequest;
+  const primary = await fetchWarnings(false);
+  if (request !== warningRequest) return;
+  const feed = primary ?? await fetchWarnings(true);
+  if (request !== warningRequest) return;
+  warningFailed = !feed;
+  if (feed) {
+    warningChecked = Date.now();
+    warningBackup = !primary;
+    warningFeed = feed;
   }
   drawWarnings();
 }
@@ -474,6 +507,8 @@ function drawWarnings() {
   });
   if (warningFailed || now - warningChecked > 2 * WARN_MS) {
     labels.unshift(document.createTextNode(warningChecked ? "Warnings stale " : "Warnings unavailable "));
+  } else if (warningBackup) {
+    labels.unshift(document.createTextNode("NOAA backup · Limited coverage "));
   }
   el("warns").replaceChildren(...labels);
 }
@@ -619,7 +654,9 @@ async function main() {
       if (applyView() && ctx) viewer.render(ctx, state.frame);
     });
   });
-  await Promise.all([loadLoop(), loadWarnings()]);
+  // Enable the radar controls even when the alert service takes too long to answer.
+  loadWarnings();
+  await loadLoop();
 
   if (hero) {
     // No chrome to wire up, and the wheel and keyboard belong to the page around the iframe.

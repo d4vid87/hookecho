@@ -158,6 +158,7 @@ pub(crate) enum MarginAction {
 
 #[derive(Default)]
 pub(crate) struct BulletinContext {
+    pub cached: bool,
     pub watch: Option<watch::Watch>,
     pub history: Option<history::View>,
     pub evidence: Vec<String>,
@@ -387,7 +388,8 @@ fn content(ui: &mut Ui, popup: &mut WarningPopup, tz: Option<Tz>, context: &Bull
         .is_some_and(|expiry| expiry <= Utc::now()));
     let active = popup.live && !ended;
     ui.spacing_mut().item_spacing.y = 0.0;
-    let mut action = timeline::navigation(ui, popup.live, ended, minimum, inset);
+    let backup = selected.is_some_and(|card| wxdata::alerts::is_map_backup(&card.info));
+    let mut action = timeline::navigation(ui, popup.live, ended, backup || context.cached, minimum, inset);
     if let Some(card) = selected {
         if active && card.info.expires.is_some() {
             ui.ctx().request_repaint_after(std::time::Duration::from_secs(15));
@@ -411,6 +413,10 @@ fn content(ui: &mut Ui, popup: &mut WarningPopup, tz: Option<Tz>, context: &Bull
                             crate::speech::stop_bulletin();
                             popup.selected = None;
                         }
+                        if context.cached {
+                            ui.label("Last received bulletin. Check weather.gov for updates while the alert feed reconnects.");
+                            ui.add_space(8.);
+                        }
                         timeline::body(ui, card, popup.live, ended, tz, context.watch.as_ref());
                         ui.spacing_mut().item_spacing.y = 6.0;
                         if popup.cell.is_some() || popup.station.is_some() {
@@ -431,6 +437,7 @@ fn content(ui: &mut Ui, popup: &mut WarningPopup, tz: Option<Tz>, context: &Bull
                             });
                         }
                         official_bulletin(ui, &card.info, card.archive.as_ref(), minimum);
+                        if backup { return; }
                         if history::supported(card) {
                             if let Some(selected) = history::show(ui, context.history.as_ref(), minimum, tz) {
                                 action = selected;
@@ -566,6 +573,12 @@ fn warning_impact(ui: &mut Ui, context: &BulletinContext, minimum: f32) -> Margi
 }
 
 fn official_bulletin(ui: &mut Ui, alert: &AlertInfo, archive: Option<&ArchivedBulletin>, minimum: f32) {
+    if wxdata::alerts::is_map_backup(alert) {
+        ui.label("NOAA’s backup map can lag behind the alert feed. Full bulletin text is unavailable.");
+        let link = ui.hyperlink_to("Check alerts at weather.gov", "https://www.weather.gov/");
+        crate::ui::a11y::record_target(&link, "Check alerts at weather.gov");
+        return;
+    }
     // Keep long source text one tap away. Official instructions and impact stay visible above.
     if let Some(product) = archive.and_then(|archive| archive.product.as_deref()) {
         if let Ok(url) = reqwest::Url::parse_with_params("https://mesonet.agron.iastate.edu/p.php", &[("pid", product)]) {

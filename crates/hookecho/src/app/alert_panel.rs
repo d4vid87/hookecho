@@ -74,7 +74,8 @@ impl HookEchoApp {
         }
         let now = Utc::now();
         let id = alerts::cap_id(&id);
-        let active = health.error.is_none() && health.last_success.is_some_and(|age| age <= health.freshness_window);
+        let active = !self.alert_coverage.nws_backup && health.error.is_none()
+            && health.last_success.is_some_and(|age| age <= health.freshness_window);
         let card = active.then(|| self.alert_features.iter()
             .filter_map(|feature| feature.alert.as_ref().map(|alert| (feature, alert)))
             .filter(|(_, alert)| alert.nws_inline && alert.expires.is_some_and(|at| at > now)
@@ -102,12 +103,13 @@ impl HookEchoApp {
         let features = if card.info.id.starts_with("spc-watch-") { &self.watch_features[..] } else { features };
         let id = alerts::cap_id(&card.info.id);
         let current = features.iter().filter_map(|f| f.alert.as_ref().map(|alert| (f, alert)))
-            .filter(|(_, alert)| alert.id == card.info.id || alert.references.iter().any(|prior| prior == id)
+            .filter(|(_, alert)| alerts::cap_id(&alert.id) == id || alert.references.iter().any(|prior| prior == id)
                 || (card.info.vtec.is_some() && alert.event_key() == card.info.event_key()))
             .max_by_key(|(_, alert)| alert.sent_at);
-        popup.ended = current.is_none();
+        // Missing boundaries in a partial response cannot establish that a bulletin ended.
+        popup.ended = current.is_none() && (self.alert_coverage.nws_zones || card.info.id.starts_with("spc-watch-"));
         if let Some((feature, alert)) = current {
-            if alert.id != card.info.id {
+            if alert.id != card.info.id || alerts::is_map_backup(&card.info) {
                 if let Some(updated) = ui::warning_window::WarnCard::from_feature(feature) {
                     crate::speech::stop_bulletin();
                     *card = updated;
@@ -135,8 +137,13 @@ impl HookEchoApp {
                     let health = self.request_health(RequestLane::Feed("Weather alerts"));
                     let covered = self.alert_coverage.covers(self.view_bounds())
                         && self.settings.markers.iter().all(|m| self.alert_coverage.covers_watch(crate::app::warning_tones::watch_bounds(m.lon, m.lat, m.alert_radius_mi)));
-                    (ui::alert_panel::feed_notice(health.last_success, health.freshness_window,
-                        health.last_update_failed(), covered), health.last_success)
+                    if self.alert_coverage.nws_backup && !health.last_update_failed()
+                        && health.last_success.is_some_and(|age| age <= health.freshness_window) {
+                        (Some("NOAA map backup · Coverage may be incomplete. Retrying NWS. Warning tones paused.".into()), None)
+                    } else {
+                        (ui::alert_panel::feed_notice(health.last_success, health.freshness_window,
+                            health.last_update_failed(), covered), health.last_success)
+                    }
                 };
                 let directory = ui::warning_window::DirectoryContext {
                     archive, notice, updated, just_opened, saved: self.settings.markers.len(),

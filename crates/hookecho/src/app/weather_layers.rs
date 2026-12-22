@@ -14,6 +14,7 @@ pub(super) mod storm;
 mod tropical;
 mod cameras;
 mod rotation;
+mod models;
 
 #[derive(Default)]
 pub(super) struct WeatherLayers {
@@ -22,6 +23,8 @@ pub(super) struct WeatherLayers {
     // An Almanac visit should never rewrite the user's saved Radar layers.
     pub(super) almanac_obs: bool,
     satellite: satellite::State,
+    models: models::State,
+    model_editor: bool,
     cameras: cameras::State,
     rotation: rotation::State,
     tropical_id: Option<String>,
@@ -39,13 +42,15 @@ pub(super) enum Layer {
     Sat,
     Tropical,
     Cameras,
+    Models,
 }
 
 impl Layer {
-    const ALL: [Self; 5] = [Self::Storm, Self::Obs, Self::Sat, Self::Tropical, Self::Cameras];
+    const ALL: [Self; 6] = [Self::Storm, Self::Obs, Self::Sat, Self::Tropical, Self::Cameras, Self::Models];
 
     fn appearance(self) -> (&'static str, &'static str, Color32, Color32) {
         match self {
+            Self::Models => ("Models", ph::CLOUD_RAIN, Color32::from_rgb(109, 226, 210), Color32::from_rgb(23, 65, 69)),
             Self::Cameras => ("Cameras", ph::VIDEO_CAMERA, fs::ACCENT, glacier::TINT),
             Self::Storm => (
                 "Storm tracks",
@@ -81,6 +86,7 @@ impl Layer {
             Self::Sat => prefs.satellite,
             Self::Tropical => prefs.tropical,
             Self::Cameras => prefs.cameras,
+            Self::Models => prefs.models,
         }
     }
 
@@ -91,6 +97,7 @@ impl Layer {
             Self::Sat => prefs.satellite = on,
             Self::Tropical => prefs.tropical = on,
             Self::Cameras => prefs.cameras = on,
+            Self::Models => prefs.models = on,
         }
     }
 }
@@ -113,6 +120,10 @@ impl HookEchoApp {
     pub(super) fn layer_prefs_mut(&mut self) -> &mut WeatherLayerPrefs {
         let slot = self.layer_slot();
         &mut self.settings.weather_layers[slot]
+    }
+
+    pub(in crate::app) fn radar_hidden_by_layer(&self, pane: usize) -> bool {
+        self.satellite_only(pane) || self.model_only(pane)
     }
 
     fn layers_paused(&self) -> bool {
@@ -159,6 +170,7 @@ impl HookEchoApp {
         usize::from(self.layer_storm_on())
             + usize::from(self.layer_obs_on())
             + usize::from(self.layer_sat_on())
+            + usize::from(self.layer_model_on())
             + usize::from(self.layer_tropical_on())
             + usize::from(self.layer_cameras_on())
             + usize::from(self.rotation_layer_on())
@@ -173,6 +185,7 @@ impl HookEchoApp {
         self.sync_layers_storm(ctx);
         self.sync_layers_obs(ctx);
         self.sync_layers_sat(ctx);
+        self.sync_layers_model(ctx);
         self.sync_layers_tropical();
         self.sync_layers_cameras();
         self.sync_rotation_layer(ctx);
@@ -184,6 +197,7 @@ impl HookEchoApp {
         self.weather_layers.open = true;
         self.weather_layers.entering = true;
         self.weather_layers.focus = layer;
+        self.weather_layers.model_editor = layer == Layer::Models;
     }
 
     pub(super) fn toggle_weather_layers(&mut self) {
@@ -204,10 +218,12 @@ impl HookEchoApp {
                 // Keep the detail and off switch reachable while viewing an archive.
                 Layer::Tropical => self.layer_prefs().tropical,
                 Layer::Cameras => self.layer_prefs().cameras,
+                Layer::Models => self.layer_prefs().models,
             })
     }
 
-    pub(super) fn weather_layer_stamp(&self, ctx: &egui::Context, map: Rect, toolbar: Rect) {
+    pub(super) fn weather_layer_stamp(&mut self, ctx: &egui::Context, map: Rect, toolbar: Rect) {
+        self.model_stamp(ctx, map, toolbar);
         if !self.layer_sat_on() {
             return;
         }
@@ -243,8 +259,12 @@ impl HookEchoApp {
         let width = (map.width() - frame.total_margin().sum().x - 2. * glacier::GAP)
             .clamp(120., if phone { 390. } else { 324. });
         let room = toolbar.top() - map.top() - if phone { 42. } else { 115. };
+        if self.weather_layers.model_editor && !self.layer_prefs().models {
+            self.weather_layers.model_editor = false;
+        }
+        let editing_model = self.weather_layers.model_editor && !self.layers_paused();
         let height = if phone {
-            room.min(map.height() * 0.56)
+            room.min(map.height() * if editing_model { 0.68 } else { 0.56 })
         } else {
             room
         };
@@ -288,8 +308,15 @@ impl HookEchoApp {
                         ui.spacing_mut().interact_size.y = glacier::TARGET;
                         let top = ui.cursor().top();
                         ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(ph::STACK).size(20.).color(fs::ACCENT));
-                            ui.heading(egui::RichText::new("Layers").size(19.).strong());
+                            if editing_model {
+                                if ui.add(glacier::header_button(ph::CARET_LEFT)).named("All layers").clicked() {
+                                    self.weather_layers.model_editor = false;
+                                }
+                                ui.heading(egui::RichText::new("Models").size(19.).strong());
+                            } else {
+                                ui.label(egui::RichText::new(ph::STACK).size(20.).color(fs::ACCENT));
+                                ui.heading(egui::RichText::new("Layers").size(19.).strong());
+                            }
                             if self.analyst_open {
                                 fs::caption(ui, format!("Pane {}", self.active + 1));
                             }
@@ -301,6 +328,13 @@ impl HookEchoApp {
                                         x.request_focus();
                                     }
                                     close |= x.clicked();
+                                    if editing_model {
+                                        let label = if width < 315. { "Hide" } else { "Hide layer" };
+                                        if ui.add(egui::Button::new((ph::EYE_SLASH, label))).named("Hide model layer").clicked() {
+                                            self.layer_prefs_mut().models = false;
+                                            self.weather_layers.model_editor = false;
+                                        }
+                                    }
                                 },
                             );
                         });
@@ -308,9 +342,9 @@ impl HookEchoApp {
                         let header = ui.cursor().top() - top;
                         ui.spacing_mut().interact_size.y = glacier::TARGET;
                         let mut scroller = egui::ScrollArea::vertical()
-                            .id_salt("layers_scroll")
-                            .auto_shrink([false, !phone || self.first_active_layer().is_none()])
+                            .auto_shrink([false, editing_model || !phone || self.first_active_layer().is_none()])
                             .max_height((height - header).max(40.));
+                        scroller = scroller.id_salt(("layers_scroll", editing_model));
                         if entering {
                             scroller = scroller.vertical_scroll_offset(0.);
                         }
@@ -339,6 +373,10 @@ impl HookEchoApp {
             }
             return;
         }
+        if self.weather_layers.model_editor {
+            self.layers_models_detail(ui);
+            return;
+        }
         let local = self.layer_local_radar();
         let count = Layer::ALL.len() as f32;
         let height = if phone { 90. } else { count * 56. };
@@ -360,6 +398,7 @@ impl HookEchoApp {
                     Layer::Obs => "Temperature, dew point & wind".into(),
                     Layer::Sat => "GOES imagery under radar".into(),
                     Layer::Tropical => "NHC tracks, cones, wind & surge".into(),
+                    Layer::Models => "Radar, precipitation & temperature".into(),
                     Layer::Cameras => "Chasers, weather & highways".into(),
                 }
             } else {
@@ -369,6 +408,7 @@ impl HookEchoApp {
                     Layer::Sat => self.layers_sat_subtitle(),
                     Layer::Tropical => self.layers_tropical_subtitle(),
                     Layer::Cameras => self.layers_cameras_subtitle(),
+                    Layer::Models => self.layers_models_subtitle(),
                 }
             };
             let focused = on && self.weather_layers.focus == layer;
@@ -391,6 +431,9 @@ impl HookEchoApp {
                     self.weather_layers.almanac_obs = value;
                 } else {
                     layer.set(self.layer_prefs_mut(), value);
+                }
+                if layer == Layer::Models && value {
+                    self.weather_layers.model_editor = true;
                 }
                 if layer == Layer::Tropical {
                     self.sync_layers_tropical();
@@ -426,6 +469,7 @@ impl HookEchoApp {
                 Layer::Sat => self.layers_sat_detail(ui),
                 Layer::Tropical => self.layers_tropical_detail(ui),
                 Layer::Cameras => self.lean_camera_controls(ui),
+                Layer::Models => fs::caption(ui, "Tap Models to change the forecast."),
             }
         });
     }
@@ -510,6 +554,10 @@ fn layer_control(
     if phone {
         let name = match layer {
             Layer::Storm if main.width() < 82. => "Tracks",
+            Layer::Obs if main.width() < 56. => "Obs",
+            Layer::Sat if main.width() < 56. => "GOES",
+            Layer::Tropical if main.width() < 56. => "NHC",
+            Layer::Cameras if main.width() < 56. => "Cams",
             Layer::Obs if main.width() < 82. => "Surface",
             _ => name,
         };

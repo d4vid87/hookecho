@@ -147,11 +147,23 @@ impl HookEchoApp {
                 }
                 OverlayMsg::Alerts(mut f, coverage) => {
                     self.alert_retry_at = (!coverage.nws_zones).then(|| Instant::now() + ALERT_RETRY);
+                    let recovering = self.alert_coverage.nws_backup;
                     self.alert_coverage = coverage;
                     f.retain(|feature| alerts::event_enabled(&feature.title, &self.settings.optional_alert_events));
                     let now = Utc::now();
                     f.retain(|feature| feature.alert.as_ref()
                         .is_none_or(|alert| alert.expires.is_none_or(|expires| expires > now)));
+                    if coverage.nws_backup {
+                        // GIS snapshots may lag CAP or lack revision identifiers. Never publish
+                        // cancellations, sound alerts or overwrite the last good snapshot from one.
+                        self.warning_pulse.quiet_next();
+                        self.warning_tones.quiet_next();
+                        self.warnings_seeded = false;
+                        self.alert_features = f;
+                        self.lean_warning_feed_changed();
+                        changed = true;
+                        continue;
+                    }
                     self.update_warning_tones(&f, now);
                     if LIGHTWEIGHT_VIEWER {
                         self.lean_warning_feed_changed();
@@ -160,8 +172,10 @@ impl HookEchoApp {
                             self.settings.reduce_motion || ui::motion::reduced());
                         self.detect_new_warnings(&f);
                     }
-                    self.local_warnings.update(&f, &self.settings.markers, now, self.warnings_seeded);
-                    self.warning_context.remember_revisions(&self.alert_features, &f);
+                    self.local_warnings.update(&f, &self.settings.markers, now, self.warnings_seeded && !recovering);
+                    if !recovering {
+                        self.warning_context.remember_revisions(&self.alert_features, &f);
+                    }
                     self.refresh_live_bulletin(&f);
                     #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
                     crate::mqtt::publish_local_warnings(self.settings.markers.iter().find(|marker| marker.home), &f, now);

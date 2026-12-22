@@ -364,7 +364,8 @@ impl HookEchoApp {
             Some((place, frame.map(|(feature, _)| feature.clone())))
         });
         let health = self.request_health(RequestLane::Feed("Weather alerts"));
-        let complete = !health.last_update_failed() && health.last_success.is_some_and(|age| age <= health.freshness_window);
+        let complete = !self.alert_coverage.nws_backup && !health.last_update_failed()
+            && health.last_success.is_some_and(|age| age <= health.freshness_window);
         // Monitor all saved places independently of the current map and its filters.
         let saved = features.iter().filter_map(|&(feature, alert)| {
             let bounds = feature.bbox()?;

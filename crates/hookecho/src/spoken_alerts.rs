@@ -25,6 +25,11 @@ impl SpokenAlerts {
         self.seen.retain(|_, seen| seen.expires > now);
         let mut active = HashMap::new();
         for alert in alerts {
+            // GIS snapshots have no revision history or bulletin text. A later CAP response
+            // must be checked against the last spoken CAP event, not the map-only record.
+            if wxdata::alerts::is_map_backup(alert) {
+                continue;
+            }
             let Some(expires) = alert.expires.filter(|expires| *expires > now) else {
                 continue;
             };
@@ -86,6 +91,24 @@ impl SpokenAlerts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn map_backup_neither_speaks_nor_resets_the_bulletin_ledger() {
+        let mut ledger = SpokenAlerts::default();
+        let now = Utc::now();
+        let mut alert = wxdata::spoken::demo_alert();
+        alert.expires = Some(now + chrono::Duration::minutes(30));
+        let mut map = alert.clone();
+        map.provenance = Some(wxdata::overlay::AlertProvenance {
+            distribution: "NOAA map backup".into(),
+            issuer: None,
+        });
+        map.vtec = None;
+        assert!(ledger.new_warnings([&map], now, 0).is_empty());
+        assert_eq!(ledger.new_warnings([&alert], now, 0).len(), 1);
+        assert!(ledger.new_warnings([&map], now, 0).is_empty());
+        assert!(ledger.new_warnings([&alert], now, 0).is_empty());
+    }
 
     #[test]
     fn simultaneous_bulletins_for_one_event_read_once_then_stay_silent() {

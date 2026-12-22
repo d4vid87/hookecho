@@ -538,7 +538,9 @@ impl HookEchoApp {
         let custom = view.custom_product.as_deref();
         let small = rect.width() < 290.;
         let compact = rect.width() < 480.;
-        let title = layer.map(|(_, name, _)| name).or(custom).unwrap_or(
+        let model = self.model_header(pane);
+        let title = model.as_ref().map(|(name, _)| name.as_str())
+            .or_else(|| layer.map(|(_, name, _)| name)).or(custom).unwrap_or(
             if small && (rect.width() < 168. || product.title.len() > 14) {
                 product.compact
             } else {
@@ -546,7 +548,9 @@ impl HookEchoApp {
             },
         );
         use crate::render::FieldLayer;
-        let (icon, color) = if let Some((layer, _, _)) = layer {
+        let (icon, color) = if model.is_some() {
+            (ph::CLOUD_RAIN, MINT)
+        } else if let Some((layer, _, _)) = layer {
             match layer {
                 FieldLayer::Cape => (ph::LIGHTNING, AMBER),
                 FieldLayer::GoesC13 => (ph::CLOUD, glacier::accent()),
@@ -559,13 +563,14 @@ impl HookEchoApp {
         } else {
             (product.icon, product.color)
         };
-        let (mut status, ink) = self.pane_time(pane, compact);
-        if layer.is_none() {
+        let (mut status, ink) = model.as_ref()
+            .map_or_else(|| self.pane_time(pane, compact), |(_, valid)| (valid.clone(), MINT));
+        if model.is_none() && layer.is_none() {
             if let Some(filter) = self.mask_caption(pane) {
                 status = format!("{filter} · {status}");
             }
         }
-        let reading = if self.radar_only_active() {
+        let reading = if self.radar_only_active() || (model.is_some() && compact) {
             None
         } else if let Some(point) = self.linked_probe {
             Some(self.analysis_reading(pane, point))

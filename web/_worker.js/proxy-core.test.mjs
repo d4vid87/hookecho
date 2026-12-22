@@ -146,6 +146,10 @@ test("the TTL table is the one the app's cadences were chosen against", () => {
   assert.equal(cacheSeconds("unidata-nexrad-level2.s3.amazonaws.com", "?list-type=2"), 15);
   assert.equal(cacheSeconds("maps.dwd.de", "?TIME=2026"), 300);
   assert.equal(cacheSeconds("maps.dwd.de", "?LAYERS=rv"), 15);
+  for (const layer of [0, 1]) {
+    assert.equal(cacheSeconds("mapservices.weather.noaa.gov", "", `/eventdriven/rest/services/WWA/watch_warn_adv/MapServer/${layer}/query`), 30);
+  }
+  assert.equal(cacheSeconds("mapservices.weather.noaa.gov", "", "/tropical/"), 300);
   assert.equal(cacheSeconds("tgftp.nws.noaa.gov", ""), 300);
   assert.equal(cacheSeconds("cwwp2.dot.ca.gov", ""), 60);
 });
@@ -200,6 +204,21 @@ test("model byte ranges reach the upstream and remain partial responses", async 
   assert.equal(res.headers.get("content-range"), "bytes 0-3/100");
   assert.equal(await res.text(), "GRIB");
   assert.deepEqual(calls[0].init.headers, { "user-agent": calls[0].init.headers["user-agent"], range: "bytes=0-3" });
+});
+
+test("GEFS permits inventories and validated ensemble ranges", async () => {
+  const host = "noaa-gefs-pds.s3.amazonaws.com";
+  stubFetch(upstream({}, "inventory"));
+  assert.equal((await proxy(ask(host + "/geavg.t12z.pgrb2s.0p25.f006.idx"))).status, 200);
+  const range = "bytes=4064801-4064804";
+  const contentRange = "bytes 4064801-4064804/19200000";
+  const calls = stubFetch(new Response("GRIB", { status: 206, headers: { "content-range": contentRange } }));
+  const response = await proxy(ask(host + "/geavg.t12z.pgrb2s.0p25.f006", { range }));
+  assert.equal(response.status, 206);
+  assert.equal(calls[0].init.headers.range, range);
+  assert.equal(response.headers.get("content-range"), contentRange);
+  assert.equal((await proxy(ask(host + "/model", { range: "bytes=0-67108864" }))).status, 403);
+  assert.equal(calls.length, 1);
 });
 
 test("RRFS and REFS support both indexes and validated model ranges", async () => {

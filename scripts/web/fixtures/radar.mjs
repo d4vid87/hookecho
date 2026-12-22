@@ -44,7 +44,7 @@ export async function fixtureRadar(page, options = {}) {
   if(options.tropicalResponse && (url.href.includes('www.nhc.noaa.gov/') || url.href.includes('mapservices.weather.noaa.gov/tropical/'))) {
    await request.respond(await options.tropicalResponse(url)); return;
   }
-  if(options.alertZonesResponse && url.pathname.endsWith('/WWA/watch_warn_adv/MapServer/1/query')) {
+  if(options.alertZonesResponse && /\/WWA\/watch_warn_adv\/MapServer\/[01]\/query$/.test(url.pathname)) {
    await request.respond(await options.alertZonesResponse(url)); return;
   }
   if(options.emptyOverlays && ((url.href.includes('api.weather.gov/alerts/') && !options.alertsResponse)
@@ -77,6 +77,12 @@ export async function fixtureRadar(page, options = {}) {
   }
   if(options.forecastResponse && url.href.includes('api.open-meteo.com')) {
    await request.respond(await options.forecastResponse(url)); return;
+  }
+  if (options.modelResponse && /noaa-(?:gfs-bdp|hrrr-bdp|rrfs-ops|gefs)-pds[.]s3[.]amazonaws[.]com|ecmwf-open-data[.]storage[.]googleapis[.]com/.test(url.href)) {
+   const reply = await options.modelResponse(url);
+   if (reply) await request.respond(reply);
+   else await request.continue();
+   return;
   }
   if (options.emptyOverlays && url.href.includes('noaa-gfs-bdp-pds.s3.amazonaws.com')) {
    await request.respond({status: 404, body: 'No GFS run available'}); return;

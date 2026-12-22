@@ -358,10 +358,38 @@ pub enum PlaceStyle {
     Minimal,
 }
 
+/// Source of the optional model layer.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ForecastModel {
+    #[default]
+    Hrrr,
+    Rrfs,
+    Gfs,
+    Ecmwf,
+    GefsMean,
+    EpsMean,
+}
+
+/// Forecast fields selectable in Layers → Models.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ModelProduct {
+    #[default]
+    Reflectivity,
+    Precipitation,
+    Temperature,
+}
+
 /// Per-view preferences only. Data, timestamps and point selections stay transient.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WeatherLayerPrefs {
+    pub models: bool,
+    #[serde(alias = "temperature_model")]
+    pub forecast_model: ForecastModel,
+    pub model_product: ModelProduct,
+    pub model_show_radar: bool,
+    pub model_hour: u16,
+    pub model_opacity: u8,
     pub rotation: bool,
     pub storm: bool,
     pub obs: bool,
@@ -377,6 +405,12 @@ pub struct WeatherLayerPrefs {
 impl Default for WeatherLayerPrefs {
     fn default() -> Self {
         Self {
+            models: false,
+            forecast_model: ForecastModel::Hrrr,
+            model_product: ModelProduct::Reflectivity,
+            model_show_radar: false,
+            model_hour: 6,
+            model_opacity: 80,
             rotation: false,
             storm: false,
             obs: false,
@@ -2474,9 +2508,19 @@ mod tests {
     fn weather_layers_are_opt_in_and_saved_per_view() {
         let mut settings = Settings::from_json_lossy("{}");
         for prefs in &settings.weather_layers {
+            assert!(!prefs.models && !prefs.model_show_radar);
+            assert_eq!(prefs.forecast_model, super::ForecastModel::Hrrr);
+            assert_eq!(prefs.model_product, super::ModelProduct::Reflectivity);
+            assert_eq!((prefs.model_hour, prefs.model_opacity), (6, 80));
             assert!(!prefs.storm && !prefs.obs && !prefs.satellite && !prefs.tropical && !prefs.cameras && !prefs.plots);
             assert_eq!((prefs.band, prefs.opacity), (13, 40));
         }
+        settings.weather_layers[0].models = true;
+        settings.weather_layers[0].forecast_model = super::ForecastModel::EpsMean;
+        settings.weather_layers[0].model_product = super::ModelProduct::Precipitation;
+        settings.weather_layers[0].model_show_radar = true;
+        settings.weather_layers[0].model_hour = 270;
+        settings.weather_layers[0].model_opacity = 34;
         settings.weather_layers[0].storm = true;
         settings.weather_layers[0].cameras = true;
         settings.weather_layers[1].satellite = true;

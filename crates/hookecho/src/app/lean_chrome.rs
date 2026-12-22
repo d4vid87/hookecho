@@ -601,7 +601,9 @@ impl HookEchoApp {
         let stamp = self.field_state(self.active, Mrms)
             .and_then(|s| s.metadata.as_ref()).map(|(_, stamp)| stamp.valid_time);
         let failed = health == HealthState::Failed;
-        let (text, loading, retry) = if self.satellite_only(self.active) {
+        let (text, loading, retry) = if self.model_only(self.active) {
+            ("MRMS hidden · Forecast only".into(), false, false)
+        } else if self.satellite_only(self.active) {
             ("MRMS hidden · Satellite only".into(), false, false)
         } else if let Some(time) = stamp.filter(|_| self.field_aligned(self.active, Mrms)) {
             let clock = crate::timefmt::fmt_clock(time, self.settings.tz_for(view.site.as_deref()), false);

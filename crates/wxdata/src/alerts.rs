@@ -8,7 +8,11 @@ use crate::overlay::{
     for_each_feature, polygons_of, AlertInfo, AlertTiming, FeatureKind, GeoFeature, StormMotion,
 };
 
+mod backup;
+pub use backup::is_map_backup;
+
 const ALERTS_URL: &str = "https://api.weather.gov/alerts/active";
+const PRIMARY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
 /// weather.gov requires a User-Agent identifying the app + a contact.
 pub const USER_AGENT: &str = "hookecho (github.com/d4vid87/hookecho, davidmay87@gmail.com)";
 
@@ -109,10 +113,24 @@ fn active_message(props: &serde_json::Value) -> bool {
         && !terminated
 }
 
-fn filter_events(body: &str, excluded: &[&str]) -> anyhow::Result<String> {
+fn filter_events(body: &str, excluded: &[&str], national: bool) -> anyhow::Result<String> {
     let mut feed: serde_json::Value = serde_json::from_str(body)?;
+    if let Some(updated) = feed.get("updated") {
+        let at = chrono::DateTime::parse_from_rfc3339(updated.as_str().unwrap_or_default())?;
+        anyhow::ensure!(backup::fresh(at.timestamp_millis(), chrono::Utc::now()), "NWS alert feed is stale");
+    }
     let features = feed["features"].as_array_mut()
         .ok_or_else(|| anyhow::anyhow!("NWS feed has no features array"))?;
+    // A point can be clear. An empty or broken *national* payload is not evidence of an all-clear.
+    // Test before filtering so a user's own exclusions cannot trigger an outage.
+    if national {
+        anyhow::ensure!(features.iter().any(|f| {
+            let p = &f["properties"];
+            p["event"].as_str().is_some_and(|s| !s.trim().is_empty())
+                && p["id"].as_str().is_some_and(|s| !s.trim().is_empty())
+                && active_message(p)
+        }), "no active bulletins in national NWS response");
+    }
     let mut replaced = std::collections::HashSet::new();
     for feature in &*features {
         let props = &feature["properties"];
@@ -593,7 +611,7 @@ async fn resolve_zone_alerts(
 async fn get_alerts(client: &reqwest::Client, url: &str) -> anyhow::Result<String> {
     let body = client
         .get(crate::net::fetch_url(url))
-        .timeout(crate::net::FEED_TIMEOUT)
+        .timeout(if url == ALERTS_URL { PRIMARY_TIMEOUT } else { crate::net::FEED_TIMEOUT })
         .header("User-Agent", USER_AGENT)
         .header("Accept", "application/geo+json")
         .send()
@@ -611,12 +629,19 @@ const MAX_POINTS: usize = 8;
 
 /// Fetch only active NWS alerts carrying their own polygon.
 pub async fn fetch_polygon_alerts(client: &reqwest::Client) -> anyhow::Result<Vec<GeoFeature>> {
-    parse_alerts(&filter_events(&get_alerts(client, ALERTS_URL).await?, &[])?)
+    let fetch = |url: String| async move { get_alerts(client, &url).await };
+    match primary(&fetch, &[]).await {
+        Ok((_, polygons)) => Ok(polygons),
+        Err(error) => {
+            log::warn!("NWS alerts failed ({error}), using NOAA storm polygons");
+            backup::storm_polygons(&fetch).await
+        }
+    }
 }
 
 // NOAA's county/zone layer supplies geometry missing from the NWS CAP feed. Fetch every page:
 // selecting a radar or a saved place must not restrict which alerts can appear on the map.
-const ZONE_MAP_URL: &str = "https://mapservices.weather.noaa.gov/eventdriven/rest/services/WWA/watch_warn_adv/MapServer/1/query?outFields=cap_id&geometryPrecision=4&maxAllowableOffset=0.002&orderByFields=objectid&resultRecordCount=1000&f=geojson";
+const WWA_URL: &str = "https://mapservices.weather.noaa.gov/eventdriven/rest/services/WWA/watch_warn_adv/MapServer";
 
 /// Attach each county/zone part to its current bulletin. Keep inline warning polygons intact;
 /// county geometry is only a fallback for alerts without geometry in the authoritative feed.
@@ -654,8 +679,11 @@ fn parse_zone_map(body: &str, active: &serde_json::Value) -> anyhow::Result<Vec<
     Ok(out)
 }
 
-fn zone_map_url(excluded: &[&str]) -> anyhow::Result<reqwest::Url> {
-    let mut url = reqwest::Url::parse(ZONE_MAP_URL)?;
+// Smaller pages get the first usable counties on screen even if later pages time out.
+fn map_url(layer: u8, fields: &str, excluded: &[&str]) -> anyhow::Result<reqwest::Url> {
+    let mut url = reqwest::Url::parse(&format!(
+        "{WWA_URL}/{layer}/query?outFields={fields}&geometryPrecision=4&maxAllowableOffset=0.002&orderByFields=objectid&resultRecordCount=500&f=geojson"
+    ))?;
     let clause = if excluded.is_empty() {
         "1=1".to_owned()
     } else {
@@ -690,7 +718,7 @@ async fn fetch_zone_map<Fut: std::future::Future<Output = anyhow::Result<String>
     {
         return Ok(0);
     }
-    let url = zone_map_url(excluded)?;
+    let url = map_url(1, "cap_id", excluded)?;
     let first_zone = out.len();
     let mut offset = 0;
     loop {
@@ -767,6 +795,16 @@ pub async fn collect_status_alerts(
 
 const STATUS_ZONE_BUDGET: std::time::Duration = std::time::Duration::from_secs(12);
 
+async fn primary<Fut: std::future::Future<Output = anyhow::Result<String>>>(
+    fetch: &impl Fn(String) -> Fut,
+    excluded: &[&str],
+) -> anyhow::Result<(String, Vec<GeoFeature>)> {
+    let raw = crate::task::timeout(PRIMARY_TIMEOUT, fetch(ALERTS_URL.into())).await??;
+    let body = filter_events(&raw, excluded, true)?;
+    let polygons = parse_alerts(&body)?;
+    Ok((body, polygons))
+}
+
 async fn collect_alerts<Fut: std::future::Future<Output = anyhow::Result<String>>>(
     client: &reqwest::Client,
     points: &[(f64, f64)],
@@ -780,8 +818,18 @@ async fn collect_alerts<Fut: std::future::Future<Output = anyhow::Result<String>
     use std::time::Duration;
 
     let started = crate::clock::Instant::now();
-    let body = filter_events(&fetch(ALERTS_URL.into()).await?, excluded)?;
-    let feats = progress.insert(parse_alerts(&body)?);
+    let (body, polygons) = match primary(&fetch, excluded).await {
+        Ok(primary) => primary,
+        Err(error) => {
+            log::warn!("Weather alerts: NWS feed failed ({error}), checking NOAA map backup");
+            let budget = if status_budget.is_some() { 14 } else { 28 };
+            let features = backup::load(&fetch, excluded, inline, Duration::from_secs(budget)).await
+                .map_err(|backup| anyhow::anyhow!("NWS alerts: {error}. NOAA map backup: {backup}"))?;
+            *progress = Some(features);
+            return Ok(false);
+        }
+    };
+    let feats = progress.insert(polygons);
     inline(feats);
 
     // Leave room inside the overlay deadline for local recovery. Keep every polygon already
@@ -810,7 +858,7 @@ async fn collect_alerts<Fut: std::future::Future<Output = anyhow::Result<String>
         }
         for (lat, lon) in points.iter().take(MAX_POINTS) {
             let url = format!("{ALERTS_URL}?point={lat:.4},{lon:.4}");
-            match fetch(url).await.and_then(|b| filter_events(&b, excluded)) {
+            match fetch(url).await.and_then(|b| filter_events(&b, excluded, false)) {
                 Ok(point) => resolve_zone_alerts(client, &point, 400, &mut seen, feats).await,
                 Err(e) => {
                     log::warn!("scoped alert fetch failed ({e}); using nationwide zone pass");
@@ -822,6 +870,7 @@ async fn collect_alerts<Fut: std::future::Future<Output = anyhow::Result<String>
     if let Err(e) = timeout(Duration::from_secs(10), fallback).await {
         log::warn!("local alert geometry incomplete ({e})");
     }
+    anyhow::ensure!(!feats.is_empty(), "no usable geometry for active NWS alerts");
     Ok(false)
 }
 
@@ -853,12 +902,12 @@ mod tests {
             {"properties":{"id":"test","status":"Test","messageType":"Cancel",
                 "references":[{"identifier":"continued"}]}}
         ]}).to_string();
-        let filtered: serde_json::Value = serde_json::from_str(&filter_events(&feed, &[]).unwrap()).unwrap();
+        let filtered: serde_json::Value = serde_json::from_str(&filter_events(&feed, &[], false).unwrap()).unwrap();
         let items = filtered["features"].as_array().unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0]["properties"]["id"], "continued");
         assert_eq!(references(&items[0]["properties"]).collect::<Vec<_>>(), ["original"]);
-        assert!(filter_events(r#"{"title":"Unavailable"}"#, &[]).is_err());
+        assert!(filter_events(r#"{"title":"Unavailable"}"#, &[], false).is_err());
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -936,7 +985,7 @@ mod tests {
         let zones = json!({"type":"FeatureCollection", "features":zones}).to_string();
         for enabled in [vec![], vec!["Gale Watch".to_owned()], vec!["Special Marine Warning".to_owned()]] {
             let excluded: Vec<_> = OPTIONAL_EVENTS.into_iter().filter(|e| !event_enabled(e, &enabled)).collect();
-            let body = filter_events(&feed, &excluded).unwrap();
+            let body = filter_events(&feed, &excluded, true).unwrap();
             let inline = parse_alerts(&body).unwrap();
             let resolved = parse_zone_map(&zones, &serde_json::from_str(&body).unwrap()).unwrap();
             for parts in [&inline, &resolved] {
@@ -945,7 +994,7 @@ mod tests {
                     assert_eq!(parts.iter().any(|f| f.title == *event), event_enabled(event, &enabled), "{event}");
                 }
             }
-            let url = zone_map_url(&excluded).unwrap();
+            let url = map_url(1, "cap_id", &excluded).unwrap();
             let clause = url.query_pairs().find(|(key, _)| key == "where").unwrap().1.into_owned();
             for event in OPTIONAL_EVENTS {
                 assert_eq!(clause.contains(&format!("'{event}'")), !event_enabled(event, &enabled));

@@ -293,15 +293,7 @@ impl HookEchoApp {
             return;
         }
         let target = self.satellite_target();
-        if self.satellite_only(pane) {
-            draws.retain(|(layer, _)| {
-                !layer.is_l3_grid()
-                    && !matches!(layer, FL::CompareMrms | FL::Mosaic)
-                    && layer
-                        .descriptor()
-                        .is_none_or(|d| d.family != wxdata::field::FieldFamily::Mrms)
-            });
-        } else {
+        if !self.satellite_only(pane) {
             self.weather_layers.satellite.isolation = None;
         }
         let opacity = self.layer_prefs().opacity as f32 / 100.;
@@ -492,12 +484,16 @@ impl HookEchoApp {
     }
 }
 
-fn ramp(ui: &mut Ui, layer: FL) {
+pub(super) fn ramp(ui: &mut Ui, layer: FL) {
     let Some(field_ramps::FieldScale::Ramp { stops, .. }) =
         field_ramps::ramp_for(layer).map(|r| r.scale)
     else {
         return;
     };
+    paint_ramp(ui, stops);
+}
+
+pub(super) fn paint_ramp(ui: &mut Ui, stops: &[(f32, [u8; 3])]) {
     let (rect, _) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), 8.), egui::Sense::hover());
     let mut mesh = egui::Mesh::default();

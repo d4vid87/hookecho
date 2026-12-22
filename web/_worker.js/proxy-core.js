@@ -30,6 +30,7 @@ export const ALLOWED_HOSTS = [
   "noaa-goes18.s3.amazonaws.com",
   "noaa-goes16.s3.amazonaws.com",
   "noaa-gfs-bdp-pds.s3.amazonaws.com",
+  "noaa-gefs-pds.s3.amazonaws.com",
   "nomads.ncep.noaa.gov",
   "data.ecmwf.int",
   "mrms.ncep.noaa.gov",
@@ -101,6 +102,7 @@ const responseLimit = (host) => host.startsWith("noaa-goes") ? goesMaxBytes : MA
 // GRIB messages are read by byte range. Keep this exception limited to the model feeds.
 const RANGE_HOSTS = new Set([
   "noaa-gfs-bdp-pds.s3.amazonaws.com",
+  "noaa-gefs-pds.s3.amazonaws.com",
   "noaa-hrrr-bdp-pds.s3.amazonaws.com",
   "noaa-rap-pds.s3.amazonaws.com",
   "noaa-nam-pds.s3.amazonaws.com",
@@ -142,6 +144,8 @@ export const LIVE_HOSTS = new Set([
 const ARCHIVE_BUCKET = "unidata-nexrad-level2.s3.amazonaws.com";
 
 export const cacheSeconds = (host, search = "", path = "") => {
+  // Refresh WWA polygons with the alert retry so new CAP ids can find their boundaries.
+  if (host === "mapservices.weather.noaa.gov" && path.includes("/WWA/watch_warn_adv/MapServer/")) return 30;
   if (host === "www.jma.go.jp" || host === "cwaopendata.s3.ap-northeast-1.amazonaws.com") return 60;
   // Caltrans still URLs are stable while the JPEG changes. Keep the proxy's cached copy no older
   // than the open camera card's one-minute refresh interval.

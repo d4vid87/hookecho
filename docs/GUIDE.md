@@ -110,9 +110,30 @@ Open **Estimated arrivals** on a fresh track to check the time windows for saved
 | **Satellite** | Blend GOES **Visible** imagery in daylight, **Infrared** for cloud-top temperatures or **Water vapor** for mid-level moisture. Adjust opacity or choose **Satellite only** to isolate the clouds. |
 | **Rotation signatures** | Use Level II scans. Select a letter to compare rotational velocity, sampling time and beam height. |
 | **Cameras** | Open a road or weather camera, chaser report or video link saved in Places. Check when the image was captured. |
+| **Models** | [Compare model forecasts](#compare-model-forecasts) of radar echoes, precipitation and temperature. |
 | **Tropical** | Select an active storm and choose **Show on map**. The cone shows uncertainty in the center’s path. Check the separate wind and surge layers for coverage. |
 
 Check the time on each layer. The three map views remember their own layer choices. In Analysis, select a pane before opening Layers.
+
+## Compare model forecasts
+
+Open **Layers → Models** on a live map. The first time you open it, you’ll see **HRRR reflectivity** six hours into the model run. Pick the question you want to answer.
+
+- **Where could storms form?** Choose **Reflectivity** and step through the forecast hours. The colors show simulated composite radar echoes in dBZ. HRRR and RRFS show regional detail. GFS looks farther ahead.
+- **How much precipitation could fall?** Choose **Precipitation** on any of the six models. Check the time window next to the reading. For example, at +6 h HRRR shows the hour from +5 to +6, while GFS shows all six hours since the run began. The total includes frozen precipitation as its equivalent depth of water.
+- **How warm could it get?** Choose **Temperature** for air temperature 2 meters above ground.
+
+**Run** tells you when the model started. **Valid** tells you when the map applies. For example, a 6 AM run at +6 h describes noon. When switching models, compare the valid times and accumulation windows. The slider snaps to the closest supported hour. Switching from reflectivity to ECMWF, GEFS mean or EPS mean selects precipitation automatically. The ensemble means average multiple forecasts, which can smooth out local peaks. [Check coverage and download sizes](DATA.md#models-and-forecasts).
+
+Set a forecast hour and tap **Play loop**. The map advances through up to six steps from the same run and repeats them from memory. Near the end of a run, the loop includes earlier steps. EPS mean uses three steps to limit downloads. The displayed hour and readings stay on the last available map while the next one loads. **Partial** means a forecast hour was unavailable. The loop ends at the gap. If the very next hour is missing, the loop uses earlier hours up to your selection.
+
+Tap **Pause** to hold the current forecast. Moving the slider, stepping with the arrows or changing models or products stops the loop. Close the panel for a larger view. Use the button on the floating scale to play or pause, or tap the scale to reopen the panel.
+
+If you pan outside the forecast area or set opacity to zero, playback waits and stops requesting new frames. It resumes on the same run when the forecast is visible again. Tap **Pause** to keep it stopped.
+
+Move the map or pin a point to read the forecast. **Overlay observed radar** lets you compare recent scans with the forecast. The radar player controls observations independently. **Hide layer** restores the underlying view.
+
+Warnings stay live. Models pause during archive playback and National Overview’s forecast steps. Radar, National Overview and Analysis remember their choices separately. In Analysis the forecast follows the active pane.
 
 ## Use Map tools
 
