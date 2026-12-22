@@ -6,7 +6,11 @@
 
 **On a phone**, tap the logo at the top left to [switch between five interfaces](GUIDE.md#phone-interfaces). **Cove** opens by default. Tap the station for the display filter, the cube for 3D, the crosshair for GPS or **Compare** for linked panes. **Layers** includes storm tracks, surface observations, satellite and tropical weather. **More** includes National, archive playback, forecast tools, map tools, colors and shortcut editing.
 
-**On larger screens**, the default **Sweep** layout puts the interface switcher at the top and the product legend and timeline above the bottom bar. **Radar**, **National Overview** and **Analysis** change the map view. Switching the interface changes the tools arranged around the map.
+In [Cove](shots/showcase/phone-cove.webp), tap **Rain intensity** to switch products, **Models** for forecasts or the clock for archived scans. Open **More → Edit shortcuts** to change the three tools for this layout. **More → Set up workspace** reopens phone setup.
+
+### Larger screens
+
+The default **Sweep** layout puts the interface switcher at the top and the product legend and timeline above the bottom bar. **Radar**, **National Overview** and **Analysis** change the map view. Switching the interface changes the tools arranged around the map.
 
 | Action | On the map | Keyboard |
 | --- | --- | --- |
@@ -16,7 +20,7 @@
 
 ![Bottom bar editor with a visibility switch, shortcut order and individual visibility controls](shots/showcase/shortcuts.webp)
 
-The [first-run picker](https://app.hookecho.io/?setup) starts with **Sweep** and **Signal**. **Controls → Layout & theme** reopens all 27 layouts and 10 themes. Choose **Keep current location** to stay in the same area. You can also customize the bar during either the layout or theme step.
+The [desktop setup](https://app.hookecho.io/?setup) starts with **Sweep** and **Signal**. **Controls → Layout & theme** reopens all 27 desktop layouts and 10 themes. Choose **Keep current location** to stay in the same area. You can also customize the bar during either the layout or theme step.
 
 Button positions below describe the default arrangement. **All buttons** in the editor shows which controls are available in other views.
 

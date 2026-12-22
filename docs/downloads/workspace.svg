@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="360" height="86" viewBox="0 0 360 86" role="img">
-  <title>Choose workspace — 27 layouts · 10 themes</title>
+  <title>Choose workspace — 5 phone layouts, 27 desktop layouts and 10 themes</title>
   <defs>
     <linearGradient id="surface">
       <stop stop-color="#373420"/>
@@ -16,7 +16,7 @@
   </g>
   <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
     <text x="76" y="39" letter-spacing="-.3" font-size="20" font-weight="700" fill="#ffffff">Choose workspace</text>
-    <text x="76" y="61" font-size="14" fill="#cedeea">27 layouts · 10 themes</text>
+    <text x="76" y="61" font-size="14" fill="#cedeea">5 phone layouts · 27 desktop</text>
   </g>
   <g clip-path="url(#card)">
     <g transform="translate(312 43)" stroke="#ffec72">

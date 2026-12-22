@@ -36,9 +36,11 @@ Main builds use `build-<commit>` release tags. Publication depends on CI and suc
 
 ## The interface
 
-On first launch, choose a layout, theme and location. **Sweep** and **Signal** are
-preselected. Open **Controls → Layout & theme** to revisit all 27 layouts and 10
-themes. The [interface switcher](GUIDE.md#choose-your-workspace) in the top bar
+On first launch, choose a layout, theme and location. [Phones](#on-your-phone)
+start in **Cove** and larger screens in **Sweep**. Both use the **Signal** theme.
+
+On larger screens, **Controls → Layout & theme** opens 27 layouts and 10
+themes. The [interface switcher](GUIDE.md#desktop-interfaces) in the top bar
 offers seven interfaces plus **Original** (Harbor) without repeating setup.
 
 - **Follow a point.** In **Sweep**, tap an empty spot on the map. Switch to **Pulse** to scrub through recent reflectivity at the pin or **Ascent** to compare Level II elevations. **Prism** opens four linked products and offers a draggable **Wipe** comparison.
@@ -371,18 +373,27 @@ clearing a cache costs the next fetch and nothing else.
 
 ### On your phone
 
-In **Sweep**, tap the interface name at the top to switch views or edit the
-bottom bar. **Dual** and **Quad** link the maps. The crosshair and calendar
-open GPS and Archive. Tap the legend beside the player to change products.
-Warning details open in a sheet on phones and a side panel on larger displays.
+Tap the **HookEcho logo** to switch between the [five phone layouts](GUIDE.md#phone-interfaces).
+Use **More → Edit shortcuts** to choose three tools for the active layout.
+The phone and desktop layout choices are saved separately.
 
-<img src="shots/showcase/phone.webp" alt="Sweep on a narrow browser screen with a paused KTLX replay, station filter, timeline and two rows of shortcuts" width="320">
+In **Cove**, tap the product above the timeline to change measurements, the
+clock for the archive or the crosshair for GPS. **Compare** opens linked panes.
+In **Tandem**, rotate the phone to compare two products side by side or tap the
+grid for four panes. Each product has its own scan time.
+
+<p align="center">
+  <a href="shots/showcase/phone-cove.webp"><img src="shots/showcase/phone-cove.webp" alt="Cove with rain intensity above the player and Compare on the bottom row" width="265"></a>
+  <a href="shots/showcase/phone-tandem.webp"><img src="shots/showcase/phone-tandem.webp" alt="Tandem displaying reflectivity and velocity over Moore at different scan times" width="265"></a>
+</p>
+
+These [mobile browser examples](shots/showcase/README.md#phone-layouts) show the May 20, 2013 KTLX archive. Select a warning to open the bulletin in a bottom sheet.
 
 <a id="native-android-captures"></a>
 
 #### Native Android
 
-See the [Android build guide](../android/README.md) and the
+See the [Android setup screenshots](../android/README.md#native-viewer-preview), [build guide](../android/README.md#build-locally) and
 [physical-device validation checklist](device-release-checks.md).
 
 The native Android build shares the radar data and renderer. Platform integrations include:

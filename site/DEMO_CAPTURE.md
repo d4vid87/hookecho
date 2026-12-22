@@ -1,6 +1,6 @@
 # HookEcho media capture · December 20, 2026
 
-The current UI captures come from the HookEcho lightweight viewer. Archive labels identify the weather date. The capture date identifies the viewer and when the screenshot or recording was made.
+This record covers the December 20 website media. Archive labels identify the weather date. For the updated GitHub phone images, see the [mobile browser gallery](../docs/shots/showcase/README.md#phone-layouts) and [native Android setup](../android/README.md#native-viewer-preview).
 
 ## Web
 
@@ -16,7 +16,7 @@ The web captures use build `555983ce` in Sweep and Prism. The interface gallery,
 
 ## Native Android
 
-The current [Android stills](../android/README.md#native-viewer-preview) use the signed ARM64 APK from build `555983ce` on an Android 15 Pixel 7 emulator with ARM64 translation. Captures include the system bars at 1080 × 2400. The press still is 510 × 1133.
+The December 20 Android stills use the signed ARM64 APK from build `555983ce` on an Android 15 Pixel 7 emulator with ARM64 translation. Captures include the system bars at 1080 × 2400. The press still is 510 × 1133.
 
 The December 9 recording and its older posters show the May 20, 2013 KTLX archive in the app installed on an Android 15 / API 35 Pixel 7 emulator. The capture used a debug-signed x86_64 APK from app revision `56ad4faf`. Radar, Display, Warnings, and Controls were captured from the installed app. The Android bars were cropped from the 1080 × 2400 emulator display to preserve the 1080 × 2208 app area. The 540 × 1104 video shows ten consecutive scans from 3:21 to 3:59 p.m. CDT. The video poster uses 420 × 859.
 

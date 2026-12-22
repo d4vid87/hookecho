@@ -8,7 +8,7 @@
 <p align="center">
   <a name="get-hookecho"></a>
   <a href="https://app.hookecho.io/"><img src="docs/downloads/live-radar.svg" width="360" alt="Open live radar"></a>
-  <a href="https://app.hookecho.io/?setup"><img src="docs/downloads/workspace.svg" width="360" alt="Choose your workspace from 27 layouts and 10 themes"></a><br>
+  <a href="https://app.hookecho.io/?setup"><img src="docs/downloads/workspace.svg" width="360" alt="Choose a workspace from 5 phone layouts or 27 desktop layouts and 10 themes"></a><br>
   <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-setup-x86_64.exe"><img src="docs/downloads/windows.svg" width="360" alt="Download HookEcho for Windows (EXE, Windows 10+ x64)"></a>
   <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-x86_64.AppImage"><img src="docs/downloads/linux.svg" width="360" alt="Download HookEcho for Linux (AppImage, x86-64)"></a><br>
   <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-arm64-v8a.apk"><img src="docs/downloads/android.svg" width="360" alt="Download HookEcho for Android (APK, Android 10+ ARM64)"></a>
@@ -47,30 +47,64 @@
 
 ## Start with a place
 
-**[Choose a layout, a theme and a location](https://app.hookecho.io/?setup)** to go straight to live radar. Phones start in **Cove** and larger screens in **Sweep**. Both use the **Signal** theme.
+**[Choose a layout, a theme and a location](https://app.hookecho.io/?setup)** to go straight to live radar. Phones start in **Cove** and larger screens in **Sweep**. Both start with **Signal**, one of 10 themes.
 
-**On a phone**, tap the HookEcho logo to [switch between five interfaces](docs/GUIDE.md#phone-interfaces). Try **Arc** with either hand, **Beacon** for places and alerts, **Reel** for radar and forecast loops or **Tandem** for linked scans. Use **More → Edit shortcuts** to change the tools you keep within reach.
+### On your phone
 
-**On larger screens**, tap the interface name or press **I**. **Shift+I** takes you back to your previous view in this session.
+Tap the **HookEcho logo** at the top left to switch layouts without moving the map. In **Cove**, tap **Rain intensity** to change products, drag the timeline to review a scan or tap **Compare** for two or four linked maps.
+
+<table>
+<tr>
+<td width="33%" align="center" valign="top">
+  <a href="docs/shots/showcase/phone-setup.webp"><img src="docs/shots/showcase/phone-setup.webp" width="100%" alt="Phone setup with Cove selected and all five layouts visible"></a><br>
+  <strong>Setup</strong><br><sub>Pick your layout</sub>
+</td>
+<td width="33%" align="center" valign="top">
+  <a href="docs/shots/showcase/phone-cove.webp"><img src="docs/shots/showcase/phone-cove.webp" width="100%" alt="Cove displays the Moore radar loop above Layers, Models, Compare and More"></a><br>
+  <strong>Cove</strong><br><sub>Everyday radar</sub>
+</td>
+<td width="33%" align="center" valign="top">
+  <a href="docs/shots/showcase/phone-arc.webp"><img src="docs/shots/showcase/phone-arc.webp" width="100%" alt="Arc with the one-handed fan open to Layers, Models and 3D view"></a><br>
+  <strong>Arc</strong><br><sub>One-handed controls</sub>
+</td>
+</tr>
+<tr>
+<td align="center" valign="top">
+  <a href="docs/shots/showcase/phone-beacon.webp"><img src="docs/shots/showcase/phone-beacon.webp" width="100%" alt="Beacon in a light theme with Places above the map and an alert card and Radius below"></a><br>
+  <strong>Beacon</strong><br><sub>Places and alerts</sub>
+</td>
+<td align="center" valign="top">
+  <a href="docs/shots/showcase/phone-reel.webp"><img src="docs/shots/showcase/phone-reel.webp" width="100%" alt="Reel with the 3:29 PM CDT scan selected and Radar and Forecast tabs above the map"></a><br>
+  <strong>Reel</strong><br><sub>Radar and forecast loops</sub>
+</td>
+<td align="center" valign="top">
+  <a href="docs/shots/showcase/phone-tandem.webp"><img src="docs/shots/showcase/phone-tandem.webp" width="100%" alt="Tandem links reflectivity above velocity over Moore, each with its own scan time and color scale"></a><br>
+  <strong>Tandem</strong><br><sub>Linked comparisons</sub>
+</td>
+</tr>
+</table>
+
+[Replay Moore on your phone](https://app.hookecho.io/#goto=KTLX,-97.49,35.34,9.9,2013-05-20T20:31:10Z) to try the layouts above. The maps show **archived radar and warnings from May 20, 2013**. Rotate your phone in **Tandem** to compare rain and wind side by side.
+
+Use **More → Edit shortcuts** to pick three tools for each layout. **More → Set up workspace** changes your theme or starting location. [Phone controls](docs/GUIDE.md#phone-interfaces) · [Android setup](android/README.md#native-viewer-preview)
+
+### On larger screens
+
+Tap the interface name or press **I**. **Shift+I** takes you back to your previous view in this session.
 
 [![Interface switcher showing Sweep, Almanac, Pulse, Dispatch, Lookout, Prism, Ascent and Original, with Customize bottom bar above the previews](docs/shots/showcase/interfaces.webp)](docs/GUIDE.md#choose-your-workspace)
 
 Use **Lookout** to check saved places, **Dispatch** to follow warning updates, **Almanac** for nearby station reports or **Pulse** to see when the strongest echo passed your pin. **Original** brings back Harbor.
 
-**Controls → Layout & theme** offers all **27 layouts and 10 themes**. [Customize the bottom bar](docs/GUIDE.md#customize-the-bottom-bar) during setup or press **T** on the map to move shortcuts, hide buttons or bring the entire bar back.
+**Controls → Layout & theme** offers all **27 desktop layouts**. [Customize the bottom bar](docs/GUIDE.md#customize-the-bottom-bar) during setup or press **T** on the map to move shortcuts, hide buttons or bring the entire bar back.
+
+### Everyday checks
 
 | What do you want to know? | Try this |
 | --- | --- |
-| Is rain heading my way? | Open **Places**, find a town, address or business and check the pin. Choose **Reflectivity** from the legend and tap **Play**. [Follow a location](docs/GUIDE.md#watch-a-storm-near-a-place) |
+| Is rain heading my way? | Open **Places** under **More** in Cove or on the bottom bar in Sweep. Find a town, address or business. Check the pin and tap **Play** on rain intensity. [Follow a location](docs/GUIDE.md#watch-a-storm-near-a-place) |
 | Does that warning cover my family? | Save Home, Work or a custom place. Set a radius for each, then tap the polygon for the affected area, timing and official instructions. [Read a bulletin](docs/GUIDE.md#read-warning-information) |
 | When can I get outside? | Open **Forecast tools → Local forecast → Plan**. Pick how long you need and set limits for rain, temperature and gusts. [Plan a window](https://hookecho.io/docs/forecast-tools/) |
-
-<p align="center">
-  <a href="https://app.hookecho.io/?setup"><img src="docs/shots/showcase/workspace.webp" width="23%" alt="Phone layout picker with Sweep selected and a shortcut to customize the bottom bar"></a>
-  <a href="docs/GUIDE.md#save-and-edit-places"><img src="docs/shots/showcase/places.webp" width="23%" alt="Places offers search, GPS and a pin at the map center"></a>
-  <a href="docs/GUIDE.md#follow-a-cell-and-check-its-surroundings"><img src="docs/shots/showcase/layers.webp" width="23%" alt="Mobile Layers menu over the Moore storm"></a>
-  <a href="https://app.hookecho.io/#goto=KTBW,-82.225,26.976,7.55,2022-09-28T19:00:00Z"><img src="docs/shots/showcase/hurricane.webp" width="23%" alt="Hurricane Ian’s eyewall reaches southwest Florida on September 28, 2022"></a>
-</p>
 
 <p align="center">
   <a href="https://hookecho.io/docs/on-your-phone/">Using a phone</a> &nbsp; · &nbsp;

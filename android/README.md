@@ -2,7 +2,9 @@
 
 [Install the latest APK](https://github.com/d4vid87/hookecho/releases/latest) · [Phone controls](https://hookecho.io/docs/on-your-phone/) · [Warning delivery](https://hookecho.io/docs/alerts-and-notifications/)
 
-Choose a layout, theme and location to start on live radar. **Cove** and **Signal** are preselected on phones. Tap the HookEcho logo to switch to Arc, Beacon, Reel or Tandem. Choose **More → Places** to search for a location and set its watch radius. **Layers** opens tracks, observations, satellite and tropical weather. Use **Forecast** for local guidance. The background notification service and widget are separate from the sound that plays while the live viewer is open.
+Choose a layout, theme and location to start on live radar. Phones start in **Cove** with the **Signal** theme. Tap the HookEcho logo to switch to **Arc**, **Beacon**, **Reel** or **Tandem**. [See all five phone layouts](../README.md#on-your-phone).
+
+In Cove, use **More → Places** to save a location and set its watch radius. **Layers** opens tracks, observations, satellite and tropical weather. Tap **Models** for forecast loops or **More → Forecast tools** for local guidance. The background notification service and widget are separate from the sound that plays while the live viewer is open.
 
 The Android app is the **same Rust codebase** as the desktop build, compiled to a `cdylib`
 (`libhookecho.so`) and loaded by a `GameActivity` — `android_main` in
@@ -21,7 +23,7 @@ creation.
   completed exports offer Save to files or Share ([`dialog.rs`](../crates/hookecho/src/dialog.rs)).
   The tray, gpsd GPS, and MP4 export (ffmpeg) are hidden. Field grids use the
   device's real texture cap.
-- **Default viewer.** In Cove, tap the product above the timeline to change measurements or **Compare** for two or four panes. Tap the station for **Source & tilt**. Adjust loop length and speed in **Controls**.
+- **Default viewer.** Tap the product above the timeline to change measurements. Tap the station for **Source & tilt**. Adjust loop length and speed in **More → Controls**.
 - **Shortcuts.** Use **More → Edit shortcuts** to assign three tools for each of the [five phone layouts](../docs/GUIDE.md#phone-interfaces).
 - **Vertical structure.** Use **Storm profile** on Level II to check estimated beam heights. The [live storm volume](../docs/GUIDE.md#explore-a-live-storm-volume) opens in the full web app.
 - **Optional workbench:** the alternate build retains the phone-specific layout and
@@ -29,18 +31,18 @@ creation.
 
 ## Native viewer preview
 
-These captures show the previous Sweep interface. See the [current phone guide](https://hookecho.io/docs/on-your-phone/) for Cove.
+Choose a layout, preview the theme, then search for a location, use GPS or pick a station. To revisit these choices from the map, tap **More → Set up workspace**.
 
 <p align="center">
-  <img src="../docs/shots/android/map.jpg" alt="Sweep on Android with the KTLX archive open over Moore" width="24%">
-  <img src="../docs/shots/android/switcher.webp" alt="Interface switcher with the seven new interfaces and Original" width="24%">
-  <img src="../docs/shots/android/toolbar.webp" alt="Bottom bar editor showing drag handles and visibility controls" width="24%">
-  <img src="../docs/shots/android/profile.webp" alt="Storm profile showing estimated beam heights and reflectivity with the bottom bar hidden" width="24%">
+  <a href="../docs/shots/android/layout.webp"><img src="../docs/shots/android/layout.webp" alt="Choose your layout with Cove selected above Arc, Beacon, Reel and Tandem" width="195"></a>
+  <a href="../docs/shots/android/theme.webp"><img src="../docs/shots/android/theme.webp" alt="Choose your theme with a radar preview and Signal selected among ten themes" width="195"></a>
+  <a href="../docs/shots/android/location.webp"><img src="../docs/shots/android/location.webp" alt="Choose your location by search, GPS or a radar station" width="195"></a>
+  <a href="../docs/shots/android/compare.webp"><img src="../docs/shots/android/compare.webp" alt="Cove’s Choose panes menu over KTLX radar with Single pane, Dual pane and Four panes" width="195"></a>
 </p>
 
-The [Moore replay](https://app.hookecho.io/#goto=KTLX,-97.49,35.34,9.9,2013-05-20T20:31:10Z) shows how much space you can recover by hiding the bar. The product legend and playback controls stay available. Open [Controls](../docs/shots/android/more.jpg) to change the speed.
+In **Cove**, tap **Compare** to open the last screen shown here. Choose **Dual pane** to compare rain intensity and velocity, or **Four panes** for all four products. Rotate the phone to see two panes side by side. The **Partial** label in this capture means some alert areas may be missing from the map.
 
-Captured in the signed [Android build 555983ce](https://github.com/d4vid87/hookecho/releases/tag/build-555983cef8b283f3b15aa3f99d33d2537a777513) on a Pixel 7 emulator running Android 15. The [earlier replay video](../site/public/showcase/android-current.mp4) shows the December 9 interface.
+Captured in the signed [Android build c5fddfd2](https://github.com/d4vid87/hookecho/releases/tag/build-c5fddfd2063f534b0d8afc8cb804741ec3e448e8) on an Android 15 emulator.
 
 ## Build locally
 

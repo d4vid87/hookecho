@@ -14,8 +14,14 @@ and personal settings stay out of the captures.
   Confirm the intended product and scan displayed before capturing each frame.
 - Capture the interface gallery and bottom bar editor in Sweep. Pin a point
   in Prism and compare Quad, Wipe and Ascent. Keep the time on each map visible.
-- Capture Controls, Display, Playback and Places at desktop and phone widths.
-  Include both playback states and the open SPC day picker.
+- Capture Controls, Display, Playback and Places on desktop. Include both
+  playback states and the open SPC day picker.
+- For the [phone gallery](../../docs/shots/showcase/README.md#phone-layouts),
+  start in a fresh phone viewport and capture setup with Cove selected.
+  Replay Moore, tap the logo to change layouts and capture Cove, Arc with the
+  fan open, Beacon, Reel and Tandem. Wait for the basemap, scans and archived
+  warnings in every pane. Keep the clocks and product labels visible.
+  Save the six WebP files under `docs/shots/showcase/phone-*.webp`.
 - For a live volume, record station, center, scan interval, tilt count, height
   scale and threshold. Use the [standalone viewer](../../docs/VOLUME_VALIDATION.md#run-the-standalone-preview)
   for repeatable archive examples. Label those separately from live 3D.
@@ -29,11 +35,17 @@ WebM. Keep captured controls visible and label browser captures as browser media
 
 ## Capture native Android
 
-Capture the installed APK separately on a test device or emulator. The encoder
+Capture the installed APK separately on a test device or emulator. For the
+[Android guide](../../android/README.md#native-viewer-preview), save the three
+setup screens and Cove’s **Compare** sheet as `layout.webp`, `theme.webp`,
+`location.webp` and `compare.webp` in `docs/shots/android/`. Keep system bars
+visible and record the APK revision and Android version.
+
+For video and store images, the encoder
 expects ten PNGs named `00.png` through `09.png`, their `capture.json` record,
 and the raw menu captures. Run
 `./scripts/shots/encode-android-showcase.sh FRAMES CAPTURES` to produce the
-native video, poster, README gallery, and Fastlane store images.
+native video, poster, stills and Fastlane store images.
 Set `ANDROID_CAPTURE_CROP=width:height:x:y` for the captured device's app insets.
 Record the device or emulator, APK type, archive source, and capture date.
 
