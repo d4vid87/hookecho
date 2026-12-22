@@ -2,7 +2,7 @@
 
 [Install the latest APK](https://github.com/d4vid87/hookecho/releases/latest) · [Phone controls](https://hookecho.io/docs/on-your-phone/) · [Warning delivery](https://hookecho.io/docs/alerts-and-notifications/)
 
-Choose a layout, theme and location to start on live radar. **Sweep** and **Signal** are preselected. Tap the interface name to switch views or choose **Original** for Harbor. Choose **Places** to search for a location and set its watch radius. **Layers** opens tracks, observations, satellite and tropical weather. Use **Forecast** for local guidance. The background notification service and widget are separate from the sound that plays while the live viewer is open.
+Choose a layout, theme and location to start on live radar. **Cove** and **Signal** are preselected on phones. Tap the HookEcho logo to switch to Arc, Beacon, Reel or Tandem. Choose **More → Places** to search for a location and set its watch radius. **Layers** opens tracks, observations, satellite and tropical weather. Use **Forecast** for local guidance. The background notification service and widget are separate from the sound that plays while the live viewer is open.
 
 The Android app is the **same Rust codebase** as the desktop build, compiled to a `cdylib`
 (`libhookecho.so`) and loaded by a `GameActivity` — `android_main` in
@@ -21,13 +21,15 @@ creation.
   completed exports offer Save to files or Share ([`dialog.rs`](../crates/hookecho/src/dialog.rs)).
   The tray, gpsd GPS, and MP4 export (ffmpeg) are hidden. Field grids use the
   device's real texture cap.
-- **Default viewer.** In Sweep, tap the legend to change products, the station code to switch radars or **Quad** to compare four products. Use **Source** and **Tilt** to choose data and elevation. Adjust loop length and speed in **Controls**.
-- **Shortcuts.** Tap the interface name → **Customize bottom bar** to move or hide buttons, or restore the bar. [Compare all 27 layouts](../docs/GUIDE.md#choose-your-workspace).
-- **Vertical structure.** Use **Ascent** or **Storm profile** on Level II to check estimated beam heights. The [live storm volume](../docs/GUIDE.md#explore-a-live-storm-volume) opens in the full web app.
+- **Default viewer.** In Cove, tap the product above the timeline to change measurements or **Compare** for two or four panes. Tap the station for **Source & tilt**. Adjust loop length and speed in **Controls**.
+- **Shortcuts.** Use **More → Edit shortcuts** to assign three tools for each of the [five phone layouts](../docs/GUIDE.md#phone-interfaces).
+- **Vertical structure.** Use **Storm profile** on Level II to check estimated beam heights. The [live storm volume](../docs/GUIDE.md#explore-a-live-storm-volume) opens in the full web app.
 - **Optional workbench:** the alternate build retains the phone-specific layout and
   Compose shelf. See [workbench build options](../docs/technical-reference.md#optional-full-workbench).
 
 ## Native viewer preview
+
+These captures show the previous Sweep interface. See the [current phone guide](https://hookecho.io/docs/on-your-phone/) for Cove.
 
 <p align="center">
   <img src="../docs/shots/android/map.jpg" alt="Sweep on Android with the KTLX archive open over Moore" width="24%">
@@ -107,7 +109,7 @@ a Gradle `preBuild` hook deletes anything in that directory that is not `libhook
 
 ## First run
 
-The app opens in live Radar. Choose **Controls → Find a location** to use the phone's
+Choose your layout, theme and location to open live radar. Choose **More → Places** to use the phone's
 location, choose a saved place, or enter a U.S. street address, town, or ZIP code.
 Use **Save** or **Save place** to keep a location and **Edit** to manage it. Use **Warnings** to read the affected area, timing, and
 official bulletin. See the [user guide](../docs/GUIDE.md) for map and playback controls.

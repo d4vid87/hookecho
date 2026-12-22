@@ -132,7 +132,7 @@ impl HookEchoApp {
             && matches!(pane.moment, Moment::Reflectivity | Moment::Velocity);
         // A cross section needs a volume. Leave explicit source choices intact.
         let level = match (self.settings.layout, self.settings.radar_data_level) {
-            (crate::workspace_style::Layout::Ascent, RadarDataLevel::Auto) => RadarDataLevel::LevelII,
+            (crate::workspace_style::Layout::Ascent, RadarDataLevel::Auto) if !self.phone_active => RadarDataLevel::LevelII,
             (_, level) => level,
         };
         let detail_zoom = auto_detail_zoom(pane.camera.zoom, crate::family_hub());

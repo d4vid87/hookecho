@@ -2,7 +2,7 @@
 
 [Open live radar](https://app.hookecho.io/) · [Control reference](INTERFACE.md) · [All documentation](README.md)
 
-**Radar** follows a single station. **National Overview** combines many stations in the MRMS mosaic. **Analysis** compares four measurements at the same point. Use the bottom bar to switch among them. You can [rearrange or restore the bar](#customize-the-bottom-bar) at any time.
+**Radar** follows a single station. **National Overview** combines many stations in the MRMS mosaic. **Analysis** compares four measurements at the same point. On a phone, start with the [Cove controls](#phone-interfaces). On larger screens, switch views from the [customizable bottom bar](#customize-the-bottom-bar).
 
 | Everyday radar | In the field | Deeper analysis |
 | --- | --- | --- |
@@ -14,9 +14,25 @@
 
 [Open workspace setup](https://app.hookecho.io/?setup) or follow these steps the first time you open HookEcho on a device or browser profile.
 
-1. **Layout.** Keep **Sweep** for a full map with a timeline, or preview another layout using recorded weather. Filter the choices by **Everyday**, **Analysis**, **Desk** or **Mobile**.
+1. **Layout.** Phones start with **Cove**. Larger screens start with **Sweep**. Choose the interface that puts your most-used tools within reach.
 2. **Theme.** Start with **Signal** or choose another of the 10 themes. Themes style the controls. Change radar palettes and alert styles separately in **Map & colors**.
 3. **Location.** Search for an address, city, ZIP code or radar ID, use GPS, or select a saved place or station. Live radar opens immediately. HookEcho remembers your choices.
+
+### Phone interfaces
+
+Tap the **HookEcho logo ▾** at the top left of the map. Pick a layout to switch immediately. HookEcho remembers the phone layout separately from your desktop choice.
+
+| Layout | Try it |
+| --- | --- |
+| **Cove** | Tap the product name to switch from rain intensity to velocity. Drag the timeline to scrub, or tap the clock to open the archive. |
+| **Arc** | Tap **+** to open three shortcuts. Use the two arrows on the opposite edge to move the fan to your other hand. |
+| **Beacon** | Choose a saved place, check its alert card and use **Radius** to adjust the area you watch. |
+| **Reel** | Tap a time or step through scans. On live radar, switch to **Forecast** to play model hours, then tap **Radar** to return. |
+| **Tandem** | Compare two linked products. Swap their positions with the arrows, or tap the grid icon for four panes. Rotate the phone for a side-by-side comparison. |
+
+Open **More → Edit shortcuts** to change the three shortcuts for this layout. Choose an existing shortcut to swap positions. **Restore layout shortcuts** returns to that layout’s defaults. In a comparison you edit the Tandem shortcuts. Use **More → Set up workspace** to change the theme or starting location.
+
+### Desktop interfaces
 
 **Switch without repeating setup.** Tap the current interface name at the top of the map or press **I**. Choose a card to switch immediately. The **Previous** card and **Shift+I** take you back to the last interface you used in this session.
 
@@ -35,7 +51,7 @@
 
 Try pinning a location in **Sweep**, switching to **Pulse** for its history, then opening **Ascent** to inspect the same point at several elevations. To give the storm more room, use **Expand map** on a layout with a panel. **Show panel** brings it back.
 
-In the seven newer interfaces, tap the legend beside **Play** in local **Radar** to switch products. Look for **GPS** and **Archive** at the top, or the crosshair and calendar icons on a phone.
+In the seven newer interfaces, tap the legend beside **Play** in local **Radar** to switch products. Look for **GPS** and **Archive** at the top.
 
 Open **Controls → Layout & theme** for all **27 layouts**, including the 20 originals below. Choose **Keep current location** on the last step to stay in the same area.
 
@@ -133,7 +149,7 @@ If you pan outside the forecast area or set opacity to zero, playback waits and 
 
 Move the map or pin a point to read the forecast. **Overlay observed radar** lets you compare recent scans with the forecast. The radar player controls observations independently. **Hide layer** restores the underlying view.
 
-Warnings stay live. Models pause during archive playback and National Overview’s forecast steps. Radar, National Overview and Analysis remember their choices separately. In Analysis the forecast follows the active pane.
+Warnings stay live. Models pause during archive playback and National Overview’s forecast steps. On larger screens, Radar, National Overview and Analysis remember their choices separately. On phones, Compare keeps the local Radar layers. The forecast follows the active pane.
 
 ## Use Map tools
 

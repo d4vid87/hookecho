@@ -63,6 +63,12 @@ try {
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     };
     const openForecastTools = async mode => {
+      if (phone) {
+        await click('More tools');
+        await click('Forecast tools');
+        await visible('Local forecast');
+        return;
+      }
       await visible('Forecast tools');
       // The Inline bar can resize on a mode change. Compare one layout pass.
       const targets = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
@@ -75,22 +81,25 @@ try {
       await click('Forecast tools');
       await visible('Local forecast');
     };
-    const toolsClosed = () => page.waitForFunction(() => {
+    const toolsClosed = () => page.waitForFunction(launcher => {
       const targets = globalThis.__hookechoUiTargets.controls;
-      return targets['Forecast tools'] && !targets['Local forecast'];
-    }, {timeout: 5000});
+      return targets[launcher] && !targets['Local forecast'];
+    }, {timeout: 5000}, phone ? 'More tools' : 'Forecast tools');
     await page.goto(base.href, {waitUntil: 'domcontentloaded'});
+    if (phone) await click('More tools');
     await click('Places');
     await click('Forecast for Home');
     for (const tab of ['Today', 'Hourly', 'Week', 'Plan']) await click('Forecast ' + tab);
     await click('Close forecast');
     assert.deepEqual(historyRequests, [], 'A collapsed history chart must not download model grids');
     await openForecastTools('Radar');
-    await click('Forecast tools');
+    await click(phone ? 'Close' : 'Forecast tools');
     await toolsClosed();
-    await click('Map controls');
+    if (phone) await click('More tools');
+    await click(phone ? 'Controls' : 'Map controls');
     await visible('Close controls');
-    await openForecastTools('Radar with Controls open');
+    if (phone) await click('Close controls');
+    await openForecastTools(phone ? 'Radar after Controls' : 'Radar with Controls open');
     assert.equal(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Close controls'])), false);
     for (const name of ['Hazard outlooks', 'Storm trends', 'Atmospheric profile',
       'Ensembles & AI', 'Storm environment', 'Forecast briefing']) await visible(name);
@@ -101,24 +110,25 @@ try {
       const controls = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
       assert.equal(controls['Forecast briefing'][0].h, controls['Local forecast'][0].h,
         'the final forecast row should fit without clipping');
-      assert(top.y - (await visible('3D map')).y >= 44, 'Map mode must clear the close button');
-      assert((await visible('Map controls')).y - bottom.y >= 48, 'Briefing must clear the toolbar');
+      // On a phone the sheet replaces the dock instead of sharing space with it.
+      assert(!controls['More tools'] && !controls['3D view'], 'The map controls must yield to the forecast drawer');
+      assert(top.y > 0 && bottom.y + controls['Forecast briefing'][0].h / 2 <= viewport.height,
+        'Briefing and close button fit the viewport');
       // Rotate with the menu open. Even in the short drawer the first action
       // should be fully tappable without scrolling past the caption.
       await page.setViewport({...viewport, width: 844, height: 390});
       await page.waitForFunction(() => {
         const c = globalThis.__hookechoUiTargets.controls;
-        // Wait for both the bar and the drawer to leave the 393px portrait layout.
-        return c['Map controls']?.[0].y < 390 && c['Local forecast']?.[0].w > 393;
+        return c.Close?.[0].y < 390 && c['Local forecast']?.[0].w > 393;
       });
       // The anchored area uses its previous measured height on the resize pass.
-      // Sample the settled drawer, after egui has placed the new toolbar.
+      // Sample the settled drawer after the orientation change.
       await page.evaluate(() => new Promise(resolve =>
         requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const landscape = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
       const first = landscape['Local forecast'][0];
-      assert(first.h >= 44 && first.y + first.h <= landscape['Map controls'][0].y,
-        'landscape must leave room for the first forecast action above the toolbar');
+      assert(first.h >= 44 && first.y >= 0 && first.y + first.h <= 390,
+        'landscape must leave room for the first forecast action');
       await page.setViewport(viewport);
       await visible('Forecast briefing');
     }
@@ -177,16 +187,20 @@ try {
     await click('Restore radar panes');
     await toolsClosed();
     await visible('Expand pane 4');
-    await click('Local radar');
+    if (phone) {
+      await click('Choose panes');
+      await click('Single pane');
+    } else await click('Local radar');
     await visible('Choose radar product');
-    await click('National Overview');
+    if (phone) await click('More tools');
+    await click(phone ? 'National' : 'National Overview');
     const timeline = await visible('National radar timeline');
     await wait(400);
     const title = await visible('Collapse national controls');
     const source = await visible('Live radar');
     assert(title.y + 32 < source.y, 'The source switch must clear the title');
     const compare = await visible('Compare forecast with radar');
-    const toolbar = await visible('Map controls');
+    const toolbar = await visible(phone ? 'More tools' : 'Map controls');
     assert(timeline.y < compare.y && compare.y + 20 < toolbar.y, 'Compare must clear the toolbar');
     await click('Earlier frame');
     await visible('Later frame');

@@ -6,12 +6,12 @@ order: 1
 
 ## Open your first radar
 
-Setup runs once per browser profile or local installation. **Sweep** and the **Signal** theme are preselected for new users. HookEcho remembers your choices. Direct alert links open immediately.
+Setup runs once per browser profile or local installation. Phones start in **Cove**. Larger screens start in **Sweep**. Both use the **Signal** theme. HookEcho remembers your choices. Direct alert links open immediately.
 
 1. [Open HookEcho in your browser](https://app.hookecho.io/), or launch the [installed app](/docs/install/).
 2. On first run, choose a layout, a theme and a location. The preview uses archived data. Search by address, city, ZIP or radar ID, use GPS, or choose a saved place or station to open live radar.
-3. In **Sweep**, tap the product legend beside **Play**. Choose **Reflectivity** to see rain intensity or **Radial velocity** to see motion toward or away from the radar.
-4. Tap **Play** (the triangle) to start the loop. Tap **Pause** (two bars) to pause on a scan. The time, age, and source of the displayed scan appear at the top of the map.
+3. In **Cove**, tap the product name above the timeline. In **Sweep**, tap the product legend beside **Play**. Choose **Reflectivity** to see rain intensity or **Radial velocity** to see motion toward or away from the radar.
+4. Tap **Play** (the triangle) to start the loop. Tap **Pause** (two bars) to pause on a scan. Tap the station to check the scan time, age and source.
 5. To set the loop length, frame count, playback speed, or hold time on the latest scan, open **Controls → Settings → Playback**.
 
 ![The HookEcho Controls drawer open during an archived KTLX replay](/shots/hookecho-radar-controls.webp?v=20261220)
@@ -20,7 +20,9 @@ To switch stations, tap a radar marker or the station code beside the scan time.
 
 ## Change the interface
 
-Tap **Sweep** or your current interface name at the top of the map. You can also press **I**. Choose a card to switch immediately. The **Previous** badge marks the view you just left. Press **Shift+I** to go back during this session.
+**On a phone**, tap the HookEcho logo at the top left. Choose [Cove, Arc, Beacon, Reel or Tandem](/docs/on-your-phone/#getting-around). Tap **More → Edit shortcuts** to change the tools for this layout.
+
+**On larger screens**, tap **Sweep** or your current interface name at the top of the map. You can also press **I**. Choose a card to switch immediately. The **Previous** badge marks the view you just left. Press **Shift+I** to go back during this session.
 
 ![Switch interface gallery with seven radar views, Original and the Customize bottom bar option](/shots/hookecho-interfaces.webp?v=20261220)
 
@@ -35,7 +37,7 @@ Tap **Sweep** or your current interface name at the top of the map. You can also
 
 ## Check a location for warnings
 
-Use **GPS** (the crosshair) in the top bar to locate your device, or tap **Places** on the bottom toolbar. In **Original**, **Controls → Find a location** also opens Places. Search for a town, ZIP code, U.S. street address or business. For a business or street, include the city and state or ZIP code. Check the matched address and marker before saving. If you see **Did you mean?**, check the spelling and select the suggestion before saving. Approximate matches represent a point along a street segment.
+Use **GPS** (the crosshair) to locate your device, or open **Places** from **More** on a phone or the bottom toolbar on larger screens. In **Original**, **Controls → Find a location** also opens Places. Search for a town, ZIP code, U.S. street address or business. For a business or street, include the city and state or ZIP code. Check the matched address and marker before saving. If you see **Did you mean?**, check the spelling and select the suggestion before saving. Approximate matches represent a point along a street segment.
 
 Select a match or saved place to center the map. Live local radar switches to the nearest available NEXRAD site. Replay keeps the original station and scan.
 

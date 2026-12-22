@@ -35,7 +35,8 @@ export RUSTFLAGS="${RUSTFLAGS:-} --cfg getrandom_backend=\"wasm_js\""
 viewer_features=()
 # Six forecast sources and NOAA alert failover add ~60 KB gzip. Forecast
 # grids remain on demand and are never bundled in the startup payload.
-viewer_budget=5850000
+# Five touch layouts share the existing maps and weather data (+~30 KB gzip).
+viewer_budget=5870000
 if [ "${HOOKECHO_LIGHTWEIGHT:-1}" = 0 ]; then
   viewer_features+=(--no-default-features)
   # The analyst build shares the GRIB decoder and the NOAA alert fallback.

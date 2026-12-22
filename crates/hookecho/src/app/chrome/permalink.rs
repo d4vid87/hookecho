@@ -209,6 +209,7 @@ impl HookEchoApp {
         }
         self.ndfd_probe_rx = None;
         self.detail = None;
+        self.initial_layout_pending = false;
         self.apply_workspace(&scene.workspace, ctx);
         scene.apply_times(&mut self.views);
         self.restore_scene_state(SceneState {

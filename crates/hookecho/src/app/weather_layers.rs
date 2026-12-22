@@ -106,7 +106,7 @@ impl HookEchoApp {
     fn layer_slot(&self) -> usize {
         if self.lean_national_active() {
             1
-        } else if self.analyst_open {
+        } else if self.analyst_open && !self.phone_active {
             2
         } else {
             0
@@ -150,7 +150,7 @@ impl HookEchoApp {
     }
 
     fn almanac_active(&self) -> bool {
-        self.settings.layout == crate::workspace_style::Layout::Almanac && self.layer_slot() == 0
+        !self.phone_active && self.settings.layout == crate::workspace_style::Layout::Almanac && self.layer_slot() == 0
     }
 
     pub(super) fn layer_obs_on(&self) -> bool {
@@ -223,7 +223,7 @@ impl HookEchoApp {
     }
 
     pub(super) fn weather_layer_stamp(&mut self, ctx: &egui::Context, map: Rect, toolbar: Rect) {
-        self.model_stamp(ctx, map, toolbar);
+        if !self.phone_active || self.analysis_grid() { self.model_stamp(ctx, map, toolbar); }
         if !self.layer_sat_on() {
             return;
         }

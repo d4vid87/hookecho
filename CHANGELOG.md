@@ -4,7 +4,11 @@ Release notes for the browser, desktop, and Android apps. See the
 [latest downloads](https://github.com/d4vid87/hookecho/releases/latest) or
 [browse the release history](https://hookecho.io/changelog/).
 
-## Unreleased
+## Phone layouts, forecast loops and backup alerts - 2026-12-21
+
+- Phones start in **Cove**. Tap the **HookEcho logo** to switch to **Arc** for one-handed controls, **Beacon** for saved places and alerts, **Reel** for radar and forecast timelines, or **Tandem** for linked comparisons.
+- **More → Edit shortcuts** changes the three shortcuts for the current phone layout. HookEcho remembers your phone layout separately from the desktop layout. Larger screens still start in **Sweep**.
+- **Compare** opens two or four linked maps. Rotate the phone to compare two products side by side.
 
 - **Layers → Models** opens on HRRR simulated reflectivity. Tap **Play loop** to watch forecast hours advance from one run. Pause on a frame from the panel or the floating scale. Switch to RRFS or GFS for another simulated radar view. Precipitation totals and 2 m temperature are available on all three plus ECMWF, GEFS mean and EPS mean. Check the accumulation window, read values at a pin and turn on **Overlay observed radar** to compare with live scans.
 - If the U.S. alert feed fails, HookEcho checks NOAA’s alternate map service for warnings, watches and advisories and retries the primary feed automatically. **Backup** flags limited coverage. Map records lack full bulletin text and do not trigger warning tones.

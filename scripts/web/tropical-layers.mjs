@@ -163,19 +163,33 @@ try {
     await page.goto(base.href, {waitUntil: 'domcontentloaded'});
     await waitFor(() => scene()?.workspace.overlays_on.includes('Tropical'));
     for (const view of ['National Overview', 'Analysis mode']) {
-      await click(view);
+      if (!phone) await click(view);
+      else if (view === 'National Overview') {
+        await click('More tools');
+        await click('National');
+      } else {
+        await click('Local radar');
+        await click('Compare');
+        await click('Four panes');
+      }
       if (view === 'National Overview') {
         await waitFor(() => scene()?.workspace.panes[0].fields_on.includes('mrms.composite-reflectivity'));
       } else {
         await waitFor(() => scene()?.workspace.panes.length === 4);
       }
-      assert.equal(await page.evaluate(() => scene().workspace.overlays_on.includes('Tropical')), false,
-        view + ' has independent layer settings');
+      // On phones Compare splits the existing local map in place. National
+      // and the desktop Analysis workspace still have independent settings.
+      const shared = phone && view === 'Analysis mode';
+      assert.equal(await page.evaluate(() => scene().workspace.overlays_on.includes('Tropical')), shared,
+        shared ? 'Adding panes must retain the local overlay' : view + ' has independent layer settings');
       await click('Layers');
       await targetPoint(page, 'Toggle Tropical');
       await click('Close Layers');
     }
-    await click('Local radar');
+    if (phone) {
+      await click('Choose panes');
+      await click('Single pane');
+    } else await click('Local radar');
     await waitFor(() => scene()?.workspace.overlays_on.includes('Tropical'));
     await click('Layers');
     await click('Toggle Tropical');

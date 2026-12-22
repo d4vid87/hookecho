@@ -333,6 +333,22 @@
         performance.mark("hookecho-initialized");
         globalThis.hookechoSoftwareGpu = await Promise.race([softwareGpu, Promise.resolve(false)]);
         await start("hookecho");
+        // Some mobile WebViews report the device pixel content box in CSS pixels.
+        // eframe already scales input by devicePixelRatio. Correct only a mismatched
+        // backing store, after eframe's own resize handler, without changing CSS.
+        const canvas = document.getElementById("hookecho");
+        if (window.ResizeObserver && window.devicePixelRatio > 1) {
+          new ResizeObserver(([{contentRect: {width, height}}]) => {
+            const ratio = window.devicePixelRatio;
+            if (!width || !height || ratio <= 1) return;
+            const w = Math.round(width * ratio), h = Math.round(height * ratio);
+            if (Math.abs(canvas.width - w) <= 1 && Math.abs(canvas.height - h) <= 1) return;
+            if (Math.abs(canvas.width - width) <= 1 && Math.abs(canvas.height - height) <= 1) {
+              canvas.width = w;
+              canvas.height = h;
+            }
+          }).observe(canvas);
+        }
         performance.mark("hookecho-started");
         boot.remove();
         window.dispatchEvent(new Event("hookecho-ready"));

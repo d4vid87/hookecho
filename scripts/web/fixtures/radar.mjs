@@ -17,7 +17,7 @@ export async function fixtureHrrr(url) {
  grid.writeUInt32BE(4, 34);
  product.set([16, 196], 9); // Composite reflectivity
  product.writeUInt32BE(Number(hour), 18);
- product.set([200, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0], 22); // Entire atmosphere
+ product.set([10, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0], 22); // HRRR entire atmosphere (RRFS uses 200)
  const packing = Buffer.alloc(21); // Section 5, simple packing, zero bits per sample
  packing.writeUInt32BE(packing.length);
  packing[4] = 5;

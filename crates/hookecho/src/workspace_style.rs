@@ -1,6 +1,62 @@
 //! Workspace choices affect chrome and initial instruments, never the radar transfer function.
 use egui::Color32;
 use serde::{Deserialize, Serialize};
+/// Phone workspaces are independent of the desktop interface.
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Hash)]
+pub enum PhoneLayout {
+    #[default]
+    Cove,
+    Arc,
+    Beacon,
+    Reel,
+    Tandem,
+}
+
+impl PhoneLayout {
+    pub const ALL: [Self; 5] = [Self::Cove, Self::Arc, Self::Beacon, Self::Reel, Self::Tandem];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Cove => "Cove",
+            Self::Arc => "Arc",
+            Self::Beacon => "Beacon",
+            Self::Reel => "Reel",
+            Self::Tandem => "Tandem",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::Cove => "Everyday radar with a thumb dock",
+            Self::Arc => "Full map with a one-hand fan",
+            Self::Beacon => "Places and nearby alerts first",
+            Self::Reel => "Scrub radar and model forecasts",
+            Self::Tandem => "Compare two scans in sync",
+        }
+    }
+
+    pub fn icon(self) -> &'static str {
+        use egui_phosphor::regular as ph;
+        match self {
+            Self::Cove => ph::WAVES,
+            Self::Arc => ph::BROADCAST,
+            Self::Beacon => ph::MAP_PIN,
+            Self::Reel => ph::MONITOR_PLAY,
+            Self::Tandem => ph::STACK,
+        }
+    }
+
+    pub fn accent(self) -> Color32 {
+        match self {
+            Self::Cove => Color32::from_rgb(113, 239, 205),
+            Self::Arc => Color32::from_rgb(255, 229, 102),
+            Self::Beacon => Color32::from_rgb(6, 94, 120),
+            Self::Reel => Color32::from_rgb(180, 173, 255),
+            Self::Tandem => Color32::from_rgb(126, 224, 255),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Ink {
     pub bg: Color32,

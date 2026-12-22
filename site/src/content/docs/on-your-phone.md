@@ -6,34 +6,35 @@ order: 6
 
 [Open radar in your phone browser](https://app.hookecho.io/) on iPhone or Android. For the native Android app, download `HookEcho-arm64-v8a.apk` from the [latest release](https://github.com/d4vid87/hookecho/releases/latest). It requires arm64 and Android 10 or newer. Follow the [installation steps](/docs/install/#android).
 
-## Set up a place before you leave
-
-1. In **Places**, search for a business with its city and state, or center the map and choose **Pin map center**. Check the marker before saving.
-2. Save it as **Work**, **Custom** or another label. Choose its own radius, such as **20 mi**. Tap a saved place to return to that area.
-3. Tap **Forecast** beside the place for a local forecast, or use the bottom toolbar’s [Forecast tools](/docs/forecast-tools/) for a forecast at the map center.
-
 ## Getting around
 
-In **Sweep**, tap the legend beside **Play** to switch between **Reflectivity** and **Radial velocity**. Drag the timeline to review a scan. Tap the station code or a radar marker to change stations. The default bottom row includes **Radar**, **National** and **Analysis**.
+Phones start in **Cove** with the **Signal** theme. Tap **Rain intensity** above the timeline to change products, drag the slider to review a scan or tap **Play** to loop. Tap the clock for the archive. The crosshair finds your location.
 
-Tap the interface name at the top to [switch layouts](/docs/getting-started/#change-the-interface) or choose **Customize bottom bar**. Use the arrows to move **Places** closer to your thumb. Tap an eye to hide a button, then **Done**. If you hide the entire bar, the same menu brings it back.
+Tap the **HookEcho logo** at the top left to switch layouts while keeping your map. HookEcho saves this choice separately from your desktop layout.
 
-- Tap the combined **Source** and **Tilt** button to change the radar elevation. On live NEXRAD radar, choose **Auto**, **Level II**, or **Level III**. Tap an available angle in the grid.
-- In the full web app, center live NEXRAD **Reflectivity** on a storm and tap **3D** to [inspect the volume](/docs/storm-analysis/#examine-hail-and-vertical-structure). Tap **Map** for the tilted map. In the native Android app, choose **Tilt** above the map. Use **Storm profile** with Level II reflectivity to check estimated beam heights. **2D** restores a flat, north-up map.
-- Open **Controls** and tap **−** or **+** to change **Loop length** or **Speed**. Tap **Play** to see the result. Under **Settings → Playback**, choose a timed loop or adjust the hold on the newest scan.
-- **National Overview** shows MRMS and active warnings across the country. Turn on **SPC** to choose a Day 1–3 outlook.
-- **Analysis** opens four linked panes. Pinching or panning one pane keeps the others on the same place.
-- Tap **Places** on the bottom toolbar to search for an address, use your location, or pin the center of the map. In **Original**, **Controls → Find a location** opens the same panel.
-- Tap **Map & colors** to change the map, product palettes, station marker or alert shading.
-- In **Layers**, turn on **Storm tracks** and tap a cell to inspect it. Choose **Map tools → Measure** to check the distance between two points.
-- **Controls → Settings → Display** adjusts radar edges, opacity, and motion.
-- **Warnings** opens the alert list. Tap a warning to read its details in the bottom sheet.
+| Layout | What to try |
+| --- | --- |
+| **Cove** | Open **Layers** for satellite and storm tracks, **Models** for forecast loops or **Compare** for two or four panes. |
+| **Arc** | Tap **+** for a fan of shortcuts. The arrows move it to the other hand. |
+| **Beacon** | Select a saved place to check nearby alerts. Use **Radius** to change the area you watch. |
+| **Reel** | Step through radar scans. On live radar, tap **Forecast** to play model hours, then **Radar** to return. |
+| **Tandem** | Pan two linked radar products together. Rotate for a side-by-side view or choose four panes from the grid. |
 
-![Native HookEcho Android radar replaying the archived Moore storm](/shots/hookecho-android.webp?v=20261220)
+Use **More → Edit shortcuts** to assign three tools to the current layout. Selecting a tool already on the bar swaps its position. **Restore layout shortcuts** brings back the defaults. Tap **More → Set up workspace** to change your theme or starting location.
 
-*Native Android app on a Pixel 7 emulator. The button arrangement depends on your layout and shortcut settings.*
+## Set up a place before you leave
 
-![Places in the mobile browser with address search, location access and a map-center pin](/shots/hookecho-mobile-location.webp?v=20261220)
+1. In Cove, choose **More → Places**. Search for a business with its city and state, or center the map and choose **Pin map center**. Check the marker before saving.
+2. Save it as **Work**, **Custom** or another label. Give each place its own radius, such as **20 mi**. Tap a saved place to return to that area.
+3. Tap **Forecast** beside the place for a local forecast, or open [Forecast tools](/docs/forecast-tools/) for the map center.
+
+## Inspect a storm
+
+- Tap the **station** to check scan age, adjust the display filter or open **Source & tilt** for the elevation grid.
+- In the full web app, center live NEXRAD **Reflectivity** on a storm and tap the cube to [inspect the volume](/docs/storm-analysis/#examine-hail-and-vertical-structure). Tap **Map** for the tilted map. On Android, the cube opens the tilted map. **Storm profile** shows estimated beam heights on Level II reflectivity.
+- **Models** starts with HRRR simulated reflectivity. Tap **Play loop** to advance forecast hours. Check the run and valid times. Choose **Overlay observed radar** to compare forecasts with measurements.
+- **Warnings** opens the alert list. Tap an alert to see its details. A **Backup** badge means the alternate NOAA feed is in use. It can show affected areas without the full bulletin and does not trigger warning tones.
+- Open **More** for tools outside your shortcuts. Use **National** for a countrywide mosaic, **Map tools** to measure distance or sketch a track, and **Map & colors** for radar palettes and alert shading.
 
 ## Notifications with the app closed
 

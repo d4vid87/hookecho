@@ -460,7 +460,7 @@ impl HookEchoApp {
         // Keep Prism comparisons distinct when a product is already visible.
         let selected = self.active;
         let view = &self.views[selected];
-        if self.settings.layout == crate::workspace_style::Layout::Prism
+        if !self.phone_active && self.settings.layout == crate::workspace_style::Layout::Prism
             && analysis_field(view).is_none() && (view.moment, view.srv) != (moment, relative) {
             if let Some(peer) = self.views.iter().enumerate().position(|(i, v)| {
                 i != selected && v.show_radar && analysis_field(v).is_none()

@@ -53,6 +53,8 @@ The main WebAssembly file grew from 5,769,611 to 5,771,853 bytes under the build
 
 With model playback, simulated reflectivity, accumulated precipitation, 2 m temperature and the NOAA alert fallback, the main viewer measured 5,834,942 bytes gzip against a limit of 5,850,000 bytes. The analyst viewer shares the forecast decoder and NOAA fallback. Its budget increased from 5,760,000 to 5,770,000 bytes after measuring 5,762,575 bytes.
 
+The five phone interfaces share the viewer and add 28,892 compressed bytes (0.49%) to the model playback build. The main WebAssembly file measured 5,863,834 bytes gzip against a revised limit of 5,870,000 bytes. The analyst viewer measured 5,769,828 bytes. Lite stayed at 75,635 bytes. Switching interfaces reuses the open radar session. Adding a comparison pane can still fetch another product.
+
 The app keeps up to three decoded frames for manual selection. Playing a forecast caches up to six frames from one run, limited to three for EPS mean. Only one forecast step loads at a time. The map reuses these frames on subsequent laps and releases the cache after five minutes with the layer inactive. The Lite WebAssembly budget stays at 80,000 bytes.
 
 ## Live playback under load

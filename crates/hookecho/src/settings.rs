@@ -446,6 +446,15 @@ pub struct Settings {
     pub radar_data_level: RadarDataLevel,
     pub theme: Theme,
     pub layout: crate::workspace_style::Layout,
+    /// A narrow window uses this choice without replacing the desktop workspace.
+    #[serde(default)]
+    pub phone_layout: crate::workspace_style::PhoneLayout,
+    /// Arc can mirror its shortcut wheel for the left thumb.
+    #[serde(default)]
+    pub phone_left_handed: bool,
+    /// An empty list uses the selected phone layout's original shortcuts.
+    #[serde(default)]
+    pub phone_shortcuts: Vec<String>,
     pub colorway: crate::workspace_style::Colorway,
     pub toolbar: ToolbarPrefs,
     /// Desktop Radar Zeta layout; compact phone layouts use their responsive UI.
@@ -1678,6 +1687,9 @@ impl Default for Settings {
             radar_data_level: RadarDataLevel::default(),
             theme: Theme::Dark,
             layout: Default::default(),
+            phone_layout: Default::default(),
+            phone_left_handed: false,
+            phone_shortcuts: Vec::new(),
             colorway: Default::default(),
             toolbar: ToolbarPrefs::default(),
             radar_workspace: true,
@@ -2846,6 +2858,9 @@ mod tests {
             beam_height_meters: true,
             theme: Theme::Synthwave,
             layout: Default::default(),
+            phone_layout: crate::workspace_style::PhoneLayout::Arc,
+            phone_left_handed: true,
+            phone_shortcuts: vec!["Layers".into(), "Places".into(), "Models".into()],
             colorway: Default::default(),
             toolbar: ToolbarPrefs {
                 hidden: true,
@@ -3387,6 +3402,27 @@ mod standalone_profile_tests {
         let ordinary = Settings::from_saved_profile(None, false);
         assert!(ordinary.radar_workspace);
         assert_eq!(serde_json::to_value(ordinary).unwrap(), serde_json::to_value(Settings::default()).unwrap());
+    }
+
+    #[test]
+    fn phone_layout_survives_reload_independently_of_desktop_and_theme() {
+        use crate::workspace_style::{Colorway, Layout, PhoneLayout};
+        let mut saved = Settings::from_json_lossy(r#"{"layout":"Prism","colorway":"Dusk"}"#);
+        assert_eq!(saved.phone_layout, PhoneLayout::Cove);
+        assert!(!saved.phone_left_handed);
+        assert!(saved.phone_shortcuts.is_empty());
+        saved.phone_left_handed = true;
+        saved.phone_shortcuts = vec!["Layers".into(), "Places".into(), "Models".into()];
+        for layout in PhoneLayout::ALL {
+            saved.phone_layout = layout;
+            let json = serde_json::to_string(&saved).unwrap();
+            let restored = Settings::from_saved_profile(Some(&json), false);
+            assert_eq!(restored.phone_layout, layout);
+            assert!(restored.phone_left_handed);
+            assert_eq!(restored.phone_shortcuts, saved.phone_shortcuts);
+            assert_eq!(restored.layout, Layout::Prism);
+            assert_eq!(restored.colorway, Colorway::Dusk);
+        }
     }
 
     #[test]

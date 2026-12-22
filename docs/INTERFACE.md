@@ -4,7 +4,9 @@
 
 ## Find a control
 
-The default **Sweep** layout puts the interface switcher at the top and the product legend and timeline above the bottom bar. **Radar**, **National Overview** and **Analysis** change the map view. Switching the interface changes the tools arranged around the map.
+**On a phone**, tap the logo at the top left to [switch between five interfaces](GUIDE.md#phone-interfaces). **Cove** opens by default. Tap the station for the display filter, the cube for 3D, the crosshair for GPS or **Compare** for linked panes. **Layers** includes storm tracks, surface observations, satellite and tropical weather. **More** includes National, archive playback, forecast tools, map tools, colors and shortcut editing.
+
+**On larger screens**, the default **Sweep** layout puts the interface switcher at the top and the product legend and timeline above the bottom bar. **Radar**, **National Overview** and **Analysis** change the map view. Switching the interface changes the tools arranged around the map.
 
 | Action | On the map | Keyboard |
 | --- | --- | --- |
@@ -24,7 +26,7 @@ Button positions below describe the default arrangement. **All buttons** in the 
 | **Live radar** and **HRRR forecast** in National Overview | Compare observed MRMS with simulated radar. Warnings stay live. |
 | **National radar timeline** | Step through the past hour of radar, return to **Now**, then explore short motion estimates and hourly HRRR forecasts. |
 | **Compare** in National Overview | Check the earlier three-hour HRRR forecast against radar for the latest complete hour. |
-| **Layers** on the bottom toolbar | Add storm tracks, surface observations, satellite imagery, model forecasts or tropical guidance. Radar, National Overview and Analysis remember their switches separately. |
+| **Layers** on the bottom toolbar | Add storm tracks, surface observations, satellite imagery, model forecasts or tropical guidance. On larger screens, Radar, National Overview and Analysis remember their switches separately. On phones, Compare shares the local Radar layers. |
 | **Forecast tools** on the bottom toolbar | Open the local forecast, hazard outlooks, storm trends, atmospheric profile, ensembles, storm environment or briefing. The label shortens to **Forecast** when space is limited. Tap again to close. |
 | **Pin readings** in the Analysis top bar | Tap **Pin** on a small screen. Select a point on any map to compare readings across panes, including inside a warning. Tap the amber **×** to clear the pin. |
 | **Fronts & pressure** and **Jet stream** in Live radar | Show or hide surface features and upper-level winds independently. Each has its own analysis time. |

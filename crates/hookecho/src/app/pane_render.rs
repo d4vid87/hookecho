@@ -78,7 +78,11 @@ impl HookEchoApp {
                 || (self.settings.map_quality == crate::settings::MapQuality::Auto && self.adaptive.reduced));
         let is_raster = pane_style.is_raster();
         let analysis = self.analysis_grid();
-        if analysis {
+        let phone = self.phone_active;
+        let phone_compare = phone && analysis;
+        if phone_compare {
+            self.mobile_occlusion.push(lean_chrome::analysis::phone_header_rect(prect));
+        } else if analysis {
             self.mobile_occlusion.push(lean_chrome::analysis::header_rect(prect));
         }
         let Some(pane_input::PaneInput { response, map_input, box_claimed }) =
@@ -776,6 +780,13 @@ impl HookEchoApp {
         };
         let focused = vlabels.as_ref().and_then(|labels| self.focused_basemap_labels(idx, &pane_overlay, labels));
         let view = &self.views[idx];
+        let show_scale = view.volume.is_some() && view.show_radar && view.show_legend
+            && !native_srm && !radar_hidden && !self.floating_legend()
+            && !(phone && !analysis && !self.lean_national_active());
+        let bottom_scale = (phone_compare && show_scale).then(|| {
+            prect.with_min_y(prect.bottom() - ui::legend::HORIZONTAL_HEIGHT - 2.)
+        });
+        let credit_bottom = bottom_scale.map_or(prect.bottom(), |r| r.top());
 
         // Site badges paint after the alerts. Reserve the selected marker and ID
         // together so route numbers and warning titles stay readable.
@@ -1133,7 +1144,7 @@ impl HookEchoApp {
             }
             // OpenMapTiles/OpenStreetMap credit for the label data (raster imagery is credited below).
             painter.text(
-                egui::pos2(prect.left() + 6.0, prect.bottom() - 18.0),
+                egui::pos2(prect.left() + 6.0, credit_bottom - 18.0),
                 egui::Align2::LEFT_BOTTOM,
                 "© OpenMapTiles © OpenStreetMap",
                 egui::FontId::proportional(10.0),
@@ -1147,7 +1158,7 @@ impl HookEchoApp {
             if pane_style == BasemapStyle::RainViewerGlobal {
                 let credit = ui.put(
                     egui::Rect::from_min_size(
-                        egui::pos2(prect.left() + 6.0, prect.bottom() - 18.0),
+                        egui::pos2(prect.left() + 6.0, credit_bottom - 18.0),
                         egui::vec2(185.0, 14.0),
                     ),
                     egui::Label::new(egui::RichText::new(pane_style.attribution()).size(10.0).color(col))
@@ -1158,7 +1169,7 @@ impl HookEchoApp {
                 }
             } else {
                 painter.text(
-                    egui::pos2(prect.left() + 6.0, prect.bottom() - 4.0),
+                    egui::pos2(prect.left() + 6.0, credit_bottom - 4.0),
                     egui::Align2::LEFT_BOTTOM,
                     if pane_style == BasemapStyle::CustomXyz
                         && !self.settings.custom_tile_attribution.is_empty()
@@ -1177,7 +1188,7 @@ impl HookEchoApp {
         // width. Only sources whose licence asks for a credit line get an arm.
         if let Some(credit) = view.site.as_deref().and_then(data_attribution) {
             painter.text(
-                egui::pos2(prect.right() - 6.0, prect.bottom() - 4.0),
+                egui::pos2(prect.right() - 6.0, credit_bottom - 4.0),
                 egui::Align2::RIGHT_BOTTOM,
                 credit,
                 egui::FontId::proportional(10.0),
@@ -1376,8 +1387,9 @@ impl HookEchoApp {
         // Keep alert nameplates clear of the active site, weather keys and controls.
         weather_bounds.extend(site_bounds);
         weather_bounds.extend(self.mobile_occlusion.iter().copied());
-        let mut header_height = if analysis { lean_chrome::analysis::HEADER_HEIGHT } else { 0.0 };
-        if LIGHTWEIGHT_VIEWER && view.show_legend && view.show_radar && !native_srm {
+        weather_bounds.extend(bottom_scale);
+        let mut header_height = if analysis && !phone { lean_chrome::analysis::HEADER_HEIGHT } else { 0.0 };
+        if LIGHTWEIGHT_VIEWER && !phone_compare && show_scale {
             header_height += ui::legend::HORIZONTAL_HEIGHT;
         }
         if header_height > 0.0 {
@@ -3238,7 +3250,7 @@ impl HookEchoApp {
 
         self.paint_velocity_pins(idx, cam, prect, &painter);
         let inspect = self.interface_pin_enabled() && !radar_only;
-        if profiling || (inspect && self.analysis_pin.is_none() && self.settings.layout != crate::workspace_style::Layout::Sweep) {
+        if profiling || (!phone && inspect && self.analysis_pin.is_none() && self.settings.layout != crate::workspace_style::Layout::Sweep) {
             lean_chrome::analysis::reticle(&painter, prect.center(), false);
         }
 
@@ -3529,19 +3541,36 @@ impl HookEchoApp {
         let mut field_status_y = if workspace_chrome { 84.0 } else { 12.0 };
         // The phone header's station and source rows occupy the first ~150 px of the map.
         let mut y = if native_srm { 36.0 } else if chrome::compact(ctx) { 160.0 } else if workspace_chrome { 84.0 } else { 48.0 };
-        if analysis {
+        if phone_compare {
+            y = lean_chrome::analysis::phone_header_rect(prect).bottom() - prect.top() + 4.;
+            field_status_y = y + if view.show_legend { 65. } else { 10. };
+        } else if analysis {
             y = lean_chrome::analysis::HEADER_HEIGHT + if native_srm || !view.show_radar { 0.0 } else { ui::legend::HORIZONTAL_HEIGHT };
             field_status_y = y + if view.show_legend { 65.0 } else { 10.0 };
         }
         if view.show_legend && (LIGHTWEIGHT_VIEWER || !cfg!(target_os = "android")) {
             // The moment's scale floats over this pane's right edge (no panel, no card) so the map
             // keeps the pixels; the field/wind ramps still need their cards.
-            if view.volume.is_some() && view.show_radar && !native_srm && !radar_hidden && !self.floating_legend() {
+            if show_scale {
                 let (df, dl) = display_units(view.moment, &self.settings);
                 let draw_scale = if LIGHTWEIGHT_VIEWER || (self.settings.radar_workspace && !chrome::compact(ctx)) { ui::legend::draw_horizontal } else { ui::legend::draw_vertical };
+                let scale_rect = if let Some(strip) = bottom_scale {
+                    // Keep the top panel's legend clear of the floating swap control,
+                    // including after a user has reversed the two panes.
+                    if self.pane_bounds.len() == 2 && self.pane_bounds[1 - idx].top() > prect.bottom() {
+                        painter.rect_filled(strip, 0., egui::Color32::from_rgb(16, 23, 30));
+                        strip.with_max_x(strip.right() - 62.)
+                    } else {
+                        strip
+                    }
+                } else if analysis {
+                    prect.intersect(ui.clip_rect()).translate(egui::vec2(0., lean_chrome::analysis::HEADER_HEIGHT))
+                } else {
+                    prect
+                };
                 draw_scale(
                     &painter,
-                    if analysis { prect.intersect(ui.clip_rect()).translate(egui::vec2(0., lean_chrome::analysis::HEADER_HEIGHT)) } else { prect },
+                    scale_rect,
                     view.moment,
                     &view.appearance.table(&self.palettes, view.moment, self.settings.theme),
                     (view.active_threshold(), view.appearance.upper_bounds[view.moment.index()].filter(|_| view.custom_product.is_none())),

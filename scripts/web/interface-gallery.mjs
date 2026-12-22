@@ -20,12 +20,17 @@ async function exercise(context, device) {
   page.on('console', m => {
     if (/panicked at|unreachable executed/i.test(m.text())) errors.push(m.text().slice(0, 240));
   });
-  await page.setViewport(phone ? {width: 393, height: 852, isMobile: true, hasTouch: true}
+  await page.setViewport(phone ? {width: 393, height: 852, deviceScaleFactor: 2, isMobile: true, hasTouch: true}
     : {width: 1392, height: 960});
   await page.setBypassServiceWorker(true);
   await installUiTargets(page);
   await page.evaluateOnNewDocument(() => {
     Object.defineProperty(navigator, 'gpu', {value: undefined});
+    // Some touch browsers expose a coarse primary pointer but zero touch points.
+    // Exercise that case through the portrait → landscape rotation below.
+    if (matchMedia('(pointer: coarse)').matches) {
+      Object.defineProperty(navigator, 'maxTouchPoints', {value: 0});
+    }
     globalThis.readTestScene = () => location.hash.startsWith('#scene=')
       ? JSON.parse(atob(location.hash.slice(7).replaceAll('-', '+').replaceAll('_', '/'))) : null;
     if (location.protocol === 'about:' || localStorage.getItem('hookecho-settings')) return;
@@ -234,6 +239,81 @@ async function exercise(context, device) {
     url.hash = 'goto=KDMX,-93.72,41.73,8,2022-03-05T17:01:00Z';
     await page.goto(url.href, {waitUntil: 'domcontentloaded'});
     await page.waitForFunction(() => !document.getElementById('boot'), {timeout: 90000});
+    if (phone) {
+      const show = async name => {
+        await click('Switch interface');
+        await visible('Close sheet');
+        if (name === 'Arc') await snapshot('gallery');
+        await click(name);
+        await hidden('Close sheet');
+        await page.waitForFunction(layout => {
+          const s = JSON.parse(localStorage.getItem('hookecho-settings'));
+          return s.phone_layout === layout && s.layout === 'Sweep' && s.colorway === 'Signal';
+        }, {}, name);
+        await visible('Switch interface');
+        await visible('More tools');
+        await snapshot(name);
+      };
+      await visible('Choose radar product');
+      await page.waitForFunction(() => globalThis.readTestScene()?.radar_sources?.[0]?.object);
+      await snapshot('Cove');
+      await click('Station');
+      await click('Adjust station gate filter');
+      await visible('Gate filter');
+      await click('Close controls');
+      await hidden('Gate filter');
+      await click('Choose radar product');
+      await click('Velocity');
+      await page.waitForFunction(() => globalThis.readTestScene()?.workspace.panes[0].moment === 'Velocity');
+      await click('Choose radar product');
+      await click('Rain intensity (reflectivity)');
+      await show('Arc');
+      const x = (await visible('Quick actions')).x;
+      await click('Switch hand');
+      assert((await visible('Quick actions')).x < x, 'Arc fan mirrors for left hand');
+      await click('Quick actions');
+      await hidden('Layers');
+      await click('Quick actions');
+      await visible('Layers');
+      await show('Beacon');
+      await visible('Radius');
+      await show('Reel');
+      await visible('Forecast');
+      await show('Tandem');
+      await linked(2);
+      await click('Swap panes');
+      await click('Choose panes');
+      await click('Four panes');
+      await linked(4);
+      await snapshot('quad');
+      await show('Cove');
+      await page.waitForFunction(() => globalThis.readTestScene()?.workspace.panes.length === 1);
+      await click('More tools');
+      await snapshot('More');
+      await click('Edit shortcuts');
+      await click('1    Layers');
+      await click('Places');
+      await click('Close sheet');
+      await visible('Places');
+      await hidden('Layers');
+      // Device pixels must not shrink the logical viewport or the touch targets.
+      await page.setViewport({width: 320, height: 568, deviceScaleFactor: 3, isMobile: true, hasTouch: true});
+      await page.waitForFunction(() => Math.abs(document.getElementById('hookecho').width - 960) <= 1);
+      await visible('Choose radar product');
+      await click('Switch interface');
+      await click('Arc');
+      await visible('Quick actions');
+      await page.setViewport({width: 844, height: 390, deviceScaleFactor: 3, isMobile: true, hasTouch: true});
+      await page.waitForFunction(() => Math.abs(document.getElementById('hookecho').width - 2532) <= 1);
+      await visible('Switch interface');
+      await visible('More tools');
+      await hidden('Dual panes');
+      await settle();
+      await snapshot('landscape');
+      assert.deepEqual(errors, []);
+      console.log('Passed mobile interface gallery');
+      return;
+    }
     await checkDesk('Sweep');
     await testFilterScale();
     if (!phone) {

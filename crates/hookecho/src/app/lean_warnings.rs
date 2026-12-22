@@ -508,7 +508,7 @@ impl HookEchoApp {
     fn show_lean_location_at(&mut self, choice: LocationChoice, ctx: &egui::Context, street: bool) {
         let Some(place) = choice.place(&self.settings.markers).filter(|place| valid_point(place.point)) else { return; };
         let [lon, lat] = place.point;
-        if self.settings.layout.experience() {
+        if self.phone_active || self.settings.layout.experience() {
             self.analysis_pin = None;
             self.analysis_pick = false;
         }
@@ -546,6 +546,28 @@ impl HookEchoApp {
         let now = Utc::now();
         self.alert_features.iter().filter_map(|feature| eligible(feature, now))
             .filter(|alert| alert.event_key() == key).max_by_key(|alert| alert.sent_at)
+    }
+
+    pub(super) fn phone_place(&self) -> Option<&str> {
+        self.lean_warnings.place.as_ref().map(|p| p.label.as_str())
+    }
+
+    /// Only describe a place as covered when its point is actually inside the polygon.
+    pub(super) fn phone_warning(&self) -> Option<(String, &str, &str)> {
+        if !self.lean_local_live() || !self.filters.show_alerts { return None; }
+        let alert = self.lean_primary_warning()?;
+        let key = alert.event_key();
+        let state = &self.lean_warnings;
+        let scope = if state.covering.contains(&key) {
+            "Place inside warning"
+        } else if let Some((_, label)) = state.saved_match.as_ref().filter(|(id, _)| *id == key) {
+            label.as_str()
+        } else if state.nearby.as_ref() == Some(&key) {
+            "Nearby warning"
+        } else {
+            "Selected warning"
+        };
+        Some((key, &alert.event, scope))
     }
 
     fn lean_primary_warning(&self) -> Option<&AlertInfo> {

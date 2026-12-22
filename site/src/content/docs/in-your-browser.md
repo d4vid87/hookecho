@@ -4,9 +4,11 @@ description: HookEcho runs as a web app at app.hookecho.io — live data, nothin
 order: 7
 ---
 
-[Open HookEcho](https://app.hookecho.io/) in a browser without an account or installation. New browser profiles start with the **Sweep** layout and **Signal** theme. Pick a location to go live. HookEcho remembers your choices in this browser.
+[Open HookEcho](https://app.hookecho.io/) in a browser without an account or installation. New browser profiles start with **Cove** on phones and **Sweep** on larger screens. Both use **Signal**. Pick a location to go live. HookEcho remembers your choices in this browser.
 
-Tap the interface name or press **I** to [switch views](/docs/getting-started/#change-the-interface). Try **Pulse** to review the echo history at a pin, **Prism** to compare radar products or **Original** to return to Harbor. **Shift+I** goes back to your previous interface in this session. Press **T** on the map to rearrange or hide shortcuts.
+On phones, tap the **HookEcho logo** to [switch between five layouts](/docs/on-your-phone/#getting-around). Use **More → Set up workspace** to change your theme or location.
+
+On larger screens, tap the interface name or press **I** to [switch views](/docs/getting-started/#change-the-interface). Try **Pulse** to review the echo history at a pin, **Prism** to compare radar products or **Original** to return to Harbor. **Shift+I** goes back to your previous interface in this session. Press **T** on the map to rearrange or hide shortcuts.
 
 Open **Controls → Layout & theme** to explore the seven new interfaces, all 20 original layouts and 10 themes. **Keep current location** preserves the area you’re viewing. Set radar palettes and alert styles under **Map & colors**.
 
@@ -16,7 +18,7 @@ In **Sweep**, use **GPS** or **Archive** at the top of the local radar map to fi
 
 To [look inside a storm](/docs/storm-analysis/#examine-hail-and-vertical-structure), choose **Reflectivity** at a live NEXRAD station, center the storm and tap **3D**. The full web app combines several radar elevations from a completed Level II scan. During replay, **3D** opens the tilted map. Use **Storm profile** there to compare heights at a point.
 
-Use **Places** on the bottom toolbar to search or manage saved places. The **Source** and **Tilt** button opens the radar source options and elevation grid. Use the bottom toolbar to switch between **Radar**, **National Overview**, and four linked **Analysis** panes. Under **Controls → Settings**, adjust playback, display, and warning preferences. Turn on **SPC** and select **Day 1**, **Day 2**, or **Day 3** to display the current convective outlook.
+In Cove, open **More → Places** to search or manage saved places. On larger screens, use **Places** on the bottom toolbar. The **Source** and **Tilt** button opens the radar source options and elevation grid. Use the bottom toolbar to switch between **Radar**, **National Overview**, and four linked **Analysis** panes. Under **Controls → Settings**, adjust playback, display, and warning preferences. Turn on **SPC** and select **Day 1**, **Day 2**, or **Day 3** to display the current convective outlook.
 
 See [Radar and Analysis modes](/docs/radar-and-analyst/) for the controls shared with the installed viewer.
 

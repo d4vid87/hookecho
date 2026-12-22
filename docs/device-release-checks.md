@@ -10,9 +10,9 @@ not a Family Hub hardware result. Keep a failed or untested device marked that w
 
 Use a fresh test profile and a test location. Record the build identifier separately from the time of the displayed scan.
 
-- Launch with fresh settings. Check that **Sweep** and **Signal** are preselected. Complete **Layout → Theme → Location** and verify live radar opens immediately. Relaunch and check that setup stays closed. Reopen **Controls → Layout & theme** and verify saved places and palettes survive a change.
+- Launch with fresh settings. Check that **Cove** is preselected on phones, **Sweep** on larger screens and **Signal** on both. Complete **Layout → Theme → Location** and verify live radar opens immediately. Relaunch and check that setup stays closed. Reopen **More → Set up workspace** on phones or **Controls → Layout & theme** on larger screens and verify saved places and palettes survive a change.
 - In **Sweep**, pin a point. Tap the interface name or press **I**. Check all [seven interfaces and Original](GUIDE.md#choose-your-workspace). Confirm **Pulse** and **Ascent** use the pin. In **Prism**, drag the **Wipe** divider and return to **Quad**. Check **Previous** and **Shift+I** after switching. Relaunch in **Original** and switch back to **Sweep**.
-- During setup, use **Customize bottom bar** to reorder a shortcut and hide another. Finish setup, switch interfaces and relaunch. Verify the changes persist. From the top bar, hide the entire bar, then recover it through the same editor. Check **Reset → Cancel** retains the custom order and **Reset → Done** restores defaults. With a keyboard, test **T**.
+- During setup on a larger screen, use **Customize bottom bar** to reorder a shortcut and hide another. Finish setup, switch interfaces and relaunch. Verify the changes persist. From the top bar, hide the entire bar, then recover it through the same editor. Check **Reset → Cancel** retains the custom order and **Reset → Done** restores defaults. With a keyboard, test **T**.
 - Select a live station. Confirm MRMS starts off in **Radar**, loads on request and starts on in **National Overview**. Check the observation age before changing to **HRRR forecast** and checking its run and valid time.
 - Check **Layers** in each of the three views. Enable **Surface obs** and **Satellite** separately and together, select a station and check the displayed report time. On a recorded storm, try **Storm tracks** and check for missing estimates.
 - Pin a location in Analysis. Open **Forecast tools**, verify its target and compare all four **Storm environment** clocks. Choose **Restore radar panes**.
@@ -59,19 +59,18 @@ Then check these flows on the phone:
   Tap a mast and verify the active station marker moves to it. Zoom out to the
   national view and check that nearby sites become dots. Save another map
   and reopen the app to confirm the choice persists.
-- In **Sweep**, check the [narrow layout](shots/showcase/phone.webp) in portrait
-  and landscape. Keep the player, product legend and bottom bar clear of system
-  gestures. Tap **Map tools** (pencil and ruler) to open and close the palette.
-- Tap the station code to open site search. Tap **Display filter** on Reflectivity,
-  change the cutoff and verify the scale follows the value. Reset to 16 dBZ.
-  Select **Radial velocity** from the legend. Check that the scale disappears
-  and site search remains available. Switch back to **Reflectivity**.
-- In **Controls**, check **Loop length**, **Speed**, **Settings** and
-  **Layout & theme**. In **Original**, also check **Radar sites**, **Find a
-  location** and **Radar loop**. Start playback there and confirm the bar
-  shows the same state. Return to **Sweep**. Use the combined **Source** and
-  **Tilt** button on the bottom bar to select a source and elevation.
-- Open **Places** from the bottom toolbar. Choose **Pin map center** and save it as
+- Start in **Cove**. Check that the phone dock clears the system gesture area.
+  Tap the **HookEcho logo** to switch through all [five layouts](GUIDE.md#phone-interfaces).
+  Rotate in each layout, including a landscape launch. Check that the desktop toolbar
+  stays hidden. Switch hands in **Arc**, check a place in **Beacon**, toggle forecast
+  playback in **Reel** and swap products in **Tandem**. Return to **Cove**.
+- Use **More → Edit shortcuts** to replace Layers with Places. Relaunch, verify the
+  change persists only for Cove, then restore the defaults. Try **More → Map tools**.
+- Tap the station, open **Display filter** on reflectivity and change the cutoff.
+  Verify that the scale follows the value. Reset to 16 dBZ. Select **Radial velocity**
+  above the timeline and check that site search remains available. Switch back to rain.
+- Use **Source & tilt** in the station sheet to select a source and elevation.
+- Open **More → Places**. Choose **Pin map center** and save it as
   **Home**. Tap the **Edit** pencil, change the radius and tap **Save changes**.
   Reopen the editor and check that Back returns to the list. With no saved style,
   verify that **Places → Map style** shows **Tile** and that the Home frame and
@@ -85,20 +84,17 @@ Then check these flows on the phone:
   station Rain. Open **Storm profile** over a paused Level II storm, pan the
   map and check that the readings follow the crosshair. Confirm that closing
   the profile restores the peak setting. Level III should offer source guidance.
-- Switch among **Radar**, **National Overview**, and **Analysis** directly on the
-  bottom toolbar. Verify that only the active view is highlighted among the three.
-- Open **Analysis** from **Radar**. Check that the top row shows reflectivity and
-  velocity, with correlation coefficient and differential reflectivity below.
-  Pan, zoom, play, step linked scans, and switch stations across all four panes.
-  Change a product, pin a point, and enlarge a pane. Switch to **National Overview**
-  and then back to **Analysis**. Verify all four original products are visible,
-  the pin is cleared, and the bottom bar keeps its saved order.
+- From **Cove**, open **Compare → Four panes**. Check that the top row shows
+  reflectivity and velocity, with correlation coefficient and differential reflectivity
+  below. Pan, zoom, play, step linked scans and switch stations across all four panes.
+  Change a product, pin a point and enlarge a pane. Return to **Single pane**.
+  Open **More → National** and return to local radar. Verify shortcuts are preserved.
 - Turn on SPC and choose Day 1, Day 2, and Day 3 on a narrow screen. Verify the checkmark follows the selected day. Toggle SPC
   off and back on to verify the last selected day returns.
 - Back in **Radar**, tap the triangle beside the legend. Verify the loop starts,
   the timeline moves and two pause bars replace the triangle. Tap again to stop
   the loop. Drag the timeline and check the station clock against the scan.
-- Open **Map & colors** directly from the toolbar on both narrow and wide screens.
+- Open **Map & colors** from **More** on both narrow and wide phones.
   Change the map and rain and velocity colors. Reset **Rain** to **Ben's BR** and verify
   its legend changes while **Velocity** keeps the selected colors.
 - On a fresh install, open **Map & colors → Alerts**. Check for eleven styles

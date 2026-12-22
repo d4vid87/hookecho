@@ -681,6 +681,8 @@ impl HookEchoApp {
             pf_icon_tex: std::collections::HashMap::new(),
             pf_icon_rx,
             pf_icon_tx,
+            initial_layout_pending: false,
+            phone_active: false,
             mobile_chrome_hidden: false,
             last_tap: None,
             last_site_tap: None,

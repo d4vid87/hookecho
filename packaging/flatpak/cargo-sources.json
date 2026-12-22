@@ -223,27 +223,14 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/android-activity/android-activity-0.6.1.crate",
-        "sha256": "0f2a1bb052857d5dd49572219344a7332b31b76405648eabac5bc68978251bcd",
-        "dest": "cargo/vendor/android-activity-0.6.1"
+        "url": "https://static.crates.io/crates/android-activity/android-activity-0.6.2.crate",
+        "sha256": "39293b3bf2f082f97795562c97b34b3b0838d487ca06675fbb6756db721ffbaa",
+        "dest": "cargo/vendor/android-activity-0.6.2"
     },
     {
         "type": "inline",
-        "contents": "{\"package\": \"0f2a1bb052857d5dd49572219344a7332b31b76405648eabac5bc68978251bcd\", \"files\": {}}",
-        "dest": "cargo/vendor/android-activity-0.6.1",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "archive",
-        "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/android-properties/android-properties-0.2.2.crate",
-        "sha256": "fc7eb209b1518d6bb87b283c20095f5228ecda460da70b44f0802523dea6da04",
-        "dest": "cargo/vendor/android-properties-0.2.2"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": \"fc7eb209b1518d6bb87b283c20095f5228ecda460da70b44f0802523dea6da04\", \"files\": {}}",
-        "dest": "cargo/vendor/android-properties-0.2.2",
+        "contents": "{\"package\": \"39293b3bf2f082f97795562c97b34b3b0838d487ca06675fbb6756db721ffbaa\", \"files\": {}}",
+        "dest": "cargo/vendor/android-activity-0.6.2",
         "dest-filename": ".cargo-checksum.json"
     },
     {

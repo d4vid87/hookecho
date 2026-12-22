@@ -14,6 +14,7 @@ mod recovery;
 mod station;
 pub(super) mod monitor;
 mod toolbar;
+mod phone;
 mod artwork;
 mod daily;
 mod dispatch;
@@ -126,8 +127,18 @@ impl HookEchoApp {
         view.timeline.go_head();
         view.satellite.time = None;
         self.rebuild_overlays();
-        if !self.tour.open && !self.embed && !linked && program_output().is_none()
-            && !query.contains("bulletin=") && self.settings.layout != crate::workspace_style::Layout::Harbor {
+        // At construction egui may still report its placeholder viewport. A saved
+        // desktop preset must never build its panes before we know the screen size.
+        self.initial_layout_pending = !self.tour.open && !self.embed && !linked
+            && program_output().is_none() && !query.contains("bulletin=");
+    }
+
+    pub(super) fn restore_initial_layout(&mut self, ctx: &egui::Context) {
+        if self.phone_active {
+            if self.settings.phone_layout == crate::workspace_style::PhoneLayout::Tandem {
+                self.phone_compare(ctx, 2);
+            }
+        } else if self.settings.layout != crate::workspace_style::Layout::Harbor {
             self.apply_layout(ctx);
         }
     }
@@ -137,10 +148,11 @@ impl HookEchoApp {
     }
 
     pub(super) fn lean_chrome(&mut self, ctx: &egui::Context, root: &mut egui::Ui) {
-        if self.monitor.is_none() {
+        let phone = self.phone_active;
+        if !phone && self.monitor.is_none() {
             self.interface_chrome(root);
         }
-        if self.monitor.is_none() && !self.comparing_forecast() && !self.settings.layout.experience() {
+        if !phone && self.monitor.is_none() && !self.comparing_forecast() && !self.settings.layout.experience() {
             self.preset_panels(root);
         }
         let map = root.available_rect_before_wrap();
@@ -180,23 +192,27 @@ impl HookEchoApp {
 
         // A touch can raise the bar in the same pass that reopens Places.
         // Keep it below foreground dialogs even when their hit areas overlap.
-        let toolbar = egui::Area::new(egui::Id::new("lightweight_toolbar"))
+        let bar = if phone {
+            self.phone_chrome(ctx, root, map, &mut page)
+        } else {
+            egui::Area::new(egui::Id::new("lightweight_toolbar"))
             .order(egui::Order::Middle)
             .constrain_to(map)
             .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -12.0))
-            .show(ctx, |ui| self.lean_toolbar(ui, map.width(), &mut page, restore));
-        if !self.embed && self.edit_toolbar(ctx) {
+            .show(ctx, |ui| self.lean_toolbar(ui, map.width(), &mut page, restore)).response.rect
+        };
+        if !phone && !self.embed && self.edit_toolbar(ctx) {
             page = None;
         }
-        self.mobile_occlusion.push(toolbar.response.rect);
-        crate::ui::drawer::avoid_footer(ctx, toolbar.response.rect);
+        self.mobile_occlusion.push(bar);
+        crate::ui::drawer::avoid_footer(ctx, bar);
         if self.weather_layers.open {
             page = None;
-            self.show_weather_layers(ctx, map, toolbar.response.rect);
+            self.show_weather_layers(ctx, map, bar);
         } else if page.is_none() {
-            self.weather_layer_stamp(ctx, map, toolbar.response.rect);
+            self.weather_layer_stamp(ctx, map, bar);
             if !self.tour.open && !self.drawer.is_open() && !self.map_margin_open() && !self.comparing_forecast() {
-                self.quick_tools(ctx, map, toolbar.response.rect);
+                self.quick_tools(ctx, map, bar);
             }
         }
         let mut controls_top = None;
@@ -209,7 +225,7 @@ impl HookEchoApp {
             let padding = frame.total_margin().sum();
             let width = (map.width() - padding.x - 2. * glacier::GAP).clamp(1., 440.);
             let offset_x = if beside { (map.width() - width - padding.x) * 0.5 - 12. } else { 0. };
-            let bottom = toolbar.response.rect.top() - glacier::GAP;
+            let bottom = bar.top() - glacier::GAP;
             // Leave the station and warning buttons exposed when there is room.
             let available = bottom - map.top();
             let reserve = if available < 560. { glacier::GAP }
@@ -300,10 +316,15 @@ impl HookEchoApp {
             ctx.request_repaint();
         }
 
+        if phone {
+            if page.is_none() { self.lean_perspective(ctx, map, bar); }
+            self.lean_warning_details(ctx);
+            return;
+        }
         // The toolbar can switch workspaces in this same frame.
         if self.analysis_grid() {
-            self.analysis_top_bar(root, map, toolbar.response.rect);
-            if page.is_none() { self.lean_perspective(ctx, map, toolbar.response.rect); }
+            self.analysis_top_bar(root, map, bar);
+            if page.is_none() { self.lean_perspective(ctx, map, bar); }
             self.lean_warning_details(ctx);
             return;
         }
@@ -335,7 +356,7 @@ impl HookEchoApp {
         let wide = map.width() >= 890.0 && !modern;
         let stacked = national && map.width() < 380.0;
         let drawer_open = self.drawer.is_open() || self.forecast_tools.open;
-        let short_drawer = drawer_open && toolbar.response.rect.top() - map.top() < 400.;
+        let short_drawer = drawer_open && bar.top() - map.top() < 400.;
         if !short_drawer && (page.is_none() || (wide && map.height() >= 720.0)) {
             let (anchor, offset) = if modern {
                 (egui::Align2::RIGHT_TOP, egui::vec2(-10., inset))
@@ -388,7 +409,7 @@ impl HookEchoApp {
                                 self.station_clock(ui);
                                 return;
                             }
-                            let room = controls_top.unwrap_or(toolbar.response.rect.top()) - ui.cursor().top();
+                            let room = controls_top.unwrap_or(bar.top()) - ui.cursor().top();
                             let compact = room < 185.
                                 || (page.is_some() && (map.width() < 980. || map.height() < 710.))
                                 || (room < 385. && (self.perspective_expanded(ctx) || self.interrupted_station()));
@@ -423,9 +444,9 @@ impl HookEchoApp {
             }
         }
         if modern && page.is_none() && !self.weather_layers.open && !self.drawer.is_open() && !self.map_tools_active() && !self.forecast_tools.open {
-            self.interface_map_controls(ctx, map, toolbar.response.rect);
+            self.interface_map_controls(ctx, map, bar);
         }
-        if page.is_none() { self.lean_perspective(ctx, map, toolbar.response.rect); }
+        if page.is_none() { self.lean_perspective(ctx, map, bar); }
         self.lean_warning_details(ctx);
     }
 
@@ -462,29 +483,36 @@ impl HookEchoApp {
                     else if raised { "Explore storm volume and map tilt" }
                     else { "Return to a flat, north-up map" };
                 if choice.on_hover_text(hint).clicked() {
-                    let view = &mut self.views[self.active];
-                    view.camera_motion.cancel();
-                    view.camera.set_globe(false);
-                    if raised {
-                        if !tilted {
-                            view.camera.set_orientation(perspective::DEFAULT_TILT_DEG, view.camera.bearing_deg);
-                        }
-                        perspective::toggle(ui.ctx(), tilted);
-                        // Keep the original pane and tilt controls ready behind the viewer.
-                        // Never substitute a live volume for playback or linked comparisons.
-                        #[cfg(all(feature = "experimental-volume", target_arch = "wasm32"))]
-                        if !tilted && !analysis && view.timeline.following {
-                            if let Some((site, lon, lat)) = self.volume_focus() {
-                                crate::storm_volume::open(site, lon, lat);
-                            }
-                        }
-                    } else {
-                        view.camera.reset_orientation();
-                        perspective::clear(ui.ctx());
-                    }
+                    self.set_projection(ui.ctx(), raised);
                 }
             }
         });
+    }
+
+    fn set_projection(&mut self, ctx: &egui::Context, raised: bool) {
+        let tilted = self.views[self.active].camera.pitch_deg > 0.;
+        #[cfg(all(feature = "experimental-volume", target_arch = "wasm32"))]
+        let analysis = self.analysis_grid();
+        let view = &mut self.views[self.active];
+        view.camera_motion.cancel();
+        view.camera.set_globe(false);
+        if raised {
+            if !tilted {
+                view.camera.set_orientation(perspective::DEFAULT_TILT_DEG, view.camera.bearing_deg);
+            }
+            perspective::toggle(ctx, tilted);
+            // Keep the original pane and tilt controls ready behind the viewer.
+            // Never substitute a live volume for playback or linked comparisons.
+            #[cfg(all(feature = "experimental-volume", target_arch = "wasm32"))]
+            if !tilted && !analysis && view.timeline.following {
+                if let Some((site, lon, lat)) = self.volume_focus() {
+                    crate::storm_volume::open(site, lon, lat);
+                }
+            }
+        } else {
+            view.camera.reset_orientation();
+            perspective::clear(ctx);
+        }
     }
 
     fn lean_controls_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, current: ControlsPage, page: &mut Option<ControlsPage>) {

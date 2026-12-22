@@ -9,6 +9,41 @@ use wxdata::clock::Instant;
 const STEP: Duration = Duration::from_millis(1000);
 const END_HOLD: Duration = Duration::from_millis(1600);
 
+/// Session preference. Changes the dwell time, never the model's native leads.
+#[derive(Clone, Copy, Default)]
+pub(super) enum Rate {
+    Slow,
+    #[default]
+    Normal,
+    Fast,
+}
+
+impl Rate {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Slow => "0.5×",
+            Self::Normal => "1×",
+            Self::Fast => "2×",
+        }
+    }
+
+    pub(super) fn next(self) -> Self {
+        match self {
+            Self::Slow => Self::Normal,
+            Self::Normal => Self::Fast,
+            Self::Fast => Self::Slow,
+        }
+    }
+
+    fn dwell(self, duration: Duration) -> Duration {
+        match self {
+            Self::Slow => duration * 2,
+            Self::Normal => duration,
+            Self::Fast => duration / 2,
+        }
+    }
+}
+
 pub(super) struct Playback {
     pub slot: usize,
     pub run: DateTime<Utc>,
@@ -20,7 +55,7 @@ pub(super) struct Playback {
 }
 
 impl Playback {
-    fn new(frame: &Frame, slot: usize, now: Instant) -> Self {
+    fn new(frame: &Frame, slot: usize, now: Instant, rate: Rate) -> Self {
         let key = frame.key;
         let cycle = frame.run.hour();
         let mut hours = key.model.hours(key.product);
@@ -43,7 +78,7 @@ impl Playback {
             hours,
             lead_in,
             index: index - start,
-            deadline: Some(now + STEP),
+            deadline: Some(now + rate.dwell(STEP)),
             shortened: false,
         }
     }
@@ -121,12 +156,16 @@ impl State {
         self.selected = Some(key);
         if let Some(p) = &mut self.playback {
             if p.hours.len() > 1 && p.slot == slot && p.hour() == key.hour {
-                p.deadline = if p.playing() { None } else { Some(now + STEP) };
+                p.deadline = if p.playing() {
+                    None
+                } else {
+                    Some(now + self.rate.dwell(STEP))
+                };
                 return;
             }
         }
         let Some(frame) = self.frame(key) else { return };
-        let p = Playback::new(frame, slot, now);
+        let p = Playback::new(frame, slot, now, self.rate);
         self.cache.retain(|f| {
             f.run == p.run
                 && f.key.model == key.model
@@ -191,7 +230,7 @@ impl State {
         }
         p.index = p.next();
         let delay = if p.next() == 0 { END_HOLD } else { STEP };
-        p.deadline = Some(now + delay);
+        p.deadline = Some(now + self.rate.dwell(delay));
         // Wake again immediately to start prefetching while this frame shows.
         Ok(now)
     }

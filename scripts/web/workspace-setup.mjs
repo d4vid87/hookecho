@@ -13,7 +13,7 @@ const browser = await puppeteer.launch({
 try {
   for (const scenario of ['desktop', 'touch phone', 'saved place', 'GPS', 'homepage', 'embed', 'bulletin']) {
     const phone = scenario === 'touch phone';
-    const customize = phone || scenario === 'desktop';
+    const customize = scenario === 'desktop';
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
     if (scenario === 'GPS') {
@@ -59,8 +59,10 @@ try {
       await settle();
     };
     const expectMap = async () => {
-      await visible('Map controls');
+      await page.waitForFunction(() => document.getElementById('radar-tour')?.textContent === ''
+        && !globalThis.__hookechoUiTargets.controls['Choose theme']);
       await settle();
+      await visible(phone ? 'Switch interface' : 'Map controls');
       assert.equal(await page.$eval('#radar-tour', el => el.textContent), '');
       assert(!await page.evaluate(() => !!globalThis.__hookechoUiTargets.controls['Choose theme']));
     };
@@ -73,6 +75,14 @@ try {
         return s?.setup_done && s.layout === l && s.colorway === t;
       }, {timeout: 20000}, layout, colorway);
     };
+    const phoneLayout = async (layout, colorway = 'Signal') => {
+      await page.waitForFunction((layout, colorway) => {
+        const s = JSON.parse(localStorage.getItem('hookecho-settings'));
+        return s?.setup_done && s.phone_layout === layout && s.layout === 'Sweep'
+          && s.colorway === colorway && s.default_site === 'KTLX';
+      }, {timeout: 20000}, layout, colorway);
+    };
+    const choices = ['Cove', 'Arc', 'Beacon', 'Reel', 'Tandem'];
     const start = async url => {
       await page.goto(url, {waitUntil: 'domcontentloaded'});
       await visible('Choose theme');
@@ -114,6 +124,10 @@ try {
       });
       await start(base.href);
       await capture('-layout');
+      if (phone) {
+        for (const name of choices) await visible(name);
+        assert(!await page.evaluate(() => !!globalThis.__hookechoUiTargets.controls['Sweep']));
+      }
       if (saved) {
         await click('Analysis');
         await click('Tandem');
@@ -130,23 +144,25 @@ try {
         await click('Show Analysis on bottom bar');
         const {x, y} = await visible('Drag Controls');
         const first = await visible('Drag National Overview');
-        if (phone) await page.touchscreen.touchStart(x, y);
-        else { await page.mouse.move(x, y); await page.mouse.down(); }
+        await page.mouse.move(x, y);
+        await page.mouse.down();
         await settle();
         for (let i = 1; i <= 5; i++) {
           const next = y + (first.y - y) * i / 5;
-          if (phone) await page.touchscreen.touchMove(x, next);
-          else await page.mouse.move(x, next);
+          await page.mouse.move(x, next);
           await settle();
         }
-        if (phone) await page.touchscreen.touchEnd();
-        else await page.mouse.up();
+        await page.mouse.up();
         await settle();
         assert((await visible('Drag Controls')).y < (await visible('Drag National Overview')).y);
         await click('Save bottom bar');
       }
       await click('Choose theme');
       await visible('Signal');
+      if (phone) {
+        for (const theme of ['Midnight', 'Dusk', 'Porcelain', 'Graphite', 'Tungsten',
+          'Glacier', 'Electric', 'Mist', 'Front Page']) await visible(theme);
+      }
       await capture('-theme');
       if (customize) {
         await click('Customize bottom bar');
@@ -172,11 +188,39 @@ try {
       await expectMap();
       await persisted(saved ? 'Tandem' : 'Sweep', saved ? 'Dusk' : 'Signal');
       await capture('-map');
-      await visible('Dual panes');
-      await visible('Four panes');
+      if (phone) {
+        await phoneLayout('Cove');
+        for (const name of ['Arc', 'Beacon', 'Reel', 'Tandem']) {
+          await click('Switch interface');
+          for (const choice of choices) await visible(choice);
+          await click(name);
+          await phoneLayout(name);
+          await expectMap();
+        }
+      } else {
+        await visible('Dual panes');
+        await visible('Four panes');
+      }
       await page.goto('about:blank');
       await page.goto(base.href, {waitUntil:'domcontentloaded'});
       await expectMap();
+      if (phone) {
+        await phoneLayout('Tandem');
+        await visible('Swap panes');
+        await click('Switch interface');
+        await click('Cove');
+        await phoneLayout('Cove');
+        await expectMap();
+        await click('More tools');
+        await click('Set up workspace');
+        await click('Beacon');
+        await click('Choose theme');
+        await click('Dusk');
+        await click('Choose location');
+        await click('Keep current location');
+        await expectMap();
+        await phoneLayout('Beacon', 'Dusk');
+      }
       if (customize) {
         await customBar(false);
         await click('Switch interface');
@@ -192,19 +236,14 @@ try {
         await click('Show bottom bar');
         await click('Save bottom bar');
         await customBar(false);
-        if (!phone) {
-          const {x, y} = await visible('Map controls');
-          await page.mouse.click(x, y, {button:'right'});
-          await visible('Save bottom bar');
-          await page.keyboard.press('Escape');
-          // Wait for egui to retire the modal before sending another map shortcut.
-          await page.waitForFunction(() => !globalThis.__hookechoUiTargets.controls['Save bottom bar']);
-          await settle();
-          await page.keyboard.press('t');
-        } else {
-          await click('Switch interface');
-          await click('Customize bottom bar');
-        }
+        const {x, y} = await visible('Map controls');
+        await page.mouse.click(x, y, {button:'right'});
+        await visible('Save bottom bar');
+        await page.keyboard.press('Escape');
+        // Wait for egui to retire the modal before sending another map shortcut.
+        await page.waitForFunction(() => !globalThis.__hookechoUiTargets.controls['Save bottom bar']);
+        await settle();
+        await page.keyboard.press('t');
         await click('Reset bottom bar');
         await click('Save bottom bar');
         await visible('Analysis mode');

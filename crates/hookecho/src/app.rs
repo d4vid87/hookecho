@@ -2890,6 +2890,9 @@ pub struct HookEchoApp {
     pf_icon_tex: std::collections::HashMap<String, Option<egui::TextureHandle>>,
     pf_icon_rx: Receiver<(ImageTarget, egui::ColorImage)>,
     pf_icon_tx: Sender<(ImageTarget, egui::ColorImage)>,
+    /// Select the saved workspace once eframe has supplied the real viewport.
+    initial_layout_pending: bool,
+    phone_active: bool,
     /// Android: hide all floating chrome to view the whole radar (toggled by the eye button).
     mobile_chrome_hidden: bool,
     /// Touch: when and where the last tap landed, so a drag that starts right on top of it is
@@ -3966,6 +3969,10 @@ impl eframe::App for HookEchoApp {
         crate::prof_scope!("ui");
         let ctx = root.ctx().clone();
         let ctx = &ctx;
+        self.phone_active = self.phone_mode(ctx);
+        if std::mem::take(&mut self.initial_layout_pending) {
+            self.restore_initial_layout(ctx);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         self.drain_persistence();
 
@@ -4612,7 +4619,9 @@ impl eframe::App for HookEchoApp {
         let placefile_labels = self.placefile_labels_cached(placefile_view);
         // Visibility history spans the frame; each clipped pane starts a fresh collision pass.
         self.labels.begin();
-        egui::CentralPanel::default().show(root, |ui| {
+        let central = egui::CentralPanel::default();
+        let central = if self.phone_active { central.frame(egui::Frame::NONE) } else { central };
+        central.show(root, |ui| {
             let mut full = ui.available_rect_before_wrap();
             let n = self.views.len();
             if n > 1 && self.settings.radar_workspace && !self.obs_mode && !LIGHTWEIGHT_VIEWER && !chrome::compact(ctx) {
@@ -4626,9 +4635,11 @@ impl eframe::App for HookEchoApp {
             // cameras warm so restoring the grid doesn't discard a comparison.
             let analysis = self.analysis_grid();
             let solo = self.uses_single_phone_pane(ctx) || self.analysis_focused();
-            let wipe = self.prism_wipe(ctx, full);
+            let wipe = if self.phone_active { None } else { self.prism_wipe(ctx, full) };
             let rects = if solo || wipe.is_some() {
                 vec![full; n]
+            } else if analysis && self.phone_active {
+                self.phone_pane_rects(ctx, full)
             } else if analysis && n==2 && self.settings.layout==crate::workspace_style::Layout::Atlas && self.views[0].fields_on.contains(&crate::render::FieldLayer::Mrms) {
                 lean_chrome::presets::atlas_rects(full)
             } else {
@@ -4696,7 +4707,9 @@ impl eframe::App for HookEchoApp {
                         return None;
                     }
                     rects.iter().enumerate().find_map(|(i, rect)| {
-                        if analysis && (solo && i != self.active || pos.y < rect.top() + lean_chrome::analysis::HEADER_HEIGHT) {
+                        if analysis && (solo && i != self.active || if self.phone_active {
+                            lean_chrome::analysis::phone_header_rect(*rect).contains(pos)
+                        } else { pos.y < rect.top() + lean_chrome::analysis::HEADER_HEIGHT }) {
                             return None;
                         }
                         if !rect.contains(pos) { return None; }

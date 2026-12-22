@@ -116,6 +116,19 @@ pub(in crate::app) fn header_rect(rect: Rect) -> Rect {
     )
 }
 
+/// Use the same compact footprint for painting and input occlusion. Leave the
+/// map to the right of the title available for panning and picking points.
+pub(in crate::app) fn phone_header_rect(map: Rect) -> Rect {
+    let inset = if map.width() < 220. { 4. } else { 8. };
+    let rect = map.shrink(inset);
+    // Reserve the right edge for the divider's swap button in portrait.
+    let available = if map.width() < 220. { rect.width() } else { map.width() - inset - 58. };
+    Rect::from_min_size(
+        rect.min,
+        vec2(available.clamp(0., 205.), rect.height().clamp(0., HEADER_HEIGHT)),
+    )
+}
+
 pub(in crate::app) fn reticle(painter: &egui::Painter, point: egui::Pos2, pinned: bool) {
     let color = if pinned { AMBER } else { Color32::WHITE };
     for stroke in [
@@ -526,7 +539,8 @@ impl HookEchoApp {
     }
 
     pub(in crate::app) fn analysis_header(&mut self, ui: &mut Ui, pane: usize, map: Rect) {
-        let rect = header_rect(map);
+        let phone = self.phone_active;
+        let rect = if phone { phone_header_rect(map) } else { header_rect(map) };
         let active = self.active == pane;
         let view = &self.views[pane];
         let relative = view.moment == Moment::Velocity && view.srv;
@@ -538,7 +552,10 @@ impl HookEchoApp {
         let custom = view.custom_product.as_deref();
         let small = rect.width() < 290.;
         let compact = rect.width() < 480.;
-        let model = self.model_header(pane);
+        let model = self.model_header(pane).or_else(|| {
+            (phone && self.satellite_only(pane))
+                .then(|| ("Satellite".to_owned(), self.layer_sat_stamp().unwrap_or_default()))
+        });
         let title = model.as_ref().map(|(name, _)| name.as_str())
             .or_else(|| layer.map(|(_, name, _)| name)).or(custom).unwrap_or(
             if small && (rect.width() < 168. || product.title.len() > 14) {
@@ -564,8 +581,17 @@ impl HookEchoApp {
             (product.icon, product.color)
         };
         let (mut status, ink) = model.as_ref()
-            .map_or_else(|| self.pane_time(pane, compact), |(_, valid)| (valid.clone(), MINT));
-        if model.is_none() && layer.is_none() {
+            .map_or_else(|| self.pane_time(pane, compact && !phone), |(_, valid)| (valid.clone(), MINT));
+        if phone && model.is_none() && layer.is_none() {
+            // In a comparison the actual sweep time matters more than an offset
+            // on its own. The picker retains the full offset, source and mask.
+            if let Some((time, _)) = status.split_once("  ·  ") {
+                status.truncate(time.len());
+            }
+            if custom.is_none() && ink != AMBER && rect.width() >= 178. {
+                status = format!("{}  ·  {status}", product.code);
+            }
+        } else if model.is_none() && layer.is_none() {
             if let Some(filter) = self.mask_caption(pane) {
                 status = format!("{filter} · {status}");
             }
@@ -583,8 +609,14 @@ impl HookEchoApp {
             None
         };
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, 0, if active { glacier::TINT } else { SURFACE });
         let (pick, expand) = header_controls(rect);
+        if phone {
+            let edge = if active { MINT } else { glacier::EDGE };
+            p.rect(rect, 12, SURFACE, Stroke::new(1., edge), StrokeKind::Inside);
+            p.vline(expand.left(), rect.y_range().shrink(10.), Stroke::new(1., glacier::EDGE));
+        } else {
+            p.rect_filled(rect, 0, if active { glacier::TINT } else { SURFACE });
+        }
         let button = |r, key| {
             ui.interact(r, ui.id().with(("analysis", pane, key)), Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -620,7 +652,7 @@ impl HookEchoApp {
             FontId::proportional(18.),
             MUTED,
         );
-        let mut x = pick.left() + if small { 5. } else { 10. };
+        let mut x = pick.left() + if small && (!phone || rect.width() < 178.) { 5. } else { 10. };
         if !small {
             let badge = Rect::from_center_size(pos2(x + 15., center), vec2(30., 30.));
             p.rect_filled(badge, 8, color.gamma_multiply(0.14));
@@ -659,8 +691,8 @@ impl HookEchoApp {
         let name = fitted(
             &p,
             title,
-            if small { 13. } else { 15. },
-            if small { color } else { TEXT },
+            if small && (!phone || rect.width() < 178.) { 13. } else { 15. },
+            if small && !phone { color } else { TEXT },
             right - x - 16.,
         );
         let end = x + name.size().x;
@@ -681,6 +713,7 @@ impl HookEchoApp {
                     color
                 },
             ),
+            _ if phone && ink == MUTED => (status.as_str(), if active { MINT } else { MUTED }),
             _ => (status.as_str(), ink),
         };
         let label = fitted(&p, detail, if small { 11.5 } else { 12. }, tint, right - x);
@@ -777,7 +810,9 @@ impl HookEchoApp {
                     }
                 }
                 ui.add_space(4.);
-                let tip = if ctx.content_rect().width() >= 650. {
+                let tip = if self.phone_active {
+                    "Tap the map to compare readings. Tap the expand icon to focus on one pane."
+                } else if ctx.content_rect().width() >= 650. {
                     "Hold Alt over the map for scan details. Open Controls for more tools."
                 } else {
                     "Tap Pin, then tap the map to compare readings. Open Controls for more tools."
@@ -961,6 +996,26 @@ fn header_controls(rect: Rect) -> (Rect, Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn phone_compare_floating_controls_fit_quad_and_leave_dual_swap_clear() {
+        for width in [280., 320., 390., 430., 580.] {
+            let map = Rect::from_min_size(pos2(6., 70.), vec2(width - 12., 416.));
+            for count in [2, 4] {
+                for pane in crate::app::pane_rects(map, count, Some(true)) {
+                    let chip = phone_header_rect(pane);
+                    assert!(pane.contains_rect(chip));
+                    let (product, expand) = header_controls(chip);
+                    for target in [product, expand] {
+                        assert!(target.width() >= 44. && target.height() >= 44.);
+                    }
+                    if count == 2 {
+                        assert!(chip.right() <= map.right() - 58.);
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn station_and_pin_keep_their_touch_targets_when_the_clock_collapses() {

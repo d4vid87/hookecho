@@ -132,7 +132,7 @@ try {
         }
         await tap('Close Layers');
         await picture('reflectivity-map');
-        await tap('Edit model forecast');
+        await tap(phone ? 'Forecast model' : 'Edit model forecast');
       }
       if (!live) {
         await targetPoint(page,'Model unavailable');
@@ -178,7 +178,7 @@ try {
       }
       await tap('Close Layers');
       await picture('map');
-      await tap('Edit model forecast');
+      await tap(phone ? 'Forecast model' : 'Edit model forecast');
       await tap('RRFS');
       await tap('Next forecast hour');
       await prefs(0, 'RRFS', 'Temperature', true, 7);
@@ -192,17 +192,31 @@ try {
       await tap('Close Layers');
       if (!live) {
         for (const [slot, view] of [[1, 'National Overview'], [2, 'Analysis mode']]) {
-          await tap(view);
+          if (!phone) await tap(view);
+          else if (slot === 1) {
+            await tap('More tools');
+            await tap('National');
+          } else {
+            await tap('Local radar');
+            await tap('Compare');
+            await tap('Four panes');
+          }
           await tap('Layers');
           await tap('Models');
           await targetPoint(page, 'Forecast hour');
-          await prefs(slot, 'HRRR', 'Reflectivity');
+          // Phone Compare adds panes to the existing local workspace.
+          const selection = phone && slot === 2
+            ? [0, 'GEFS mean', 'Temperature'] : [slot, 'HRRR', 'Reflectivity'];
+          await prefs(...selection);
           await tap('All layers');
           await tap('Toggle Models');
-          await prefs(slot, 'HRRR', 'Reflectivity', false);
+          await prefs(...selection, false);
           await tap('Close Layers');
         }
-        await tap('Local radar');
+        if (phone) {
+          await tap('Choose panes');
+          await tap('Single pane');
+        } else await tap('Local radar');
       }
       await tap('Layers');
       await tap('Models');
@@ -210,12 +224,30 @@ try {
       await page.goto('about:blank');
       const beforeReload = requests.length;
       await page.goto(base.href, {waitUntil:'domcontentloaded'});
-      await tap('Edit model forecast');
+      await tap(phone ? 'Forecast model' : 'Edit model forecast');
       await forecast('GEFS mean', 'Temperature');
       if (!live) {
         await targetPoint(page, 'Model unavailable');
         assert(requests.slice(beforeReload).some(u => u.includes('/geavg.') && u.endsWith('f006.idx')),
           'Reload must request the saved GEFS mean forecast hour');
+      }
+      if (phone && !live) {
+        // Reel's forecast deck shares the same clock as the Models editor,
+        // including sparse ensemble leads and a failed initial download.
+        await tap('Close Layers');
+        await tap('Switch interface');
+        await tap('Reel');
+        for (const hour of [0, 3, 6, 9, 12]) await targetPoint(page, 'Forecast hour ' + hour);
+        await tap('Forecast hour 9');
+        await prefs(0, 'GEFS mean', 'Temperature', true, 9);
+        await tap('Change model speed');
+        await tap('Radar');
+        await prefs(0, 'GEFS mean', 'Temperature', false, 9);
+        await targetPoint(page, 'Change radar speed');
+        await tap('Forecast');
+        await prefs(0, 'GEFS mean', 'Temperature', true, 9);
+        await tap('Previous forecast hour');
+        await prefs(0, 'GEFS mean', 'Temperature');
       }
       assert.deepEqual(errors, []);
       console.log(phone ? 'Phone' : 'Desktop', 'model layer passed');

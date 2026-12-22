@@ -47,27 +47,25 @@ async function zoomAnalysis(page, phone, direction) {
   const x = Math.round(width * 0.8), y = Math.round(height * 0.65);
   const initial = await page.evaluate(() => readTestScene().workspace.panes[3].zoom);
   if (phone) {
-    const session = await page.createCDPSession();
-    const fingers = spread => [{x: x - spread, y, id: 1}, {x: x + spread, y, id: 2}];
-    // The toolbar can repaint before the map handles the first finger. Wait for the
-    // pane itself after each event, as in map-motion.mjs.
-    const touch = async (type, touchPoints) => {
-      await session.send('Input.dispatchTouchEvent', {type, touchPoints});
+    // Use distinct touch handles so both fingers stay down across map repaints.
+    const painted = async () => {
       const count = await page.evaluate(() => globalThis.__hookechoMapTrace.frames.length);
       await page.waitForFunction(n => globalThis.__hookechoMapTrace.frames.length > n,
         {timeout: 5000}, count);
     };
+    const start = direction > 0 ? 15 : 36;
+    const left = await page.touchscreen.touchStart(x - start, y);
+    await painted();
+    const right = await page.touchscreen.touchStart(x + start, y);
     try {
-      const start = direction > 0 ? 15 : 36;
-      await session.send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 2});
-      await touch('touchStart', fingers(start).slice(0, 1));
-      await touch('touchStart', fingers(start));
+      await painted();
       for (let step = 1; step <= 3; step++) {
-        await touch('touchMove', fingers(start + direction * step * 7));
+        const spread = start + direction * step * 7;
+        await Promise.all([left.move(x - spread, y), right.move(x + spread, y)]);
+        await painted();
       }
-      await session.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
     } finally {
-      await session.detach();
+      await Promise.all([left.end(), right.end()]);
     }
   } else {
     await page.mouse.move(x, y);
@@ -92,17 +90,17 @@ try {
       await page.setViewport(phone ? {width: 393, height: 852, isMobile: true, hasTouch: true} : {width: 1280, height: 900});
       await page.setBypassServiceWorker(true);
       await installUiTargets(page);
-      await page.evaluateOnNewDocument(() => {
+      await page.evaluateOnNewDocument(phone => {
         Object.defineProperty(navigator, 'gpu', {value: undefined});
         localStorage.setItem('hookecho-settings', JSON.stringify({
           layout: 'Harbor', setup_done: true, seeded_workspaces: true, default_site: 'KTLX',
           radar_feed: 'ArchiveOnly', radar_workspace: true, ui_scale: 1, mute_alerts: true,
-          markers: location.search === '?archive' ? [] : [{id: 'home', name: 'Home', lat: 35.47, lon: -97.51, home: true}],
+          markers: !phone && location.search === '?archive' ? [] : [{id: 'home', name: 'Home', lat: 35.47, lon: -97.51, home: true}],
         }));
         globalThis.__hookechoMapTraceEnabled = true;
         globalThis.readTestScene = () => location.hash.startsWith('#scene=')
           ? JSON.parse(atob(location.hash.slice(7).replaceAll('-', '+').replaceAll('_', '/'))) : null;
-      });
+      }, phone);
       const errors = [];
       const radarRequests = [];
       const geocodes = [];
@@ -169,7 +167,7 @@ try {
         await new Promise(resolve => setTimeout(resolve, 120));
         await (phone ? page.touchscreen.touchEnd() : page.mouse.up());
       };
-      const click = async (name, {offsetY = 0} = {}) => {
+      const click = async name => {
         let point = await targetPoint(page, name);
         // A new dialog page can report its controls before the centered layout settles.
         await new Promise(resolve => setTimeout(resolve, 150));
@@ -181,7 +179,7 @@ try {
           point = next;
         }
         assert.equal(stable, 2, `${name} did not settle before input`);
-        await tap(point.x, point.y + offsetY);
+        await tap(point.x, point.y);
       };
       const where = async (fn, ...args) => page.waitForFunction(fn, {timeout: 30000}, ...args);
       const displayChoice = async (picker, option) => {
@@ -206,27 +204,21 @@ try {
           'Show rain intensity', 'Show velocity', 'MRMS mosaic', 'SPC Outlook'];
         if (day) products.push('SPC outlook day');
         if (archive) products.push('Go live');
-        const rows = phone ? [[...tools, ...maps], products, [...views, 'Quick map tools']]
-          : [[...views, ...tools, ...products, ...maps, 'Quick map tools']];
-        let previousBottom = 0;
-        for (const row of rows) {
-          let right = 0, bottom = 0, center;
-          for (const [index, name] of row.entries()) {
-            assert.equal(targets[name]?.length, 1, `one visible ${name} on the toolbar`);
-            const {x, y, w, h} = targets[name][0];
-            const minWidth = name === 'Go live' ? 90 : 44;
-            assert(w >= minWidth && h >= 44, `${name} has a ${w}×${h} target, expected at least ${minWidth}×44`);
-            assert(x >= right && y >= previousBottom && x + w <= width && y + h <= height,
-              `${name} must fit on screen without overlapping another toolbar control`);
-            center ??= y + h / 2;
-            assert(Math.abs(y + h / 2 - center) < 2, `${name} stays on the same row as ${row[0]}`);
-            if (name === 'Radar detail' || name === 'Map & colors' || (!phone && name === 'Quick map tools')) {
-              assert(x - right <= 6, `${name} sits directly beside ${row[index - 1]}`);
-            }
-            right = x + w;
-            bottom = Math.max(bottom, y + h);
+        const row = [...views, ...tools, ...products, ...maps, 'Quick map tools'];
+        let right = 0, center;
+        for (const [index, name] of row.entries()) {
+          assert.equal(targets[name]?.length, 1, `one visible ${name} on the toolbar`);
+          const {x, y, w, h} = targets[name][0];
+          const minWidth = name === 'Go live' ? 90 : 44;
+          assert(w >= minWidth && h >= 44, `${name} has a ${w}×${h} target, expected at least ${minWidth}×44`);
+          assert(x >= right && y >= 0 && x + w <= width && y + h <= height,
+            `${name} must fit on screen without overlapping another toolbar control`);
+          center ??= y + h / 2;
+          assert(Math.abs(y + h / 2 - center) < 2, `${name} stays on the same row as ${row[0]}`);
+          if (name === 'Radar detail' || name === 'Map & colors' || name === 'Quick map tools') {
+            assert(x - right <= 6, `${name} sits directly beside ${row[index - 1]}`);
           }
-          previousBottom = bottom;
+          right = x + w;
         }
       };
       const drawer = async open => {
@@ -288,7 +280,7 @@ try {
       archiveUrl.search = '?archive';
       archiveUrl.hash = archiveHash;
       await page.goto(archiveUrl.href, {waitUntil: 'domcontentloaded'});
-      await targetPoint(page, 'Go live');
+      await targetPoint(page, phone ? 'Time details' : 'Go live');
       await targetPoint(page, 'Play radar loop');
       await where(() => readTestScene()?.time_mode === 'exact' && readTestScene()?.workspace.panes[0].site === 'KTLX'
         && readTestScene()?.radar_sources?.[0]?.object);
@@ -308,8 +300,9 @@ try {
         const before = await mapPosition();
         const requests = geocodes.length;
         await page.evaluate(() => { globalThis.__hookechoMapTrace.frames.length = 0; });
+        if (phone) await click('More tools');
         const places = await targetPoint(page, 'Places');
-        assert(places.y > page.viewport().height / 2, 'location search opens from the bottom toolbar');
+        if (!phone) assert(places.y > page.viewport().height / 2, 'location search opens from the bottom toolbar');
         assert(!await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Search locations'])),
           'the scan card does not duplicate location search');
         await click('Places');
@@ -355,6 +348,7 @@ try {
         }
       };
       const checkGateFilter = async mode => {
+        if (phone) await click('More tools');
         await click('Map & colors');
         await click('Rain intensity palette');
         const targets = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
@@ -395,6 +389,208 @@ try {
       };
       const flatPosition = await mapPosition();
       const archivedScan = await page.evaluate(() => readTestScene().radar_sources[0].object);
+      if (phone) {
+        // A phone has its own controls. Exercise real touch input on the dock,
+        // sheets, and maps without assuming that the Harbor toolbar exists.
+        const controls = () => page.evaluate(() => globalThis.__hookechoUiTargets.controls);
+        const closed = name => where(name => !globalThis.__hookechoUiTargets.controls[name], name);
+        const more = async name => {
+          await click('More tools');
+          await click(name);
+        };
+        const checkTargets = async names => {
+          await Promise.all(names.map(name => targetPoint(page, name)));
+          const current = await controls();
+          const {width, height} = page.viewport();
+          const occupied = [];
+          for (const name of names) {
+            const [{x, y, w, h}] = current[name];
+            assert(w >= 44 && h >= 44, `${name} needs a touch target of at least 44 × 44`);
+            assert(x >= 0 && y >= 0 && x + w <= width && y + h <= height, `${name} fits the phone`);
+            for (const prior of occupied) {
+              assert(prior.x + prior.w <= x || x + w <= prior.x || prior.y + prior.h <= y || y + h <= prior.y,
+                `${name} overlaps ${prior.name}`);
+            }
+            occupied.push({name, x, y, w, h});
+          }
+        };
+        const primary = ['Switch interface', 'Station', 'Open weather alerts', 'GPS', '3D view',
+          'Choose radar product', 'Time details', 'Play radar loop', 'Scrub radar scans',
+          'Layers', 'Models', 'Compare', 'More tools'];
+        await checkTargets(primary);
+        assert(!(await controls())['Quick map tools'], 'Cove replaces the desktop toolbar on phones');
+        await click('Time details');
+        await targetPoint(page, 'Go live');
+        await click('Close sheet');
+        await closed('Close sheet');
+        await click('Station');
+        await click('Choose radar station');
+        await targetPoint(page, 'Radar site search');
+        assert(!(await controls())['Station'], 'the station picker hides floating buttons');
+        await click('Close');
+        await closed('Radar site search');
+        await afterPaint();
+        if ((await controls())['Close sheet']) {
+          await click('Close sheet');
+          await closed('Close sheet');
+        }
+        for (const [title, product] of [['Velocity', 'Velocity'], ['Rain intensity (reflectivity)', 'Reflectivity']]) {
+          await click('Choose radar product');
+          await click(title);
+          await where(product => readTestScene().workspace.panes[0].moment === product, product);
+        }
+        await checkGateFilter('exact');
+        await more('Source & tilt');
+        await targetPoint(page, 'Close controls');
+        assert(Object.keys(await controls()).some(label => label.startsWith('Select elevation ')));
+        await click('Close controls');
+        await click('3D view');
+        await where(() => readTestScene().workspace.panes[0].pitch_deg === 45);
+        await click('Storm profile');
+        await targetPoint(page, 'Storm profile at map center');
+        await click('Back to 3D controls');
+        await click('2D map');
+        await where(() => readTestScene().workspace.panes[0].pitch_deg === 0);
+        await click('Layers');
+        for (const layer of ['Storm tracks', 'Surface obs', 'Satellite', 'Tropical']) {
+          await targetPoint(page, 'Toggle ' + layer);
+        }
+        await click('Satellite');
+        await click('Water vapor');
+        await click('Infrared');
+        await click('Close Layers');
+        await checkTargets(primary);
+        assert.deepEqual(await mapPosition(), flatPosition, 'Cove preserves the archive camera');
+        assert.equal(await page.evaluate(() => readTestScene().radar_sources[0].object), archivedScan);
+        console.log('Cove touch targets, product picker, gate filter, 3D profile and layers keep the archive intact');
+
+        await click('Switch interface');
+        await click('Tandem');
+        const expectCompare = count => where(count => {
+          const scene = readTestScene(), view = scene?.workspace;
+          const products = ['Reflectivity', 'Velocity', 'CorrelationCoefficient', 'DifferentialReflectivity'];
+          return view?.panes.length === count && view.link_cameras && view.link_times
+            && scene.lock_source_frame && view.chrome?.analyst_open && scene.time_mode === 'exact'
+            && view.panes.every((pane, i) => pane.moment === products[i] && pane.site === 'KTLX'
+              && pane.show_radar && pane.show_legend && !pane.srv
+              && globalThis.__hookechoUiTargets.controls[`Analysis map ${i + 1}`]);
+        }, count);
+        await expectCompare(2);
+        await savedSetting('phone_layout', 'Tandem');
+        const headers = n => Array.from({length: n}, (_, i) =>
+          [`Change product in pane ${i + 1}`, `Expand pane ${i + 1}`]).flat();
+        await checkTargets(['Switch interface', 'Station', 'Open weather alerts', 'Choose panes',
+          'Swap panes', 'Center', 'Layers', '3D view', 'More tools', ...headers(2)]);
+        const first = await targetPoint(page, 'Analysis map 1');
+        const second = await targetPoint(page, 'Analysis map 2');
+        assert(first.y < second.y && first.x === second.x, 'Portrait comparisons stack vertically');
+        await click('Swap panes');
+        assert.deepEqual(await targetPoint(page, 'Analysis map 1'), second);
+        assert.deepEqual(await targetPoint(page, 'Analysis map 2'), first);
+        await click('Swap panes');
+        await click('Expand pane 2');
+        await targetPoint(page, 'Restore analysis grid');
+        await closed('Swap panes');
+        await click('Restore analysis grid');
+        await click('Choose panes');
+        await click('Four panes');
+        await expectCompare(4);
+        await checkTargets(headers(4));
+        await closed('Swap panes');
+        for (const [code, moment] of [['REF', 'Reflectivity'], ['CC', 'CorrelationCoefficient']]) {
+          await click('Change product in pane 3');
+          await click(`Use ${code} in this pane`);
+          await where(moment => readTestScene().workspace.panes[2].moment === moment, moment);
+        }
+        await expectCompare(4);
+        await zoomAnalysis(page, true, 1);
+        await zoomAnalysis(page, true, -1);
+        const spot = await targetPoint(page, 'Analysis map 3');
+        await dragMap(spot.x, spot.y);
+        await where(lon => {
+          const {active, panes} = readTestScene().workspace;
+          return active === 2 && Math.abs(panes[2].lon - lon) > 0.001
+            && panes.every(p => p.lon === panes[2].lon && p.lat === panes[2].lat && p.zoom === panes[2].zoom);
+        }, flatPosition[1]);
+        await tap(spot.x, spot.y);
+        await click('Clear pinned readings');
+        await click('Play radar loop');
+        await targetPoint(page, 'Pause radar loop');
+        await click('Scrub radar scans');
+        await targetPoint(page, 'Play radar loop');
+        await where(() => {
+          const sources = readTestScene()?.radar_sources;
+          // The fixture includes REF, CC and ZDR but has no velocity sweep.
+          return sources?.[0]?.object && [2, 3].every(i => sources[i]?.object === sources[0].object);
+        });
+        await click('Switch interface');
+        await click('Cove');
+        await where(() => readTestScene().workspace.panes.length === 1
+          && readTestScene().workspace.panes[0].moment === 'CorrelationCoefficient');
+        await savedSetting('phone_layout', 'Cove');
+        await checkTargets(primary);
+        console.log('Tandem preserves the chosen product across swapping, focus, quad, pinch, scrub and return to Cove');
+
+        await more('Map & colors');
+        await click('Basemap');
+        await click('Basemap: Copper');
+        await where(() => readTestScene().workspace.panes[0].basemap === 'copper');
+        await click('Close controls');
+        await closed('Close controls');
+        await searchAddress('exact', misspelling);
+        await searchAddress('exact');
+        await click('Time details');
+        await click('Go live');
+        await where(() => readTestScene()?.time_mode === 'live');
+        await click('Open weather alerts');
+        await targetPoint(page, 'Read Tornado Warning');
+        assert(!(await controls())['More tools'], 'the alerts panel hides the dock');
+        await click('Watch');
+        await closed('Read Tornado Warning');
+        await click('Clear filters');
+        await click('Read Tornado Warning');
+        await targetPoint(page, 'Show on map');
+        assert(!(await controls())['Open full bulletin'], 'only the full warning panel opens');
+        await click('Close alert panel');
+        await closed('Close alert panel');
+        await more('Places');
+        await click('Home radius 10 mi');
+        await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).markers[0].alert_radius_mi === 10);
+        await click('Done');
+        await more('Controls');
+        await click('Decrease Frames');
+        await savedSetting('live_loop_frames', 5);
+        await click('Increase Frames');
+        await savedSetting('live_loop_frames', 6);
+        await click('Close controls');
+        assert(!await page.evaluate(() => readTestScene().workspace.panes[0].fields_on.includes('mrms.composite-reflectivity')));
+        await more('MRMS');
+        await where(() => readTestScene().workspace.panes[0].fields_on.includes('mrms.composite-reflectivity'));
+        await more('MRMS');
+        await where(() => !readTestScene().workspace.panes[0].fields_on.includes('mrms.composite-reflectivity'));
+        await more('SPC outlook');
+        await click('Day 2');
+        await where(() => readTestScene().filters.outlook_day === 2);
+        await more('National');
+        await waitForNationalCamera();
+        await where(() => readTestScene().workspace.panes[0].fields_on.includes('mrms.composite-reflectivity'));
+        await click('Weather legend');
+        await click('Close weather legend');
+        await click('HRRR forecast');
+        await targetPoint(page, 'Retry national data');
+        hrrrAvailable = true;
+        await click('Play HRRR loop');
+        await targetPoint(page, 'Pause HRRR loop');
+        await where(() => readTestScene().products.hrrr_fcst_hour === 6);
+        await click('Pause HRRR loop');
+        await click('Live radar');
+        await click('Local radar');
+        await targetPoint(page, 'Choose radar product');
+        await where(() => readTestScene().workspace.panes[0].show_radar);
+        assert.deepEqual(errors, []);
+        console.log('Phone address search, alerts, Places, playback settings, MRMS, SPC and national forecast loop');
+        continue;
+      }
       await checkGateFilter('exact');
       assert.deepEqual(await mapPosition(), flatPosition, 'filtering keeps the paused map in place');
       assert.equal(await page.evaluate(() => readTestScene().radar_sources[0].object), archivedScan);
@@ -410,11 +606,10 @@ try {
         await where(pitch => readTestScene()?.workspace.panes.every(pane =>
           pane.pitch_deg === pitch && pane.bearing_deg === 0 && !pane.globe), pitch);
       };
-      const [flat, tilted, warnings] = await Promise.all(['2D map', '3D map', 'Open weather alerts']
+      const [flat, tilted] = await Promise.all(['2D map', '3D map', 'Open weather alerts']
         .map(name => targetPoint(page, name)));
       assert(flat.x < tilted.x && flat.y === tilted.y);
-      if (phone) assert(tilted.y >= warnings.y + 44, '3D clears Warnings on phones');
-      else assert(Math.abs((flat.x + tilted.x - page.viewport().width) / 2) < 4, 'view switch centered above the map');
+      assert(Math.abs((flat.x + tilted.x - page.viewport().width) / 2) < 4, 'view switch centered above the map');
       assert.equal(await page.evaluate(() => readTestScene().workspace.panes[0].pitch_deg), 0,
         'a map without a saved orientation starts in 2D');
       for (const pitch of [45, 0]) {
@@ -491,14 +686,6 @@ try {
       await click('Choose radar station');
       await targetPoint(page, 'Radar site search');
       await afterPaint();
-      const picker = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
-      if (phone) {
-        const close = picker.Close[0];
-        for (const name of ['Choose radar station', '2D map', '3D map']) {
-          const button = picker[name][0];
-          assert(button.y + button.h <= close.y, `${name} clears the station picker's close button`);
-        }
-      }
       // The live link below reuses this profile. An open station picker is
       // restored on reload and intentionally hides Quick map tools.
       await click('Close');
@@ -521,9 +708,6 @@ try {
       assert.equal(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Close controls'])), false);
       await click('Open weather alerts');
       await targetPoint(page, 'Close alert panel');
-      if (phone) {
-        assert.equal(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Map controls'])), false);
-      }
       const readWarning = 'Read Tornado Warning';
       await targetPoint(page, readWarning);
       await targetPoint(page, 'Show Tornado Warning on map');
@@ -562,8 +746,7 @@ try {
       await targetPoint(page, 'All alerts');
       await targetPoint(page, 'Show on map');
       await assertNoAlertPreview();
-      if (phone) await click('Close alert panel');
-      else await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
       await where(() => !globalThis.__hookechoUiTargets.controls['Close alert panel']);
       await assertNoAlertPreview();
       console.log('warning polygon opens only the full bulletin and closes cleanly');
@@ -663,8 +846,7 @@ try {
       assert(Math.abs(work.lon - pin[1]) < 0.0001 && Math.abs(work.lat - pin[2]) < 0.0001);
       assert.deepEqual(await mapPosition(), pin, 'pinning the map center keeps the current view');
       await click('Places');
-      // On the phone the lower half of Edit overlaps Map & colors behind the dialog.
-      await click('Edit Work', {offsetY: phone ? 10 : 0});
+      await click('Edit Work');
       assert(!await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Close controls'])),
         'a tap inside Places must not open the toolbar drawer underneath');
       await click('Custom');
@@ -724,7 +906,7 @@ try {
         'live radar without a saved basemap starts on Obsidian');
       assert.equal(await page.evaluate(() => readTestScene().workspace.panes[0].fields_on.includes('mrms.composite-reflectivity')),
         false, 'local radar starts with station data until the mosaic is requested');
-      console.log(phone ? 'phone opens local radar' : 'desktop opens local radar');
+      console.log('desktop opens local radar');
       await checkGateFilter('live');
       const switchMosaic = async on => {
         await click('MRMS mosaic');
@@ -899,7 +1081,6 @@ try {
           const palettes = JSON.parse(localStorage.getItem('hookecho-settings')).palettes;
           return (palettes.CC ?? null) === cc && (palettes.ZDR ?? null) === zdr;
         }, cc, zdr);
-        // On phones the drawer covers the lower panes.
         await click('Close controls');
         await where(() => !globalThis.__hookechoUiTargets.controls['Basemap']);
       };
@@ -967,8 +1148,8 @@ try {
         await targetPoint(page, 'Jet stream');
         const national = await targetPoint(page, 'National Overview');
         const controls = await targetPoint(page, 'Map controls');
-        assert(phone ? national.y > controls.y : national.x < controls.x && Math.abs(national.y - controls.y) < 2,
-          'Inline keeps views below the tools on phones and alongside them on desktop');
+        assert(national.x < controls.x && Math.abs(national.y - controls.y) < 2,
+          'Inline keeps views alongside the tools on desktop');
       };
       const beforeNational = mrmsRequests;
       await openNational();
@@ -989,8 +1170,7 @@ try {
       // A non-default center catches source switches that reopen the national map.
       await waitForNationalCamera();
       const [, nationalLon] = await mapPosition();
-      // The expanded national controls cover the center of a short phone screen.
-      await dragMap(Math.round(width / 2), Math.round(height * (phone ? 0.65 : 0.5)));
+      await dragMap(Math.round(width / 2), Math.round(height / 2));
       await where(lon => Math.abs(readTestScene().workspace.panes[0].lon - lon) > 0.001, nationalLon);
       await waitForNationalCamera();
       const nationalPosition = await mapPosition();
@@ -1067,15 +1247,13 @@ try {
       console.log('warning tap opened live local radar and its full bulletin');
       await selectSite('KINX', 1);
       console.log('local map marker switches the live radar');
-      if (!phone) {
-        await openAnalysis('KINX');
-        await selectSite('KTLX', 4);
-        console.log('Analysis map marker switches all four linked radars');
-        await mode('National Overview');
-        await waitForNationalCamera();
-        await selectSite('KFWS', 1);
-        console.log('national map marker opens the selected live radar');
-      }
+      await openAnalysis('KINX');
+      await selectSite('KTLX', 4);
+      console.log('Analysis map marker switches all four linked radars');
+      await mode('National Overview');
+      await waitForNationalCamera();
+      await selectSite('KFWS', 1);
+      console.log('national map marker opens the selected live radar');
       await page.evaluate(hash => { location.hash = hash; }, archiveHash);
       await where(() => readTestScene()?.time_mode === 'exact');
       await targetPoint(page, 'Go live');
@@ -1096,13 +1274,6 @@ try {
       await click('Back to display');
       await targetPoint(page, 'Radar opacity');
       await drawer(false);
-      if (phone) {
-        await drawer(true);
-        await click('Choose map and radar colors');
-        await targetPoint(page, 'Basemap');
-        await click('Close controls');
-        await where(() => !globalThis.__hookechoUiTargets.controls['Basemap']);
-      }
       await click('Map & colors');
       await targetPoint(page, 'Basemap');
       for (const style of ['Beacon', 'Focus', 'Diamond', 'Sweep']) {

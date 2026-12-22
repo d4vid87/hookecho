@@ -326,7 +326,7 @@ impl HookEchoApp {
             && !self.embed
             && !self.obs_mode
             && self.monitor.is_none()
-            && self.settings.layout.pins_map()
+            && (self.phone_active || self.settings.layout.pins_map())
             && !self.analyst_open
             && !self.lean_national_active()
             && !self.comparing_forecast()
@@ -337,7 +337,7 @@ impl HookEchoApp {
             && !self.embed
             && self.monitor.is_none()
             && !self.tour.open
-            && self.settings.layout.experience()
+            && (self.phone_active || self.settings.layout.experience())
             && !self.analyst_open
             && !self.lean_national_active()
             && !self.comparing_forecast()

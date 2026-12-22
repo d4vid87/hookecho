@@ -70,11 +70,12 @@ async function checkWarnings(phone) {
     await (phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
     await new Promise(resolve => setTimeout(resolve, 500));
   };
-  await targetPoint(page, 'Places');
+  await targetPoint(page, phone ? 'More tools' : 'Places');
   await new Promise(resolve => setTimeout(resolve, 1500));
   assert(requests > 0, 'loaded initial feed');
   const refresh = async () => {
     const before = requests;
+    if (phone) await click('More tools');
     await click('Places');
     await click('View radar at Home');
     await new Promise(resolve => setTimeout(resolve, 1200));
@@ -98,7 +99,8 @@ async function checkWarnings(phone) {
   await refresh();
   await page.waitForFunction(() => globalThis.tones.length > 0, {timeout: 5000});
   assert.deepEqual(await sounds(), [8], 'one eight-second attention signal');
-  await click('Map controls');
+  if (phone) await click('More tools');
+  await click(phone ? 'Controls' : 'Map controls');
   await click('Settings');
   await click('Warning preferences');
   await click('Mute warning tone');

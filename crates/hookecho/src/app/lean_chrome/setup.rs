@@ -1,9 +1,13 @@
 //! One draft, committed only on the last choice. No changes to alert radii or data palettes.
+use super::phone::preview_ink;
 use super::*;
-use crate::workspace_style::{Colorway, Ink, Layout};
+use crate::workspace_style::{Colorway, Ink, Layout, PhoneLayout};
 use egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Stroke, StrokeKind, Ui};
 use egui_phosphor::regular as ph;
 use std::sync::mpsc::Receiver;
+
+mod phone;
+pub(super) use phone::phone_choices;
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen(inline_js = "
@@ -32,6 +36,7 @@ pub(in crate::app) struct Setup {
     step: usize,
     category: usize,
     layout: Layout,
+    phone_layout: PhoneLayout,
     theme: Colorway,
     toolbar: crate::settings::ToolbarPrefs,
     editor: Option<toolbar::editor::Editor>,
@@ -100,29 +105,30 @@ fn action(ui: &mut Ui, w: f32, h: f32, s: &str, primary: bool, c: Ink) -> bool {
 }
 impl Setup {
     fn picture(&mut self, ui: &Ui, r: Rect, index: usize) {
+        Self::archive(ui, r, index, &mut self.images[index]);
+    }
+
+    fn archive(ui: &Ui, r: Rect, index: usize, handle: &mut Option<egui::TextureHandle>) {
         if !ui.is_rect_visible(r) {
             return;
         }
-        let texture = self.images[index]
-            .get_or_insert_with(|| {
-                let image = image::load_from_memory(IMAGES[index])
-                    .expect("bundled archive")
-                    .to_rgb8();
-                ui.ctx().load_texture(
-                    "Archive sample",
-                    egui::ColorImage::from_rgb(
-                        [image.width() as usize, image.height() as usize],
-                        image.as_raw(),
-                    ),
-                    egui::TextureOptions::LINEAR,
-                )
-            })
-            .id();
-        let aspect = self.images[index].as_ref().unwrap().aspect_ratio();
-        let a = r.aspect_ratio() / aspect;
+        let texture = handle.get_or_insert_with(|| {
+            let image = image::load_from_memory(IMAGES[index])
+                .expect("bundled archive")
+                .to_rgb8();
+            ui.ctx().load_texture(
+                "Archive sample",
+                egui::ColorImage::from_rgb(
+                    [image.width() as usize, image.height() as usize],
+                    image.as_raw(),
+                ),
+                egui::TextureOptions::LINEAR,
+            )
+        });
+        let a = r.aspect_ratio() / texture.aspect_ratio();
         let uv = Rect::from_center_size(pos2(0.5, 0.5), vec2(a.min(1.), (1. / a).min(1.)));
         ui.painter()
-            .add(egui::epaint::RectShape::filled(r, 5, Color32::WHITE).with_texture(texture, uv));
+            .add(egui::epaint::RectShape::filled(r, 5, Color32::WHITE).with_texture(texture.id(), uv));
     }
     fn preview(&mut self, ui: &Ui, r: Rect) {
         use Layout::*;
@@ -507,14 +513,20 @@ impl HookEchoApp {
     fn setup_location(&mut self, ui: &mut Ui, d: &mut Setup, c: Ink) -> Option<(String, [f64; 2])> {
         let mut chosen = None;
         let w = ui.available_width() - 10.;
+        let phone = self.phone_mode(ui.ctx());
+        let row_height = if phone { 48. } else { 43. };
         let submit = ui
             .horizontal(|ui| {
                 let input = ui.add(
                     egui::TextEdit::singleline(&mut d.query)
-                        .hint_text("City, ZIP, address or radar ID")
-                        .font(FontId::proportional(15.))
-                        .margin(10)
-                        .desired_width(w - 109.),
+                        .hint_text(RichText::new(if w < 350. {
+                            "City, ZIP or radar ID"
+                        } else {
+                            "City, ZIP, address or radar ID"
+                        }).color(c.muted()))
+                        .font(FontId::proportional(if phone { 16. } else { 15. }))
+                        .margin(egui::Margin::symmetric(10, if phone { 14 } else { 10 }))
+                        .desired_width((w - 109.).max(60.)),
                 );
                 crate::ui::a11y::record_target(&input, "Search workspace locations");
                 if input.changed() {
@@ -522,7 +534,7 @@ impl HookEchoApp {
                     d.hits.clear();
                     d.error.clear();
                 }
-                action(ui, 78., 40., "Search", true, c)
+                action(ui, 78., if phone { 48. } else { 40. }, "Search", true, c)
                     || (input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
             })
             .inner;
@@ -567,7 +579,7 @@ impl HookEchoApp {
         if action(
             ui,
             w,
-            43.,
+            row_height,
             if d.gps {
                 "Locating…"
             } else {
@@ -597,7 +609,7 @@ impl HookEchoApp {
         let mut row = |ui: &mut Ui, name: &str, point| {
             let res = ui
                 .add_sized(
-                    [w, 43.],
+                    [w, row_height],
                     egui::Button::new(RichText::new(name).size(14.).color(c.text))
                         .wrap()
                         .fill(c.surface)
@@ -663,6 +675,7 @@ impl HookEchoApp {
         let linked = false;
         let mut d = self.setup.take().unwrap_or_else(|| Setup {
             layout: self.settings.layout,
+            phone_layout: self.settings.phone_layout,
             theme: self.settings.colorway,
             toolbar: self.settings.toolbar.clone(),
             ..Default::default()
@@ -689,14 +702,20 @@ impl HookEchoApp {
         let mut back = crate::platform::take_back_pressed() ||
             ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         crate::platform::set_back_consumed(d.step > 0 || self.settings.setup_done);
-        let c = d.theme.ink();
         let screen = ctx.content_rect();
-        let wide = screen.width() >= 830. && screen.height() > 430.;
+        let phone = self.phone_mode(ctx);
+        let c = if phone {
+            preview_ink(d.phone_layout, d.theme)
+        } else {
+            d.theme.ink()
+        };
+        let wide = !phone && screen.width() >= 830. && screen.height() > 430.;
         let pad = if wide { 34. } else { 14. };
         let mut canvas = screen.shrink2(vec2(pad, pad * 0.7));
         canvas.set_center(screen.center());
-        if canvas.width() > 1320. {
-            canvas = Rect::from_center_size(canvas.center(), vec2(1320., canvas.height()));
+        let max_width = if phone { 540. } else { 1320. };
+        if canvas.width() > max_width {
+            canvas = Rect::from_center_size(canvas.center(), vec2(max_width, canvas.height()));
         }
         let short = canvas.height() < 520.;
         egui::Modal::new("workspace_picker".into())
@@ -778,16 +797,34 @@ impl HookEchoApp {
                     );
                 }
                 let headline = left.with_max_y(left.top() + if short { 29. } else { 42. });
+                if phone && !short {
+                    let image = crate::icon::texture(ui.ctx(), 64);
+                    ui.painter().image(
+                        image.id(),
+                        Rect::from_center_size(headline.right_center() - vec2(19., 0.), vec2(28., 28.)),
+                        Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
+                        Color32::WHITE,
+                    );
+                }
                 text(
                     ui,
                     headline,
                     Align2::LEFT_CENTER,
                     HEADINGS[d.step],
-                    if short { 21. } else { 26. },
+                    if short || (phone && headline.width() < 322.) { 21. } else { 26. },
                     c.text,
                 );
                 left.min.y = headline.bottom() + 6.;
-                if !wide && !short && d.step != 2 {
+                if phone && left.height() > 570. {
+                    let tip = match d.step {
+                        0 => "Switch layouts anytime on the map.",
+                        1 => "Radar colors stay the same in every theme.",
+                        _ => "Use GPS or search by address or station.",
+                    };
+                    text(ui, left, Align2::LEFT_TOP, tip, 14., c.muted());
+                    left.min.y += 31.;
+                }
+                if !phone && !wide && !short && d.step != 2 {
                     let r = left.with_max_y(left.top() + (left.height() * 0.26).min(200.));
                     d.preview(ui, r);
                     left.min.y = r.bottom() + 10.;
@@ -807,6 +844,8 @@ impl HookEchoApp {
                                 .show(ui, |ui| {
                                     choice = self.setup_location(ui, &mut d, c);
                                 });
+                        } else if phone {
+                            d.phone_list(ui, c);
                         } else {
                             if toolbar::editor::shortcut(ui, &d.toolbar, c) {
                                 d.editor = Some(toolbar::editor::Editor::new(
@@ -909,14 +948,20 @@ impl HookEchoApp {
             if apply {
                 let reset =
                     self.settings.layout != d.layout || !self.settings.setup_done || choice_made;
-                if self.settings.layout != d.layout { self.record_interface_change(ctx); }
-                self.settings.layout = d.layout;
                 self.settings.colorway = d.theme;
-                self.settings.toolbar = d.toolbar;
                 self.settings.setup_done = true;
                 self.settings.radar_lesson.clear();
-                if reset {
-                    self.apply_layout(ctx);
+                if phone {
+                    if reset || self.settings.phone_layout != d.phone_layout {
+                        self.apply_phone_layout(ctx, d.phone_layout);
+                    }
+                } else {
+                    if self.settings.layout != d.layout { self.record_interface_change(ctx); }
+                    self.settings.layout = d.layout;
+                    self.settings.toolbar = d.toolbar;
+                    if reset {
+                        self.apply_layout(ctx);
+                    }
                 }
                 self.settings_checked = None;
                 self.request_settings_save();

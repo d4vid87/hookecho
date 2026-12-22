@@ -218,6 +218,7 @@ pub(super) struct State {
     selected: Option<Selection>,
     pending: Option<Job<Frame>>,
     playback: Option<Playback>,
+    rate: playback::Rate,
     cache: Vec<Frame>,
     uploaded: Option<(Selection, Instant)>,
     next: Option<Instant>,
@@ -447,10 +448,7 @@ impl HookEchoApp {
             return None;
         }
         let key = self.displayed_model();
-        Some((
-            format!("{} · {}", key.model.label(), key.product.label()),
-            self.model_time(key),
-        ))
+        Some((self.phone_model_label(), self.model_time(key)))
     }
 
     fn model_value(&self, frame: &Frame, [x, y]: [f64; 2]) -> String {
@@ -502,6 +500,122 @@ impl HookEchoApp {
         }
     }
 
+    // The phone deck and the detailed Models card share one playhead and cache.
+    pub(in crate::app) fn phone_model_label(&self) -> String {
+        let key = self.displayed_model();
+        format!("{} · {}", key.model.label(), key.product.label())
+    }
+
+    pub(in crate::app) fn phone_model_times(&self) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
+        let key = self.displayed_model();
+        let frame = self.weather_layers.models.frame(key)?;
+        (self.layer_model_on() && self.model_visible(key)).then_some((frame.grid.time, frame.run))
+    }
+
+    pub(in crate::app) fn phone_model_status(&self) -> String {
+        let key = self.displayed_model();
+        let state = &self.weather_layers.models;
+        let failed = state.selected == Some(key) && state.failed;
+        if !self.layer_model_on() {
+            return "Forecast paused".into();
+        }
+        if self.layer_prefs().model_opacity == 0 {
+            return "Forecast hidden".into();
+        }
+        if let Some(frame) = state.frame(key) {
+            if !self.model_covers_center(frame) {
+                return "Outside forecast area".into();
+            }
+            let date = self.active_tz().map_or(frame.grid.time.date_naive(), |tz| {
+                frame.grid.time.with_timezone(&tz).date_naive()
+            });
+            let label = if failed { "Cached" } else { "Valid" };
+            return format!("{label} {} · +{} h", date.format("%b %-d"), key.hour);
+        }
+        let label = if failed { "Retrying" } else { "Loading" };
+        format!("{label} +{} h", key.hour)
+    }
+
+    pub(in crate::app) fn phone_model_title(&self) -> String {
+        let key = self.displayed_model();
+        let state = &self.weather_layers.models;
+        let Some(frame) = state.frame(key).filter(|_| self.model_visible(key)) else {
+            return self.phone_model_status().to_uppercase();
+        };
+        let status = if state.selected == Some(key) && state.failed {
+            "CACHED".to_owned()
+        } else if state.playback.is_some() && !state.playing() {
+            "PAUSED".to_owned()
+        } else if let Some(start) = frame.start {
+            format!("{} H TOTAL", key.hour - start)
+        } else {
+            "FORECAST VALID".to_owned()
+        };
+        format!("{status} · +{} h", key.hour)
+    }
+
+    pub(in crate::app) fn phone_model_legend(&self, ui: &mut Ui, rect: Rect) {
+        let mut legend = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(rect)
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
+        legend.spacing_mut().item_spacing.y = 0.;
+        self.model_scale(&mut legend, self.displayed_model().product);
+    }
+
+    /// When the selected hour requires a different model cycle, its valid
+    /// time is not known until the new grid arrives. Show the lead alone.
+    pub(in crate::app) fn phone_model_valid_time(
+        &self,
+        run: DateTime<Utc>,
+        hour: u16,
+    ) -> Option<DateTime<Utc>> {
+        use chrono::Timelike;
+        let supported = match self.displayed_model().model.provider() {
+            Provider::Regional(m) => m.supports_forecast_hour(run.hour(), hour),
+            Provider::Global(m) => m.supports_forecast_hour(run.hour(), hour),
+        };
+        supported.then(|| run + chrono::Duration::hours(i64::from(hour)))
+    }
+
+    pub(in crate::app) fn phone_model_hours(&self) -> (Vec<u16>, usize) {
+        let key = self.displayed_model();
+        let hours = key.model.hours(key.product);
+        let index = hours.binary_search(&key.hour).unwrap_or_default();
+        (hours, index)
+    }
+
+    pub(in crate::app) fn phone_seek_model(&mut self, hour: u16, dragging: bool) {
+        self.weather_layers.models.cancel_loop();
+        self.weather_layers.models.scrubbing = dragging;
+        self.layer_prefs_mut().model_hour = hour;
+    }
+
+    pub(in crate::app) fn phone_model_rate(&self) -> &'static str {
+        self.weather_layers.models.rate.label()
+    }
+
+    pub(in crate::app) fn cycle_model_rate(&mut self) {
+        let state = &mut self.weather_layers.models;
+        state.rate = state.rate.next();
+    }
+
+    pub(in crate::app) fn model_playing(&self) -> bool {
+        self.weather_layers.models.playing()
+    }
+
+    pub(in crate::app) fn toggle_model_loop(&mut self) {
+        let key = self.displayed_model();
+        if self.layer_model_on() && (self.model_playing() || self.model_visible(key)) {
+            let slot = self.layer_slot();
+            self.layer_prefs_mut().model_hour = key.hour;
+            self.weather_layers
+                .models
+                .toggle_play(key, slot, Instant::now());
+        }
+    }
+
     fn model_transport(&mut self, ui: &mut Ui, key: Selection, compact: bool) {
         let state = &self.weather_layers.models;
         let playing = state.playing();
@@ -531,11 +645,7 @@ impl HookEchoApp {
             .named_toggle(name, playing)
             .clicked()
         {
-            let slot = self.layer_slot();
-            self.layer_prefs_mut().model_hour = key.hour;
-            self.weather_layers
-                .models
-                .toggle_play(key, slot, Instant::now());
+            self.toggle_model_loop();
             ui.ctx().request_repaint();
         }
     }
@@ -1071,6 +1181,31 @@ mod tests {
         s.select(Some(select(Model::Rrfs, 6)), clock);
         assert!(!s.playing() && s.cache.len() <= 3);
         assert!(s.frame(paused).is_some());
+    }
+
+    #[test]
+    fn reel_rates_change_dwell_without_changing_forecast_hours() {
+        let run = "2026-01-01T00:00:00Z".parse().unwrap();
+        let key = select(Model::Hrrr, 3);
+        let now = Instant::now();
+        let mut state = State::default();
+        for (speed, millis) in [("1×", 1000), ("2×", 500), ("0.5×", 2000)] {
+            state.select(Some(key), now);
+            state.accept(Ok(at_run(key, run)), now);
+            state.toggle_play(key, 0, now);
+            let next = state.tick(key, now).unwrap_err();
+            assert_eq!(next.hour, 4);
+            state.accept_step(Ok(at_run(next, run)));
+            assert_eq!(state.rate.label(), speed);
+            assert_eq!(
+                state.tick(key, now),
+                Ok(now + Duration::from_millis(millis))
+            );
+            state.select(None, now);
+            state.cache.clear();
+            state.rate = state.rate.next();
+        }
+        assert_eq!(state.rate.label(), "1×");
     }
 
     #[test]

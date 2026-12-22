@@ -39,6 +39,7 @@ impl HookEchoApp {
             log::warn!("HOOKECHO_GOTO: want SITE[,lon,lat,zoom[,RFC3339|product|tilt]], got {v:?}");
             return;
         };
+        self.initial_layout_pending = false;
         // A point value belongs to the map location and forecast frame where it was requested.
         // Fragment-only navigation keeps the app alive, so discard that card and any late reply.
         if self.detail.as_ref().is_some_and(|detail| detail.title == "NDFD point forecast") {

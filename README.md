@@ -47,7 +47,11 @@
 
 ## Start with a place
 
-**[Choose a layout, a theme and a location](https://app.hookecho.io/?setup)** to go straight to live radar. **Sweep** and **Signal** are preselected. Want a different view of the same storm? Tap the interface name or press **I**. **Shift+I** takes you back to your previous view in this session.
+**[Choose a layout, a theme and a location](https://app.hookecho.io/?setup)** to go straight to live radar. Phones start in **Cove** and larger screens in **Sweep**. Both use the **Signal** theme.
+
+**On a phone**, tap the HookEcho logo to [switch between five interfaces](docs/GUIDE.md#phone-interfaces). Try **Arc** with either hand, **Beacon** for places and alerts, **Reel** for radar and forecast loops or **Tandem** for linked scans. Use **More → Edit shortcuts** to change the tools you keep within reach.
+
+**On larger screens**, tap the interface name or press **I**. **Shift+I** takes you back to your previous view in this session.
 
 [![Interface switcher showing Sweep, Almanac, Pulse, Dispatch, Lookout, Prism, Ascent and Original, with Customize bottom bar above the previews](docs/shots/showcase/interfaces.webp)](docs/GUIDE.md#choose-your-workspace)
 

@@ -74,11 +74,17 @@ try {
     const snapshot = async name => {
       if (process.env.SCREENSHOTS) await page.screenshot({path: `${process.env.SCREENSHOTS}/places-${tag}-${name}.png`});
     };
+    const openPlaces = async () => {
+      if (phone) await click('More tools');
+      await click('Places');
+    };
     try {
       await page.goto(base.href, {waitUntil: 'domcontentloaded'});
-      await click('Quick map tools');
+      if (phone) await click('More tools');
+      await click(phone ? 'Map tools' : 'Quick map tools');
       await click('Pen');
-      await click('Places');
+      if (phone) await click('Done drawing');
+      await openPlaces();
       await page.waitForFunction(() => !globalThis.__hookechoUiTargets.controls['Done drawing']);
       await click('Business, U.S. address, city or ZIP code');
       await page.keyboard.type(query, {delay: 15});
@@ -92,7 +98,7 @@ try {
       await targetPoint(page, label + ' watch radius 20 mi');
       await click('Save place');
       await verify(20);
-      await click('Places');
+      await openPlaces();
       await targetPoint(page, 'Home radius');
       // The Work card can be below the fold after the briefing rows load.
       if (phone) {
