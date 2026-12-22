@@ -18,7 +18,16 @@ In **Sweep**, use **GPS** or **Archive** at the top of the local radar map to fi
 
 To [look inside a storm](/docs/storm-analysis/#examine-hail-and-vertical-structure), choose **Reflectivity** at a live NEXRAD station, center the storm and tap **3D**. The full web app combines several radar elevations from a completed Level II scan. During replay, **3D** opens the tilted map. Use **Storm profile** there to compare heights at a point.
 
-In Cove, open **More → Places** to search or manage saved places. On larger screens, use **Places** on the bottom toolbar. The **Source** and **Tilt** button opens the radar source options and elevation grid. Use the bottom toolbar to switch between **Radar**, **National Overview**, and four linked **Analysis** panes. Under **Controls → Settings**, adjust playback, display, and warning preferences. Turn on **SPC** and select **Day 1**, **Day 2**, or **Day 3** to display the current convective outlook.
+| To use | Cove on a phone | Sweep on a larger screen |
+| --- | --- | --- |
+| Saved places | **More → Places** | **Places** |
+| Radar source and elevation | Tap the station, then **Source & tilt** | **Source / Tilt** |
+| Linked radar products | **Compare** for two or four panes | **Dual** or **Quad** |
+| National mosaic | **More → National** | **National Overview** |
+| Forecast playback | **Models → Play loop** | **Layers → Models → Play loop** |
+| Convective outlook | **More → SPC outlook** | **SPC** |
+
+These paths use the default shortcuts. In Cove, tap **More → Edit shortcuts** to put your most-used tools on the dock.
 
 See [Radar and Analysis modes](/docs/radar-and-analyst/) for the controls shared with the installed viewer.
 

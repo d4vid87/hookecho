@@ -44,7 +44,7 @@ try {
       return job;
     };
   });
-  const { x, y } = await targetPoint(page, '3D map');
+  const { x, y } = await targetPoint(page, phone ? '3D view' : '3D map');
   const started = performance.now();
   if (phone) await page.touchscreen.tap(x, y);
   else await page.mouse.click(x, y);
