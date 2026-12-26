@@ -30,10 +30,11 @@ async function clickProduct(name) {
   }, {}, name);
   const {x, y} = await targetPoint(page, name);
   await page.mouse.move(x, y);
-  await page.mouse.down();
-  const down = await page.evaluate(() => globalThis.__hookechoUiTargets.pass);
-  await page.waitForFunction(pass => globalThis.__hookechoUiTargets.pass > pass, {}, down);
-  await page.mouse.up();
+  // Let hover settle before pressing. Waiting for a software-rendered frame
+  // with the mouse held down can turn a click into a long press.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const point = await targetPoint(page, name);
+  await page.mouse.click(point.x, point.y, {delay: 70});
 }
 try {
   await page.setViewport({width: 1280, height: 900});

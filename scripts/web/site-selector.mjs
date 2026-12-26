@@ -28,7 +28,9 @@ try {
     // Preserve old favorites, with no recent_sites field: upgrades must start cleanly.
     localStorage.setItem('hookecho-settings', JSON.stringify({
       setup_done: true, seeded_workspaces: true, default_site: 'TDJT',
-      radar_feed: 'ArchiveOnly', reduce_motion: true, presets: ['TDJT', 'KAMX'],
+      // The fixture has no fresh Miami scan. ArchiveOnly switches to a neighboring
+      // site after three failures, which would put that site into Recent mid-test.
+      radar_feed: 'Automatic', reduce_motion: true, presets: ['TDJT', 'KAMX'],
     }));
   });
   await page.goto((process.env.HOOKECHO_BASE_URL ?? 'http://127.0.0.1:8765/') +
@@ -39,17 +41,29 @@ try {
   const settings = () => page.evaluate(() => JSON.parse(localStorage.getItem('hookecho-settings')));
   const click = name => clickTarget(page, name);
   async function open() {
-    await page.waitForFunction(() => !globalThis.__hookechoUiTargets.controls.Close &&
-      (globalThis.__hookechoUiTargets.controls['Choose radar station'] ||
-       globalThis.__hookechoUiTargets.controls['Select radar station']));
-    const name = await page.evaluate(() => globalThis.__hookechoUiTargets.controls['Choose radar station']
-      ? 'Choose radar station' : 'Select radar station');
+    const station = await page.waitForFunction(() => {
+      const controls = globalThis.__hookechoUiTargets.controls;
+      // Cove labels its station card "Station" on phones.
+      return !controls.Close && ['Choose radar station', 'Select radar station', 'Station']
+        .find(name => controls[name]);
+    });
+    const name = await station.jsonValue();
     await click(name);
+    if (name === 'Station') {
+      // The phone card opens station details first. The station name opens search.
+      await click('Choose radar station');
+    }
+    await targetPoint(page, 'Radar site search');
   }
   async function search(text) {
     await click('Radar site search');
     await page.keyboard.down('Control'); await page.keyboard.press('A'); await page.keyboard.up('Control');
-    await page.keyboard.type(text, {delay: 50}); await wait(400);
+    await page.keyboard.type(text, {delay: 50});
+    // The requested station can already be visible before filtering, but on
+    // another row. Wait for the unique result and its new hit target.
+    await page.waitForFunction(() => Object.keys(globalThis.__hookechoUiTargets.controls)
+      .filter(name => /^Select [A-Z0-9]+ — /.test(name)).length === 1);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   }
   async function select(id) {
     const names = await page.evaluate(() => Object.keys(globalThis.__hookechoUiTargets.controls));
@@ -93,10 +107,10 @@ try {
   await open();
   for (const [width, height] of [[390, 844], [320, 568]]) {
     await page.setViewport({width, height}); await wait(800);
-    // A station ID beginning with T must never launch the bottom bar editor.
+    // A station ID beginning with T must never launch the shortcut editor.
     await page.keyboard.press('KeyT');
     await wait(200);
-    assert(!await page.evaluate(() => globalThis.__hookechoUiTargets.controls['Save bottom bar']),
+    assert(!await page.evaluate(() => globalThis.__hookechoUiTargets.controls['Save pins'] || globalThis.__hookechoUiTargets.controls['Save bottom bar']),
       'the station picker owns the keyboard while open');
     await search('TFLL');
     await click('Favorite TFLL');
@@ -112,9 +126,9 @@ try {
   report.checks.push('old favorites preserved', 'favoriting does not switch radar', 'search selects a real station',
     'recent stations persist in selection order', 'right close releases hit targets', 'same semantic controls work at desktop and two narrow viewports');
 } catch (error) {
-  if (page) await page.screenshot({path: `${output}/failure.png`});
+  if (page) await page.screenshot({path: `${output}/failure.png`}).catch(() => {});
   report.failure = error.message;
-  if (page) report.targets = await page.evaluate(() => globalThis.__hookechoUiTargets);
+  if (page) report.targets = await page.evaluate(() => globalThis.__hookechoUiTargets).catch(() => null);
   throw error;
 } finally {
   await fs.writeFile(`${output}/report.json`, JSON.stringify(report, null, 2));

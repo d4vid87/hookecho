@@ -54,8 +54,8 @@ try {
     });
     const click = async name => {
       await targetPoint(page, name);
-      // A centered sheet moves during its first layout pass.
-      await delay(200);
+      // Wait through the sheet's initial measuring pass even on a busy software GPU.
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const {x, y} = await targetPoint(page, name);
       if (phone) await page.touchscreen.tap(x, y);
       else await page.mouse.click(x, y, {delay: 70});
@@ -98,6 +98,7 @@ try {
       await targetPoint(page, label + ' watch radius 20 mi');
       await click('Save place');
       await verify(20);
+      await page.waitForFunction(() => !globalThis.__hookechoUiTargets.controls['Save place']);
       await openPlaces();
       await targetPoint(page, 'Home radius');
       // The Work card can be below the fold after the briefing rows load.

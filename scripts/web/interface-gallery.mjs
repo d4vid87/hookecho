@@ -267,6 +267,8 @@ async function exercise(context, device) {
       await page.waitForFunction(() => globalThis.readTestScene()?.workspace.panes[0].moment === 'Velocity');
       await click('Choose radar product');
       await click('Rain intensity (reflectivity)');
+      await hidden('Rain intensity (reflectivity)');
+      await page.waitForFunction(() => globalThis.readTestScene()?.workspace.panes[0].moment === 'Reflectivity');
       await show('Arc');
       const x = (await visible('Quick actions')).x;
       await click('Switch hand');

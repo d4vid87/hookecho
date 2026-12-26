@@ -143,9 +143,10 @@ try {
   report.checks.push('A reflectivity-only scan explains why velocity is unavailable');
 
   for (const [width, height] of [[1464, 1029], [1280, 900], [1024, 900], [390, 844], [320, 720]]) {
+    const beforeResize = await page.evaluate(() => globalThis.__hookechoUiTargets.pass);
     await page.setViewport({width, height});
-    await wait(1200);
-    const all = await rectangles();
+    await targetPoint(page, width >= 600 ? 'Open station inspector' : 'Choose radar station');
+    const all = await stableRectangles(beforeResize);
     const targets = width >= 600
       ? [...top, ...transport.map(name => name === 'Pause' && !all.Pause ? 'Play' : name)]
       : ['Choose radar station', 'Search places, sites, products, and tools'];
