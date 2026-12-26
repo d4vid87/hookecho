@@ -191,7 +191,7 @@ try {
       await prefs(0, 'GEFS mean', 'Temperature', false);
       await tap('Close Layers');
       if (!live) {
-        for (const [slot, view] of [[1, 'National Overview'], [2, 'Analysis mode']]) {
+        for (const [slot, view] of [[1, 'National Overview'], [2, 'Quad Pane']]) {
           if (!phone) await tap(view);
           else if (slot === 1) {
             await tap('More tools');

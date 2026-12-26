@@ -62,6 +62,12 @@ impl Index {
 
 }
 
+// Only the live index has counts. Keep received warnings visible even
+// during a partial update, but never infer zero from missing data.
+fn displayed_count(live: bool, limited: bool, received: usize) -> Option<usize> {
+    (live && (received > 0 || !limited)).then_some(received)
+}
+
 impl HookEchoApp {
     fn lean_warning_counts(&mut self) -> (usize, usize, usize) {
         if self.archive_warning_frame() != DisplayedOverlayFrame::Live {
@@ -90,33 +96,64 @@ impl HookEchoApp {
     ) -> egui::Response {
         let (count, map, saved) = self.lean_warning_counts();
         let narrow = self.analysis_grid() && ui.max_rect().width() < 310.;
-        {
-            if self.archive_warning_frame() == DisplayedOverlayFrame::Live {
-                let feed = self.request_health(RequestLane::Feed("Weather alerts"));
-                let pending = feed.fetching && (feed.last_success.is_none() || feed.last_update_failed());
-                let limited = feed.last_success.is_some() && (!self.alert_coverage.nws_zones ||
-                    self.settings.markers.iter().any(|m| !self.alert_coverage.covers_watch(
-                        super::super::warning_tones::watch_bounds(m.lon, m.lat, m.alert_radius_mi))));
-                let status = if pending {
-                    Some(("Loading…", "Checking for warnings, watches and advisories"))
-                } else if feed.last_update_failed() || feed.last_success.is_some_and(|age| age > feed.freshness_window) {
-                    Some(("Delayed", "Alert update failed. Retrying automatically."))
-                } else if self.alert_coverage.nws_backup {
-                    Some(("Backup", "NOAA map backup. Coverage may be incomplete. Retrying the NWS feed."))
-                } else if limited {
-                    Some(("Partial", "Some alert boundaries are unavailable. Retrying automatically."))
-                } else {
-                    None
-                };
-                if let Some((status, hint)) = status {
-                    let color = if pending { Color32::from_rgb(158, 207, 255) } else { Color32::from_rgb(255, 200, 122) };
-                    let title = if count > 0 {format!("Warnings {count}")} else {"Warnings".into()};
-                    let color = if count > 0 {Color32::from_rgb(255,148,129)} else {color};
-                    let label = egui::RichText::new(format!("{title}\n{status}")).size(12.).color(color);
-                    return ui.add_sized([if narrow { 80. } else { 88. }, 44.], egui::Button::new(label))
-                        .named_hint("Open weather alerts", hint);
-                }
+        let desktop = !self.phone_active && !self.embed;
+        let live = self.archive_warning_frame() == DisplayedOverlayFrame::Live;
+        let status = if live {
+            let feed = self.request_health(RequestLane::Feed("Weather alerts"));
+            if feed.fetching && (feed.last_success.is_none() || feed.last_update_failed()) {
+                Some(("Loading…", "Checking for warnings, watches and advisories"))
+            } else if feed.last_update_failed()
+                || feed.last_success.is_some_and(|age| age > feed.freshness_window)
+            {
+                Some(("Delayed", "Alert update delayed. Retrying automatically."))
+            } else if desktop && feed.last_success.is_none() {
+                Some(("Waiting", "Waiting for the first alert update"))
+            } else if self.alert_coverage.nws_backup {
+                Some(("Backup", "NOAA map backup. Coverage may be incomplete. Retrying the NWS feed."))
+            } else if feed.last_success.is_some() && !self.directory_covered() {
+                Some(("Partial", "Alert coverage is limited for this area or a saved place."))
+            } else {
+                None
             }
+        } else {
+            None
+        };
+        if desktop {
+            let (label, hint) = if !live {
+                ("Archive", "View alerts for the selected scan")
+            } else {
+                status.unwrap_or((
+                    if count == 0 { "None listed" } else { "Active" },
+                    "Warnings on the map and at saved places",
+                ))
+            };
+            let detail = match label {
+                "Partial" => "Partial feed",
+                "Backup" => "Backup feed",
+                other => other,
+            };
+            let hint = if count > 0 {
+                format!("{hint} · On map {map} · Saved places {saved}")
+            } else {
+                hint.to_owned()
+            };
+            return super::super::lean_chrome::signal_glass::warnings(
+                ui, self.studio_ink(), compact || narrow, self.map_margin_open(),
+                displayed_count(live, status.is_some(), count), detail, &hint,
+            );
+        }
+        if let Some((status, hint)) = status {
+            let color = if count > 0 {
+                Color32::from_rgb(255, 148, 129)
+            } else if status == "Loading…" {
+                Color32::from_rgb(158, 207, 255)
+            } else {
+                Color32::from_rgb(255, 200, 122)
+            };
+            let title = if count > 0 { format!("Warnings {count}") } else { "Warnings".into() };
+            let label = egui::RichText::new(format!("{title}\n{status}")).size(12.).color(color);
+            return ui.add_sized([if narrow { 80. } else { 88. }, 44.], egui::Button::new(label))
+                .named_hint("Open weather alerts", hint);
         }
         if count == 0 {
             if self.analysis_grid() {
@@ -160,7 +197,10 @@ impl HookEchoApp {
                 },
                 44.,
             ));
-        let response = ui.add(button).named("Open weather alerts");
+        let response = ui.add(button).named_hint(
+            "Open weather alerts",
+            &format!("On map  {map}  ·  Saved places  {saved}"),
+        );
         let label = if count == 1 {
             "1 active warning".into()
         } else {
@@ -213,13 +253,21 @@ impl HookEchoApp {
             FontId::proportional(12.),
             Color32::BLACK,
         );
-        response.on_hover_text(format!("On map  {map}  ·  Saved places  {saved}"))
+        response
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn badge_distinguishes_no_warnings_from_unavailable_counts() {
+        assert_eq!(displayed_count(true, false, 0), Some(0));
+        assert_eq!(displayed_count(true, true, 0), None);
+        assert_eq!(displayed_count(true, true, 4), Some(4));
+        assert_eq!(displayed_count(false, false, 4), None);
+    }
 
     #[test]
     fn counts_live_warning_ids_once_across_parts_map_and_saved_places() {

@@ -29,7 +29,7 @@ async function mapPoint(page, [lon, lat]) {
     const controls = globalThis.__hookechoUiTargets.controls;
     const canvas = document.getElementById('hookecho');
     const rect = canvas.getBoundingClientRect();
-    const {scale: pixels} = controls['Map controls'][0];
+    const {scale: pixels} = controls['Edit top bar'][0];
     const {x: left, y: top} = controls['Analysis map 1']?.[0] ??
       {x: 8, y: canvas.height / pixels - height - 8};
     const worldHeight = 0.5 - Math.asinh(Math.tan(lat * Math.PI / 180)) / (2 * Math.PI);
@@ -168,6 +168,10 @@ try {
         await (phone ? page.touchscreen.touchEnd() : page.mouse.up());
       };
       const click = async name => {
+        if (!phone && ['Places', 'Map controls', 'Map & colors', 'MRMS mosaic', 'SPC Outlook'].includes(name)
+            && !await page.evaluate(name => !!globalThis.__hookechoUiTargets.controls[name], name)) {
+          await click('Tools');
+        }
         let point = await targetPoint(page, name);
         // A new dialog page can report its controls before the centered layout settles.
         await new Promise(resolve => setTimeout(resolve, 150));
@@ -190,35 +194,37 @@ try {
         // Choices stay visible so people can compare styles without reopening a menu.
         await targetPoint(page, label);
       };
-      const views = ['Local radar', 'National Overview', 'Analysis mode'];
+      const views = ['Local radar', 'National Overview', 'Quad Pane'];
       const checkRadarToolbar = async ({archive = false, day = false} = {}) => {
-        // A station handoff can leave the last tool disabled for one pass.
-        await targetPoint(page, 'Quick map tools');
+        await targetPoint(page, 'Edit top bar');
         await afterPaint();
-        // Read all hit areas from one egui pass at the fixture's 1:1 scale.
         const targets = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
         const {width, height} = page.viewport();
-        const tools = ['Map controls', 'Radar detail'];
-        const maps = ['Layers', 'Forecast tools', 'Places', 'Map & colors'];
-        const products = [targets['Pause radar loop'] ? 'Pause radar loop' : 'Play radar loop',
-          'Show rain intensity', 'Show velocity', 'MRMS mosaic', 'SPC Outlook'];
-        if (day) products.push('SPC outlook day');
-        if (archive) products.push('Go live');
-        const row = [...views, ...tools, ...products, ...maps, 'Quick map tools'];
-        let right = 0, center;
-        for (const [index, name] of row.entries()) {
-          assert.equal(targets[name]?.length, 1, `one visible ${name} on the toolbar`);
-          const {x, y, w, h} = targets[name][0];
-          const minWidth = name === 'Go live' ? 90 : 44;
-          assert(w >= minWidth && h >= 44, `${name} has a ${w}×${h} target, expected at least ${minWidth}×44`);
-          assert(x >= right && y >= 0 && x + w <= width && y + h <= height,
-            `${name} must fit on screen without overlapping another toolbar control`);
-          center ??= y + h / 2;
-          assert(Math.abs(y + h / 2 - center) < 2, `${name} stays on the same row as ${row[0]}`);
-          if (name === 'Radar detail' || name === 'Map & colors' || name === 'Quick map tools') {
-            assert(x - right <= 6, `${name} sits directly beside ${row[index - 1]}`);
+        const rows = [
+          ['Local radar', 'National Overview', 'Dual Pane', 'Quad Pane',
+            'Switch interface', 'Locate with GPS', targets['Go live'] ? 'Go live' : 'Live mode', 'Archive scans'],
+          ['Layers', 'MRMS mosaic', 'SPC Outlook', 'Places', 'Map & colors',
+            'Forecast tools', 'Map controls', 'Quick map tools', 'Edit top bar'],
+        ];
+        for (const [index, row] of rows.entries()) {
+          let right = 0;
+          for (const name of row) {
+            assert.equal(targets[name]?.length, 1, 'one visible ' + name);
+            const [{x, y, w, h}] = targets[name];
+            assert(w >= 42 && h >= 42 && x >= right - 0.01 && x + w <= width &&
+              y >= (index ? 56 : 0) && y+h <= (index ? 124 : 56),
+              name + ' must fit in its Studio row without overlapping its neighbor');
+            right = x+w;
           }
-          right = x + w;
+        }
+        const player = [targets['Pause radar loop'] ? 'Pause radar loop' : 'Play radar loop', 'Product REF', 'Product VEL'];
+        if (archive) assert.ok(targets['Go live'], 'Live is available in the header during replay');
+        for (const name of player) assert(targets[name][0].y > height-90, name + ' stays with playback');
+        if (day) {
+          await click('Tools');
+          await targetPoint(page, 'SPC outlook Day 3');
+          await click('Tools');
+          await where(() => !globalThis.__hookechoUiTargets.controls['SPC outlook Day 3']);
         }
       };
       const drawer = async open => {
@@ -302,7 +308,7 @@ try {
         await page.evaluate(() => { globalThis.__hookechoMapTrace.frames.length = 0; });
         if (phone) await click('More tools');
         const places = await targetPoint(page, 'Places');
-        if (!phone) assert(places.y > page.viewport().height / 2, 'location search opens from the bottom toolbar');
+        if (!phone) assert(places.y < page.viewport().height / 2, 'Places is on the top bar');
         assert(!await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Search locations'])),
           'the scan card does not duplicate location search');
         await click('Places');
@@ -420,7 +426,7 @@ try {
         await checkTargets(primary);
         assert(!(await controls())['Quick map tools'], 'Cove replaces the desktop toolbar on phones');
         await click('Time details');
-        await targetPoint(page, 'Go live');
+        await targetPoint(page, 'Archive go live');
         await click('Close sheet');
         await closed('Close sheet');
         await click('Station');
@@ -446,6 +452,7 @@ try {
         await click('Close controls');
         await click('3D view');
         await where(() => readTestScene().workspace.panes[0].pitch_deg === 45);
+        await checkTargets(['GPS', '2D map', 'Storm profile', 'Expand 3D controls']);
         await click('Storm profile');
         await targetPoint(page, 'Storm profile at map center');
         await click('Back to 3D controls');
@@ -540,7 +547,7 @@ try {
         await searchAddress('exact', misspelling);
         await searchAddress('exact');
         await click('Time details');
-        await click('Go live');
+        await click('Archive go live');
         await where(() => readTestScene()?.time_mode === 'live');
         await click('Open weather alerts');
         await targetPoint(page, 'Read Tornado Warning');
@@ -598,7 +605,7 @@ try {
       await click('Radar detail');
       const angles = await page.evaluate(() => Object.keys(globalThis.__hookechoUiTargets.controls)
         .filter(label => label.startsWith('Select elevation ')));
-      assert(angles.length > 0, 'the archived scan exposes its elevations in the bottom toolbar');
+      assert(angles.length > 0, 'the archived scan exposes its elevations from the station card');
       await click(angles[0]);
       await click('Close controls');
       const projection = async pitch => {
@@ -617,6 +624,12 @@ try {
         if (pitch) {
           // Flat is omitted from shared scenes. Explicit peak heights persist.
           const control = key => (readTestScene()?.workspace.panes[0].appearance.radar_relief ?? 0) === key;
+          await targetPoint(page, 'Storm profile');
+          assert(await page.evaluate(() => {
+            const controls = globalThis.__hookechoUiTargets.controls;
+            return !controls['Live storm volume'] && !controls['Map tilt'];
+          }), 'archived 3D opens on the dock without live data or expanded sliders');
+          await click('Expand 3D controls');
           await targetPoint(page, 'Flat rain');
           assert(await page.evaluate(control, 0), 'Tilt opens with flat rain');
           await click('Normal rain peaks');
@@ -630,14 +643,15 @@ try {
           await targetPoint(page, 'Storm profile at map center');
           await click('Back to 3D controls');
           assert(await page.evaluate(control, 2), 'profiling preserves peak height');
+          await click('Expand 3D controls');
           await click('Flat rain');
           await where(control, 0);
           await click('Bearing');
           await where(() => readTestScene()?.workspace.panes[0].bearing_deg > 90);
           await click('Collapse 3D controls');
+          await click('Expand 3D controls');
           await click('Face north');
           await where(() => readTestScene()?.workspace.panes[0].bearing_deg === 0);
-          await click('Expand 3D controls');
           await click('Map tilt');
           await where(() => readTestScene()?.workspace.panes[0].pitch_deg < 40);
           await click('Reset 3D view');
@@ -675,9 +689,9 @@ try {
       assert.deepEqual(await mapPosition(), flatPosition, 'layers keep the site and camera');
       assert.equal(await page.evaluate(() => readTestScene().radar_sources[0].object), archivedScan);
       await checkRadarToolbar({archive: true});
-      await click('Show velocity');
+      await click('Product VEL');
       await where(() => readTestScene()?.workspace.panes[0].moment === 'Velocity');
-      await click('Show rain intensity');
+      await click('Product REF');
       await where(() => readTestScene()?.workspace.panes[0].moment === 'Reflectivity');
       await searchAddress('exact', misspelling);
       await searchAddress('exact');
@@ -697,8 +711,8 @@ try {
       url.hash = 'goto=KTLX,-97.51,35.47,8';
       await page.goto(url.href, {waitUntil: 'domcontentloaded'});
       await targetPoint(page, 'Open weather alerts');
-      await targetPoint(page, 'Show rain intensity');
-      await targetPoint(page, 'Show velocity');
+      await targetPoint(page, 'Product REF');
+      await targetPoint(page, 'Product VEL');
       await click('Tornado Warning · Home is inside');
       await targetPoint(page, 'All alerts');
       await targetPoint(page, 'Show on map');
@@ -797,10 +811,8 @@ try {
       console.log('Controls adjusts frame count and FPS independently and saves each change');
       await drawer(false);
       await targetPoint(page, 'Adjust station gate filter');
-      const places = await targetPoint(page, 'Places');
       const detail = await targetPoint(page, 'Radar detail');
-      assert(places.x > detail.x && places.x < page.viewport().width && Math.abs(places.y - detail.y) < 2,
-        'Places and radar detail are both on the toolbar');
+      assert(detail.y > (await targetPoint(page, 'Adjust station gate filter')).y, 'Source and tilt follow the station filter');
       // Use the recorded Level II scans while pinning the map. The stale Level III
       // fixture can trigger a station change between reading and saving the center.
       const selectSource = async (button, level) => {
@@ -933,7 +945,7 @@ try {
       await where(() => !globalThis.__hookechoUiTargets.controls['Retry MRMS']);
       const expectDay = day => where(day => readTestScene().filters.outlook_day === day, day);
       for (const day of [1, 2, 3]) {
-        if (day !== 1) await click('SPC outlook day');
+        if (day !== 1) await click('Tools');
         await Promise.all([
           page.waitForResponse(response => new URL(response.url()).pathname.endsWith(`/day${day}otlk_cat.lyr.geojson`) && response.ok()),
           click(day === 1 ? 'SPC Outlook' : `SPC outlook Day ${day}`),
@@ -945,7 +957,7 @@ try {
       await expectDay(0);
       await click('SPC Outlook');
       await expectDay(3);
-      await click('SPC outlook day');
+      await click('Tools');
       await click('SPC outlook Day 1');
       await expectDay(1);
       await click('SPC Outlook');
@@ -964,10 +976,10 @@ try {
           right = x + w;
         }
         assert(!targets['Analysis forecast tools'], 'No duplicate shortcut in the Analysis header');
-        assert.equal(targets['Forecast tools']?.length, 1, 'Forecast tools stays on the bottom bar');
+        assert.equal(targets['Forecast tools']?.length, 1, 'Forecast tools stays on the top bar');
       };
       const openAnalysis = async site => {
-        await mode('Analysis mode');
+        await mode('Quad Pane');
         await where(site => {
           const scene = readTestScene(), view = scene?.workspace;
           const products = ['Reflectivity', 'Velocity', 'CorrelationCoefficient', 'DifferentialReflectivity'];
@@ -1038,7 +1050,7 @@ try {
       const previous = await targetPoint(page, 'Previous scan in linked panes');
       const play = await targetPoint(page, 'Play radar loop');
       const next = await targetPoint(page, 'Next scan in linked panes');
-      assert(previous.x < play.x && play.x < next.x, 'The Analysis toolbar puts Play between the scan-step buttons');
+      assert(previous.x < next.x && next.x < play.x && Math.abs(play.y-next.y)<2, 'Analysis groups both scan steps beside playback');
       await click('Play radar loop');
       await targetPoint(page, 'Pause radar loop');
       await click('Pause radar loop');
@@ -1147,9 +1159,9 @@ try {
         await targetPoint(page, 'Weather legend');
         await targetPoint(page, 'Jet stream');
         const national = await targetPoint(page, 'National Overview');
-        const controls = await targetPoint(page, 'Map controls');
-        assert(national.x < controls.x && Math.abs(national.y - controls.y) < 2,
-          'Inline keeps views alongside the tools on desktop');
+        const controls = await targetPoint(page, 'Edit top bar');
+        assert(national.x < controls.x && national.y < controls.y,
+          'Studio keeps views above the tools on desktop');
       };
       const beforeNational = mrmsRequests;
       await openNational();
@@ -1231,7 +1243,7 @@ try {
       await mode('Local radar');
       await where(() => readTestScene()?.workspace.panes[0].show_radar === true);
       await openNational();
-      console.log('National Overview reopens on live MRMS with both weather layers and the Inline toolbar');
+      console.log('National Overview reopens on live MRMS with both weather layers and the Studio toolbar');
       // Pick a point inside the synthetic warning, well away from any radar marker.
       await waitForNationalCamera();
       await tapMap([-92.4, 40.1]);
@@ -1297,7 +1309,7 @@ try {
         const y = await page.evaluate(() => {
           const canvas = document.getElementById('hookecho');
           const rect = canvas.getBoundingClientRect();
-          const {scale} = globalThis.__hookechoUiTargets.controls['Map controls'][0];
+          const {scale} = globalThis.__hookechoUiTargets.controls['Edit top bar'][0];
           const mapHeight = globalThis.__hookechoMapTrace.frames.findLast(frame => frame[1] === 0)[7];
           return Math.round(rect.bottom - (mapHeight + 8 - 9) * scale * rect.height / canvas.height);
         });
@@ -1330,8 +1342,7 @@ try {
       // Exercise the browser's location API in this isolated test context only.
       await page.setGeolocation({longitude: -97.51, latitude: 35.47, accuracy: 15});
       await context.overridePermissions(new URL(base).origin, ['geolocation']);
-      await click('Places');
-      await click('Use my location');
+      await click('Locate with GPS');
       await click('Set as Home');
       await click('Home radius 50 mi');
       await click('Place name');

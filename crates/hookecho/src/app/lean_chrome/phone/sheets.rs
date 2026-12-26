@@ -569,23 +569,7 @@ impl HookEchoApp {
                                     choice = Some(GoLive);
                                 }
                             }
-                            Sheet::Archive => {
-                                ui.label("Choose a radar date in UTC");
-                                let t = &mut self.views[self.active].timeline;
-                                if let Some(day) =
-                                    crate::app::archive_date::archive_day_input(ui, t.date)
-                                {
-                                    let today = Utc::now().date_naive();
-                                    t.date = day.clamp(wxdata::level2::ARCHIVE_START, today);
-                                    t.following = t.date == today;
-                                    t.playing = false;
-                                    self.autoplay_pending = false;
-                                    close = true;
-                                }
-                                if row(ui, ph::BROADCAST, "Go live", false) {
-                                    choice = Some(GoLive);
-                                }
-                            }
+                            Sheet::Archive => close |= self.event_library(ui),
                             Sheet::Spc => {
                                 for (day, name) in
                                     ["Off", "Day 1", "Day 2", "Day 3"].into_iter().enumerate()

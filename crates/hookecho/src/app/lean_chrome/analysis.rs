@@ -505,7 +505,14 @@ impl HookEchoApp {
             return (format!("Showing {site}"), AMBER);
         }
         if view.product_unavailable() {
-            return ("Unavailable".into(), AMBER);
+            if view.volume.as_ref().is_some_and(|v| wxdata::level3::is_base_frame(&v.name))
+                && view.preview_base_product.is_none() {
+                return ("Loading Level II".into(), MUTED);
+            }
+            if view.volume.as_ref().and_then(|v| v.live_status.as_ref()).is_some_and(|s| s.stream_active) {
+                return ("Waiting for sweep".into(), MUTED);
+            }
+            return ("Missing from scan".into(), AMBER);
         }
         let Some(time) = view
             .presented_time()

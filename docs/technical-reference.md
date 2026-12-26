@@ -44,8 +44,8 @@ themes. The [interface switcher](GUIDE.md#desktop-interfaces) in the top bar
 offers seven interfaces plus **Original** (Harbor) without repeating setup.
 
 - **Follow a point.** In **Sweep**, tap an empty spot on the map. Switch to **Pulse** to scrub through recent reflectivity at the pin or **Ascent** to compare Level II elevations. **Prism** opens four linked products and offers a draggable **Wipe** comparison.
-- **Choose shortcuts.** The bottom bar switches among **Radar**, **National Overview** and **Analysis**. Open the interface switcher → [Customize bottom bar](GUIDE.md#customize-the-bottom-bar) to reorder buttons, hide shortcuts or restore a hidden bar.
-- **Check a scan.** Tap the station code to change sites. The card gives the displayed scan’s time and source. On live NEXRAD, **Auto** typically starts with Level III and prepares Level II as you zoom in. Use **Source** and **Tilt** on the bottom bar to select a source and elevation. Analysis defaults to Level II.
+- **Choose shortcuts.** Use [Edit bar](GUIDE.md#customize-the-top-bar) or press **T** to reorder the eight shortcuts below the Filmstrip. Unpinned tools stay in **More**.
+- **Check a scan.** Tap the station code to change sites. The card gives the displayed scan’s time and source. On live NEXRAD, **Auto** typically starts with Level III and prepares Level II as you zoom in. Use **Source** and **Tilt** on the station card to select a source and elevation. Analysis defaults to Level II.
 - **Play a loop.** In Sweep, use the player beside the product legend. Adjust **Loop length** and **Speed** in **Controls**. For a timed window or a different pause on the newest scan, open **Controls → Settings → Playback**.
 - **Adjust the display.** On Reflectivity, tap the station’s **Display filter** scale to change the cutoff. **Map & colors** also controls palettes, the basemap, site marker and alert styling. **Settings → Display** adjusts radar edges, opacity and motion.
 - **Add context.** Open **Places** for saved locations, **Layers** for station plots, satellite imagery, tracks and tropical guidance, or **Forecast tools** for point forecasts, model comparisons and briefings.
@@ -65,11 +65,11 @@ beams can leave cells empty, and the highest colored cell cannot establish cloud
 height. See [volume controls](INTERFACE.md#live-storm-volume-controls) and
 [validation results](VOLUME_VALIDATION.md#live-3d).
 
-Choose **Map** to return to the tilted map. Pan and reopen **Live storm volume**
+Choose **Map** to return to the tilted map. Pan and reopen **Volume**
 to move the window. During archive playback and linked comparisons, **3D**
 tilts the map without opening a live volume. Native apps call this **Tilt**.
 Optional intensity peaks show the strength of a single sweep. For heights at a
-point, use [Storm profile](GUIDE.md#check-how-a-storm-changes-with-height) on
+point, use [Profile](GUIDE.md#check-how-a-storm-changes-with-height) on
 Level II Reflectivity.
 
 ### Optional full workbench
@@ -812,7 +812,7 @@ In the default viewer, use these shortcuts with the map focused.
 | --- | --- |
 | `I` | Open **Switch interface**. |
 | `Shift+I` | Return to the previous interface in this session. |
-| `T` | Edit or restore the bottom bar. |
+| `T` | Edit top bar pins. |
 | `Space` | Play or pause local radar and Analysis. |
 | `←` `→` | Step through scans in Analysis. |
 

@@ -1,6 +1,15 @@
 use super::*;
 
 impl HookEchoApp {
+    pub(super) fn directory_covered(&self) -> bool {
+        self.alert_coverage.covers(self.view_bounds())
+            && self.settings.markers.iter().all(|m| {
+                self.alert_coverage.covers_watch(super::warning_tones::watch_bounds(
+                    m.lon, m.lat, m.alert_radius_mi,
+                ))
+            })
+    }
+
     pub(super) fn map_margin_open(&self) -> bool { self.warning_popup.is_some() }
 
     pub(super) fn close_map_margin(&mut self) {
@@ -135,8 +144,7 @@ impl HookEchoApp {
                     (self.archive_warning_notice(frame).map(str::to_owned), None)
                 } else {
                     let health = self.request_health(RequestLane::Feed("Weather alerts"));
-                    let covered = self.alert_coverage.covers(self.view_bounds())
-                        && self.settings.markers.iter().all(|m| self.alert_coverage.covers_watch(crate::app::warning_tones::watch_bounds(m.lon, m.lat, m.alert_radius_mi)));
+                    let covered = self.directory_covered();
                     if self.alert_coverage.nws_backup && !health.last_update_failed()
                         && health.last_success.is_some_and(|age| age <= health.freshness_window) {
                         (Some("NOAA map backup · Coverage may be incomplete. Retrying NWS. Warning tones paused.".into()), None)

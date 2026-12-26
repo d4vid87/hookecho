@@ -95,17 +95,15 @@ try {
         await click(phone ? 'Controls' : 'Map controls');
         await click('Monitor mode');
       };
-      await targetPoint(page,phone ? 'More tools' : 'Map controls');
+      await targetPoint(page,phone ? 'More tools' : 'Edit top bar');
       await openTools();
       for (const name of ['Pen','Circle','Arrow','Measure','Storm track','Identify']) await targetPoint(page,name);
       const controls = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
       if (phone) {
         assert(!controls['More tools'], 'Drawing should free the map from the phone dock');
       } else {
-        const [tools] = controls['Quick map tools'];
-        const [neighbor] = controls['Map & colors'];
-        assert(tools.y === neighbor.y && tools.x >= neighbor.x + neighbor.w, 'Map tools ends the bottom row');
-        assert(tools.w >= 44 && tools.h >= 44, 'Map tools retains a full touch target');
+        const [tools] = controls['Edit top bar'];
+        assert(tools.y >= 44 && tools.y < 110 && tools.w >= 44 && tools.h >= 44, 'Edit bar stays reachable in Studio');
       }
       for (const name of ['Pen','Circle','Arrow','Measure','Storm track','Identify','Done drawing']) {
         const [button] = controls[name];
@@ -118,7 +116,7 @@ try {
         await snap('hover');
       }
       const [done] = controls['Done drawing'];
-      assert(done.y + done.h < (phone ? height : controls['Quick map tools'][0].y), 'The palette clears the launcher');
+      assert(done.y + done.h < height && (phone || done.y > controls['Edit top bar'][0].y + 44), 'The palette clears the launcher');
       if (phone) {
         // Keep all seven controls reachable even on a narrow phone.
         await page.setViewport({width:280,height:640,isMobile:true,hasTouch:true});
@@ -132,7 +130,8 @@ try {
         await page.setViewport({width,height,isMobile:true,hasTouch:true});
         await page.waitForFunction(() => globalThis.__hookechoUiTargets.controls['Done drawing']?.[0].x > 280);
       }
-      await click(phone ? 'Done drawing' : 'Quick map tools');
+      if (phone) await click('Done drawing');
+      else await openTools();
       await page.waitForFunction(() => !globalThis.__hookechoUiTargets.controls['Done drawing']);
       await openTools();
       await click('Arrow'); await click('Gold'); await drag(.17,.53,.44,.39);
@@ -158,7 +157,7 @@ try {
       await click('Identify'); await tap(width*.42,height*.32); await delay(1600);
       await snap('identify');
       await click('Done drawing');
-      await targetPoint(page,phone ? 'More tools' : 'Quick map tools');
+      await targetPoint(page,phone ? 'More tools' : 'Edit top bar');
       await targetPoint(page,phone ? 'Legend settings' : 'Adjust station gate filter');
       await click('Layers');
       for(const name of ['Storm tracks','Cameras','Surface obs','Satellite','Tropical','Rotation signatures']) await targetPoint(page,name);
@@ -174,8 +173,8 @@ try {
       await click('Pause cards'); await targetPoint(page,'Resume cards');
       await click('Next alert');
       await snap('monitor');
-      await click('Exit monitor'); await targetPoint(page,phone ? 'Layers' : 'Map controls');
-      await targetPoint(page,phone ? 'More tools' : 'Quick map tools');
+      await click('Exit monitor'); await targetPoint(page,phone ? 'Layers' : 'Edit top bar');
+      await targetPoint(page,phone ? 'More tools' : 'Edit top bar');
       await snap('restored');
       await click('Open weather alerts');
       await targetPoint(page,'Read Tornado Warning');

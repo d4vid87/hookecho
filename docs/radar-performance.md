@@ -55,6 +55,8 @@ With model playback, simulated reflectivity, accumulated precipitation, 2 m temp
 
 The five phone interfaces share the viewer and add 28,892 compressed bytes (0.49%) to the model playback build. The main WebAssembly file measured 5,863,834 bytes gzip against a revised limit of 5,870,000 bytes. The analyst viewer measured 5,769,950 bytes with Rust 1.98 and 5,771,251 bytes with Rust 1.100.1 on GitHub. The analyst limit is now 5,780,000 bytes. Lite stayed at 75,635 bytes. Switching interfaces reuses the open radar session. Adding a comparison pane can still fetch another product.
 
+With Studio, Filmstrip, Storyboard, Signal Glass and the searchable storm archive, the optimized viewer measured 5,879,014 bytes gzip. The new 5,890,000-byte limit leaves room for small compiler differences. The analyst and Lite limits are unchanged.
+
 The app keeps up to three decoded frames for manual selection. Playing a forecast caches up to six frames from one run, limited to three for EPS mean. Only one forecast step loads at a time. The map reuses these frames on subsequent laps and releases the cache after five minutes with the layer inactive. The Lite WebAssembly budget stays at 80,000 bytes.
 
 ## Live playback under load

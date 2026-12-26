@@ -12,16 +12,18 @@ use egui::{
 use egui_phosphor::regular as ph;
 
 pub(super) const DEFAULT_TILT_DEG: f64 = 45.0;
+// One row of touch targets, frame margin and stroke on both sides, bottom gap.
+pub(super) const DOCK_SPACE: f32 = 44. + 2. * (5. + 1.) + 8.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Panel {
-    Compact,
+    Dock,
     Camera,
     Profile,
 }
 
 fn panel(ctx: &Context) -> Panel {
-    ctx.data(|d| d.get_temp(Id::new("3d_panel")).unwrap_or(Panel::Compact))
+    ctx.data(|d| d.get_temp(Id::new("3d_panel")).unwrap_or(Panel::Dock))
 }
 
 fn show(ctx: &Context, next: Panel) {
@@ -30,20 +32,20 @@ fn show(ctx: &Context, next: Panel) {
 }
 
 pub(super) fn toggle(ctx: &Context, tilted: bool) {
-    let next = if tilted && panel(ctx) != Panel::Compact {
-        Panel::Compact
-    } else {
+    let next = if tilted && panel(ctx) == Panel::Dock {
         Panel::Camera
+    } else {
+        Panel::Dock
     };
     show(ctx, next);
 }
 
 pub(super) fn preset(ctx: &Context, profile: bool) {
-    show(ctx, if profile { Panel::Profile } else { Panel::Camera });
+    show(ctx, if profile { Panel::Profile } else { Panel::Dock });
 }
 
 pub(super) fn clear(ctx: &Context) {
-    show(ctx, Panel::Compact);
+    show(ctx, Panel::Dock);
 }
 
 // Dialogs, monitor mode, etc. can suppress the whole card. Only flatten the
@@ -155,7 +157,7 @@ fn angle(ui: &mut Ui, label: &str, value: &mut f64, range: std::ops::RangeInclus
 }
 
 impl HookEchoApp {
-    fn camera_tools_available(&self) -> bool {
+    pub(super) fn camera_tools_available(&self) -> bool {
         let camera = &self.views[self.active].camera;
         camera.pitch_deg > 0.
             && !camera.globe
@@ -169,7 +171,7 @@ impl HookEchoApp {
     }
 
     pub(super) fn perspective_expanded(&self, ctx: &Context) -> bool {
-        self.camera_tools_available() && panel(ctx) != Panel::Compact
+        self.camera_tools_available() && panel(ctx) != Panel::Dock
     }
 
     pub(super) fn rain_map(&self) -> bool {
@@ -187,7 +189,8 @@ impl HookEchoApp {
     pub(super) fn volume_focus(&self) -> Option<(&str, f64, f64)> {
         let pane = &self.views[self.active];
         let site = pane.site.as_deref()?;
-        if !self.rain_map() || !wxdata::sites::is_nexrad(site) || !crate::storm_volume::available() {
+        if !self.rain_map() || !wxdata::sites::is_nexrad(site) || !crate::storm_volume::available()
+        {
             return None;
         }
         let (x, y) = pane.camera.center;
@@ -202,25 +205,37 @@ impl HookEchoApp {
         let rain = self.rain_map();
         let mut current = panel(ctx);
         if current == Panel::Profile && !rain {
-            current = Panel::Camera;
+            current = Panel::Dock;
             show(ctx, current);
         }
-        let compact = current == Panel::Compact;
+        let compact = current == Panel::Dock;
         let mut next = current;
         if !compact
             && !egui::Popup::is_any_open(ctx)
             && ctx.memory(|m| m.top_modal_layer().is_none())
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
         {
-            next = if current == Panel::Profile {
-                Panel::Camera
-            } else {
-                Panel::Compact
-            };
+            next = Panel::Dock;
         }
 
-        // Leave room for the panel padding and map insets on both sides.
-        let width = (map.width() - 48.).clamp(211., if compact { 218. } else { 296. });
+        #[cfg(all(feature = "experimental-volume", target_arch = "wasm32"))]
+        let volume = self.views[self.active].timeline.following && self.volume_focus().is_some();
+        #[cfg(not(all(feature = "experimental-volume", target_arch = "wasm32")))]
+        let volume = false;
+        // Keep the live-only action out of archive scans. Reclaim its space
+        // for the map rather than leaving a disabled button in the dock.
+        let width = if compact {
+            let desired = if volume {
+                280.
+            } else if rain {
+                182.
+            } else {
+                142.
+            };
+            (map.width() - 36.).clamp(136., desired)
+        } else {
+            (map.width() - 48.).clamp(211., 296.)
+        };
         let mut bottom = bar.top()
             - 8.
             - if self.layer_sat_on() && map.width() < 1000. {
@@ -253,12 +268,12 @@ impl HookEchoApp {
             }
         }
         let frame = national::surface().inner_margin(if compact {
-            egui::Margin::symmetric(12, 4)
+            egui::Margin::same(5)
         } else {
             egui::Margin::same(super::glacier::PANEL_PADDING)
         });
         let room = (bottom - top - frame.total_margin().sum().y - 48.).clamp(74., 510.);
-        let area = egui::Area::new(Id::new(("3d_camera", current)))
+        let area = egui::Area::new(Id::new(("3d_camera", current, rain, volume)))
             .order(egui::Order::Foreground)
             .constrain_to(map)
             .anchor(Align2::LEFT_BOTTOM, vec2(12., bottom - map.bottom()))
@@ -270,22 +285,18 @@ impl HookEchoApp {
                     // height and clips the last action even when there's room.
                     ui.set_max_height(room + 48.);
                     ui.spacing_mut().item_spacing = vec2(4., 4.);
+                    if compact {
+                        self.camera_dock(ui, rain, volume, &mut next);
+                        return;
+                    }
                     if current == Panel::Profile {
                         let pass = ctx.cumulative_pass_nr();
                         ctx.data_mut(|d| d.insert_temp(Id::new("3d_sampling"), pass));
                         ui.horizontal(|ui| {
                             if icon(ui, ph::CARET_LEFT, "Back to 3D controls") {
-                                next = Panel::Camera;
+                                next = Panel::Dock;
                             }
                             ui.label(RichText::new("Storm profile").size(16.).strong());
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if icon(ui, ph::CARET_DOWN, "Collapse 3D controls") {
-                                        next = Panel::Compact;
-                                    }
-                                },
-                            );
                         });
                         egui::ScrollArea::vertical()
                             .min_scrolled_height(60.)
@@ -294,14 +305,12 @@ impl HookEchoApp {
                             .show(ui, |ui| self.storm_profile(ui));
                         return;
                     }
-                    self.camera_header(ui, compact, rain, &mut next);
-                    if !compact {
-                        egui::ScrollArea::vertical()
-                            .min_scrolled_height(60.)
-                            .max_height(room)
-                            .auto_shrink([false, true])
-                            .show(ui, |ui| self.camera_body(ui, rain, &mut next));
-                    }
+                    self.camera_header(ui, rain, &mut next);
+                    egui::ScrollArea::vertical()
+                        .min_scrolled_height(60.)
+                        .max_height(room)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| self.camera_body(ui, rain));
                 });
             });
         self.mobile_occlusion.push(area.response.rect);
@@ -310,7 +319,74 @@ impl HookEchoApp {
         }
     }
 
-    fn camera_header(&mut self, ui: &mut Ui, compact: bool, rain: bool, next: &mut Panel) {
+    fn camera_dock(&self, ui: &mut Ui, rain: bool, volume: bool, next: &mut Panel) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.;
+            ui.spacing_mut().button_padding = vec2(3., 2.);
+            let width = ui.available_width();
+            let button = |glyph: &str, text: &str, color: Color32| {
+                Button::new((
+                    RichText::new(glyph).size(18.).color(color),
+                    RichText::new(text).size(14.).strong().color(color),
+                ))
+                .frame_when_inactive(false)
+                .corner_radius(10)
+            };
+            #[cfg(all(feature = "experimental-volume", target_arch = "wasm32"))]
+            if volume {
+                let action = button(ph::CUBE, "Volume", super::glacier::ON_ACCENT)
+                    .frame_when_inactive(true)
+                    .fill(fs::ACCENT)
+                    .stroke(Stroke::NONE);
+                if ui
+                    .add_sized([width * 0.35, 44.], action)
+                    .named("Live storm volume")
+                    .on_hover_text("Latest Level II volume at map center")
+                    .clicked()
+                {
+                    if let Some((station, lon, lat)) = self.volume_focus() {
+                        crate::storm_volume::open(station, lon, lat);
+                    }
+                }
+            }
+            if rain {
+                let profile_width = width * if volume { 0.355 } else { 0.54 };
+                if ui
+                    .add_sized(
+                        [profile_width, 44.],
+                        button(ph::CHART_BAR, "Profile", fs::INK),
+                    )
+                    .named("Storm profile")
+                    .on_hover_text("Compare beam heights at map center")
+                    .clicked()
+                {
+                    *next = Panel::Profile;
+                }
+                let (line, _) = ui.allocate_exact_size(vec2(1., 24.), Sense::hover());
+                ui.painter()
+                    .vline(line.center().x, line.y_range(), Stroke::new(1., fs::EDGE));
+            }
+            let tilt = self.views[self.active].camera.pitch_deg;
+            let label = if rain {
+                format!("{tilt:.0}°")
+            } else {
+                format!("Camera  {tilt:.0}°")
+            };
+            if ui
+                .add_sized(
+                    [ui.available_width(), 44.],
+                    button(ph::SLIDERS_HORIZONTAL, &label, fs::ACCENT),
+                )
+                .named("Expand 3D controls")
+                .on_hover_text("Map camera settings")
+                .clicked()
+            {
+                *next = Panel::Camera;
+            }
+        });
+    }
+
+    fn camera_header(&mut self, ui: &mut Ui, rain: bool, next: &mut Panel) {
         let view = &mut self.views[self.active];
         let camera = &mut view.camera;
         ui.horizontal(|ui| {
@@ -318,84 +394,51 @@ impl HookEchoApp {
                 view.camera_motion.cancel();
                 camera.set_orientation(camera.pitch_deg, 0.);
             }
-            let actions = if compact { 1. } else { 2. };
-            let reserved = actions * (super::glacier::TARGET + ui.spacing().item_spacing.x);
-            let size = vec2(ui.available_width() - reserved, super::glacier::TARGET);
-            let (rect, action) = ui.allocate_exact_size(size, Sense::click());
-            let pos = rect.left_center() + vec2(3., 0.);
-            let (title, sub) = if compact {
-                (
-                    heading(camera.bearing_deg),
-                    format!("{} · {:.0}°", if rain && view.appearance.radar_relief > 0. { "Peaks" } else { "Tilt" }, camera.pitch_deg),
-                )
-            } else {
-                (if rain && view.appearance.radar_relief > 0. { "Intensity peaks" } else { "Tilted map" }.to_owned(), heading(camera.bearing_deg))
-            };
-            ui.painter().text(
-                pos - vec2(0., 9.),
-                Align2::LEFT_CENTER,
-                title,
-                FontId::proportional(16.),
-                fs::INK,
-            );
-            ui.painter().text(
-                pos + vec2(0., 10.),
-                Align2::LEFT_CENTER,
-                sub,
-                FontId::proportional(12.5),
-                fs::MUTED,
-            );
-            if action
-                .named(if compact {
-                    "Open 3D view"
+            let wide = ui.available_width() >= 225.;
+            ui.vertical(|ui| {
+                ui.set_width(if wide { 96. } else { 65. });
+                ui.spacing_mut().item_spacing.y = 1.;
+                ui.label(
+                    RichText::new(if wide { "Map camera" } else { "Camera" })
+                        .size(16.)
+                        .strong(),
+                );
+                ui.label(
+                    RichText::new(heading(camera.bearing_deg))
+                        .size(12.5)
+                        .color(fs::MUTED),
+                );
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if icon(ui, ph::X, "Collapse 3D controls") {
+                    *next = Panel::Dock;
+                }
+                let reset = if wide {
+                    ui.add_sized(
+                        [78., 44.],
+                        Button::new((RichText::new(ph::ARROW_CLOCKWISE).size(17.), "Reset"))
+                            .frame_when_inactive(false),
+                    )
+                    .named("Reset 3D view")
+                    .clicked()
                 } else {
-                    "Point map north"
-                })
-                .clicked()
-            {
-                if compact {
-                    *next = Panel::Camera;
-                } else {
+                    icon(ui, ph::ARROW_CLOCKWISE, "Reset 3D view")
+                };
+                if reset {
                     view.camera_motion.cancel();
-                    camera.set_orientation(camera.pitch_deg, 0.);
+                    camera.set_orientation(DEFAULT_TILT_DEG, 0.);
+                    if rain {
+                        view.appearance.radar_relief = 0.;
+                    }
                 }
-            }
-            if !compact && icon(ui, ph::ARROW_CLOCKWISE, "Reset 3D view") {
-                view.camera_motion.cancel();
-                camera.set_orientation(DEFAULT_TILT_DEG, 0.);
-                if rain {
-                    view.appearance.radar_relief = 0.;
-                }
-            }
-            if compact {
-                if icon(ui, ph::CARET_UP, "Expand 3D controls") {
-                    *next = Panel::Camera;
-                }
-            } else if icon(ui, ph::CARET_DOWN, "Collapse 3D controls") {
-                *next = Panel::Compact;
-            }
+            });
         });
     }
 
-    fn camera_body(&mut self, ui: &mut Ui, rain: bool, next: &mut Panel) {
-        #[cfg(all(feature = "experimental-volume", target_arch = "wasm32"))]
-        if let Some((station, lon, lat)) = self.volume_focus() {
-            let live = self.views[self.active].timeline.following;
-            if fs::action(ui, ph::CUBE, "Live storm volume", live) && live {
-                crate::storm_volume::open(station, lon, lat);
-            }
-            fs::caption(ui, if live {
-                "Level II · Latest scan around map center"
-            } else {
-                "Go live to explore the latest volume"
-            });
-        }
+    fn camera_body(&mut self, ui: &mut Ui, rain: bool) {
         let view = &mut self.views[self.active];
         let (mut tilt, mut bearing) = (view.camera.pitch_deg, view.camera.bearing_deg);
         ui.separator();
-        if rain && fs::action(ui, ph::CHART_LINE, "Storm profile", true) {
-            *next = Panel::Profile;
-        }
         let tilted = angle(ui, "Map tilt", &mut tilt, 2.0..=60.0);
         let turned = angle(ui, "Bearing", &mut bearing, 0.0..=359.0);
         if tilted || turned {
@@ -404,7 +447,7 @@ impl HookEchoApp {
         }
         fs::caption(
             ui,
-            if ui.input(|i| i.has_touch_screen()) {
+            if self.phone_active || ui.input(|i| i.has_touch_screen()) {
                 "Twist with two fingers to turn."
             } else {
                 "Right-drag the map to tilt or turn."
@@ -414,7 +457,7 @@ impl HookEchoApp {
         ui.separator();
         if rain {
             detail::heading(ui, ph::MOUNTAINS, "Intensity peaks · One tilt");
-            fs::caption(ui, "Peaks show echo strength. Use Storm profile for beam heights.");
+            fs::caption(ui, "Peaks show strength, not altitude.");
             ui.add_space(3.);
             ui.horizontal(|ui| {
                 let w = (ui.available_width() - 8.) / 3.;
@@ -451,12 +494,21 @@ mod tests {
     #[test]
     fn projection_button_toggles_controls_and_clears_profile() {
         let ctx = Context::default();
+        assert_eq!(panel(&ctx), Panel::Dock);
         toggle(&ctx, false);
-        assert!(panel(&ctx) == Panel::Camera);
+        assert_eq!(panel(&ctx), Panel::Dock);
         toggle(&ctx, true);
-        assert!(panel(&ctx) == Panel::Compact);
+        assert_eq!(panel(&ctx), Panel::Camera);
+        toggle(&ctx, true);
+        assert_eq!(panel(&ctx), Panel::Dock);
+        preset(&ctx, true);
+        assert_eq!(panel(&ctx), Panel::Profile);
+        toggle(&ctx, true);
+        assert_eq!(panel(&ctx), Panel::Dock);
+        preset(&ctx, false);
+        assert_eq!(panel(&ctx), Panel::Dock);
         show(&ctx, Panel::Profile);
         clear(&ctx);
-        assert!(panel(&ctx) == Panel::Compact && !profile_visible(&ctx));
+        assert!(panel(&ctx) == Panel::Dock && !profile_visible(&ctx));
     }
 }

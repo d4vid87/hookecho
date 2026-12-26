@@ -1,4 +1,4 @@
-//! The bottom toolbar uses the same labeled targets for mouse, touch and keyboard.
+//! Shared commands for Studio and the compact embedded viewer.
 use super::{lean_surface, ControlsPage, HookEchoApp, Moment, PaletteAction};
 use crate::app::lean_modes::elevation_volume;
 use crate::settings::ToolbarKey as Key;
@@ -207,9 +207,7 @@ fn button(ui: &Ui, key: Key, rect: Rect, selected: bool) -> Response {
     let response = ui
         .interact(rect, ui.id().with(key), Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
-    if response.secondary_clicked() {
-        editor::request(ui.ctx());
-    }
+
     let hot = response.hovered() || response.is_pointer_button_down_on();
     let (fill, border) = if key == Key::Live || (selected && (key == Key::Layers || VIEWS.contains(&key))) {
         (
@@ -308,6 +306,10 @@ impl HookEchoApp {
         page: &mut Option<ControlsPage>,
         restore: Option<ControlsPage>,
     ) {
+        if !self.embed {
+            self.desktop_playback(ui, width, page);
+            return;
+        }
         let national = self.lean_national_active() || self.comparing_forecast();
         let timeline = &self.views[self.active].timeline;
         let go_live = !national && (!timeline.following || timeline.cut_playback);
@@ -428,7 +430,7 @@ impl HookEchoApp {
                         handle.request_focus();
                     }
                     if handle.clicked() {
-                        *page = (!active).then_some(ControlsPage::Home);
+                        self.run_shortcut(&ctx, key, page);
                     }
                 }
                 Key::Detail => {
@@ -437,7 +439,7 @@ impl HookEchoApp {
                         handle.request_focus();
                     }
                     if handle.clicked() {
-                        *page = (!detail).then_some(ControlsPage::RadarDetail);
+                        self.run_shortcut(&ctx, key, page);
                     }
                 }
                 Key::Layers => {
@@ -464,9 +466,7 @@ impl HookEchoApp {
                         ui.painter().text(pos, Align2::CENTER_CENTER, count.to_string(), FontId::proportional(11.), fg);
                     }
                     if handle.clicked() {
-                        *page = None;
-                        self.toggle_weather_layers();
-                        ctx.request_repaint();
+                        self.run_shortcut(&ctx, key, page);
                     }
                 }
                 Key::Forecast => {
@@ -483,8 +483,7 @@ impl HookEchoApp {
                         .named_toggle("Forecast tools", active)
                         .clicked()
                     {
-                        *page = None;
-                        self.toggle_forecast_tools();
+                        self.run_shortcut(&ctx, key, page);
                     }
                 }
                 Key::Places => {
@@ -493,9 +492,7 @@ impl HookEchoApp {
                             "Search locations and manage saved places")
                         .clicked()
                     {
-                        *page = None;
-                        self.weather_layers.open = false;
-                        self.open_lean_location(None);
+                        self.run_shortcut(&ctx, key, page);
                     }
                 }
                 Key::Colors => {
@@ -505,7 +502,7 @@ impl HookEchoApp {
                         handle.request_focus();
                     }
                     if handle.clicked() {
-                        *page = (!colors).then_some(ControlsPage::MapColors { from_display: false });
+                        self.run_shortcut(&ctx, key, page);
                     }
                 }
                 Key::MapTools => {
@@ -521,18 +518,7 @@ impl HookEchoApp {
                             "Draw, measure, project a storm track or identify a location")
                         .clicked()
                     {
-                        *page = None;
-                        self.weather_layers.open = false;
-                        self.forecast_tools = Default::default();
-                        if self.map_margin_open() {
-                            self.close_map_margin();
-                        }
-                        if active {
-                            self.finish_map_tools();
-                        } else if !self.map_tools_active() {
-                            self.open_map_tools();
-                        }
-                        ctx.request_repaint();
+                        self.run_shortcut(&ctx, key, page);
                     }
                 }
                 Key::Play => {
@@ -593,7 +579,7 @@ impl HookEchoApp {
                             "Show or hide national composite reflectivity on this map")
                         .clicked()
                     {
-                        self.apply_palette(PaletteAction::ToggleField(layer), &ctx);
+                        self.run_shortcut(&ctx, key, page);
                     }
                 }
                 Key::Spc => {
@@ -603,14 +589,7 @@ impl HookEchoApp {
                             "Show or hide the SPC convective outlook")
                         .clicked()
                     {
-                        let last_day = egui::Id::new("lightweight_last_spc_day");
-                        let day = if on {
-                            ctx.data_mut(|data| data.insert_temp(last_day, day.clamp(1, 3)));
-                            0
-                        } else {
-                            ctx.data(|data| data.get_temp::<u8>(last_day).unwrap_or(1))
-                        };
-                        self.apply_palette(PaletteAction::SetOutlookDay(day), &ctx);
+                        self.run_shortcut(&ctx, key, page);
                     }
                 }
                 Key::Day => {
@@ -623,7 +602,7 @@ impl HookEchoApp {
                 }
                 Key::Live => {
                     if show(ph::BROADCAST, "Go live", false).named("Go live").clicked() {
-                        self.apply_palette(PaletteAction::GoLive, &ctx);
+                        self.run_shortcut(&ctx, key, page);
                     }
                 }
             }
@@ -653,7 +632,88 @@ impl HookEchoApp {
         }
     }
 
-    fn radar_readout(&self, ui: &Ui, rect: Rect, open: bool) -> Response {
+    pub(super) fn run_shortcut(
+        &mut self,
+        ctx: &egui::Context,
+        key: Key,
+        page: &mut Option<ControlsPage>,
+    ) {
+        let colors = matches!(page, Some(ControlsPage::MapColors { .. }));
+        let detail = *page == Some(ControlsPage::RadarDetail);
+        let active = page.is_some() && !colors && !detail;
+        let mrms_layer = crate::render::FieldLayer::Mrms;
+        match key {
+            Key::Controls => {
+                *page = (!active).then_some(ControlsPage::Home);
+            }
+            Key::Detail => {
+                *page = (!detail).then_some(ControlsPage::RadarDetail);
+            }
+            Key::Layers => {
+                *page = None;
+                self.toggle_weather_layers();
+                ctx.request_repaint();
+            }
+            Key::Forecast => {
+                *page = None;
+                self.toggle_forecast_tools();
+            }
+            Key::Places => {
+                *page = None;
+                self.weather_layers.open = false;
+                self.open_lean_location(None);
+            }
+            Key::Colors => {
+                *page = (!colors).then_some(ControlsPage::MapColors {
+                    from_display: false,
+                });
+            }
+            Key::MapTools => {
+                let active = self.map_tools_active()
+                    && page.is_none()
+                    && !self.weather_layers.open
+                    && !self.drawer.is_open()
+                    && !self.map_margin_open();
+                *page = None;
+                self.weather_layers.open = false;
+                self.forecast_tools = Default::default();
+                if self.map_margin_open() {
+                    self.close_map_margin();
+                }
+                if active {
+                    self.finish_map_tools();
+                } else if !self.map_tools_active() {
+                    self.open_map_tools();
+                }
+                ctx.request_repaint();
+            }
+            Key::Mrms => {
+                self.apply_palette(PaletteAction::ToggleField(mrms_layer), ctx);
+            }
+            Key::Spc => {
+                let day = self.filters.outlook_day;
+                let on = day != 0;
+                let last_day = egui::Id::new("lightweight_last_spc_day");
+                let day = if on {
+                    ctx.data_mut(|data| data.insert_temp(last_day, day.clamp(1, 3)));
+                    0
+                } else {
+                    ctx.data(|data| data.get_temp::<u8>(last_day).unwrap_or(1))
+                };
+                self.apply_palette(PaletteAction::SetOutlookDay(day), ctx);
+            }
+            Key::Live => {
+                self.apply_palette(PaletteAction::GoLive, ctx);
+            }
+            _ => unreachable!("not a tool shortcut"),
+        }
+        if page.is_some() {
+            self.weather_layers.open = false;
+        }
+        ctx.request_repaint();
+    }
+
+    fn radar_values(&self) -> (&'static str, String) {
         let view = &self.views[self.active];
         let source = match view.site.as_deref().map(wxdata::sites::network) {
             Some(Network::Nexrad) if self.analyst_open || !view.timeline.following => "Level II",
@@ -668,6 +728,55 @@ impl HookEchoApp {
             .and_then(|v| v.elevations.get(view.tilt))
             .map_or_else(|| "—".to_owned(), |angle| format!("{angle:.1}°"));
 
+        (source, angle)
+    }
+
+    pub(super) fn station_detail(&self, ui: &mut Ui) {
+        let (source, angle) = self.radar_values();
+        let (_, r) = ui.allocate_space(vec2(ui.available_width(), 33.));
+        let response = ui
+            .interact(r, ui.id().with("station detail"), Sense::click())
+            .named("Radar detail")
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let p = ui.painter_at(r);
+        let edge = Color32::from_rgb(40, 69, 90);
+        p.hline(r.x_range(), r.top(), Stroke::new(1., edge));
+        if response.hovered() || response.has_focus() {
+            p.rect_filled(r.shrink(1.), 7, Color32::from_rgb(23, 50, 71));
+        }
+        p.vline(r.center().x, r.y_range().shrink(6.), Stroke::new(1., edge));
+        for (i, (title, value)) in [("Source", source), ("Tilt", angle.as_str())]
+            .into_iter()
+            .enumerate()
+        {
+            let cell = super::presets::cells(r, i, 2);
+            let title = if r.width() >= 238. {
+                format!("{title}  {value}")
+            } else {
+                value.to_owned()
+            };
+            p.text(
+                cell.center() - vec2(8., 0.),
+                Align2::CENTER_CENTER,
+                title,
+                FontId::proportional(13.),
+                glacier::ACCENT,
+            );
+            p.text(
+                cell.right_center() - vec2(14., 0.),
+                Align2::CENTER_CENTER,
+                ph::CARET_DOWN,
+                FontId::proportional(13.),
+                glacier::ACCENT,
+            );
+        }
+        if response.clicked() {
+            super::interfaces::queue_shortcut(ui.ctx(), Key::Detail);
+        }
+    }
+
+    fn radar_readout(&self, ui: &Ui, rect: Rect, open: bool) -> Response {
+        let (source,angle)=self.radar_values();
         let response = button(ui, Key::Detail, rect, open).named_toggle("Radar detail", open);
         let painter = ui.painter_at(rect);
         let caret = rect.width() >= 120.;

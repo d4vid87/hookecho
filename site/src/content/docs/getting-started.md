@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Choose a radar layout, arrange the bottom bar, check warnings near a place and play recent scans.
+description: Choose a radar layout, arrange shortcuts, check warnings near a place and play recent scans.
 order: 1
 ---
 
@@ -12,7 +12,7 @@ Setup runs once per browser profile or local installation. Phones start in **Cov
 2. On first run, choose a layout, a theme and a location. The preview uses archived data. Search by address, city, ZIP or radar ID, use GPS, or choose a saved place or station to open live radar.
 3. In **Cove**, tap the product name above the timeline. In **Sweep**, tap the product legend beside **Play**. Choose **Reflectivity** to see rain intensity or **Radial velocity** to see motion toward or away from the radar.
 4. Tap **Play** (the triangle) to start the loop. Tap **Pause** (two bars) to pause on a scan. Tap the station to check the scan time, age and source.
-5. To set the loop length, frame count, playback speed, or hold time on the latest scan, open **Controls → Settings → Playback**.
+5. Open the controls drawer from **Settings** in Sweep or **More → Controls** in Cove. Inside, choose **Settings → Playback** to adjust the loop length, speed and hold time on the newest scan.
 
 ![The HookEcho Controls drawer open during an archived KTLX replay](/shots/hookecho-radar-controls.webp?v=20261220)
 
@@ -22,18 +22,18 @@ To switch stations, tap a radar marker or the station code beside the scan time.
 
 **On a phone**, tap the HookEcho logo at the top left. Choose [Cove, Arc, Beacon, Reel or Tandem](/docs/on-your-phone/#getting-around). Tap **More → Edit shortcuts** to change the tools for this layout.
 
-**On larger screens**, tap **Sweep** or your current interface name at the top of the map. You can also press **I**. Choose a card to switch immediately. The **Previous** badge marks the view you just left. Press **Shift+I** to go back during this session.
+**On larger screens**, tap **Layout** at the top of the map. You can also press **I**. Choose a card to switch immediately. The **Previous** badge marks the view you just left. Press **Shift+I** to go back during this session.
 
-![Switch interface gallery with seven radar views, Original and the Customize bottom bar option](/shots/hookecho-interfaces.webp?v=20261220)
+![Switch interface gallery with seven radar views and Original](/shots/hookecho-interfaces.webp?v=20261220)
 
 - **For a quick check**, follow the rain in **Sweep** or compare nearby station readings in **Almanac**.
 - **For a saved place**, check whether a warning reaches your radius in **Lookout**. Open **Dispatch** to follow the bulletin’s timeline.
 - **For a closer look**, pin a point in **Sweep**. Try **Pulse** to see when the strongest echo passed, **Prism** to compare products or **Ascent** to check readings at different heights.
 - **For the familiar Harbor layout**, choose **Original**.
 
-**Arrange your shortcuts.** In the gallery, choose **Customize bottom bar** or press **T** on the map. Drag a handle or use the arrows to move **Places** within easy reach. Tap an eye to hide a shortcut. To clear the entire bar, switch **Visible** off and tap **Done**. The interface name stays accessible. Reopen the editor and switch **Hidden** to **Visible** to restore your order.
+**Arrange your shortcuts.** Choose **Edit bar** or press **T** on the map. Use the arrows to move **Places** to the front, **−** to remove a shortcut or **+** to pin it again. Choose **Done** to save. Unpinned tools stay in **More**.
 
-**Explore all 27 layouts and 10 themes** in **Controls → Layout & theme**. The first two steps also offer **Customize bottom bar**. Choose **Keep current location** at the last step to stay in the same area. Themes style the controls. Radar palettes and alert styles stay under **Map & colors**.
+**Explore all 27 layouts and 10 themes** in **Settings → Layout & theme**. The first two steps also offer **Customize top bar**. Choose **Keep current location** at the last step to stay in the same area. Themes style the controls. Radar palettes and alert styles stay under **Map & colors**.
 
 ## Check a location for warnings
 
@@ -53,7 +53,7 @@ Tap **Warning details** for the warning covering the chosen place. If more than 
 
 ## Watch a storm
 
-Tap the combined **Source** and **Tilt** button on the bottom bar. Choose **Level II** for more elevation angles, then tap one in the grid. Drag to pan and pinch or scroll to zoom. On desktop, hold **Shift** and drag across a region, then release to fit the box. Press **Esc** to cancel.
+In Sweep, find **Source** and **Tilt** on the station card. In Cove, tap the station and choose **Source & tilt**. Choose **Level II** for more elevation angles, then tap one in the grid. Drag to pan and pinch or scroll to zoom. On desktop, hold **Shift** and drag across a region, then release to fit the box. Press **Esc** to cancel.
 
 Choose **National Overview** on the bottom toolbar for the MRMS mosaic, active tornado and severe thunderstorm warnings, and surface analysis. Tap a warning or radar site to return to local radar. To see the severe weather outlook, turn on **SPC** and choose **Day 1**, **Day 2**, or **Day 3** beside it.
 
@@ -61,12 +61,12 @@ Choose **National Overview** on the bottom toolbar for the MRMS mosaic, active t
 
 - **Checking the afternoon commute?** Open [Forecast tools → Local forecast](/docs/forecast-tools/) and compare the hourly rain chances and gusts at work and home.
 - **Following one cell?** Open [Layers → Storm tracks](/docs/radar-and-analyst/#add-weather-layers), select a cell and check its motion, intensity and estimated arrivals.
-- **Comparing radar measurements?** Open [Analysis](/docs/storm-analysis/) and pin one point across all four panes.
+- **Comparing radar measurements?** Open [Quad Pane](/docs/storm-analysis/) and pin one point across all four panes.
 - **Wondering how far up an echo extends?** Center live NEXRAD reflectivity on the storm in the full web app. Tap **3D**, select a return and choose [Slice](/docs/storm-analysis/#examine-hail-and-vertical-structure) to look through it.
 
 ## Replay something that already happened
 
-Choose **Archive** (the calendar) in the top bar to select a date in UTC, or open a [historical storm case](/storms/). The NOAA archive goes back to June 1991, and product availability varies by radar and date. **Go live** returns to the latest available radar at the current location.
+Choose **Replay** in Sweep or **More → Archive** in Cove. Search for a storm, enter a UTC date and time or open a [historical storm case](/storms/). The NOAA archive goes back to June 1991, and product availability varies by radar and date. In Sweep, **Live** returns to the latest available radar at the current location.
 
 ## Next
 

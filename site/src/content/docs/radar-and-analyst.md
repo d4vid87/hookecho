@@ -10,11 +10,11 @@ Start in **Radar** for a single station, **National Overview** for the national 
 
 **Radar** opens one live map. A mint radar sweep marks the selected station. Nearby stations appear as white masts, then as dots when you zoom out to the national view. Tap a mast or dot to switch stations, or tap the station code beside the clock. To change the active marker, choose **Map & colors → Site**.
 
-Use the bottom bar to switch between **Radar**, **National Overview** and **Analysis**. Tap the interface name or press **I** to [change layouts](/docs/getting-started/#change-the-interface). Choose **Customize bottom bar** to reorder, hide or restore shortcuts. On a keyboard, **T** opens that editor directly.
+On desktop, choose **Local**, **National**, **Dual Pane** or **Quad Pane** in the Filmstrip at the top of the map. Select **Layout** or press **I** to [change layouts](/docs/getting-started/#change-the-interface). Choose **Edit bar** or press **T** to customize your shortcuts.
 
 In **Sweep**, tap the legend beside **Play** to change products. In **Original**, use **Rain** and **Velocity** on the toolbar. Tap **Places** to search or manage saved locations. **Controls → Settings** groups **Playback**, **Display**, and **Warning preferences**.
 
-**Source** and **Tilt** share one button on the bottom bar. On live NEXRAD radar, choose **Auto**, **Level II**, or **Level III** under **Source**. Auto starts with Level III and switches to Level II as you zoom in and the volume becomes available. On Samsung Family Hub, Auto stays on Level III to limit memory use. You can still select Level II manually. The map status shows the source of the displayed scan.
+In Sweep, the station card has **Source** and **Tilt** controls. On live NEXRAD radar, choose **Auto**, **Level II**, or **Level III** under **Source**. Auto starts with Level III and switches to Level II as you zoom in and the volume becomes available. On Samsung Family Hub, Auto stays on Level III to limit memory use. You can still select Level II manually. The map status shows the source of the displayed scan.
 
 Under **Tilt**, tap an available elevation in the grid. Choose Level II for higher elevations or Level III to stay on base reflectivity and velocity. Archived radar uses recorded Level II scans.
 
@@ -32,9 +32,9 @@ Each 500 m grid cell keeps its strongest measured return. Heights are estimates 
 
 *Buffalo, New York · December 21, 2026, 00:15–00:21 UTC. This live viewer capture combines 13 tilts. At 1× height the strongest return sits only 0.21 km above the radar.*
 
-**Tilted map.** Tap **Map** to return from the volume. Pan to a new location and choose **Live storm volume** to look there. Replay, other products and linked comparisons open the tilt controls directly. In the native app, choose **Tilt** above the map. Adjust **Map tilt** and **Bearing** in the lower-left corner. Select **2D** for a flat, north-up map.
+**Tilted map.** Tap **Map** to return from the volume. Pan to a new location and choose **Volume** to look there. Replay, other products and linked comparisons open the tilt controls directly. In the native app, choose **Tilt** above the map. Tap the angle in the 3D Dock to adjust **Map tilt** and **Bearing**. Select **2D** for a flat, north-up map.
 
-**Measuring height.** On a tilted map, optional **Intensity peaks** show the strength of returns on one reflectivity sweep. A taller peak means a stronger echo. Velocity and other products stay flat. For estimated beam heights, choose a Level II reflectivity scan, open **Storm profile** and move the crosshair over the storm.
+**Measuring height.** On a tilted map, optional **Intensity peaks** show the strength of returns on one reflectivity sweep. A taller peak means a stronger echo. Velocity and other products stay flat. For estimated beam heights, choose a Level II reflectivity scan, open **Profile** and move the crosshair over the storm.
 
 ## Change the map and radar colors
 
@@ -64,7 +64,7 @@ Under **Controls → Settings → Display**, **Radar opacity** adjusts the layer
 
 ## Add weather layers
 
-Open **Layers** on the bottom bar. Tap a layer name to turn it on or inspect its settings. Use its switch to turn it off. You can close the menu and keep exploring the map. Radar, National Overview and Analysis remember their own selections on this device. In Analysis, select the pane you want to inspect first.
+Open **Layers** on the Studio top bar. Tap a layer name to turn it on or inspect its settings. Use its switch to turn it off. You can close the menu and keep exploring the map. Radar, National Overview and Analysis remember their own selections on this device. In Analysis, select the pane you want to inspect first.
 
 - **Storm tracks** uses a local radar scan. Select a cell to see its motion, estimated hail size, peak reflectivity (dBZ), echo top and vertically integrated liquid (VIL). **Follow cell** keeps the map centered. **Estimated arrivals** lists saved places, nearby towns and highway crossings along a fresh track. Tap a stop to see it on the map. The time windows assume continued motion and depend on map coverage. Check official warnings separately.
 - **Rotation signatures** compares up to four areas of rotation across available Level II scans. Select a letter to center the map. Check the observation time, change in rotational velocity and beam height. A radar signature alone cannot confirm a tornado.
@@ -77,7 +77,7 @@ Check each layer's time as you step through scans. Layers use matching or earlie
 
 ## Draw or identify a location
 
-Tap **Map tools** on the bottom bar. Look for the pencil and ruler icon, labeled **Tools** on narrow screens. Select the active tool again to pan, or tap the pencil and ruler again to close the palette and keep your marks.
+Tap **Map tools** on the Studio top bar. If space is limited, look in **More**. Select the active tool again to pan, or tap the pencil and ruler again to close the palette and keep your marks.
 
 - Choose **Pen**, **Circle** or **Arrow** and a color, then drag on the map. Use **Undo** and **Redo** to correct a drawing. Turn on **Fade 15s** for temporary marks.
 - Choose **Measure** and tap two points for distance and bearing. With a mouse, move the pointer to preview the reading before the second click.
@@ -125,11 +125,11 @@ Tap **SPC** to show the convective outlook. Use the adjacent day selector to cho
 
 ## Compare a storm in Analysis
 
-1. Choose **Analysis** on the bottom toolbar or **Quad** in Sweep. Four linked panes open on the same site and map position with reflectivity, velocity, correlation coefficient, and differential reflectivity.
+1. Choose **Quad Pane** in Sweep or **Compare → Four panes** in Cove. Four linked panes open on the same site and map position with reflectivity, velocity, correlation coefficient, and differential reflectivity.
 2. Pan or zoom any pane to move all four maps. Tap a pane’s title for product descriptions and choices. Tap the corner brackets to enlarge a pane or restore the grid.
 3. Hover over the map to preview readings for the same spot in all four panes. Hold **Alt** while hovering for details from the original scan.
 4. Tap an empty spot on the map to pin it. To sample inside a warning, choose **Pin readings** in the top bar (**Pin** on small screens), then tap the location. Tap **Play** to watch readings change at that location, or use **Previous** and **Next** to step through scans. Tap the amber **×** above the maps to clear the pin.
-5. Choose **Radar** to return to the local map. **Go live** returns playback to current data.
+5. In Sweep, choose **Local** to return to one map and **Live** to return to current data.
 
 Check each pane’s time. The radar can sample different products seconds apart. **Filtered** means a value falls outside the display limits. **No data** means the product has no reading at that location.
 

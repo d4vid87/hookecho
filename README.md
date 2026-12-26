@@ -31,7 +31,7 @@
 
 [![Prism in Quad mode with one point pinned across reflectivity, velocity, correlation coefficient and differential reflectivity over Moore](docs/shots/showcase/analysis.webp)](https://app.hookecho.io/#goto=KTLX,-97.48,35.386,10.38,2013-05-20T20:25:30Z)
 
-[Open the Moore scan](https://app.hookecho.io/#goto=KTLX,-97.48,35.386,10.38,2013-05-20T20:25:30Z), tap the interface name and choose **Prism**. Pin a point in **Quad** to read four measurements at the same location. The maps move together, but the radar samples them seconds apart. Here, the radar sampled velocity **14.7 seconds after** reflectivity.
+[Open the Moore scan](https://app.hookecho.io/#goto=KTLX,-97.48,35.386,10.38,2013-05-20T20:25:30Z), tap **Layout** and choose **Prism**. Pin a point in **Quad Pane** to read four measurements at the same location. The maps move together, but the radar samples them seconds apart. Here, the radar sampled velocity **14.7 seconds after** reflectivity.
 
 | Rain intensity · REF | Radial velocity · VEL | Particle similarity · CC | Drop shape · ZDR |
 | --- | --- | --- | --- |
@@ -90,19 +90,19 @@ Use **More → Edit shortcuts** to pick three tools for each layout. **More → 
 
 ### On larger screens
 
-Tap the interface name or press **I**. **Shift+I** takes you back to your previous view in this session.
+Tap **Layout** or press **I**. **Shift+I** takes you back to your previous view in this session.
 
-[![Interface switcher showing Sweep, Almanac, Pulse, Dispatch, Lookout, Prism, Ascent and Original, with Customize bottom bar above the previews](docs/shots/showcase/interfaces.webp)](docs/GUIDE.md#choose-your-workspace)
+[![Interface switcher showing Sweep, Almanac, Pulse, Dispatch, Lookout, Prism, Ascent and Original](docs/shots/showcase/interfaces.webp)](docs/GUIDE.md#choose-your-workspace)
 
 Use **Lookout** to check saved places, **Dispatch** to follow warning updates, **Almanac** for nearby station reports or **Pulse** to see when the strongest echo passed your pin. **Original** brings back Harbor.
 
-**Controls → Layout & theme** offers all **27 desktop layouts**. [Customize the bottom bar](docs/GUIDE.md#customize-the-bottom-bar) during setup or press **T** on the map to move shortcuts, hide buttons or bring the entire bar back.
+The **Studio** top bar uses a filmstrip of radar thumbnails to switch between **Local**, **National**, **Dual Pane** and **Quad Pane**. Use **Layout** to switch workspaces, **Locate me** to center the map and **Replay** to explore a past storm. Select **Live** to return to the latest station scans. Eight labeled shortcuts sit below the controls. Choose [Edit bar](docs/GUIDE.md#customize-the-top-bar) or press **T** to make the shortcuts your own. **Settings → Layout & theme** offers all **27 desktop layouts**. Playback and the 3D Dock stay separate.
 
 ### Everyday checks
 
 | What do you want to know? | Try this |
 | --- | --- |
-| Is rain heading my way? | Open **Places** under **More** in Cove or on the bottom bar in Sweep. Find a town, address or business. Check the pin and tap **Play** on rain intensity. [Follow a location](docs/GUIDE.md#watch-a-storm-near-a-place) |
+| Is rain heading my way? | Open **Places** under **More** in Cove or on the top bar in Sweep. Find a town, address or business. Check the pin and tap **Play** on rain intensity. [Follow a location](docs/GUIDE.md#watch-a-storm-near-a-place) |
 | Does that warning cover my family? | Save Home, Work or a custom place. Set a radius for each, then tap the polygon for the affected area, timing and official instructions. [Read a bulletin](docs/GUIDE.md#read-warning-information) |
 | When can I get outside? | Open **Forecast tools → Local forecast → Plan**. Pick how long you need and set limits for rain, temperature and gusts. [Plan a window](https://hookecho.io/docs/forecast-tools/) |
 

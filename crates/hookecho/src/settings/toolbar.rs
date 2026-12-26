@@ -1,5 +1,5 @@
-//! Bottom bar preferences are shared across layouts. Mode-specific controls
-//! keep their positions while absent from the active radar view.
+//! Studio pins are shared across desktop layouts. Retain the original bar
+//! settings so profiles still round-trip through older clients.
 use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -26,6 +26,28 @@ pub enum ToolbarKey {
 }
 
 impl ToolbarKey {
+    pub const PINNABLE: [Self; 8] = [
+        Self::Layers,
+        Self::Forecast,
+        Self::Places,
+        Self::MapTools,
+        Self::Colors,
+        Self::Controls,
+        Self::Mrms,
+        Self::Spc,
+    ];
+    // Studio preserves labels from the left when space is limited.
+    pub const DEFAULT_PINS: [Self; Self::PINNABLE.len()] = [
+        Self::Layers,
+        Self::Mrms,
+        Self::Spc,
+        Self::Places,
+        Self::Colors,
+        Self::Forecast,
+        Self::Controls,
+        Self::MapTools,
+    ];
+
     pub const ALL: [Self; 19] = [
         Self::Radar,
         Self::National,
@@ -52,6 +74,8 @@ impl ToolbarKey {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ToolbarPrefs {
+    #[serde(deserialize_with = "read_pins")]
+    pub pins: Vec<ToolbarKey>,
     pub hidden: bool,
     #[serde(deserialize_with = "read_order")]
     pub order: Vec<ToolbarKey>,
@@ -62,6 +86,7 @@ pub struct ToolbarPrefs {
 impl Default for ToolbarPrefs {
     fn default() -> Self {
         Self {
+            pins: ToolbarKey::DEFAULT_PINS.to_vec(),
             hidden: false,
             order: ToolbarKey::ALL.to_vec(),
             disabled: Vec::new(),
@@ -83,6 +108,12 @@ fn read_keys<'de, D: Deserializer<'de>>(de: D) -> Result<Vec<ToolbarKey>, D::Err
         }
     }
     Ok(keys)
+}
+
+fn read_pins<'de, D: Deserializer<'de>>(de: D) -> Result<Vec<ToolbarKey>, D::Error> {
+    let mut pins = read_keys(de)?;
+    pins.retain(|key| ToolbarKey::PINNABLE.contains(key));
+    Ok(pins)
 }
 
 fn read_order<'de, D: Deserializer<'de>>(de: D) -> Result<Vec<ToolbarKey>, D::Error> {
@@ -126,6 +157,38 @@ impl ToolbarPrefs {
 mod tests {
     use super::*;
     use ToolbarKey::*;
+
+    #[test]
+    fn studio_starts_with_all_eight_tools_in_radar_priority_order() {
+        let prefs = ToolbarPrefs::default();
+        assert_eq!(
+            prefs.pins,
+            [Layers, Mrms, Spc, Places, Colors, Forecast, Controls, MapTools]
+        );
+        assert!(ToolbarKey::PINNABLE
+            .iter()
+            .all(|key| prefs.pins.contains(key)));
+    }
+
+    #[test]
+    fn studio_pins_are_unique_and_independent_of_legacy_navigation() {
+        let old: ToolbarPrefs = serde_json::from_str(r#"{"hidden":true}"#).unwrap();
+        assert_eq!(old.pins, ToolbarKey::DEFAULT_PINS);
+        let saved: ToolbarPrefs =
+            serde_json::from_str(r#"{"pins":["Layers","Forecast"]}"#).unwrap();
+        assert_eq!(saved.pins, [Layers, Forecast]);
+        let prefs: ToolbarPrefs = serde_json::from_str(
+            r#"{"pins":["Unknown","Places","Play","Places","MapTools","Colors","Forecast"]}"#,
+        )
+        .unwrap();
+        assert_eq!(prefs.pins, [Places, MapTools, Colors, Forecast]);
+        let mut all = ToolbarPrefs::default();
+        all.pins = ToolbarKey::PINNABLE.into_iter().rev().collect();
+        let saved = serde_json::to_string(&all).unwrap();
+        assert_eq!(serde_json::from_str::<ToolbarPrefs>(&saved).unwrap(), all);
+        let empty: ToolbarPrefs = serde_json::from_str(r#"{"pins":[]}"#).unwrap();
+        assert!(empty.pins.is_empty());
+    }
 
     #[test]
     fn older_settings_get_the_complete_visible_bar() {

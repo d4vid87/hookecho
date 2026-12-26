@@ -21,7 +21,11 @@ export async function checkRF27Bookmark(page, base) {
   }), "RF27 must leave space for the appliance browser bars");
   // The analyst build has a different toolbar. Check the actual button on
   // the public radar viewer, where the reported clipping occurred.
-  if (await page.evaluate(() => !!__hookechoUiTargets.controls["Map controls"])) {
+  if (await page.evaluate(() => !!__hookechoUiTargets.controls["Tools"] && !__hookechoUiTargets.controls["Map controls"])) {
+    const tools = await targetPoint(page, "Tools");
+    await page.touchscreen.tap(tools.x, tools.y);
+  }
+  if (await page.evaluate(() => !!__hookechoUiTargets.controls["Tools"] || !!__hookechoUiTargets.controls["Map controls"])) {
     const { x, y } = await targetPoint(page, "Map controls");
     assert(y < 1060, "Controls must be above the browser bar");
     const overview = await targetPoint(page, "National Overview");

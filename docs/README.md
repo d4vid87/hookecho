@@ -9,7 +9,7 @@ Choose a layout, theme and location to open live radar. On a phone, start in **C
 | I want to… | Start here | Then try |
 | --- | --- | --- |
 | Set up my phone | [See the five layouts](../README.md#on-your-phone) | [Edit shortcuts](GUIDE.md#phone-interfaces) · [Android setup](../android/README.md#native-viewer-preview) |
-| Set up a larger screen | [Compare desktop interfaces](GUIDE.md#desktop-interfaces) | [Move, hide or restore shortcuts](GUIDE.md#customize-the-bottom-bar) |
+| Set up a larger screen | [Compare desktop interfaces](GUIDE.md#desktop-interfaces) | [Choose your pinned tools](GUIDE.md#customize-the-top-bar) |
 | See what’s near home | [Find a place and play recent scans](GUIDE.md#watch-a-storm-near-a-place) | [Set a watch radius](GUIDE.md#save-and-edit-places) |
 | Understand a warning | [Read the bulletin and timing](GUIDE.md#read-warning-information) | [Adjust the shading](GUIDE.md#adjust-alert-polygons) |
 | Learn to read radar | [Replay the Moore storm](https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z) | [Compare rain, wind and dual-pol measurements](https://hookecho.io/docs/reading-the-radar/) |

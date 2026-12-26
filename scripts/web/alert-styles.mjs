@@ -48,6 +48,7 @@ try {
     await installUiTargets(page);
     await page.evaluateOnNewDocument(() => {
       Object.defineProperty(navigator, 'gpu', {value: undefined});
+      globalThis.__hookechoMapTraceEnabled = true;
       globalThis.testPane = () => location.hash.startsWith('#scene=')
         ? JSON.parse(atob(location.hash.slice(7).replaceAll('-', '+').replaceAll('_', '/'))).workspace.panes[0]
         : null;
@@ -103,6 +104,7 @@ try {
       await click(name);
     };
     const open = async () => {
+      if (phone) await click('More tools');
       await click('Map & colors');
       await click('Alert polygons');
       await targetPoint(page, slider);
@@ -202,8 +204,17 @@ try {
       }
       // Center on the warning. The offline fixture gives us a uniform basemap
       // to compare against a sample just outside the polygon at close zoom.
-      const {width, height} = page.viewport();
-      const x0 = Math.floor(width / 2), y0 = Math.floor(height / 2);
+      // The desktop header and phone controls offset the map from the viewport center.
+      const x0 = Math.floor(page.viewport().width / 2);
+      const y0 = await page.evaluate(phone => {
+        const canvas = document.getElementById('hookecho');
+        const rect = canvas.getBoundingClientRect();
+        const {scale} = globalThis.__hookechoUiTargets.controls['Open weather alerts'][0];
+        const mapHeight = globalThis.__hookechoMapTrace.frames.findLast(frame => frame[1] === 0)[7];
+        const half = mapHeight / 2 * scale * rect.height / canvas.height;
+        // Cove starts at the top edge. Sweep ends one margin above the bottom.
+        return Math.floor(phone ? rect.top + half : rect.bottom - half - 8 * scale * rect.height / canvas.height);
+      }, phone);
       const sample = (y = y0) => page.screenshot({clip: {x: x0 - 2, y: y - 2, width: 4, height: 4}, encoding: 'base64'});
       const atWarning = (site, zoom) => page.waitForFunction((site, zoom) => {
         const p = testPane();
@@ -245,6 +256,7 @@ try {
       await zoomTo('KTLX', 6.35);
       assert.equal(await sample(), full, 'zooming out restores the saved fill');
       await zoomTo('KDMX', 7.35);
+      if (phone) await click('Station');
       await click('Use nearby radar');
       await atWarning('KTLX', 7.35);
       assert.deepEqual(errors, []);

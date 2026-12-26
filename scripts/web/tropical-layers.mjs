@@ -162,7 +162,7 @@ try {
     await page.goto('about:blank');
     await page.goto(base.href, {waitUntil: 'domcontentloaded'});
     await waitFor(() => scene()?.workspace.overlays_on.includes('Tropical'));
-    for (const view of ['National Overview', 'Analysis mode']) {
+    for (const view of ['National Overview', 'Quad Pane']) {
       if (!phone) await click(view);
       else if (view === 'National Overview') {
         await click('More tools');
@@ -179,7 +179,7 @@ try {
       }
       // On phones Compare splits the existing local map in place. National
       // and the desktop Analysis workspace still have independent settings.
-      const shared = phone && view === 'Analysis mode';
+      const shared = phone && view === 'Quad Pane';
       assert.equal(await page.evaluate(() => scene().workspace.overlays_on.includes('Tropical')), shared,
         shared ? 'Adding panes must retain the local overlay' : view + ' has independent layer settings');
       await click('Layers');

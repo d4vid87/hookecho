@@ -109,7 +109,12 @@ impl Setup {
         Self::archive(ui, r, index, &mut self.images[index]);
     }
 
-    fn archive(ui: &Ui, r: Rect, index: usize, handle: &mut Option<egui::TextureHandle>) {
+    pub(super) fn archive(
+        ui: &Ui,
+        r: Rect,
+        index: usize,
+        handle: &mut Option<egui::TextureHandle>,
+    ) {
         if !ui.is_rect_visible(r) {
             return;
         }
@@ -128,27 +133,23 @@ impl Setup {
         });
         let a = r.aspect_ratio() / texture.aspect_ratio();
         let uv = Rect::from_center_size(pos2(0.5, 0.5), vec2(a.min(1.), (1. / a).min(1.)));
-        ui.painter()
-            .add(egui::epaint::RectShape::filled(r, 5, Color32::WHITE).with_texture(texture.id(), uv));
+        ui.painter().add(
+            egui::epaint::RectShape::filled(
+                r,
+                if r.height() < 20. { 2 } else { 5 },
+                Color32::WHITE,
+            )
+            .with_texture(texture.id(), uv),
+        );
     }
     fn preview(&mut self, ui: &Ui, r: Rect) {
         use Layout::*;
         let c = self.theme.ink();
         let l = self.layout;
-        let standard = !self.toolbar.hidden && self.toolbar.is_standard();
         let small = r.height() < 230.;
         let h = if small { 21. } else { 35. };
-        if self.step == 0 {
-            // Keep the real workspace visible while comparing layouts. Clip the
-            // photographed shortcut row when the user's version replaces it.
-            let custom = !standard && !self.toolbar.hidden;
-            let photo = if custom { r.with_max_y(r.bottom() - h - 3.) } else { r };
-            if super::interfaces::workspace_photo(ui, l, photo, false, !standard) {
-                if custom {
-                    toolbar::editor::preview(ui, r.with_min_y(r.bottom() - h), &self.toolbar, toolbar::editor::View::for_layout(l), c);
-                }
-                return;
-            }
+        if self.step == 0 && super::interfaces::workspace_photo(ui, l, r, false, true) {
+            return;
         }
         ui.painter()
             .rect(r, 12, c.bg, Stroke::new(1., c.border), StrokeKind::Inside);
@@ -179,7 +180,9 @@ impl Setup {
             c.warning,
         );
         let mut map = inner.shrink2(vec2(0., h + 3.));
-        if self.toolbar.hidden { map.max.y = inner.bottom(); }
+        if l != Reel {
+            map.max.y = inner.bottom();
+        }
         let side = match l {
             Meridian | Briefing | Watchtower | Vector | Fieldbook | Outlook | Magnet | Section => {
                 0.24
@@ -267,10 +270,7 @@ impl Setup {
             );
         }
         let dock = inner.with_min_y(inner.bottom() - h);
-        if self.toolbar.hidden { return; }
-        if !standard {
-            toolbar::editor::preview(ui, dock, &self.toolbar, toolbar::editor::View::for_layout(l), c);
-        } else if l == Reel {
+        if l == Reel {
             for i in 0..32 {
                 let x = dock.left() + dock.width() * (i as f32 + 0.5) / 32.;
                 ui.painter().vline(
@@ -279,36 +279,14 @@ impl Setup {
                     Stroke::new(2., if i < 23 { c.secondary } else { c.border }),
                 );
             }
-        } else {
-            let labels = if l == Beacon {
-                ["Rain", "Wind", "Play", "Places", "Layers"]
-            } else {
-                ["Radar", "Analysis", "Play", "Layers", "Places"]
-            };
-            for (i, s) in labels.iter().enumerate() {
-                let cell = Rect::from_center_size(
-                    pos2(
-                        dock.left() + dock.width() * (i as f32 + 0.5) / 5.,
-                        dock.center().y,
-                    ),
-                    vec2(dock.width() / 5. - 4., h - 2.),
-                );
-                if i == 0 {
-                    ui.painter().rect_filled(cell, 6, c.accent);
-                }
-                text(
-                    ui,
-                    cell,
-                    Align2::CENTER_CENTER,
-                    s,
-                    if small { 11. } else { 13. },
-                    if i == 0 { c.bg } else { c.text },
-                );
-            }
         }
     }
     fn categories(&mut self, ui: &mut Ui, c: Ink, allow_mobile: bool) {
-        let count = if allow_mobile { CATEGORIES.len() } else { MOBILE };
+        let count = if allow_mobile {
+            CATEGORIES.len()
+        } else {
+            MOBILE
+        };
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.;
             let w = ui.available_width() - 3. * (count - 1) as f32;
@@ -512,7 +490,13 @@ impl Setup {
 }
 
 impl HookEchoApp {
-    fn setup_location(&mut self, ui: &mut Ui, d: &mut Setup, c: Ink, phone: bool) -> Option<(String, [f64; 2])> {
+    fn setup_location(
+        &mut self,
+        ui: &mut Ui,
+        d: &mut Setup,
+        c: Ink,
+        phone: bool,
+    ) -> Option<(String, [f64; 2])> {
         let mut chosen = None;
         let w = ui.available_width() - 10.;
         let row_height = if phone { 48. } else { 43. };
@@ -520,11 +504,14 @@ impl HookEchoApp {
             .horizontal(|ui| {
                 let input = ui.add(
                     egui::TextEdit::singleline(&mut d.query)
-                        .hint_text(RichText::new(if w < 350. {
-                            "City, ZIP or radar ID"
-                        } else {
-                            "City, ZIP, address or radar ID"
-                        }).color(c.muted()))
+                        .hint_text(
+                            RichText::new(if w < 350. {
+                                "City, ZIP or radar ID"
+                            } else {
+                                "City, ZIP, address or radar ID"
+                            })
+                            .color(c.muted()),
+                        )
                         .font(FontId::proportional(if phone { 16. } else { 15. }))
                         .margin(egui::Margin::symmetric(10, if phone { 14 } else { 10 }))
                         .desired_width((w - 109.).max(60.)),
@@ -677,7 +664,11 @@ impl HookEchoApp {
         let allow_mobile = self.supports_phone_layouts();
         let handset = allow_mobile && Self::handset_screen(ctx);
         let mut d = self.setup.take().unwrap_or_else(|| Setup {
-            category: if allow_mobile && self.settings.phone_on_desktop { MOBILE } else { 0 },
+            category: if allow_mobile && self.settings.phone_on_desktop {
+                MOBILE
+            } else {
+                0
+            },
             layout: self.settings.layout,
             phone_layout: self.settings.phone_layout,
             theme: self.settings.colorway,
@@ -688,7 +679,9 @@ impl HookEchoApp {
         // The draft only becomes a preference when setup finishes.
         if let Some(editor) = d.editor.as_mut() {
             if let Some(save) = editor.show(ctx, d.theme.ink()) {
-                if save { d.toolbar = std::mem::take(&mut editor.prefs); }
+                if save {
+                    d.toolbar = std::mem::take(&mut editor.prefs);
+                }
                 d.editor = None;
                 d.announced = None;
                 ctx.request_repaint();
@@ -703,8 +696,8 @@ impl HookEchoApp {
         let mut apply = false;
         let mut choice = None;
         let mut cancel = false;
-        let mut back = crate::platform::take_back_pressed() ||
-            ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        let mut back = crate::platform::take_back_pressed()
+            || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         crate::platform::set_back_consumed(d.step > 0 || self.settings.setup_done);
         let screen = ctx.content_rect();
         // The viewport controls the picker geometry. The selected tab controls
@@ -811,7 +804,10 @@ impl HookEchoApp {
                     let image = crate::icon::texture(ui.ctx(), 64);
                     ui.painter().image(
                         image.id(),
-                        Rect::from_center_size(headline.right_center() - vec2(19., 0.), vec2(28., 28.)),
+                        Rect::from_center_size(
+                            headline.right_center() - vec2(19., 0.),
+                            vec2(28., 28.),
+                        ),
                         Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
                         Color32::WHITE,
                     );
@@ -821,7 +817,11 @@ impl HookEchoApp {
                     headline,
                     Align2::LEFT_CENTER,
                     HEADINGS[d.step],
-                    if short || (phone && headline.width() < 322.) { 21. } else { 26. },
+                    if short || (phone && headline.width() < 322.) {
+                        21.
+                    } else {
+                        26.
+                    },
                     c.text,
                 );
                 left.min.y = headline.bottom() + 6.;
@@ -859,16 +859,16 @@ impl HookEchoApp {
                                 });
                         } else if handset || d.category == MOBILE {
                             if !handset && d.step == 0 {
-                                ui.label(RichText::new("Use phone controls on this screen.").color(c.muted()));
+                                ui.label(
+                                    RichText::new("Use phone controls on this screen.")
+                                        .color(c.muted()),
+                                );
                             }
                             d.phone_list(ui, c);
                         } else {
                             if toolbar::editor::shortcut(ui, &d.toolbar, c) {
-                                d.editor = Some(toolbar::editor::Editor::new(
-                                    &d.toolbar,
-                                    toolbar::editor::View::for_layout(d.layout),
-                                ));
-                                announce("Customize bottom bar", false);
+                                d.editor = Some(toolbar::editor::Editor::new(&d.toolbar));
+                                announce("Customize top bar", false);
                                 ctx.request_repaint();
                             }
                             d.list(ui, c);
@@ -975,7 +975,9 @@ impl HookEchoApp {
                     }
                 } else {
                     let changed = self.settings.layout != d.layout;
-                    if changed { self.record_interface_change(ctx); }
+                    if changed {
+                        self.record_interface_change(ctx);
+                    }
                     self.settings.layout = d.layout;
                     self.settings.toolbar = d.toolbar;
                     if reset || changed {

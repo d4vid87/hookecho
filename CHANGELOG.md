@@ -4,6 +4,13 @@ Release notes for the browser, desktop, and Android apps. See the
 [latest downloads](https://github.com/d4vid87/hookecho/releases/latest) or
 [browse the release history](https://hookecho.io/changelog/).
 
+## Unreleased
+
+- Desktop starts in **Sweep** with the **Signal** theme. Use the **Studio** top bar to switch between **Local**, **National**, **Dual Pane** and **Quad Pane** with a single click on the Filmstrip.
+- **Layout** shows your current workspace and **Locate me** centers the map. **Live** returns to current radar. The new **Signal Glass** controls show the selected UTC date in **Replay** and the alert count and feed status in **Warnings**.
+- Choose **Edit bar** or press **T** to reorder the eight shortcuts. Removed shortcuts stay in **More**. The playback timeline and **3D Dock** stay separate from navigation.
+- Phones still start in **Cove**. Saved phone and desktop layout choices remain independent.
+
 ## Phone layouts, forecast loops and backup alerts - 2026-12-21
 
 - Phones start in **Cove**. Tap the **HookEcho logo** to switch to **Arc** for one-handed controls, **Beacon** for saved places and alerts, **Reel** for radar and forecast timelines, or **Tandem** for linked comparisons.

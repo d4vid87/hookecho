@@ -36,7 +36,8 @@ viewer_features=()
 # Six forecast sources and NOAA alert failover add ~60 KB gzip. Forecast
 # grids remain on demand and are never bundled in the startup payload.
 # Five touch layouts share the existing maps and weather data (+~30 KB gzip).
-viewer_budget=5870000
+# Studio navigation, archive search and Signal Glass measure 5,879,014 B gzip.
+viewer_budget=5890000
 if [ "${HOOKECHO_LIGHTWEIGHT:-1}" = 0 ]; then
   viewer_features+=(--no-default-features)
   # The analyst build shares the GRIB decoder and NOAA fallback. CI with

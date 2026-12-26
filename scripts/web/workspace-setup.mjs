@@ -11,9 +11,11 @@ const browser = await puppeteer.launch({
   args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'],
 });
 try {
-  for (const scenario of ['desktop', 'mobile tab', 'touch phone', 'saved place', 'GPS', 'homepage', 'embed', 'bulletin']) {
+  for (const scenario of ['defaults', 'desktop', 'mobile tab', 'touch phone', 'saved place', 'GPS', 'homepage', 'embed', 'bulletin']) {
     const phone = scenario === 'touch phone';
     const customize = scenario === 'desktop';
+    const defaults = ['Layers', 'Mrms', 'Spc', 'Places', 'Colors', 'Forecast', 'Controls', 'MapTools'];
+    const extras = ['SPC outlook', 'Map tools', 'Map & colors', 'Controls', 'MRMS'];
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
     if (scenario === 'GPS') {
@@ -62,7 +64,7 @@ try {
       await page.waitForFunction(() => document.getElementById('radar-tour')?.textContent === ''
         && !globalThis.__hookechoUiTargets.controls['Choose theme']);
       await settle();
-      await visible(phoneMode ? 'Switch interface' : 'Map controls');
+      await visible(phoneMode ? 'Switch interface' : new URL(page.url()).searchParams.has('embed') ? 'Map controls' : 'Edit top bar');
       assert.equal(await page.$eval('#radar-tour', el => el.textContent), '');
       assert(!await page.evaluate(() => !!globalThis.__hookechoUiTargets.controls['Choose theme']));
     };
@@ -88,22 +90,31 @@ try {
       await visible('Choose theme');
       await settle();
     };
-    const customBar = async hidden => {
-      await page.waitForFunction(hidden => {
-        const bar = JSON.parse(localStorage.getItem('hookecho-settings'))?.toolbar;
-        const targets = globalThis.__hookechoUiTargets.controls;
-        return bar?.hidden === hidden && bar.order.slice(0, 3).join() === 'Controls,National,Radar'
-          && bar.disabled.join() === 'Analysis' && !targets['Analysis mode']
-          && Boolean(targets['Map controls']) !== hidden && targets['Switch interface'];
-      }, {timeout: 15000}, hidden);
+    const checkPins = async names => {
+      await page.waitForFunction(names => {
+        const pins = JSON.parse(localStorage.getItem('hookecho-settings'))?.toolbar?.pins;
+        return pins && pins.join() === names.join();
+      }, {timeout: 15000}, names);
       await visible('Choose radar product');
+      const tools = await visible('Edit top bar');
+      const targets = {Layers: 'Layers', Forecast: 'Forecast tools', Places: 'Places',
+        MapTools: 'Quick map tools', Colors: 'Map & colors', Controls: 'Map controls',
+        Mrms: 'MRMS mosaic', Spc: 'SPC Outlook'};
+      assert((await visible('Quad Pane')).y < tools.y);
+      let last = 0;
+      for (const name of names) {
+        const {x,y} = await visible(targets[name]);
+        assert(x > last && x < tools.x && Math.abs(y-tools.y) < 3);
+        last = x;
+      }
+      assert((await visible('Choose radar product')).y > page.viewport().height * 0.8);
     };
     if (scenario === 'mobile tab') {
       await start(base.href + '?setup');
       await click('Mobile');
       for (const name of choices) await visible(name);
       const controls = await page.evaluate(() => Object.keys(globalThis.__hookechoUiTargets.controls));
-      for (const legacy of ['Pocket', 'Relay', 'Fieldbook', 'Customize bottom bar']) {
+      for (const legacy of ['Pocket', 'Relay', 'Fieldbook', 'Customize top bar']) {
         assert(!controls.includes(legacy), legacy + ' belongs in desktop setup');
       }
       for (const choice of choices) {
@@ -130,7 +141,7 @@ try {
       await click('Switch interface');
       await click('Return to desktop');
       await expectMap();
-      await visible('Dual panes');
+      await visible('Dual Pane');
       await page.waitForFunction(() => !JSON.parse(localStorage.getItem('hookecho-settings')).phone_on_desktop);
       await click('Map controls');
       await click('Layout & theme');
@@ -174,29 +185,22 @@ try {
         await click('Tandem');
       }
       if (customize) {
-        await click('Customize bottom bar');
-        await visible('Save bottom bar');
+        await click('Customize top bar');
+        await visible('Save pins');
         await settle();
         await capture('-editor');
-        await click('All buttons');
-        await visible('Show Previous scan on bottom bar');
-        await click('This view');
-        await click('Move Radar down');
-        await click('Show Analysis on bottom bar');
-        const {x, y} = await visible('Drag Controls');
-        const first = await visible('Drag National Overview');
-        await page.mouse.move(x, y);
-        await page.mouse.down();
-        await settle();
-        for (let i = 1; i <= 5; i++) {
-          const next = y + (first.y - y) * i / 5;
-          await page.mouse.move(x, next);
-          await settle();
+        const rows = ['Layers', 'MRMS', 'SPC outlook', 'Places', 'Map & colors', 'Forecast tools', 'Controls', 'Map tools'];
+        let last = 0;
+        for (const name of rows) {
+          const {y} = await visible('Pin ' + name);
+          assert(y > last, name + ' in default pin order');
+          last = y;
         }
-        await page.mouse.up();
-        await settle();
-        assert((await visible('Drag Controls')).y < (await visible('Drag National Overview')).y);
-        await click('Save bottom bar');
+        for (const name of extras) await click('Pin ' + name);
+
+        await click('Move Places up');
+        assert((await visible('Pin Places')).y < (await visible('Pin Layers')).y);
+        await click('Save pins');
       }
       await click('Choose theme');
       await visible('Signal');
@@ -206,9 +210,9 @@ try {
       }
       await capture('-theme');
       if (customize) {
-        await click('Customize bottom bar');
-        await click('Reset bottom bar');
-        await click('Cancel bottom bar');
+        await click('Customize top bar');
+        await click('Reset pins');
+        await click('Cancel pins');
       }
       if (saved) await click('Dusk');
       await click('Choose location');
@@ -239,12 +243,24 @@ try {
           await expectMap();
         }
       } else {
-        await visible('Dual panes');
-        await visible('Four panes');
+        await visible('Dual Pane');
+        await visible('Quad Pane');
       }
       await page.goto('about:blank');
       await page.goto(base.href, {waitUntil:'domcontentloaded'});
       await expectMap();
+      if (scenario === 'defaults') {
+        // A clean install must reach the complete desktop header without a preview URL.
+        await persisted('Sweep', 'Signal');
+        await checkPins(defaults);
+        let previousX = 0;
+        for (const name of ['Local radar', 'National Overview', 'Dual Pane', 'Quad Pane',
+          'Switch interface', 'Locate with GPS', 'Live mode', 'Archive scans', 'Open weather alerts']) {
+          const {x, y} = await visible(name);
+          assert(x > previousX && y < 56, name + ' is out of order in the Studio header');
+          previousX = x;
+        }
+      }
       if (phone) {
         await phoneLayout('Tandem');
         await visible('Swap panes');
@@ -263,31 +279,54 @@ try {
         await phoneLayout('Beacon', 'Dusk');
       }
       if (customize) {
-        await customBar(false);
-        await click('Switch interface');
-        await click('Customize bottom bar');
-        await click('Show bottom bar');
-        await click('Save bottom bar');
-        await customBar(true);
+        await checkPins(['Places', 'Layers', 'Forecast']);
+        await click('Quad Pane');
+        await visible('Analysis map 3');
+        await click('Edit top bar');
+        for (const name of extras) await click('Pin ' + name);
+        await capture('-all-pins');
+        await click('Save pins');
+        const all = ['Places', 'Layers', 'Forecast', 'Spc', 'MapTools', 'Colors', 'Controls', 'Mrms'];
+        await page.waitForFunction(all => JSON.parse(localStorage.getItem('hookecho-settings'))
+          ?.toolbar?.pins?.join() === all.join(), {timeout: 15000}, all);
+        await visible('SPC Outlook');
+        await visible('MRMS mosaic');
+        await capture('-quad-pins');
+        await click('Local radar');
+        await checkPins(all);
+        // The share URL updates after the map, so wait for the single-pane scene.
+        await page.waitForFunction(() => location.hash.startsWith('#scene=') &&
+          JSON.parse(atob(location.hash.slice(7).replaceAll('-', '+').replaceAll('_', '/'))).workspace.panes.length === 1);
         await page.reload({waitUntil:'domcontentloaded'});
-        await customBar(true);
-        await capture('-hidden');
+        await checkPins(all);
         await click('Switch interface');
-        await click('Customize bottom bar');
-        await click('Show bottom bar');
-        await click('Save bottom bar');
-        await customBar(false);
-        const {x, y} = await visible('Map controls');
-        await page.mouse.click(x, y, {button:'right'});
-        await visible('Save bottom bar');
+        await click('Customize top bar');
+        for (const name of ['Places', 'Layers', 'Forecast tools', ...extras]) await click('Pin ' + name);
+        await click('Save pins');
+        await checkPins([]);
+        await page.reload({waitUntil:'domcontentloaded'});
+        await checkPins([]);
+        await capture('-unpinned');
+        await click('Tools');
+        // An empty ribbon still exposes every tool in More.
+        let previous = await visible('Tools');
+        for (const name of ['Layers', 'Forecast tools', 'Places']) {
+          const current = await visible(name);
+          assert(current.y - previous.y >= 40, name + ' overlaps the preceding menu item');
+          previous = current;
+        }
         await page.keyboard.press('Escape');
-        // Wait for egui to retire the modal before sending another map shortcut.
-        await page.waitForFunction(() => !globalThis.__hookechoUiTargets.controls['Save bottom bar']);
+        await settle();
+        await click('Edit top bar');
+        await visible('Save pins');
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !globalThis.__hookechoUiTargets.controls['Save pins']);
         await settle();
         await page.keyboard.press('t');
-        await click('Reset bottom bar');
-        await click('Save bottom bar');
-        await visible('Analysis mode');
+        await click('Reset pins');
+        await click('Save pins');
+        await checkPins(defaults);
+        await capture('-default-pins');
       }
       if (saved) {
         await page.waitForFunction(() => location.hash.startsWith('#scene=') &&

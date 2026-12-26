@@ -64,8 +64,9 @@ impl HookEchoApp {
             self.lean_analysis_controls(ui, ctx);
         }
 
-        // Keep Settings in view alongside a warning and the loop controls on phones.
-        if original && !analysis && ui.available_width() < 440. {
+        // The Studio ribbon leaves less vertical room. Keep preferences reachable
+        // below the loop and warning even at the full 440-point drawer width.
+        if original && !analysis && (ui.available_width() < 440. || self.chrome_rect.height() < 850.) {
             ui.horizontal(|ui| {
                 let half = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
                 let monitor = ui

@@ -109,8 +109,29 @@ try {
   await f.waitForFunction(() => innerWidth <= 393 && document.documentElement.scrollWidth <= innerWidth);
   await f.click('#back');
   await page.waitForFunction(() => !document.querySelector('#storm-volume'));
+  if (!phone) await page.setViewport({ width: 1392, height: 925 });
+  const [volume, profile, camera] = await Promise.all(
+    ['Live storm volume', 'Storm profile', 'Expand 3D controls'].map(name => targetPoint(page, name)),
+  );
+  assert(volume.x < profile.x && profile.x < camera.x);
+  assert(Math.abs(volume.y - profile.y) < 2 && Math.abs(volume.y - camera.y) < 2);
+  const activate = ({ x, y }) => phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+  // New egui areas report their measuring pass before the final bottom anchor.
+  const tap = async name => {
+    await targetPoint(page, name);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await activate(await targetPoint(page, name));
+  };
+  await tap('Expand 3D controls');
+  await targetPoint(page, 'Map tilt');
+  await tap('Collapse 3D controls');
+  await tap('Storm profile');
+  await targetPoint(page, 'Storm profile at map center');
+  await tap('Back to 3D controls');
+  await tap('Live storm volume');
+  await page.waitForSelector('#storm-volume iframe');
   assert.deepEqual(errors, []);
-  console.log('Refresh, recovery, layout and return passed');
+  console.log('Refresh, recovery, layout and 3D dock navigation passed');
 } finally {
   await browser.close();
 }

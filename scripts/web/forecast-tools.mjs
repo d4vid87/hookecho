@@ -70,14 +70,11 @@ try {
         return;
       }
       await visible('Forecast tools');
-      // The Inline bar can resize on a mode change. Compare one layout pass.
       const targets = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
       const [button] = targets['Forecast tools'];
-      const [places] = targets['Places'];
-      assert(button.y >= targets['Map controls'][0].y - 1 && button.y <= targets['Local radar'][0].y + 1,
-        mode + ' must offer Forecast tools on the bottom bar');
-      assert(button.x + button.w <= places.x && Math.abs(button.y - places.y) < 2,
-        mode + ' must keep Forecast tools beside Places');
+      const [tools] = targets['Edit top bar'];
+      assert(button.x + button.w <= tools.x && Math.abs(button.y-tools.y)<2 && button.y >= 44 && button.y < 110,
+        mode + ' keeps Forecast pinned on the Studio toolbar');
       await click('Forecast tools');
       await visible('Local forecast');
     };
@@ -200,8 +197,8 @@ try {
     const source = await visible('Live radar');
     assert(title.y + 32 < source.y, 'The source switch must clear the title');
     const compare = await visible('Compare forecast with radar');
-    const toolbar = await visible(phone ? 'More tools' : 'Map controls');
-    assert(timeline.y < compare.y && compare.y + 20 < toolbar.y, 'Compare must clear the toolbar');
+    const toolbar = await visible(phone ? 'More tools' : 'Edit top bar');
+    assert(timeline.y < compare.y && (phone ? compare.y + 20 < toolbar.y : toolbar.y + 20 < timeline.y), 'Compare must clear the toolbar');
     await click('Earlier frame');
     await visible('Later frame');
     // Portrait fit puts the map center north of the forecast area. There

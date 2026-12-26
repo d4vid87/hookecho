@@ -9,7 +9,7 @@ Start with a question about one storm. Use **Analysis** to compare measurements 
 ## Build the workspace
 
 1. In **Radar**, tap a station marker or tap the station code beside the scan time to select a radar near the storm.
-2. Select **Analysis** on the bottom toolbar or **Quad** in Sweep. Four panes open with **reflectivity**, **velocity**, **correlation coefficient (CC)**, and **differential reflectivity (ZDR)**. Their map positions and playback are linked.
+2. Select **Quad Pane** in Sweep or **Compare → Four panes** in Cove. Four panes open with **reflectivity**, **velocity**, **correlation coefficient (CC)**, and **differential reflectivity (ZDR)**. Their map positions and playback are linked.
 3. Tap a pane’s title to see product codes and descriptions and choose a measurement. Open **Controls → Products** for additional fields.
 4. Choose an elevation under **Tilt** to apply it across the panes where available. Tap the corner brackets to enlarge one pane or restore the grid. **Radar** returns to the local map.
 
@@ -39,7 +39,7 @@ Before comparing a pattern, establish what each pane is showing.
 | Tilt and range | Record the selected elevation angle and the storm's distance from the radar. |
 | Processing | Note storm-relative velocity, thresholds, smoothing, or other enabled settings when comparing views. |
 
-If the app reports old data, or a pane has no valid scan, resolve that before interpreting apparent changes. Use [Troubleshooting](/docs/troubleshooting/) for loading and freshness problems. **Go live** returns playback to the newest available scan; always check its timestamp.
+If the app reports old data, or a pane has no valid scan, resolve that before interpreting apparent changes. Use [Troubleshooting](/docs/troubleshooting/) for loading and freshness problems. In Sweep, **Live** returns playback to the newest available scan. Check its timestamp.
 
 ## Investigate rotation and debris
 
@@ -71,7 +71,7 @@ Move through the available tilts and keep the feature geographically aligned. Re
 
 Each 500 m grid cell keeps its strongest measured return. A blank space can reflect missing coverage. The highest colored cell cannot establish cloud-top height. In this example the selected column spans about four minutes, enough time for the storm to move between measurements.
 
-**For a replay or a native app**, choose Level II reflectivity and open **Storm profile** in the tilted map controls. On the web, tap **3D**, then **Map** if the volume opens. Move the crosshair to compare the same point across tilts. The optional **Intensity peaks** on the map show the strength of a single sweep.
+**For a replay or a native app**, choose Level II reflectivity and open **Profile** in the tilted map controls. On the web, tap **3D**, then **Map** if the volume opens. Move the crosshair to compare the same point across tilts. The optional **Intensity peaks** on the map show the strength of a single sweep.
 
 Open **Controls → MRMS** in Analysis for estimated hail size or rotation tracks. Compare those fields with the radar panes and their source times. Read [Reading the radar](/docs/reading-the-radar/) for product definitions and interpretation limits.
 

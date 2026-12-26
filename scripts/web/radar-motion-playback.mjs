@@ -364,7 +364,7 @@ try {
             ?.live_loop_minutes === 30, {timeout: 15000});
           await clickTarget(page, 'Close controls');
           report.scenarios.push('Sweep saves a 30-minute loop');
-          await clickTarget(page, 'Dual panes');
+          await clickTarget(page, 'Dual Pane');
           const linkStart = await page.evaluate(() => radarPaints().at(-1).drawn);
           if (await available('Play radar loop')) await clickTarget(page, 'Play radar loop');
           await waitForLinkedPlayback(page, linkStart);

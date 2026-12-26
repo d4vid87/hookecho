@@ -6,8 +6,8 @@ order: 8
 
 ## The map opens, but radar is missing
 
-1. Check the selected radar, product and time. Press **Go live** to leave archive
-   playback, then try **Rain** with **Source** set to **Auto** on the toolbar.
+1. Check the selected radar, product and time. Choose **Live** in Sweep or **Go live** in Cove to leave archive
+   playback, then try **Rain** with **Source** set to **Auto**.
 2. Read the scan timestamp. No coloured echoes with a recent timestamp can mean
    there is no precipitation; it does not necessarily mean the app is broken.
 3. Try a neighbouring radar. A single radar can have missing or delayed scans.
@@ -17,9 +17,9 @@ order: 8
 For an old event, not every radar, product or time is available. CC and ZDR are
 not present in volumes recorded before that radar's dual-polarization upgrade.
 
-**Missing a shortcut?** Tap the interface name at the top of the map and choose **Customize bottom bar**, or press **T**. Switch **Hidden** to **Visible** to bring the bar back. Under **All buttons**, tap the eye beside a shortcut and choose **Done**. Some shortcuts appear only in a specific mode, such as **Go live** during replay.
+**Missing a shortcut?** Check **More** for unpinned tools. On desktop, choose **Edit bar** or press **T**. Tap **+** beside the shortcut and choose **Done**. To bring back all eight in their original order, choose **Reset → Done**. In Cove, use **More → Edit shortcuts**.
 
-**Seeing a tilted map instead of a volume?** In the [full web app](https://app.hookecho.io/), choose local **Radar**, a live NEXRAD station and **Reflectivity**. Center the storm and tap **3D** or **Live storm volume**. A completed Level II scan can arrive later than the map’s latest sweep. In the native app or during replay, use [Storm profile](/docs/storm-analysis/#examine-hail-and-vertical-structure) for a point comparison.
+**Seeing a tilted map instead of a volume?** In the [full web app](https://app.hookecho.io/), choose local **Radar**, a live NEXRAD station and **Reflectivity**. Center the storm and tap **3D** or **Volume**. A completed Level II scan can arrive later than the map’s latest sweep. In the native app or during replay, use [Storm profile](/docs/storm-analysis/#examine-hail-and-vertical-structure) for a point comparison.
 
 ## Warnings or boundaries are missing
 
@@ -40,9 +40,9 @@ Open [full radar for Family Hub](https://app.hookecho.io/?hub=1) in the
 fridge browser and bookmark it. This link also works if the browser does
 not identify itself as a Family Hub. Close old radar tabs first.
 
-If the browser covers the bottom toolbar on a **Samsung RF27CG5900SR**,
+If the browser covers the timeline on a **Samsung RF27CG5900SR**,
 bookmark [full radar for the RF27](https://app.hookecho.io/?hub=rf27).
-This keeps the bottom bar and playback controls above the
+This keeps the timeline and playback controls above the
 browser buttons even if the fridge reports the full screen height.
 
 The full viewer uses WebGL 2, keeps up to four live scans in memory, and
@@ -52,8 +52,8 @@ window may shrink for large scans. Your saved playback settings stay intact.
 When you zoom out, the map draws fewer street details and simplifies tiny
 alert outlines. Tap an alert to read it or zoom in for a closer look.
 On live NEXRAD radar, **Auto** stays on Level III so zooming won't start a
-large scan download. For additional elevations, tap the combined **Source**
-and **Tilt** button and select **Level II**.
+large scan download. For additional elevations, open **Source** on the
+station card and select **Level II**.
 
 Leave the radar tab visible. HookEcho requests a screen wake lock and
 tries again if the browser releases it. If the browser declines, tap the
@@ -74,7 +74,7 @@ see [the browser guide](/docs/in-your-browser/) before switching.
 
 ## The radar is showing an old time
 
-Press **Go live** on the toolbar. Archive playback and a manually selected scan
+Choose **Live** in Sweep or **Go live** in Cove. Archive playback and a manually selected scan
 show past conditions. If the newest scan itself is old, try another radar and
 check your connection.
 

@@ -4,6 +4,8 @@ use crate::ui::a11y::Named as _;
 
 pub(super) mod colors;
 mod controls;
+mod events;
+pub(super) mod signal_glass;
 pub(super) mod detail;
 pub(super) mod analysis;
 mod national;
@@ -182,6 +184,13 @@ impl HookEchoApp {
         let focus_id = id.with("focus");
         let entering = ctx.data_mut(|data| data.remove_temp::<bool>(focus_id).unwrap_or(false));
         let restore = ctx.data_mut(|data| data.remove_temp::<Option<ControlsPage>>(id.with("restore"))).flatten().or(previous);
+        if !phone && !self.embed {
+            if let Some(tool) = interfaces::take_shortcut(ctx) {
+                if !national || tool != crate::settings::ToolbarKey::Detail {
+                    self.run_shortcut(ctx, tool, &mut page);
+                }
+            }
+        }
         if page.is_some()
             && !egui::Popup::is_any_open(ctx)
             && ctx.memory(|memory| memory.top_modal_layer().is_none())
@@ -415,6 +424,9 @@ impl HookEchoApp {
                                 || (room < 385. && (self.perspective_expanded(ctx) || self.interrupted_station()));
                             self.lean_radar_status(ui, available, compact, room);
                             if controls_top.is_some() { return; }
+                            if !self.embed && available >= 180. && bar.top() - ui.cursor().top() >= 55. {
+                                self.station_detail(ui);
+                            }
                             self.radar_recovery(ui);
                             if let Some(filter) = self.mask_caption(self.active) {
                                 if ui.link(filter).clicked() { open_colors(ui.ctx(),self.views[self.active].moment); }

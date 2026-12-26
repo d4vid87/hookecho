@@ -18,6 +18,12 @@ const PRODUCTS: [(Moment, &str, &str); 4] = [
 ];
 
 pub(super) fn key(ui: &mut Ui, r: Rect, label: &str, name: &str, on: bool) -> egui::Response {
+    key_with_hint(ui, r, label, name, on, name)
+}
+
+pub(super) fn key_with_hint(
+    ui: &mut Ui, r: Rect, label: &str, name: &str, on: bool, hint: &str,
+) -> egui::Response {
     let c = active();
     let res = ui
         .interact(r, ui.id().with(name), egui::Sense::click())
@@ -47,7 +53,7 @@ pub(super) fn key(ui: &mut Ui, r: Rect, label: &str, name: &str, on: bool) -> eg
             c.text
         },
     );
-    res.named_toggle(name, on)
+    res.named_toggle_hint(name, on, hint)
 }
 pub(super) fn cells(r: Rect, i: usize, n: usize) -> Rect {
     let w = r.width() / n as f32;
@@ -129,7 +135,7 @@ impl HookEchoApp {
         }
         ctx.request_repaint();
     }
-    fn product_strip(&mut self, ui: &mut Ui, r: Rect, vertical: bool, plain: bool) {
+    pub(super) fn product_strip(&mut self, ui: &mut Ui, r: Rect, vertical: bool, plain: bool) {
         for (i, (m, code, label)) in PRODUCTS.iter().copied().enumerate() {
             let t = if vertical {
                 Rect::from_min_size(
@@ -362,22 +368,26 @@ impl HookEchoApp {
         ui.spacing_mut().item_spacing.y = space;
     }
     pub(super) fn archive_menu(&mut self, res: &egui::Response) {
-        let ctx = res.ctx.clone();
-        egui::Popup::menu(res).show(|ui| {
-                    ui.label("Archive date · UTC");
-                    let t = &mut self.views[self.active].timeline;
-                    if let Some(day) = crate::app::archive_date::archive_day_input(ui, t.date) {
-                        let today = Utc::now().date_naive();
-                        t.date = day.clamp(wxdata::level2::ARCHIVE_START, today);
-                        t.following = t.date == today;
-                        t.playing = false;
-                        self.autoplay_pending = false;
-                    }
-                    if ui.button("Return to live").clicked() {
-                        self.apply_palette(PaletteAction::GoLive, &ctx);
+        let width = (res.ctx.content_rect().width() - 36.).clamp(200., 346.);
+        egui::Popup::from_toggle_button_response(res)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .width(width)
+            .frame(super::national::surface().inner_margin(12))
+            .show(|ui| {
+                ui.set_width(width);
+                let height = (ui.ctx().content_rect().height() - 96.).max(100.);
+                ui.set_max_height(height);
+                let mut library = |ui: &mut Ui| {
+                    if self.event_library(ui) {
                         ui.close();
                     }
-        });
+                };
+                if height < 410. {
+                    egui::ScrollArea::vertical().max_height(height).show(ui, library);
+                } else {
+                    library(ui);
+                }
+            });
     }
 
     pub(super) fn preset_panels(&mut self, root: &mut Ui) {

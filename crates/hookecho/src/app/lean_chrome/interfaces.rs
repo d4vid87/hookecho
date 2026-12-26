@@ -7,6 +7,10 @@ use egui::{pos2, vec2, Align2, Color32, Context, FontId, Id, Rect, Sense, Stroke
 use egui_phosphor::regular as ph;
 use Layout::*;
 
+mod storyboard;
+mod studio_bar;
+pub(super) use studio_bar::{queue_shortcut, take_shortcut};
+
 const PICKER: &str = "interface gallery";
 const PREVIOUS: &str = "previous interface";
 const COLLAPSED: &str = "expand map";
@@ -32,7 +36,7 @@ fn label(ui: &Ui, r: Rect, s: &str, font: f32, color: Color32) {
 
 // Only the gallery and setup ever draw these offline design previews.
 pub(super) fn thumbnail(ui: &Ui, layout: Layout, rect: Rect, cover: bool) -> bool {
-    workspace_photo(ui, layout, rect, cover, false)
+    workspace_photo(ui, layout, rect, cover, true)
 }
 
 pub(super) fn workspace_photo(ui: &Ui, layout: Layout, rect: Rect, cover: bool, crop_bar: bool) -> bool {
@@ -374,238 +378,12 @@ impl HookEchoApp {
         let show_panel = matches!(l, Almanac | Lookout | Dispatch | Ascent | Pulse)
             && local
             && !self.analyst_open;
-        let c = active();
-        let light = matches!(l, Almanac | Lookout) && self.settings.colorway == Colorway::Signal;
-        let bg = if light {
-            Color32::from_rgb(239, 246, 250)
-        } else {
-            c.bg
-        };
-        let fg = if light {
-            Color32::from_rgb(13, 40, 55)
-        } else {
-            c.text
-        };
-        let alert = l.experience() && local && !self.analysis_grid();
-        let bar = egui::Panel::top("interface bar")
-            .exact_size(if alert { 52. } else { 46. })
-            .resizable(false)
-            .show_separator_line(false)
-            .frame(egui::Frame::NONE.fill(bg))
-            .show(root, |ui| {
-                let mut r = ui
-                    .max_rect()
-                    .shrink2(vec2(if w < 540. { 5. } else { 12. }, 4.));
-                ui.painter().hline(
-                    ui.max_rect().x_range(),
-                    ui.max_rect().bottom() - 0.5,
-                    Stroke::new(1., c.border),
-                );
-                if w >= 970. {
-                    logo(ui, r, fg);
-                    r.min.x += 139.;
-                }
-                let named = w >= 530. && (w < 660. || w >= 775. || l != Prism);
-                let switch = r.with_max_x(r.left() + if named { 181. } else { 117. });
-                let button = ui
-                    .interact(switch, Id::new("choose interface"), Sense::click())
-                    .named_hint("Switch interface", "Choose an interface · I")
-                    .on_hover_cursor(egui::CursorIcon::PointingHand);
-                let fill = if button.hovered() || button.has_focus() {
-                    c.selected()
-                } else {
-                    c.surface
-                };
-                ui.painter().rect(
-                    switch.shrink2(vec2(0., 2.)),
-                    10,
-                    fill,
-                    Stroke::new(
-                        1.,
-                        if button.has_focus() {
-                            c.accent
-                        } else {
-                            c.border
-                        },
-                    ),
-                    StrokeKind::Inside,
-                );
-                let icon = match l {
-                    Sweep => ph::BROADCAST,
-                    Almanac => ph::CLOUD_SUN,
-                    Pulse => ph::WAVE_SINE,
-                    Dispatch => ph::WARNING,
-                    Lookout => ph::MAP_PIN,
-                    Prism => ph::SQUARES_FOUR,
-                    Ascent => ph::MOUNTAINS,
-                    _ => ph::LAYOUT,
-                };
-                if named {
-                    label(ui, switch.shrink2(vec2(10., 0.)), icon, 19., c.secondary);
-                }
-                label(
-                    ui,
-                    switch.with_min_x(switch.left() + if named { 36. } else { 9. }),
-                    if l == Harbor { "Original" } else { l.name() },
-                    15.,
-                    c.text,
-                );
-                if named && (l.experience() || l == Harbor) {
-                    label(
-                        ui,
-                        switch.with_min_x(switch.right() - 73.),
-                        "Switch UI",
-                        11.,
-                        c.muted(),
-                    );
-                }
-                label(
-                    ui,
-                    switch.with_min_x(switch.right() - 22.),
-                    ph::CARET_DOWN,
-                    14.,
-                    c.text,
-                );
-                if button.clicked() {
-                    set(&ctx, PICKER, true);
-                }
-                r.min.x = switch.right() + 5.;
-                if alert {
-                    let mut right = ui.new_child(
-                        egui::UiBuilder::new()
-                            .max_rect(r)
-                            .layout(egui::Layout::right_to_left(egui::Align::Center)),
-                    );
-                    glacier::apply(&mut right);
-                    let alerts = self.lean_warning_button(&mut right, w < 680.);
-                    self.tour_anchors.alerts = Some(alerts.rect);
-                    r.max.x = alerts.rect.left() - 5.;
-                    if alerts.clicked() {
-                        self.weather_layers.open = false;
-                        if self.map_margin_open() {
-                            self.close_map_margin();
-                        } else {
-                            self.open_station_alerts();
-                        }
-                        ctx.data_mut(|d| {
-                            d.remove::<ControlsPage>(Id::new("lightweight_controls_drawer"))
-                        });
-                    }
-                }
-                if show_panel && r.width() >= 37. {
-                    let hidden = flag(&ctx, COLLAPSED);
-                    let rr = r.with_max_x(r.left() + if w > 1000. { 113. } else { 40. });
-                    let word = if hidden { "Show panel" } else { "Expand map" };
-                    let caption = if w > 1000. {
-                        word
-                    } else if hidden {
-                        ph::SIDEBAR
-                    } else {
-                        ph::ARROWS_OUT
-                    };
-                    if light {
-                        ui.painter().rect_filled(rr.shrink(2.), 8, c.surface);
-                    }
-                    if key(ui, rr, caption, word, false).clicked() {
-                        set(&ctx, COLLAPSED, !hidden);
-                    }
-                    r.min.x = rr.right() + 6.;
-                }
-                if l.experience() && local && w >= 660. {
-                    let count = if l == Prism { 4 } else { 2 };
-                    let group_w = if r.width() > 480. {
-                        count as f32 * 66.
-                    } else {
-                        count as f32 * 41.
-                    };
-                    let room = group_w + 80.;
-                    if r.width() >= room {
-                        let section = r.with_max_x(r.left() + group_w);
-                        self.comparison_switch(ui, section, l == Prism);
-                        r.min.x = section.right() + 8.;
-                    }
-                    if r.width() >= 78. {
-                        let shortcuts =
-                            r.with_min_x(r.right() - if r.width() > 288. { 149. } else { 78. });
-                        if light {
-                            ui.painter().rect_filled(shortcuts, 8, c.surface);
-                        }
-                        self.location_archive(ui, shortcuts);
-                        r.max.x = shortcuts.left() - 6.;
-                    }
-                    if self.interface_pin_enabled() && r.width() > 48. {
-                        if let Some([lon, lat]) = self.analysis_pin {
-                            let value = self.analysis_reading(self.active, [lon, lat]);
-                            let title = if r.width() > 258. {
-                                format!("{lat:.3}°, {lon:.3}°     {value}   {}", ph::X)
-                            } else if r.width() > 114. {
-                                format!("{value}   {}", ph::X)
-                            } else {
-                                ph::X.into()
-                            };
-                            if light {
-                                ui.painter().rect_filled(r, 8, c.surface);
-                            }
-                            if key(ui, r, &title, "Clear pinned readings", false).clicked() {
-                                self.analysis_pin = None;
-                            }
-                        } else if r.width() > 215. {
-                            label(
-                                ui,
-                                r.shrink2(vec2(12., 0.)),
-                                "Tap the map to inspect a point",
-                                13.,
-                                fg.lerp_to_gamma(bg, 0.21),
-                            );
-                        }
-                    }
-                } else if r.width() > 280. {
-                    label(ui, r.shrink2(vec2(12., 0.)), l.concept(), 13., c.muted());
-                }
-            });
-        self.mobile_occlusion.push(bar.response.rect);
+        self.studio_navigation(root, show_panel, l.experience() && local && !self.analysis_grid());
         if flag(&ctx, PICKER) {
             if let Some(next) = gallery(&ctx, l, previous, &self.settings.toolbar) {
                 self.change_interface(&ctx, next);
                 return;
             }
-        }
-        if l.experience() && local && w < 660. {
-            egui::Panel::top("compact comparison")
-                .exact_size(40.)
-                .show_separator_line(false)
-                .frame(egui::Frame::NONE.fill(c.bg))
-                .resizable(false)
-                .show(root, |ui| {
-                    let rr = ui.max_rect().shrink2(vec2(5., 0.));
-                    let shortcuts = rr.with_min_x(rr.right() - if w >= 490. { 144. } else { 84. });
-                    self.location_archive(ui, shortcuts);
-                    let end = shortcuts.left() - 5.;
-                    let reading = self
-                        .analysis_pin
-                        .filter(|_| self.interface_pin_enabled() && l != Prism);
-                    let section = rr.with_max_x(if reading.is_some() {
-                        rr.left() + 90.
-                    } else {
-                        end
-                    });
-                    self.comparison_switch(ui, section, l == Prism);
-                    if let Some(point) = reading {
-                        let value = self.analysis_reading(self.active, point);
-                        let text = format!("{value}    {}", ph::X);
-                        if key(
-                            ui,
-                            rr.with_min_x(section.right() + 3.).with_max_x(end),
-                            &text,
-                            "Clear pinned readings",
-                            false,
-                        )
-                        .clicked()
-                        {
-                            self.analysis_pin = None;
-                        }
-                    }
-                });
         }
         if show_panel && !flag(&ctx, COLLAPSED) && !self.map_margin_open() {
             self.experience_panel(root, l);
@@ -687,75 +465,9 @@ impl HookEchoApp {
                 .show(root, |ui| draw(l, true, ui));
         }
     }
-
-    fn location_archive(&mut self, ui: &mut Ui, r: Rect) {
-        let small = r.width() < 130.;
-        if key(
-            ui,
-            cells(r, 0, 2),
-            if small { ph::CROSSHAIR } else { "GPS" },
-            "Locate with GPS",
-            false,
-        )
-        .clicked()
-        {
-            self.weather_layers.open = false;
-            self.open_lean_location(None);
-            self.request_lean_fix();
-        }
-        let res = key(
-            ui,
-            cells(r, 1, 2),
-            if small { ph::CALENDAR_BLANK } else { "Archive" },
-            "Archive scans",
-            !self.views[self.active].timeline.following,
-        );
-        self.archive_menu(&res);
-    }
 }
 
 impl HookEchoApp {
-    fn comparison_switch(&mut self, ui: &mut Ui, r: Rect, prism: bool) {
-        let ctx = ui.ctx().clone();
-        let wipe = flag(&ctx, WIPE)
-            && self.link_cameras
-            && prism
-            && self.views.len() == 2
-            && !self.analysis_focus;
-        let current = if self.analysis_focus {
-            1
-        } else {
-            self.views.len()
-        };
-        let n = if prism { 4 } else { 2 };
-        let short = r.width() / (n as f32) < 56.;
-        let c = active();
-        ui.painter()
-            .rect_filled(r.shrink2(vec2(0., 1.)), 8, c.surface);
-        for (j, (count, word, icon, title)) in [
-            (2, "Dual", ph::COLUMNS, "Dual panes"),
-            (4, "Quad", ph::SQUARES_FOUR, "Four panes"),
-            (2, "Wipe", ph::SQUARE_HALF, "Wipe comparison"),
-            (1, "Single", ph::SQUARE, "Single pane"),
-        ]
-        .into_iter()
-        .take(n)
-        .enumerate()
-        {
-            let cut = j == 2;
-            let on = current == count && cut == wipe;
-            let cell = cells(r, (j + usize::from(prism)) % n, n);
-            let action = key(ui, cell, if short { icon } else { word }, title, on);
-            if action.clicked() {
-                if on && !prism {
-                    self.apply_interface(&ctx, self.settings.layout);
-                } else if !on {
-                    self.prism_count(&ctx, count, cut);
-                }
-            }
-        }
-    }
-
     pub(super) fn prism_count(&mut self, ctx: &Context, count: usize, wipe: bool) {
         let pin = self.analysis_pin;
         if !self.analysis_grid() {
@@ -1009,7 +721,7 @@ impl HookEchoApp {
         });
     }
 
-    fn loop_line(&mut self, ui: &mut Ui, r: Rect, page: &mut Option<ControlsPage>) {
+    pub(super) fn loop_line(&mut self, ui: &mut Ui, r: Rect, page: &mut Option<ControlsPage>) {
         let c = active();
         ui.painter().rect(
             r,
@@ -1055,7 +767,7 @@ impl HookEchoApp {
             self.toggle_radar_loop();
         }
         let mut line = r.shrink2(vec2(11., 4.)).with_min_x(play.right() + 2.);
-        let chart = self.settings.layout == Pulse
+        let chart = !self.analyst_open && self.settings.layout == Pulse
             && !flag(ui.ctx(), COLLAPSED)
             && !self.map_margin_open()
             && !self.weather_layers.open

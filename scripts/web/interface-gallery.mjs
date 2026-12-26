@@ -81,8 +81,8 @@ async function exercise(context, device) {
   const checkDesk = async name => {
     await hidden('Close interface gallery');
     await settle();
-    for (const control of ['Switch interface', 'Map controls', 'Layers', 'Forecast tools',
-      'Open weather alerts', '3D map', 'Dual panes', 'Four panes']) await visible(control);
+    for (const control of ['Switch interface', 'Edit top bar', 'Layers', 'Forecast tools',
+      'Open weather alerts', '3D map', 'Dual Pane', 'Quad Pane']) await visible(control);
     if (name === 'Original') await visible('Product REF');
     else if (name === 'Prism') await visible('Wipe comparison');
     else await visible('Choose radar product');
@@ -227,10 +227,10 @@ async function exercise(context, device) {
     await settle();
     assert((await visible(divider)).x > x + distance / 2, 'Dragging must move the product divider');
     await snapshot('wipe');
-    await click('Dual panes');
+    await click('Dual Pane');
     await hidden(divider);
     await linked(2);
-    await click('Four panes');
+    await click('Quad Pane');
     await linked(4);
   };
 
@@ -307,7 +307,7 @@ async function exercise(context, device) {
       await page.waitForFunction(() => Math.abs(document.getElementById('hookecho').width - 2532) <= 1);
       await visible('Switch interface');
       await visible('More tools');
-      await hidden('Dual panes');
+      await hidden('Dual Pane');
       await settle();
       await snapshot('landscape');
       assert.deepEqual(errors, []);

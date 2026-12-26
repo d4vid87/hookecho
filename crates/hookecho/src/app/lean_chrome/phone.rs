@@ -261,6 +261,13 @@ impl HookEchoApp {
             .inner;
         let inner = root.available_rect_before_wrap();
         self.chrome_rect = inner;
+        // Keep the map center fixed and lift the floating buttons, pin and
+        // Beacon scale clear of the 3D dock, including on narrow screens.
+        let floating = if self.camera_tools_available() && !self.perspective_expanded(ctx) {
+            inner.with_max_y(inner.bottom() - perspective::DOCK_SPACE)
+        } else {
+            inner
+        };
         if grid {
             self.phone_pane_tools(ctx, inner);
         } else if national {
@@ -276,10 +283,10 @@ impl HookEchoApp {
                 });
             self.mobile_occlusion.push(area.response.rect);
         } else if !external {
-            self.phone_float(ctx, inner, c, top == 0., compact, &mut action);
+            self.phone_float(ctx, floating, c, top == 0., compact, &mut action);
         }
         if !external && !self.perspective_expanded(ctx) {
-            self.phone_pin(ctx, inner);
+            self.phone_pin(ctx, floating);
         }
         self.phone_sheets(ctx, map, action, page);
         bar
