@@ -73,8 +73,8 @@ Open **Settings → Layout & theme** for all **27 layouts**, including the 20 or
 On larger screens, the Studio bar keeps **Local**, **National**, **Dual Pane** and **Quad Pane** above a row of labeled shortcuts. The highlighted frame marks the active view. The thumbnails are archived examples. Check the timestamp on the map for the scan you’re viewing. The default order is **Layers**, **Radar mosaic**, **Storm outlook**, **Places**, **Map & colors**, **Forecast**, **Settings** and **Map tools**. In narrower windows, **More** lists overflow shortcuts in your chosen order, followed by unpinned tools.
 
 1. Choose **Customize top bar** during layout or theme selection. On the map, choose **Edit bar** or press **T**.
-2. Use **+** and **−** to pin any or all eight shortcuts. In **Dual Pane** and **Quad Pane**, **Radar mosaic** toggles MRMS on the active pane and **Storm outlook** toggles the SPC outlook across the maps. National has its own mosaic controls.
-3. Use the arrows to change the order. Choose **Done** to keep it or **Cancel** to discard changes. **Reset → Done** restores all eight pins in their original order. During setup, finish the location step to save your choices.
+2. Use **+** and **−** to pin up to nine shortcuts, including **Field mode**. In **Dual Pane** and **Quad Pane**, **Radar mosaic** toggles MRMS on the active pane and **Storm outlook** toggles the SPC outlook across the maps. National has its own mosaic controls.
+3. Use the arrows to change the order. Choose **Done** to keep it or **Cancel** to discard changes. **Reset → Done** restores the original eight pins. During setup, finish the location step to save your choices.
 
 You can remove every pin and still reach the tools from the menu. The playback timeline and 3D Dock stay separate. On phones, use [More → Edit shortcuts](#phone-interfaces).
 
@@ -175,11 +175,14 @@ Open **More → Map tools** in Cove or **Map tools** in Sweep. Select the active
 
 ## Field mode
 
-Open **Settings** in Sweep or **More → Controls** in Cove, then choose **Field mode**. Connect a position source if you want GPS. **Record my route** keeps a track in memory. Mark points of interest and save a GPX file before leaving. Disconnect GPS to stop recording.
+**Compass** opens over the active radar pane. In Sweep, choose **Settings → Field mode**. In Cove, choose **More → Controls → Field mode**. For a desktop shortcut, choose **Edit bar → + Field mode → Done**. Click the shortcut again to close Compass.
 
-Add stops from the map center, a GPS fix or a followed cell. **Calculate route** sends the stops to the OSRM endpoint you specify. Check the first route against loaded warnings and projected motion. A cell stop records its position when added. The projections assume continued motion and do not establish that a road is safe. Export the route as GeoJSON to use elsewhere.
-
-Cache supported map tiles ahead of time. The web viewer can also save loaded radar scans. The cache does not provide live warnings.
+- **Target** starts at the map center. The cyan ring marks the watch radius. The gold diamond marks the target. Use **Set pin** and tap the map to move the reference, or choose **GPS** or a saved place. **Pick target** measures any point, even without GPS. The dial shows the initial bearing from the reference relative to true north. GPS readings expire after two minutes. If a fix is unavailable, use **Set pin** or select a place. **Disconnect GPS** stops tracking.
+- When scan-matched storm cells above 50 dBZ are available, Compass starts with the nearest. Choose a gold marker or **Next cell** to select another. Otherwise the radar site is a distance reference. For supported motion, compare the observed center with estimates 5, 10 or 15 minutes after the cell scan. These assume constant motion and cannot predict the arrival of rain or hazards.
+- **Watch** checks loaded alert polygons against the reference and radius. Select a match for the bulletin. Check feed status and official warnings. Missing polygons or incomplete coverage can leave hazards off the list.
+- **Route** lets a passenger or parked observer add stops on the map and check the first crossing of a loaded warning. Straight segments are measured locally. **Calculate road route** sends stops to your chosen OSRM server. The road estimate uses average speed and cannot establish that a trip is safe.
+- **Log** records observations at the reference with the current UTC time, including during replay. Export notes as GeoJSON and recorded GPS tracks as GPX before closing the app. Disconnect GPS to stop recording.
+- **Offline** caches supported maps and verifies saved tiles. On the web, pause on the scan you want and save up to six completed scans ending at that point. A successful save replaces the snapshot for that station and UTC date. Reopen it here without a connection. Live alerts require a connection.
 
 ## Studio and sharing
 

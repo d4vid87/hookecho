@@ -274,9 +274,10 @@ impl HookEchoApp {
                     }
                 }
             }
-            if let Some((lon, lat)) = latest {
+            if let Some(fix) = latest {
+                let (lon, lat) = fix.point;
                 self.chase_pos = Some((lon, lat));
-                if LIGHTWEIGHT_VIEWER { self.lean_location_fix(lon, lat); }
+                if LIGHTWEIGHT_VIEWER { self.lean_location_fix(fix); }
                 // The chase log records every fix the app receives, whether or not follow-me is
                 // driving the camera: the track is what you did, not what the map did.
                 if self.settings.chase_log {

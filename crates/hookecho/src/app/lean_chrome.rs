@@ -232,17 +232,22 @@ impl HookEchoApp {
         let mut controls_top = None;
         if let Some(current) = page {
             use egui_phosphor::regular as ph;
+            let field = current == ControlsPage::Field;
+            let field_side = field && map.width() >= 720.;
+            if field && (previous != page || entering) { self.begin_compass(); }
             let picker = matches!(current, ControlsPage::MapColors { .. });
             // Leave the storm in the center visible while comparing styles.
             let beside = picker && map.width() >= 980.0;
             let frame = national::surface().inner_margin(glacier::PANEL_PADDING);
             let padding = frame.total_margin().sum();
-            let width = (map.width() - padding.x - 2. * glacier::GAP).clamp(1., 440.);
-            let offset_x = if beside { (map.width() - width - padding.x) * 0.5 - 12. } else { 0. };
+            let width = (map.width() - padding.x - 2. * glacier::GAP).clamp(1., if field { 312. } else { 440. });
+            let offset_x = if field_side { -(map.width() - width - padding.x) * 0.5 + 10. } else if beside { (map.width() - width - padding.x) * 0.5 - 12. } else { 0. };
             let bottom = bar.top() - glacier::GAP;
             // Leave the station and warning buttons exposed when there is room.
             let available = bottom - map.top();
-            let reserve = if available < 560. { glacier::GAP }
+            let reserve = if field && !field_side { (available * 0.36).min((available - 250.).max(4.)) }
+                else if field_side && available > 460. { 94. }
+                else if available < 560. { glacier::GAP }
                 // Phone sheets can use the scale's space. Allow an extra line
                 // for the station clock where the radar level wraps.
                 else if map.width() < 380. && !national && !self.analyst_open { 118. }
@@ -278,7 +283,10 @@ impl HookEchoApp {
                             if current == ControlsPage::Home {
                                 ui.label(egui::RichText::new(ph::SLIDERS_HORIZONTAL).size(23.0).color(glacier::accent()));
                             }
-                            let title = if current == ControlsPage::WarningPreferences && width < 300. {
+                            let title = if field {
+                                ui.label(egui::RichText::new(ph::COMPASS).size(23.0).color(glacier::accent()));
+                                "Compass"
+                            } else if current == ControlsPage::WarningPreferences && width < 300. {
                                 "Warnings"
                             } else {
                                 current.title()
@@ -308,8 +316,9 @@ impl HookEchoApp {
                             }
                             return;
                         }
+                        if field { self.field_tabs(ui); }
                         let header = ui.cursor().top() - top;
-                        let scroll = egui::ScrollArea::vertical().id_salt(current)
+                        let scroll = egui::ScrollArea::vertical().id_salt((current, field.then_some(self.compass.tab)))
                             .auto_shrink([false, true]).max_height((height - header).max(25.0));
                         let scroll = if entering { scroll.vertical_scroll_offset(0.0) } else { scroll };
                         scroll.show(ui, |ui| self.lean_controls_page(ui, ctx, current, &mut page));

@@ -28,7 +28,7 @@ pub struct FirstRun {
     filter: String,
     /// Live position source, once asked for. Dropped when the card closes: this is a one-shot
     /// lookup, not chase mode, and chase mode starts its own.
-    rx: Option<std::sync::mpsc::Receiver<(f64, f64)>>,
+    rx: Option<crate::gps::Stream>,
     /// A source was asked for and said no (no gpsd, no permission). Stops the button from looking
     /// like it does nothing.
     refused: bool,
@@ -59,7 +59,7 @@ impl FirstRun {
     /// The nearest site to the first fix that arrives, if one has.
     fn fix_site(&mut self) -> Option<(String, f64, f64)> {
         let rx = self.rx.as_ref()?;
-        let (lon, lat) = rx.try_recv().ok()?;
+        let (lon, lat) = rx.try_recv().ok()?.point;
         if !lon.is_finite() || !lat.is_finite() || !(-180.0..=180.0).contains(&lon) || !(-90.0..=90.0).contains(&lat) { return None; }
         Some((crate::geo::nearest_site_id(lon, lat).unwrap_or_default(), lon, lat))
     }
@@ -277,8 +277,8 @@ mod tests {
     #[test]
     fn uncovered_location_finishes_setup_without_inventing_a_station() {
         let (tx, rx) = std::sync::mpsc::channel();
-        tx.send((151.21, -33.87)).unwrap();
-        let mut fr = FirstRun { open: true, rx: Some(rx), ..Default::default() };
+        tx.send(crate::gps::Fix::new(151.21, -33.87, chrono::Utc::now().timestamp_millis()).unwrap()).unwrap();
+        let mut fr = FirstRun { open: true, rx: Some(crate::gps::Stream::new(rx, || {})), ..Default::default() };
         let mut settings = Settings::default();
         let original = settings.default_site.clone();
         let result = show(&egui::Context::default(), &mut fr, &mut settings).unwrap();
@@ -290,10 +290,10 @@ mod tests {
     #[test]
     fn a_fix_picks_the_nearest_site_and_closes() {
         let (tx, rx) = std::sync::mpsc::channel();
-        tx.send((-97.5, 35.47)).unwrap(); // Oklahoma City, right by KTLX
+        tx.send(crate::gps::Fix::new(-97.5, 35.47, chrono::Utc::now().timestamp_millis()).unwrap()).unwrap(); // Oklahoma City, right by KTLX
         let mut fr = FirstRun {
             open: true,
-            rx: Some(rx),
+            rx: Some(crate::gps::Stream::new(rx, || {})),
             save_home: true,
             ..Default::default()
         };

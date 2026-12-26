@@ -48,7 +48,6 @@ impl Key {
         }
     }
 
-
     pub(in crate::app::lean_chrome) fn description(self) -> (&'static str, &'static str) {
         match self {
             Self::Radar => (ph::CROSSHAIR, "Radar"),
@@ -70,6 +69,7 @@ impl Key {
             Self::Places => (ph::MAP_PIN, "Places"),
             Self::Colors => (ph::PALETTE, "Map & colors"),
             Self::MapTools => (ph::PENCIL_RULER, "Map tools"),
+            Self::Field => (ph::CROSSHAIR, "Field mode"),
         }
     }
 }
@@ -156,7 +156,7 @@ impl Editor {
             18
         };
         let w = (screen.width() - (pad * 2 + 20) as f32).clamp(224., 446.);
-        let h = (screen.height() - (pad * 2 + 20) as f32).clamp(205., 570.);
+        let h = (screen.height() - (pad * 2 + 20) as f32).clamp(205., 620.);
         let small = h < 425.;
         let mut result = None;
         let modal = egui::Modal::new(Id::new(EDITOR))

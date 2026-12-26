@@ -23,10 +23,11 @@ pub enum ToolbarKey {
     Places,
     Colors,
     MapTools,
+    Field,
 }
 
 impl ToolbarKey {
-    pub const PINNABLE: [Self; 8] = [
+    pub const PINNABLE: [Self; 9] = [
         Self::Layers,
         Self::Forecast,
         Self::Places,
@@ -35,9 +36,10 @@ impl ToolbarKey {
         Self::Controls,
         Self::Mrms,
         Self::Spc,
+        Self::Field,
     ];
     // Studio preserves labels from the left when space is limited.
-    pub const DEFAULT_PINS: [Self; Self::PINNABLE.len()] = [
+    pub const DEFAULT_PINS: [Self; 8] = [
         Self::Layers,
         Self::Mrms,
         Self::Spc,
@@ -48,6 +50,7 @@ impl ToolbarKey {
         Self::MapTools,
     ];
 
+    // Legacy bottom bar only. Field mode is a Studio shortcut.
     pub const ALL: [Self; 19] = [
         Self::Radar,
         Self::National,
@@ -159,15 +162,18 @@ mod tests {
     use ToolbarKey::*;
 
     #[test]
-    fn studio_starts_with_all_eight_tools_in_radar_priority_order() {
+    fn studio_keeps_eight_defaults_and_offers_field_mode_separately() {
         let prefs = ToolbarPrefs::default();
         assert_eq!(
             prefs.pins,
             [Layers, Mrms, Spc, Places, Colors, Forecast, Controls, MapTools]
         );
-        assert!(ToolbarKey::PINNABLE
+        assert!(prefs
+            .pins
             .iter()
-            .all(|key| prefs.pins.contains(key)));
+            .all(|key| ToolbarKey::PINNABLE.contains(key)));
+        assert!(ToolbarKey::PINNABLE.contains(&Field));
+        assert!(!ToolbarKey::ALL.contains(&Field));
     }
 
     #[test]

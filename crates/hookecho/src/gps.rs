@@ -10,12 +10,70 @@
 use std::io::{BufRead, BufReader, Write};
 use std::sync::mpsc::{self, Receiver};
 
+/// Expire fixes from the measurement time, even across thread and frame delays.
+#[derive(Debug)]
+pub struct Fix {
+    pub point: (f64, f64),
+    pub expires: wxdata::clock::Instant,
+}
+
+impl Fix {
+    pub(crate) fn new(lon: f64, lat: f64, timestamp_ms: i64) -> Option<Self> {
+        if !(-180.0..=180.0).contains(&lon) || !(-90.0..=90.0).contains(&lat) {
+            return None;
+        }
+        let age = chrono::Utc::now()
+            .timestamp_millis()
+            .saturating_sub(timestamp_ms);
+        if !(-5000..=FIX_MAX_AGE.as_millis() as i64).contains(&age) {
+            return None;
+        }
+        // Browser time starts at navigation. A fresh cached fix can predate this
+        // page, so compute a future deadline instead of subtracting from zero.
+        let remaining = FIX_MAX_AGE - std::time::Duration::from_millis(age.max(0) as u64);
+        let expires = wxdata::clock::Instant::now() + remaining;
+        Some(Self {
+            point: (lon, lat),
+            expires,
+        })
+    }
+}
+
+/// Stop the provider even if no more readings arrive after disconnect.
+pub struct Stream {
+    rx: Receiver<Fix>,
+    stop: Box<dyn Fn()>,
+}
+
+impl Stream {
+    pub(crate) fn new(rx: Receiver<Fix>, stop: impl Fn() + 'static) -> Self {
+        Self {
+            rx,
+            stop: Box::new(stop),
+        }
+    }
+    pub fn try_recv(&self) -> Result<Fix, mpsc::TryRecvError> {
+        loop {
+            let fix = self.rx.try_recv()?;
+            if wxdata::clock::Instant::now() <= fix.expires {
+                return Ok(fix);
+            }
+        }
+    }
+}
+
+impl Drop for Stream {
+    fn drop(&mut self) {
+        (self.stop)();
+    }
+}
+
 pub(crate) const FIX_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(120);
 pub(crate) const FIX_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// Parse a gpsd JSON line, returning `(lon, lat)` for a TPV report with a 2D+ fix.
 #[cfg(not(target_arch = "wasm32"))]
-fn parse_tpv(line: &str) -> Option<(f64, f64)> {
+fn parse_tpv(line: &str) -> Option<Fix> {
     let v: serde_json::Value = serde_json::from_str(line).ok()?;
     if v.get("class")?.as_str()? != "TPV" {
         return None;
@@ -26,20 +84,23 @@ fn parse_tpv(line: &str) -> Option<(f64, f64)> {
     }
     let lat = v.get("lat")?.as_f64()?;
     let lon = v.get("lon")?.as_f64()?;
-    if v.get("time").and_then(|v| v.as_str())
-        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-        .is_some_and(|at| chrono::Utc::now().timestamp() - at.timestamp() > FIX_MAX_AGE.as_secs() as i64) {
-        return None;
-    }
-    Some((lon, lat))
+    let at = match v.get("time") {
+        Some(t) => chrono::DateTime::parse_from_rfc3339(t.as_str()?)
+            .ok()?
+            .timestamp_millis(),
+        None => chrono::Utc::now().timestamp_millis(),
+    };
+    Fix::new(lon, lat, at)
 }
 
-/// Connect to `gpsd` and stream position fixes. Returns `None` if the daemon isn't reachable.
-/// The reader thread runs for the process lifetime.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn spawn() -> Option<Receiver<(f64, f64)>> {
-    let stream = std::net::TcpStream::connect(("127.0.0.1", 2947)).ok()?;
-    stream.set_read_timeout(None).ok()?;
+pub fn spawn() -> Option<Stream> {
+    gpsd(std::net::TcpStream::connect(("127.0.0.1", 2947)).ok()?)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn gpsd(stream: std::net::TcpStream) -> Option<Stream> {
+    let cancel = stream.try_clone().ok()?;
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let mut stream = stream;
@@ -64,13 +125,15 @@ pub fn spawn() -> Option<Receiver<(f64, f64)>> {
             }
         }
     });
-    Some(rx)
+    Some(Stream::new(rx, move || {
+        let _ = cancel.shutdown(std::net::Shutdown::Both);
+    }))
 }
 
 /// Disconnect on a failed first fix so the location dialog can offer a retry. Once tracking,
 /// keep the watch alive through temporary signal loss during a chase.
 #[cfg(target_arch = "wasm32")]
-pub fn spawn() -> Option<Receiver<(f64, f64)>> {
+pub fn spawn() -> Option<Stream> {
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
     use wasm_bindgen::prelude::*;
@@ -79,7 +142,7 @@ pub fn spawn() -> Option<Receiver<(f64, f64)>> {
     struct Watch {
         geo: web_sys::Geolocation,
         id: Cell<Option<i32>>,
-        sender: RefCell<Option<mpsc::Sender<(f64, f64)>>>,
+        sender: RefCell<Option<mpsc::Sender<Fix>>>,
         received_fix: Cell<bool>,
     }
     impl Watch {
@@ -108,11 +171,14 @@ pub fn spawn() -> Option<Receiver<(f64, f64)>> {
         // reads and do not care what the constructor is called.
         let pos: web_sys::Position = pos.unchecked_into();
         let c = pos.coords();
+        let Some(fix) = Fix::new(c.longitude(), c.latitude(), pos.timestamp() as i64) else {
+            return;
+        };
         let delivered = fixes
             .sender
             .borrow()
             .as_ref()
-            .is_some_and(|tx| tx.send((c.longitude(), c.latitude())).is_ok());
+            .is_some_and(|tx| tx.send(fix).is_ok());
         if delivered {
             fixes.received_fix.set(true);
         } else {
@@ -151,26 +217,29 @@ pub fn spawn() -> Option<Receiver<(f64, f64)>> {
     } else {
         watch.geo.clear_watch(id); // A synchronous error preceded registration.
     }
-    Some(rx)
+    Some(Stream::new(rx, move || watch.stop()))
 }
 
 /// A stationary device may not trigger another watch callback. Ask for a fresh
 /// reading without replacing the chase watch or starting a second one.
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn refresh() -> Option<Receiver<(f64, f64)>> {
-    use wasm_bindgen::{JsCast, prelude::*};
+pub(crate) fn refresh() -> Option<Receiver<Fix>> {
+    use wasm_bindgen::{prelude::*, JsCast};
     let geo = web_sys::window()?.navigator().geolocation().ok()?;
     let (tx, rx) = mpsc::channel();
     let on_fix = Closure::once(move |pos: JsValue| {
-        let c = pos.unchecked_into::<web_sys::Position>().coords();
-        let _ = tx.send((c.longitude(), c.latitude()));
-    }).into_js_value();
+        let pos = pos.unchecked_into::<web_sys::Position>();
+        let c = pos.coords();
+        if let Some(fix) = Fix::new(c.longitude(), c.latitude(), pos.timestamp() as i64) {
+            let _ = tx.send(fix);
+        }
+    })
+    .into_js_value();
     let opts = web_sys::PositionOptions::new();
     opts.set_timeout(15_000);
     opts.set_enable_high_accuracy(true);
-    geo.get_current_position_with_error_callback_and_options(
-        on_fix.unchecked_ref(), None, &opts,
-    ).ok()?;
+    geo.get_current_position_with_error_callback_and_options(on_fix.unchecked_ref(), None, &opts)
+        .ok()?;
     Some(rx)
 }
 
@@ -181,14 +250,57 @@ mod tests {
     #[test]
     fn parses_tpv_fix() {
         let line = r#"{"class":"TPV","mode":3,"lat":35.47,"lon":-97.5,"alt":300.0}"#;
-        assert_eq!(parse_tpv(line), Some((-97.5, 35.47)));
+        assert_eq!(parse_tpv(line).map(|fix| fix.point), Some((-97.5, 35.47)));
     }
 
     #[test]
     fn rejects_no_fix_and_other_classes() {
-        assert!(parse_tpv(r#"{"class":"TPV","mode":3,"time":"2001-04-01T14:00:00Z","lat":35.0,"lon":-97.0}"#).is_none());
+        assert!(parse_tpv(
+            r#"{"class":"TPV","mode":3,"time":"2001-04-01T14:00:00Z","lat":35.0,"lon":-97.0}"#
+        )
+        .is_none());
         assert!(parse_tpv(r#"{"class":"TPV","mode":1,"lat":35.0,"lon":-97.0}"#).is_none());
         assert!(parse_tpv(r#"{"class":"SKY","satellites":[]}"#).is_none());
         assert!(parse_tpv("not json").is_none());
+    }
+
+    #[test]
+    fn gpsd_disconnect_stops_a_silent_stream() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let client = std::net::TcpStream::connect(server.local_addr().unwrap()).unwrap();
+        let stream = gpsd(client).unwrap();
+        let (mut peer, _) = server.accept().unwrap();
+        peer.set_read_timeout(Some(std::time::Duration::from_secs(3)))
+            .unwrap();
+        let mut reader = BufReader::new(peer.try_clone().unwrap());
+        let mut watch = String::new();
+        reader.read_line(&mut watch).unwrap();
+        assert!(watch.starts_with("?WATCH="));
+        for lat in [95., 35., 36.] {
+            writeln!(peer, r#"{{"class":"TPV","mode":3,"lat":{lat},"lon":-97}}"#).unwrap();
+        }
+        for lat in [35., 36.] {
+            assert_eq!(
+                stream
+                    .rx
+                    .recv_timeout(std::time::Duration::from_secs(3))
+                    .unwrap()
+                    .point,
+                (-97., lat)
+            );
+        }
+        drop(stream);
+        assert_eq!(reader.read_line(&mut watch).unwrap(), 0);
+    }
+
+    #[test]
+    fn fixes_expire_from_observation_time() {
+        let now = chrono::Utc::now().timestamp_millis();
+        assert!(Fix::new(0., 0., now - 121000).is_none());
+        assert!(Fix::new(0., 0., now + 60000).is_none());
+        assert!(Fix::new(f64::NAN, 0., now).is_none());
+        let expires = Fix::new(0., 0., now - 90000).unwrap().expires;
+        let left = expires.saturating_duration_since(wxdata::clock::Instant::now());
+        assert!((28..=30).contains(&left.as_secs()));
     }
 }

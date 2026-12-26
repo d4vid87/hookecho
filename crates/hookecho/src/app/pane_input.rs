@@ -118,7 +118,7 @@ impl HookEchoApp {
         let response = ui.interact(
             prect.intersect(ui.clip_rect()),
             egui::Id::new(("pane", idx)),
-            if map_input { egui::Sense::click_and_drag() } else { egui::Sense::hover() },
+            if map_input || self.compass.picking() { egui::Sense::click_and_drag() } else { egui::Sense::hover() },
         );
         if analysis {
             crate::ui::a11y::record_target(&response, &format!("Analysis map {}", idx + 1));
@@ -156,7 +156,7 @@ impl HookEchoApp {
             .is_some_and(|t| t.elapsed().as_millis() < 150);
         let quiet = gesture.is_none() && !gesture_tail;
         let box_claimed = self.handle_box_zoom(ctx, idx, prect, quiet);
-        let placing_pin = (idx == self.active && self.velocity_pin_pick_pending())
+        let placing_pin = self.compass.picking() || (idx == self.active && self.velocity_pin_pick_pending())
             || self.storm_inspector.is_picking(idx);
         let can_turn = LIGHTWEIGHT_VIEWER && self.views[idx].camera.pitch_deg > 0.0
             && !self.views[idx].camera.globe && self.tool == MapTool::Interrogate
@@ -414,6 +414,10 @@ impl HookEchoApp {
                 let w = cam.pick_world((pos.x - prect.left(), pos.y - prect.top()), vp)?;
                 Some((pos, crate::render::mercator::world_to_lonlat(w.0, w.1)))
             }).filter(|&(_, (lon, lat))| {
+                if !long_press && self.compass_click([lon, lat], prect) {
+                    ctx.request_repaint();
+                    return false;
+                }
                 if self.map_tools.identifying() && !long_press && tool == MapTool::Interrogate {
                     self.identify_point(idx, [lon, lat], ctx);
                     return false;

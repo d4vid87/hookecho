@@ -241,6 +241,7 @@ impl HookEchoApp {
         let settings_setup_done = settings.setup_done;
 
         let mut app = Self {
+            compass: Default::default(),
             lean_warnings: Default::default(),
             pane_vtiles: (0..crate::workspace::MAX_PANES).map(|_| {
                 let mut manager = crate::vector_tiles::VectorTileManager::new(spawner.clone());

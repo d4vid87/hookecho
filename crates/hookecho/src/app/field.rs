@@ -1,16 +1,11 @@
 use super::*;
+use crate::ui::a11y::Named as _;
+mod compass;
+mod desk;
+pub(super) use compass::Compass;
+
 impl HookEchoApp {
-    pub(super) fn field_panel(&mut self, ui: &mut egui::Ui) {
-        ui.strong("Location & track");
-        ui.small("Follow a cell in Layers → Storms in view to compare its projected motion with your route. Estimates only. Check official warnings.");
-        if self.settings.share_position {
-            ui.colored_label(egui::Color32::YELLOW, "Position sharing enabled");
-        }
-        if let Some((site, cell, _)) = &self.follow_cell {
-            ui.label(format!("Target · {site} · {}", cell.id));
-        }
-        self.field_session(ui);
-        ui.separator();
+    fn field_offline(&mut self, ui: &mut egui::Ui) {
         ui.strong("Offline map");
         let pack = self.chasepack_ui();
         if let Some((done, total, errors, mb)) = pack.progress {
@@ -22,17 +17,52 @@ impl HookEchoApp {
                 "Current extent · zoom {}–{} · about {:.0} MB",
                 pack.z_lo, pack.z_hi, pack.mb
             ));
-            if ui.button("Cache map tiles").clicked() {
+            if ui.button("Cache map tiles").named("Cache map tiles").clicked() {
                 self.start_chasepack();
             }
         } else {
             ui.weak("This map source is unavailable for offline storage.");
         }
-        #[cfg(target_arch = "wasm32")]
-        if ui.button("Save loaded scans offline").clicked() {
-            self.save_offline_pack(ui.ctx());
+        if let Some(map) = crate::offline::snapshot() {
+            ui.separator();
+            ui.strong(if map.ready() { "Verified map" } else { "Map incomplete or unverified" });
+            ui.small(map.coverage());
+            if let Some(t) = chrono::DateTime::from_timestamp(map.saved_at, 0) {
+                ui.small(format!("Saved {} UTC · {:.1} MB", t.format("%b %d %H:%M"), map.bytes as f64 / 1e6));
+            }
+            if let Some(err) = &map.error { ui.label(err); }
+            if map.finished && ui.button("Verify saved tiles").named("Verify saved tiles").clicked() {
+                crate::offline::verify(&self.spawner, ui.ctx().clone());
+            }
         }
-        ui.weak("Cached maps do not include live warnings.");
+        #[cfg(target_arch = "wasm32")]
+        {
+            use crate::webcache;
+            ui.separator();
+            ui.strong("Radar snapshots");
+            let t = &self.views[self.active].timeline;
+            let ids = t.field_snapshot();
+            if webcache::is_saving() {
+                if ui.button("Cancel download").named("Cancel snapshot").clicked() { webcache::cancel_save(); }
+            } else if ids.is_empty() {
+                ui.small("Open a completed radar scan to save it.");
+            } else {
+                let n = ids.len();
+                let label = if n == 1 { "Save 1 scan offline".into() } else { format!("Save {n} scans offline") };
+                if ui.button(label).named("Save field snapshot").clicked() {
+                    self.save_selected_scans(ui.ctx(), ids);
+                }
+                ui.small("Up to six completed scans through the playhead. Replaces that station’s saved day on success.");
+            }
+            if let Some(msg) = webcache::status() { ui.label(msg); }
+            for pack in webcache::known_packs(ui.ctx()).iter() {
+                if ui.add_enabled(pack.available, egui::Button::new(pack.label())).named(&format!("Open snapshot {}", pack.key())).clicked() {
+                    self.load_offline_pack(pack.clone());
+                }
+                if !pack.available { ui.small("Incomplete · save this replay again"); }
+            }
+        }
+        ui.weak("Saved data is a snapshot. Live alerts require a connection.");
     }
     pub(super) fn field_session(&mut self, ui: &mut egui::Ui) {
         use crate::ui::style::toggle;

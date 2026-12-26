@@ -27,7 +27,7 @@ impl Key {
             Self::Live => (52., 98.),
             Self::Forecast => (52., 96.),
             Self::Colors => (56., 88.),
-            Self::MapTools => (44., 70.),
+            Self::MapTools | Self::Field => (44., 70.),
             Self::Layers => (44., 58.),
             Self::Places => (44., 54.),
             Self::Day | Self::Spc | Self::Next => (44., 56.),
@@ -411,6 +411,7 @@ impl HookEchoApp {
                         switch = Some(key);
                     }
                 }
+                Key::Field => unreachable!("Field mode is only available on the Studio bar"),
                 Key::Controls => {
                     if inline {
                         ui.painter().vline(
@@ -640,11 +641,20 @@ impl HookEchoApp {
     ) {
         let colors = matches!(page, Some(ControlsPage::MapColors { .. }));
         let detail = *page == Some(ControlsPage::RadarDetail);
-        let active = page.is_some() && !colors && !detail;
+        let field = *page == Some(ControlsPage::Field);
+        let active = page.is_some() && !colors && !detail && !field;
         let mrms_layer = crate::render::FieldLayer::Mrms;
         match key {
             Key::Controls => {
                 *page = (!active).then_some(ControlsPage::Home);
+            }
+            Key::Field => {
+                if !field {
+                    self.weather_layers.open = false;
+                    self.forecast_tools = Default::default();
+                    if self.map_tools_active() { self.finish_map_tools(); }
+                }
+                *page = (!field).then_some(ControlsPage::Field);
             }
             Key::Detail => {
                 *page = (!detail).then_some(ControlsPage::RadarDetail);

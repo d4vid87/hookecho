@@ -3,6 +3,8 @@ package io.hookecho.HookEcho
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
+import android.location.LocationManager
+import androidx.core.location.LocationListenerCompat
 import android.provider.OpenableColumns
 import com.google.androidgamesdk.GameActivity
 import android.content.Intent
@@ -43,13 +45,40 @@ class MainActivity : GameActivity() {
         private val importInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
     }
 
-    override fun onStart() { super.onStart(); foreground = true }
-    override fun onStop() { foreground = false; super.onStop() }
+    // The Rust poller reads the newest provider timestamp. Keep providers active only
+    // for an explicit location session while the activity is visible.
+    private var gpsRequested = false
+    private val gpsListener = LocationListenerCompat { }
+
+    fun setGpsUpdates(enabled: Boolean) = runOnUiThread {
+        gpsRequested = enabled
+        updateProviders()
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun updateProviders() {
+        val manager = getSystemService(LocationManager::class.java) ?: return
+        manager.removeUpdates(gpsListener)
+        if (!foreground || !gpsRequested) return
+        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+            try {
+                manager.requestLocationUpdates(provider, 2000L, 0f, gpsListener, mainLooper)
+            } catch (_: SecurityException) {
+                // Permission pending, denied, or approximate only.
+            } catch (_: IllegalArgumentException) {
+                // This device lacks the provider.
+            }
+        }
+    }
+
+    override fun onStart() { super.onStart(); foreground = true; updateProviders() }
+    override fun onStop() { foreground = false; updateProviders(); super.onStop() }
 
     override fun onRequestPermissionsResult(
         requestCode: Int, permissions: Array<out String>, grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (gpsRequested) updateProviders()
         if (requestCode == AlertService.REQUEST_NOTIFICATION_PERMISSION &&
             grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED &&
             AlertService.isEnabled(this)

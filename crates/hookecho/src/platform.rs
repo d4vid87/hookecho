@@ -109,7 +109,7 @@ pub fn clipboard_text() -> Option<String> {
 /// Start streaming the device's location (Android only; desktop uses gpsd — see `gps.rs`).
 /// Returns `None` off-Android so the caller falls back to the gpsd path.
 #[cfg(not(target_os = "android"))]
-pub fn start_location() -> Option<std::sync::mpsc::Receiver<(f64, f64)>> {
+pub fn start_location() -> Option<crate::gps::Stream> {
     None
 }
 
@@ -1372,43 +1372,46 @@ mod android_textview {
 #[cfg(target_os = "android")]
 mod android_location {
     use jni::objects::JObject;
-    use std::sync::mpsc::{self, Receiver, Sender};
+    use crate::gps::{Fix, Stream};
+    use std::sync::mpsc::{self, Sender};
     use std::time::Duration;
 
-    /// Request location permission if it isn't already granted, then poll the system's
-    /// last known fix and stream changes to the caller.
-    ///
-    /// Polling `getLastKnownLocation` on a plain thread instead of registering a
-    /// `LocationListener` is deliberate: a listener needs a `Looper`-backed thread and a Java
-    /// callback object, and a NativeActivity has neither to spare. The cost is that a fix can be
-    /// a little stale — irrelevant at chase cadence, where the camera moves every couple of minutes.
-    ///
-    /// A NativeActivity also can't observe the permission dialog's result, so the poll re-checks
-    /// the grant each pass and starts reporting once the user says yes. Until then (and if they
-    /// say no) the tap-to-set-position path keeps working.
-    pub fn start_location() -> Option<Receiver<(f64, f64)>> {
-        spawn_location(true)
+    // Passive startup reads existing fixes only. An explicit GPS session also requests
+    // foreground updates, so a stationary device or a cold start can get a new fix.
+    pub fn start_location() -> Option<Stream> { spawn_location(true) }
+    pub(crate) fn watch_location_if_allowed() -> Option<Stream> { spawn_location(false) }
+
+    fn set_updates(enabled: bool) -> jni::errors::Result<()> {
+        let Some(app) = super::android::app() else { return Ok(()) };
+        let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr() as *mut jni::sys::JavaVM) }?;
+        let mut env = vm.attach_current_thread()?;
+        let activity = unsafe { JObject::from_raw(app.activity_as_ptr() as jni::sys::jobject) };
+        let result = env.call_method(&activity, "setGpsUpdates", "(Z)V",
+            &[jni::objects::JValue::Bool(enabled as u8)]);
+        if result.is_err() { let _ = env.exception_clear(); }
+        result.map(|_| ())
     }
 
-    pub(crate) fn watch_location_if_allowed() -> Option<Receiver<(f64, f64)>> {
-        spawn_location(false)
-    }
-
-    fn spawn_location(ask_permission: bool) -> Option<Receiver<(f64, f64)>> {
+    fn spawn_location(ask: bool) -> Option<Stream> {
         super::android::app()?;
         let (tx, rx) = mpsc::channel();
-        std::thread::spawn(move || poll_loop(tx, ask_permission));
-        Some(rx)
+        let (stop, stopped) = mpsc::channel();
+        if ask { let _ = set_updates(true); }
+        std::thread::spawn(move || poll_loop(tx, ask, stopped));
+        Some(Stream::new(rx, move || {
+            let _ = stop.send(());
+            if ask { let _ = set_updates(false); }
+        }))
     }
 
-    fn poll_loop(tx: Sender<(f64, f64)>, ask_permission: bool) {
+    fn poll_loop(tx: Sender<Fix>, ask_permission: bool, stopped: mpsc::Receiver<()>) {
         let mut last = None;
         let started = std::time::Instant::now();
         let mut asked = !ask_permission;
         loop {
             if !super::activity::is_active() {
                 // Backgrounded: skip both JNI round trips, keep the thread parked.
-                std::thread::sleep(Duration::from_secs(5));
+                if stopped.recv_timeout(Duration::from_secs(2)).is_ok() { return; }
                 continue;
             }
             let mut granted = false;
@@ -1418,8 +1421,10 @@ mod android_location {
                     // a stale fix by sending the same provider timestamp twice.
                     if last.is_none_or(|prior| at > prior) {
                         last = Some(at);
-                        if tx.send(pos).is_err() {
-                            return; // app dropped the receiver
+                        if let Some(fix) = Fix::new(pos.0, pos.1, at) {
+                            if tx.send(fix).is_err() {
+                                return; // app dropped the receiver
+                            }
                         }
                     }
                 }
@@ -1428,7 +1433,7 @@ mod android_location {
                 Ok(None) => {}
                 Err(e) => log::warn!("location poll failed: {e:?}"),
             }
-            std::thread::sleep(Duration::from_secs(5));
+            if stopped.recv_timeout(Duration::from_secs(2)).is_ok() { return; }
         }
     }
 

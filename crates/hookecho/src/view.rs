@@ -1174,6 +1174,9 @@ impl MapView {
     pub fn restore_replay_frames(&mut self, site: String, date: chrono::NaiveDate, frames: Vec<level2::Identifier>) {
         self.site = Some(site.clone());
         self.begin_station_switch();
+        // A live Level III preview would make the next source sync clear the
+        // restored frames and fetch a whole archive day, even while offline.
+        self.preview_base_product = None;
         self.moments_seen = [false; Moment::ALL.len()];
         self.loading = false;
         self.error = None;
@@ -2357,9 +2360,11 @@ mod tests {
             view.loading = true;
             view.timeline.seek_target = Some(Utc::now());
             view.timeline.replay = Some((200, 300));
+            view.preview_base_product = Some(Moment::Reflectivity);
             let names = ["KTLX20261103_170000_V06", "KTLX20261103_170500_V06"];
             view.restore_replay_frames("KTLX".into(), day,
                 names.iter().map(|name| level2::Identifier::new((*name).into())).collect());
+            assert!(view.preview_base_product.is_none());
             assert_eq!(view.loaded_site, view.site); // The next sync must not clear these frames.
             assert_eq!(view.timeline.frames_key, Some(("KTLX".into(), day)));
             assert_eq!(view.timeline.frames.iter().map(|id| id.name()).collect::<Vec<_>>(), names);

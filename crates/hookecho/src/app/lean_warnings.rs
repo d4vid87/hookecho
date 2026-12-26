@@ -47,7 +47,7 @@ pub(super) struct LeanWarnings {
     location_unavailable: bool,
     locating: Option<Instant>,
     #[cfg(target_arch = "wasm32")]
-    refresh_fix: Option<Receiver<(f64, f64)>>,
+    refresh_fix: Option<Receiver<crate::gps::Fix>>,
     pub(in crate::app) location_open: bool,
     // Snapshot the order when opening, keeping targets still while new data arrives.
     saved_order: Vec<String>,
@@ -129,7 +129,7 @@ pub(super) fn sort_warning(a: &AlertInfo) -> (bool, u8, Option<DateTime<Utc>>) {
 }
 
 impl HookEchoApp {
-    fn start_lean_location(&mut self) {
+    pub(super) fn start_lean_location(&mut self) {
         #[cfg(target_os = "android")]
         let rx = crate::platform::start_location();
         #[cfg(not(target_os = "android"))]
@@ -145,8 +145,9 @@ impl HookEchoApp {
         self.lean_warnings.place.as_ref().map(|place| place.point)
     }
 
-    pub(super) fn lean_location_fix(&mut self, lon: f64, lat: f64) {
-        self.lean_warnings.device_fix = valid_point([lon, lat]).then(|| ([lon, lat], Instant::now()));
+    pub(super) fn lean_location_fix(&mut self, fix: crate::gps::Fix) {
+        let (lon, lat) = fix.point;
+        self.lean_warnings.device_fix = Some(([lon, lat], fix.expires));
         self.lean_warnings.location_unavailable = false;
     }
 
@@ -255,7 +256,7 @@ impl HookEchoApp {
             }
         }
 
-        if self.lean_warnings.device_fix.is_some_and(|(_, at)| at.elapsed() > crate::gps::FIX_MAX_AGE) {
+        if self.lean_warnings.device_fix.is_some_and(|(_, expires)| Instant::now() > expires) {
             self.clear_device_fix();
         }
         if self.lean_warnings.locating.is_some_and(|at| at.elapsed() >= crate::gps::FIX_WAIT) {
@@ -266,9 +267,9 @@ impl HookEchoApp {
         if let Some(rx) = self.lean_warnings.refresh_fix.take() {
             if self.lean_warnings.locating.is_some() && self.lean_warnings.device_fix.is_none() {
                 match rx.try_recv() {
-                    Ok((lon, lat)) if valid_point([lon, lat]) => {
-                        self.chase_pos = Some((lon, lat));
-                        self.lean_location_fix(lon, lat);
+                    Ok(fix) if Instant::now() <= fix.expires => {
+                        self.chase_pos = Some(fix.point);
+                        self.lean_location_fix(fix);
                     }
                     Err(std::sync::mpsc::TryRecvError::Empty) => self.lean_warnings.refresh_fix = Some(rx),
                     _ => self.lean_location_failed(),

@@ -99,7 +99,7 @@ try {
       const tools = await visible('Edit top bar');
       const targets = {Layers: 'Layers', Forecast: 'Forecast tools', Places: 'Places',
         MapTools: 'Quick map tools', Colors: 'Map & colors', Controls: 'Map controls',
-        Mrms: 'MRMS mosaic', Spc: 'SPC Outlook'};
+        Mrms: 'MRMS mosaic', Spc: 'SPC Outlook', Field: 'Toggle Field mode'};
       assert((await visible('Quad Pane')).y < tools.y);
       let last = 0;
       for (const name of names) {
@@ -284,9 +284,10 @@ try {
         await visible('Analysis map 3');
         await click('Edit top bar');
         for (const name of extras) await click('Pin ' + name);
+        await click('Pin Field mode');
         await capture('-all-pins');
         await click('Save pins');
-        const all = ['Places', 'Layers', 'Forecast', 'Spc', 'MapTools', 'Colors', 'Controls', 'Mrms'];
+        const all = ['Places', 'Layers', 'Forecast', 'Spc', 'MapTools', 'Colors', 'Controls', 'Mrms', 'Field'];
         await page.waitForFunction(all => JSON.parse(localStorage.getItem('hookecho-settings'))
           ?.toolbar?.pins?.join() === all.join(), {timeout: 15000}, all);
         await visible('SPC Outlook');
@@ -299,13 +300,35 @@ try {
           JSON.parse(atob(location.hash.slice(7).replaceAll('-', '+').replaceAll('_', '/'))).workspace.panes.length === 1);
         await page.reload({waitUntil:'domcontentloaded'});
         await checkPins(all);
+        await click('Toggle Field mode');
+        await visible('Back to map controls');
+        await visible('Pick target');
+        await click('Field Watch');
+        await visible('Set field pin');
+        await click('Field Route');
+        await visible('Add field stops');
+        await click('Field Log');
+        await click('Log Rain');
+        await visible('Export observations');
+        await click('Undo observation');
+        await click('Field Offline');
+        await click('Field Target');
+        await visible('Pick target');
+        await visible('Close controls');
+        await capture('-field-mode');
+        await click('Toggle Field mode');
+        await page.waitForFunction(() => !globalThis.__hookechoUiTargets.controls['Close controls']);
         await click('Switch interface');
         await click('Customize top bar');
-        for (const name of ['Places', 'Layers', 'Forecast tools', ...extras]) await click('Pin ' + name);
+        for (const name of ['Places', 'Layers', 'Forecast tools', ...extras, 'Field mode']) await click('Pin ' + name);
         await click('Save pins');
         await checkPins([]);
         await page.reload({waitUntil:'domcontentloaded'});
         await checkPins([]);
+        // On a cold reload the first geometry can precede an interactive canvas.
+        const pass = await page.evaluate(() => globalThis.__hookechoUiTargets.pass);
+        await page.waitForFunction(first => !document.getElementById('boot')
+          && globalThis.__hookechoUiTargets.pass >= first + 2, {}, pass);
         await capture('-unpinned');
         await click('Tools');
         // An empty ribbon still exposes every tool in More.
@@ -315,7 +338,9 @@ try {
           assert(current.y - previous.y >= 40, name + ' overlaps the preceding menu item');
           previous = current;
         }
-        await page.keyboard.press('Escape');
+        await click('Toggle Field mode');
+        await visible('Back to map controls');
+        await click('Close controls');
         await settle();
         await click('Edit top bar');
         await visible('Save pins');

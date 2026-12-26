@@ -39,7 +39,8 @@ viewer_features=()
 # Studio navigation, archive search and Signal Glass measure 5,879,014 B gzip.
 # Search, storm ranking, Field mode and Studio add ~65 KB gzip. Volume history
 # and the OBS controller stay outside the viewer download.
-viewer_budget=5960000
+# Compass, GPS and the offline picker add 22,651 B gzip (5,974,125 B total).
+viewer_budget=5980000
 if [ "${HOOKECHO_LIGHTWEIGHT:-1}" = 0 ]; then
   viewer_features+=(--no-default-features)
   # Shared scan handling, storm ranking and the site picker also ship in

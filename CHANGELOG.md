@@ -9,12 +9,13 @@ Release notes for the browser, desktop, and Android apps. See the
 - **Dual Pane** and **Quad Pane** share Level II downloads and decoding. Current scans get priority over loop history, and missing products can recover as new data arrives. The station picker caches search results.
 - In **Layers**, search by name or product code, star favorites and reorder supported grids. **Storm tracks** can rank cells by proximity to saved places, map visibility or peak reflectivity. Arrival estimates use the first projected crossing of a saved radius.
 - The full web **3D** viewer focuses on the strongest return. Pinch to zoom, draw a cross-section, reveal the outer shell or loop up to four recent volumes.
-- Open **Settings** in Sweep or **More → Controls** in Cove. Choose **Field mode** for GPS tracks, route crossings and offline maps, or **Studio** to export wide or vertical loops and share a scene.
+- Open **Settings** in Sweep or **More → Controls** in Cove. Choose **Field mode** to open **Compass** for map measurements, scan-matched storm motion, nearby bulletins, route crossings, observation logs and offline maps. GPS now rejects stale fixes and stops listening on disconnect. On the web, Compass saves up to six completed scans for offline replay.
+- Use **Studio** to export wide or vertical loops and share a scene.
 - Desktop **Studio** adds delayed OBS starts, a local remote, live NWS forecast cards and optional warning holds for saved places.
 
 - Desktop starts in **Sweep** with the **Signal** theme. Use the **Studio** top bar to switch between **Local**, **National**, **Dual Pane** and **Quad Pane** with a single click on the Filmstrip.
 - **Layout** shows your current workspace and **Locate me** centers the map. **Live** returns to current radar. The new **Signal Glass** controls show the selected UTC date in **Replay** and the alert count and feed status in **Warnings**.
-- Choose **Edit bar** or press **T** to reorder the eight shortcuts. Removed shortcuts stay in **More**. The playback timeline and **3D Dock** stay separate from navigation.
+- Choose **Edit bar** or press **T** to reorder the eight default shortcuts or pin **Field mode** as a ninth. Removed shortcuts stay in **More**. The playback timeline and **3D Dock** stay separate from navigation.
 - Phones still start in **Cove**. Saved phone and desktop layout choices remain independent.
 
 ## Phone layouts, forecast loops and backup alerts - 2026-12-21

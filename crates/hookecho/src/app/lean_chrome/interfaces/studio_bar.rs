@@ -16,6 +16,7 @@ pub(in crate::app::lean_chrome) fn take_shortcut(ctx: &Context) -> Option<Tool> 
 fn title(k: Tool) -> &'static str {
     match k {
         Tool::Controls => "Map controls",
+        Tool::Field => "Toggle Field mode",
         Tool::MapTools => "Quick map tools",
         Tool::Mrms => "MRMS mosaic",
         Tool::Spc => "SPC Outlook",
@@ -330,7 +331,7 @@ impl HookEchoApp {
         let (n, more) = fit(pins.len(), edit.left() - r.left(), extra);
         r.max.x = edit.left() - if more { 88. } else { 0. };
         // Keep targets stationary as context tools (e.g. SPC days) appear.
-        let slots = if n == 8 && !more && r.width() >= 8. * 112. + 88. {
+        let slots = if !more && fit(n, r.width(), true).0 == n {
             r.with_max_x(r.right() - 88.)
         } else {
             r
@@ -468,12 +469,14 @@ impl HookEchoApp {
             Tool::Spc => self.filters.outlook_day != 0,
             Tool::Colors => matches!(page, Some(ControlsPage::MapColors { .. })),
             Tool::Detail => page == Some(ControlsPage::RadarDetail),
+            Tool::Field => page == Some(ControlsPage::Field),
             // Settings owns all subpages except the dedicated tool panels.
             Tool::Controls => page.is_some_and(|page| {
                 !matches!(
                     page,
                     ControlsPage::MapColors { .. }
                         | ControlsPage::RadarDetail
+                        | ControlsPage::Field
                         | ControlsPage::Playback
                         | ControlsPage::WarningPreferences
                 )
@@ -503,6 +506,7 @@ impl HookEchoApp {
                     Tool::Colors => "Change the basemap, radar colors and warning styles",
                     Tool::Forecast => "Local forecasts and outdoor planning",
                     Tool::Controls => "Change playback, layout and radar preferences",
+                    Tool::Field => "GPS tracking, routes and offline maps",
                     Tool::MapTools if !enabled => "Close the open panel to use map tools",
                     Tool::MapTools => "Measure distance or draw a track",
                     _ => title(k),
@@ -667,6 +671,9 @@ mod tests {
 
     #[test]
     fn studio_keeps_labels_and_reserves_more_only_when_needed() {
+        assert_eq!(fit(9, 1008., false), (9, false));
+        assert_eq!(fit(9, 1007., false), (8, true));
+        assert_eq!(fit(9, 1096., true), (9, true));
         assert_eq!(fit(8, 896., false), (8, false));
         assert_eq!(fit(8, 895., false), (7, true));
         assert_eq!(fit(8, 984., true), (8, true));

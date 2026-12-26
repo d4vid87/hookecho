@@ -579,6 +579,15 @@ try {
         await more('Controls');
         for (const tool of ['Studio', 'Field mode']) {
           await click(tool);
+          if (tool === 'Field mode') {
+            await checkTargets(['Field Target', 'Field Watch', 'Field Route', 'Field Log', 'Field Offline']);
+            await click('Field Log');
+            await click('Log Rain');
+            await click('Undo observation');
+            await closed('Undo observation');
+            await click('Field Target');
+            await targetPoint(page, 'Pick target');
+          }
           await click('Back to map controls');
         }
         console.log('Cove opens Studio and Field mode from Controls');

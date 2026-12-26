@@ -3119,6 +3119,9 @@ impl HookEchoApp {
             );
         }
 
+        if idx == self.active && self.compass.active && !radar_only {
+            self.paint_compass(&painter, &cam, prect);
+        }
         // Road alternatives, with the provider's preferred route emphasized. This is a route
         // display only; weather exposure is drawn independently and never labels a route safe.
         for (index, route) in self.routes.iter().enumerate().rev() {

@@ -7,7 +7,7 @@
 - [First run](docs/GUIDE.md#choose-your-workspace) opens live radar after you choose a layout, theme and location. Phones start in **Cove** and larger screens in **Sweep**, both with **Signal**.
 - On phones, tap the HookEcho logo to [switch among five layouts](README.md#on-your-phone). Set three shortcuts per layout with **More → Edit shortcuts**.
 - [Switch interfaces](docs/INTERFACE.md#find-a-control) to follow a pinned point from **Sweep** to **Pulse** for recent history or **Ascent** for a height profile. Compare products in **Prism** with a draggable divider, or return to **Original** for Harbor.
-- [Customize the top bar](docs/GUIDE.md#customize-the-top-bar) with up to eight pinned tools. Switch views without covering the playback timeline.
+- [Customize the top bar](docs/GUIDE.md#customize-the-top-bar) with up to nine pinned tools. Switch views without covering the playback timeline.
 - [Live 3D in the full web app](docs/GUIDE.md#explore-a-live-storm-volume) combines measured NEXRAD Level II reflectivity from multiple elevations. Find the strongest return, slice through it and inspect the source ray’s time and estimated beam height. The tilted map and storm profile remain available on native devices.
 - Layers brings together cell tracks, surface observations, satellite and tropical forecasts.
 - Forecast tools range from an hourly planner to point soundings and ensemble comparisons.

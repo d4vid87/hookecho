@@ -14,6 +14,7 @@ pub(super) fn available(
 ) -> bool {
     use Key::*;
     match key {
+        Field => false, // Studio shortcut only
         Detail => !national,
         Previous | Next => analysis,
         Play => analysis || (!national && !player),

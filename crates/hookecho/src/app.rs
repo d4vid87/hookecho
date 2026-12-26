@@ -2245,6 +2245,7 @@ impl PaneSession {
 const LIGHTWEIGHT_VIEWER: bool = cfg!(feature = "lightweight-viewer");
 
 pub struct HookEchoApp {
+    compass: field::Compass,
     lean_warnings: lean_warnings::LeanWarnings,
     /// The native runtime, kept alive for as long as the app is. Work is spawned through
     /// `spawner`, which is the same thing natively and the browser's event loop on the web.
@@ -2624,7 +2625,7 @@ pub struct HookEchoApp {
         Option<std::sync::mpsc::Receiver<Result<wxdata::archive_warnings::PointSummary, String>>>,
     chase_applied: Option<(f64, f64)>,
     /// Live position stream from gpsd, when the user has connected it.
-    gps_rx: Option<std::sync::mpsc::Receiver<(f64, f64)>>,
+    gps_rx: Option<crate::gps::Stream>,
     /// Google Drive settings sync: the saved tokens, the last-agreed state, an in-flight
     /// sign-in's code pair, the line shown in the Sync tab, worker replies, and the poll clock.
     sync_tokens: Option<crate::cloud::Tokens>,
@@ -4402,6 +4403,7 @@ impl eframe::App for HookEchoApp {
             self.panel_open = false;
             self.sidebar_focus_search = false;
         }
+        self.compass.active = false;
         if LIGHTWEIGHT_VIEWER && !bare {
             if !self.tour.open {
                 self.alert_margin(root);

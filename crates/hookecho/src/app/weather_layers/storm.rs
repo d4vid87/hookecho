@@ -52,7 +52,7 @@ fn contiguous(a: &Cell, b: &Cell) -> bool {
         && crate::geo::great_circle([a.lon, a.lat], [b.lon, b.lat]).0 <= 3. + 3. * elapsed
 }
 
-fn matched<'a>(scan: &'a StormScan, previous: &Cell) -> Option<&'a Cell> {
+pub(in crate::app) fn matched<'a>(scan: &'a StormScan, previous: &Cell) -> Option<&'a Cell> {
     let mut matches = scan.cells.iter().filter(|c| contiguous(previous, c));
     let cell = matches.next()?;
     matches.next().is_none().then_some(cell)
@@ -139,7 +139,7 @@ impl State {
 
 impl HookEchoApp {
     fn storm_layer_source(&self) -> Option<(&str, DateTime<Utc>)> {
-        if !self.layer_storm_on() {
+        if !self.layer_storm_on() && !self.compass.active {
             return None;
         }
         let v = self.views.get(self.active)?;
@@ -265,6 +265,11 @@ impl HookEchoApp {
     }
 
     fn storm_scan(&self) -> Option<(&StormScan, DateTime<Utc>)> {
+        if !self.layer_storm_on() { return None; }
+        self.field_scan()
+    }
+
+    pub(in crate::app) fn field_scan(&self) -> Option<(&StormScan, DateTime<Utc>)> {
         let (site, target) = self.storm_layer_source()?;
         let state = &self.weather_layers.storm;
         if site != state.site {

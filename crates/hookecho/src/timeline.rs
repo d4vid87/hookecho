@@ -328,6 +328,18 @@ impl Timeline {
             && (self.loop_enabled || self.quick_loop_active())
     }
 
+    // A field snapshot must not accidentally fetch an entire archive day.
+    #[cfg(any(test, target_arch = "wasm32"))]
+    pub(crate) fn field_snapshot(&self) -> Vec<Identifier> {
+        let first = self.replay.map_or(0, |(start, _)| start);
+        let end = self.playhead.saturating_add(1).min(self.frames.len());
+        let mut ids: Vec<_> = self.frames[first.min(end)..end].iter().rev()
+            .filter(|id| !id.name().ends_with("_LIVE") && id.date_time().is_some())
+            .take(6).cloned().collect();
+        ids.reverse();
+        ids
+    }
+
     pub(crate) fn export_frames(&self) -> Vec<String> {
         let frames = match self.replay {
             Some((start, end)) => self.frames.get(start..=end.min(self.frames.len().saturating_sub(1))).unwrap_or_default(),
@@ -1294,6 +1306,17 @@ mod tests {
                 Identifier::new(format!("{site}20260819_{h:02}{m:02}00_V06"))
             })
             .collect()
+    }
+
+    #[test]
+    fn compass_snapshot_honors_playhead_replay_start_and_live_cut() {
+        let mut t = Timeline { frames: day("KTLX", 200), playhead: 100, ..Default::default() };
+        assert!(t.field_snapshot() == t.frames[95..=100]);
+        t.replay = Some((98, 150));
+        t.frames[100] = Identifier::new("KTLX20260819_082000_LIVE".into());
+        assert!(t.field_snapshot() == t.frames[98..100]);
+        t.playhead = 97;
+        assert!(t.field_snapshot().is_empty());
     }
 
     #[test]

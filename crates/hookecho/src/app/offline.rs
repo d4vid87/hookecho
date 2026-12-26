@@ -6,13 +6,20 @@ impl HookEchoApp {
     /// A transient live-chunk slot is not a completed downloadable archive object.
     #[cfg(target_arch = "wasm32")]
     pub(super) fn save_offline_pack(&mut self, ctx: &egui::Context) {
+        let tl = &self.views[self.active].timeline;
+        let ids = tl.frames.iter().take(tl.playhead + 1)
+            .filter(|id| !id.name().ends_with("_LIVE")).cloned().collect();
+        self.save_selected_scans(ctx, ids);
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(super) fn save_selected_scans(&mut self, ctx: &egui::Context, ids: Vec<Identifier>) {
         let Some(guard) = crate::webcache::begin_save() else { return };
         self.sync_replay_placefiles();
-        let tl = &self.views[self.active].timeline;
-        let ids: Vec<_> = tl.frames.iter().take(tl.playhead + 1)
-            .filter(|id| !id.name().ends_with("_LIVE")).cloned().collect();
-        let site = self.views[self.active].site.clone().unwrap_or_default();
-        let date = tl.date.format("%Y-%m-%d").to_string();
+        let view = &self.views[self.active];
+        let site = view.site.clone().unwrap_or_default();
+        let date = ids.last().and_then(Identifier::date_time)
+            .map_or(view.timeline.date, |t| t.date_naive()).format("%Y-%m-%d").to_string();
         let current_satellite: Vec<String> = self.views[self.active]
             .fields_on
             .iter()
