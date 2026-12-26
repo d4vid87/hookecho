@@ -186,6 +186,17 @@ try {
         await tap(point.x, point.y);
       };
       const where = async (fn, ...args) => page.waitForFunction(fn, {timeout: 30000}, ...args);
+      const checkCatalog = async () => {
+        await click('Browse');
+        await click('Favorite Storms in view');
+        await click('Favorites');
+        await targetPoint(page, 'Storms in view');
+        await click('Favorite Storms in view');
+        await click('Active');
+        await click('Done');
+        await targetPoint(page, 'Browse');
+        console.log('Layer catalog opens, stars and removes a favorite, filters and closes');
+      };
       const displayChoice = async (picker, option) => {
         const label = `${picker}: ${option}`;
         await click(picker);
@@ -459,6 +470,7 @@ try {
         await click('2D map');
         await where(() => readTestScene().workspace.panes[0].pitch_deg === 0);
         await click('Layers');
+        await checkCatalog();
         for (const layer of ['Storm tracks', 'Surface obs', 'Satellite', 'Tropical']) {
           await targetPoint(page, 'Toggle ' + layer);
         }
@@ -565,6 +577,11 @@ try {
         await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).markers[0].alert_radius_mi === 10);
         await click('Done');
         await more('Controls');
+        for (const tool of ['Studio', 'Field mode']) {
+          await click(tool);
+          await click('Back to map controls');
+        }
+        console.log('Cove opens Studio and Field mode from Controls');
         await click('Decrease Frames');
         await savedSetting('live_loop_frames', 5);
         await click('Increase Frames');
@@ -669,6 +686,7 @@ try {
       console.log('3D and north-up 2D preserve the paused scan, station and camera position');
       await checkRadarToolbar({archive: true});
       await click('Layers');
+      await checkCatalog();
       for (const layer of ['Storm tracks', 'Surface obs', 'Satellite', 'Tropical']) {
         await targetPoint(page, 'Toggle ' + layer);
         await click(layer);

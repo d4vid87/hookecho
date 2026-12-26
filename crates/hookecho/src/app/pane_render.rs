@@ -335,8 +335,17 @@ impl HookEchoApp {
             });
         }
         if radar_only { field_draws.clear(); }
+        if field_draws.len() > 1 {
+            use crate::render::FieldLayer as F;
+            // Resolve the order once for both render passes. Keep comparisons on top.
+            field_draws = [F::SatelliteBlend, F::ModelForecast].into_iter()
+                .chain(self.settings.ordered_fields())
+                .chain([F::CompareHrrr, F::CompareMrms])
+                .filter_map(|f| field_draws.iter().find(|(layer, _)| *layer == f).copied())
+                .collect();
+        }
         let field_paint = (idx == self.active && !draw_radar).then(|| {
-            let layer = crate::render::FieldLayer::draw_order().rev()
+            let layer = self.settings.ordered_fields().rev()
                 .find(|field| self.views[idx].fields_on.contains(field))?;
             self.mrms_loops.iter().find(|state| state.layer == layer
                 && state.paint_token != 0).map(|state| (state.layer, state.paint_token))
@@ -3585,7 +3594,7 @@ impl HookEchoApp {
             // Whichever gridded layer the user actually sees on top — the last enabled one in
             // paint order — gets its scale keyed underneath. Without this, MESH/QPE/VIL and the
             // categorical classifications were unlabeled color.
-            if let Some(top) = crate::render::FieldLayer::draw_order()
+            if let Some(top) = self.settings.ordered_fields()
                 .rev()
                 .find(|l| !radar_only && !radar_hidden && view.fields_on.contains(l) && self.field_aligned(idx, *l))
             {
@@ -3607,7 +3616,7 @@ impl HookEchoApp {
         if workspace_chrome && !analysis { field_status_y = y + 20.0; }
 
         if let Some((layer, valid, selected, tolerance, aligned)) =
-            crate::render::FieldLayer::draw_order().rev().find_map(|layer| {
+            self.settings.ordered_fields().rev().find_map(|layer| {
                 // The local radar header already shows this layer's clock and retry state.
                 if LIGHTWEIGHT_VIEWER && !self.analyst_open && idx == self.active
                     && layer == crate::render::FieldLayer::Mrms {

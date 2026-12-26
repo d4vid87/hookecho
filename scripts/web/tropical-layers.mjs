@@ -133,6 +133,11 @@ try {
     // On phones the full-size wind targets sit below the storm summary.
     await scrollDetails();
     await click('50 kt');
+    await waitFor(() => scene().products.tropical_wind_kt === 50);
+    // The search row can leave only a sliver of the surge toggle in the scroll viewport.
+    const surgeVisible = () => globalThis.__hookechoUiTargets.controls['Potential storm surge']?.[0].h >= 32;
+    if (!await page.evaluate(surgeVisible)) await scrollDetails();
+    await waitFor(surgeVisible);
     await click('Potential storm surge');
     await waitFor(() => scene().products.tropical_wind_kt === 50 && scene().products.tropical_surge);
     assert.equal(requests.length, 1, 'No optional map downloads off-season');

@@ -50,6 +50,7 @@ mod box_zoom;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
 mod broadcast;
 mod forecast_briefing;
+mod field;
 mod forecast_tools;
 mod weather_layers;
 mod hydrograph;
@@ -1264,6 +1265,8 @@ enum ShotDest {
     Loop { source: String, token: u64, request: egui::UserData },
     /// Pushed to the user's ntfy topic as an attachment, captioned with this title.
     Push(String),
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    StudioPush(String),
     /// Written silently for the Android home-screen widget to pick up.
     #[cfg(target_os = "android")]
     Widget(std::path::PathBuf),
@@ -1281,6 +1284,7 @@ impl ShotDest {
 /// In-progress loop export (GIF or MP4): steps the active timeline, grabbing one screenshot per
 /// frame.
 struct LoopExport {
+    aspect: u8,
     view_index: usize,
     dest: std::path::PathBuf,
     format: crate::loopexport::LoopFormat,
@@ -1553,6 +1557,8 @@ fn shared_head_source(views: &[MapView], idx: usize, poll_secs: u64) -> Option<u
     views.iter().enumerate().filter(|(i, source)| {
         *i != idx && target.site.is_some() && source.site == target.site
             && source.loaded_site == source.site
+            && source.preview_base_product == target.preview_base_product
+            && source.feed_recovery.requested() == target.feed_recovery.requested()
             && source.timeline.following && !source.timeline.live_looping()
             && source.retained_station.is_none() && !source.loading && source.error.is_none()
             && source.feed_recovery.probe.is_none()
@@ -1560,6 +1566,10 @@ fn shared_head_source(views: &[MapView], idx: usize, poll_secs: u64) -> Option<u
             && source.last_poll.is_some_and(|at| at.elapsed().as_secs() < poll_secs)
             && source.volume.as_ref().is_some_and(|volume| {
                 volume.live_status.is_none()
+                    && match target.preview_base_product {
+                        Some(moment) => wxdata::level3::is_base_frame_for(&volume.name, moment),
+                        None => !wxdata::level3::is_base_frame(&volume.name),
+                    }
                     && target.volume.as_ref().filter(|_| target.retained_station.is_none())
                         .is_none_or(|current| current.time <= volume.time)
             })
@@ -2350,6 +2360,7 @@ pub struct HookEchoApp {
     last_stream_attempt: Option<Instant>,
     /// Decoded-volume LRU keyed by AWS object name, so scrubbing back and forth on the
     /// timeline doesn't re-download. ~10 volumes; each ~a few MB.
+    scan_loads: Arc<wxdata::shared_read::Pool<Scan>>,
     scan_cache: LruCache<String, Arc<Scan>>,
     /// Loop frames being fetched ahead of the playhead, with when they were kicked off.
     ///
@@ -2663,6 +2674,7 @@ pub struct HookEchoApp {
     /// The web renderer fulfills screenshot commands one frame later; retain the footer until
     /// the Screenshot event arrives rather than removing it in the command frame.
     share_card_capture_frames: u8,
+    studio_aspect: u8,
     loop_export: Option<LoopExport>,
     loop_encoding: Option<LoopEncoding>,
     import_pending: Option<Receiver<Result<crate::imports::Prepared, String>>>,
@@ -4573,7 +4585,9 @@ impl eframe::App for HookEchoApp {
         let secondary_chrome_ms = secondary_chrome_started.elapsed().as_secs_f32() * 1000.0;
         let chrome_ms = chrome_started.elapsed().as_secs_f32() * 1000.0;
         let sync_started = Instant::now();
-        for idx in 0..self.views.len() {
+        // Apply a linked station change before any follower can queue the old site.
+        let active = self.active;
+        for idx in std::iter::once(active).chain((0..self.views.len()).filter(|&i| i != active)) {
             if !phone_solo || idx == self.active {
                 self.sync_pane(idx, ctx);
             } else {

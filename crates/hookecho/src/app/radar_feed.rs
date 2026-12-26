@@ -13,7 +13,7 @@ pub(super) enum DataMsg {
         site: String,
         name: String,
         time: DateTime<Utc>,
-        scan: Scan,
+        scan: Arc<Scan>,
         tdwr_revision: Option<String>,
         missing_tdwr_products: u8,
     },
@@ -54,7 +54,7 @@ pub(super) enum DataMsg {
         view: usize,
         site: String,
         name: String,
-        scan: Scan,
+        scan: Arc<Scan>,
     },
     Error {
         view: usize,
@@ -187,7 +187,7 @@ impl HookEchoApp {
                         site,
                         name,
                         time,
-                        scan,
+                        scan: Arc::new(scan),
                         tdwr_revision,
                         missing_tdwr_products: 0,
                     },
@@ -203,6 +203,7 @@ impl HookEchoApp {
             self.views[view_idx].head_request.attach(generation, handle);
             return;
         }
+        let loads = self.scan_loads.clone();
         let handle = self.spawner.spawn_abortable(async move {
             let timeout_site = site.clone();
             // Ask for two so a damaged or unavailable newest archive can fall back one volume.
@@ -224,7 +225,7 @@ impl HookEchoApp {
                         };
                         // This fetch owns the response; display logic decides whether it advances
                         // the buffered partial before admitting it as the completed head.
-                        let fetched = match crate::volume::fetch(id, None).await {
+                        let fetched = match crate::volume::shared_scan(&loads, id, true, |_| {}).await {
                             Ok(scan) => Ok((name.clone(), time, scan)),
                             Err(e) => match prev {
                                 // Only worth retrying when there IS an older volume and we're not
@@ -235,7 +236,7 @@ impl HookEchoApp {
                                     log::debug!(
                                         "newest volume unusable ({e}); falling back to {pname}"
                                     );
-                                    crate::volume::fetch(p, None)
+                                    crate::volume::shared_scan(&loads, p, true, |_| {})
                                         .await
                                         .map(|scan| (pname, ptime, scan))
                                         .map_err(|_| e)
@@ -440,7 +441,6 @@ impl HookEchoApp {
                     ..
                 } => {
                     let comparing = selected_frame.is_none() && self.radar_blink_holds(view);
-                    let scan = Arc::new(scan);
                     let bytes = self.radar_memory.scan_bytes(&scan);
                     if missing_tdwr_products == 0 && !wxdata::dwd::is_partial_frame(&name) {
                         self.scan_cache.put(name.clone(), Arc::clone(&scan));
@@ -607,7 +607,6 @@ impl HookEchoApp {
                 }
                 DataMsg::Prefetched { view, name, scan, site } => {
                     if !self.scan_cache.contains(&name) {
-                        let scan = Arc::new(scan);
                         let bytes = self.radar_memory.scan_bytes(&scan);
                         for pane in self.views.iter_mut().filter(|pane| pane.loaded_site.as_deref() == Some(site.as_str())) {
                             pane.largest_loop_scan = pane.largest_loop_scan.max(bytes);
@@ -705,7 +704,7 @@ impl HookEchoApp {
         // Abort an existing stream if it no longer matches the active view/site or isn't wanted.
         if let Some((sv, ss, _)) = &self.live_stream {
             if !want || *sv != idx || Some(ss.as_str()) != site.as_deref() {
-                self.views[*sv].live_stream_ended();
+                if let Some(owner) = self.views.get_mut(*sv) { owner.live_stream_ended(); }
                 // ponytail: the cancelled stream notices within a second (its wait is sliced),
                 // so a fast site switch overlaps two streams for about that long and at most
                 // one in-flight chunk fetch. An abort channel if even that shows up.

@@ -182,8 +182,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(prefs.pins, [Places, MapTools, Colors, Forecast]);
-        let mut all = ToolbarPrefs::default();
-        all.pins = ToolbarKey::PINNABLE.into_iter().rev().collect();
+        let all = ToolbarPrefs {
+            pins: ToolbarKey::PINNABLE.into_iter().rev().collect(),
+            ..ToolbarPrefs::default()
+        };
         let saved = serde_json::to_string(&all).unwrap();
         assert_eq!(serde_json::from_str::<ToolbarPrefs>(&saved).unwrap(), all);
         let empty: ToolbarPrefs = serde_json::from_str(r#"{"pins":[]}"#).unwrap();

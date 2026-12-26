@@ -147,6 +147,15 @@ impl HookEchoApp {
                 self.tour.start();
             }
         });
+        ui.horizontal(|ui| {
+            let w = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
+            if shortcut(ui, w, ph::CROSSHAIR, "Field mode", None, style::MINT) {
+                *page = Some(ControlsPage::Field);
+            }
+            if shortcut(ui, w, ph::VIDEO_CAMERA, "Studio", None, style::ACCENT) {
+                *page = Some(ControlsPage::Studio);
+            }
+        });
     }
 }
 

@@ -21,14 +21,14 @@ use wxdata::tz::Tz;
 type Time = DateTime<Utc>;
 
 #[derive(Clone, PartialEq)]
-struct Track {
+pub(super) struct Track {
     points: Vec<TrackPoint>,
     radius_km: f64,
     margin: Duration,
 }
 
 impl Track {
-    fn new(cell: &Cell, rules: &PriorityRules, now: Time) -> Option<Self> {
+    pub(super) fn new(cell: &Cell, rules: &PriorityRules, now: Time) -> Option<Self> {
         let start = cell.time?;
         let speed = f64::from(cell.mvt_kt?);
         if !rules.track_line
@@ -81,7 +81,47 @@ impl Track {
         })
     }
 
-    fn window(&self, at: Time) -> (Time, Time) {
+    // Signed along-track and cross-track distances on each short SCIT leg.
+    // Clip both ends so a past passage cannot appear as a future arrival.
+    pub(super) fn entry(&self, p: [f64; 2], miles: f64, now: Time) -> Option<Time> {
+        if !miles.is_finite()
+            || miles < 0.
+            || !(-180.0..=180.).contains(&p[0])
+            || !(-85.0..=85.).contains(&p[1])
+        {
+            return None;
+        }
+        if miles == 0. {
+            return self.nearest(p).filter(|t| *t >= now);
+        }
+        let radius = miles * crate::geo::KM_PER_MILE;
+        self.points.windows(2).find_map(|leg| {
+            let (a, b) = (&leg[0], &leg[1]);
+            if b.at < now {
+                return None;
+            }
+            let (len, dir) = great_circle(a.point, b.point);
+            let (dist, brg) = great_circle(a.point, p);
+            if len < 1e-6 {
+                return (dist <= radius).then_some(now.max(a.at));
+            }
+            let angle = (brg - dir).to_radians();
+            let half2 = radius.powi(2) - (dist * angle.sin()).powi(2);
+            if half2 < -1e-8 {
+                return None;
+            }
+            let half = half2.max(0.).sqrt();
+            let center = dist * angle.cos();
+            let span = (b.at - a.at).num_milliseconds() as f64;
+            let start = (center - half)
+                .max(0.)
+                .max(len * (now - a.at).num_milliseconds() as f64 / span);
+            (start <= len.min(center + half) + 1e-8)
+                .then(|| a.at + Duration::milliseconds((span * start / len).round() as i64))
+        })
+    }
+
+    pub(super) fn window(&self, at: Time) -> (Time, Time) {
         let first = self.points[0].at;
         let last = self.points.last().unwrap().at;
         (
@@ -232,9 +272,18 @@ impl Timeline {
             .iter()
             .filter_map(|m| {
                 let point = [m.lon, m.lat];
-                let at = track.nearest(point)?;
+                let at = track.entry(point, m.alert_radius_mi, now)?;
                 Some(Stop {
-                    name: m.name.clone(),
+                    name: if m.alert_radius_mi > 0. {
+                        format!(
+                            "{} · {:.0} mi {}",
+                            m.name,
+                            m.alert_radius_mi,
+                            if at == now { "inside" } else { "entry" }
+                        )
+                    } else {
+                        m.name.clone()
+                    },
                     icon: ph::MAP_PIN,
                     at,
                     point,
@@ -393,6 +442,26 @@ mod tests {
             track.window(t + Duration::minutes(29)),
             (t + Duration::minutes(25), t + Duration::minutes(30))
         );
+    }
+
+    #[test]
+    fn radius_crossing_is_clipped_to_the_future() {
+        let t = Time::UNIX_EPOCH;
+        let track = Track::new(&cell(), &PriorityRules::default(), t).unwrap();
+        let end = [-95.85, 33.];
+        let halfway = great_circle([-96., 33.], end).0 / 2. / crate::geo::KM_PER_MILE;
+        assert_eq!(
+            track.entry(end, halfway, t),
+            Some(t + Duration::seconds(450))
+        );
+        assert_eq!(track.entry(end, 20., t), Some(t));
+        assert_eq!(track.entry(end, 0., t), Some(t + Duration::minutes(15)));
+        assert_eq!(
+            track.entry([-96., 33.], 1., t + Duration::minutes(10)),
+            None
+        );
+        assert_eq!(track.entry(end, 20., t + Duration::minutes(31)), None);
+        assert_eq!(track.entry(end, f64::NAN, t), None);
     }
 
     #[test]

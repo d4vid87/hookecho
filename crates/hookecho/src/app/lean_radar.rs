@@ -253,7 +253,7 @@ impl HookEchoApp {
             let cached = async {
                 if current.is_none() {
                     if let Some((id, scan)) = wxdata::level3::cached_base_frame(&site, moment, now).await {
-                        let _ = tx.send(DataMsg::Prefetched { view, site: site.clone(), name: id.name().into(), scan });
+                        let _ = tx.send(DataMsg::Prefetched { view, site: site.clone(), name: id.name().into(), scan: Arc::new(scan) });
                         ctx.request_repaint();
                     }
                 }
@@ -269,7 +269,7 @@ impl HookEchoApp {
                     let time = newest.date_time().ok_or_else(|| anyhow::anyhow!("Invalid Level III timestamp"))?;
                     let scan = wxdata::level3::fetch_base_frame(&http, &newest).await?;
                     Ok(DataMsg::Volume {
-                        selected_frame: None, view, site: site.clone(), name: newest.name().into(), time, scan,
+                        selected_frame: None, view, site: site.clone(), name: newest.name().into(), time, scan: Arc::new(scan),
                         tdwr_revision: None, missing_tdwr_products: 0,
                     })
                 }.await.unwrap_or_else(|err| DataMsg::Error { view, site: site.clone(), err: err.to_string() });

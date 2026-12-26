@@ -955,6 +955,9 @@ pub struct Settings {
     /// and a renamed action just falls back to its default place.
     #[serde(default)]
     pub layer_order: Vec<String>,
+    /// Most recently raised grids, back to front within their radar band.
+    #[serde(default)]
+    pub grid_order: Vec<String>,
     /// Starred registry products, persisted by stable field ID rather than display label.
     #[serde(default)]
     pub favorite_fields: Vec<String>,
@@ -1679,6 +1682,7 @@ impl Default for Settings {
             broadcast_warning_crawl: false,
             broadcast_branding: String::new(),
             layer_order: Vec::new(),
+            grid_order: Vec::new(),
             favorite_fields: Vec::new(),
             compact_shortcuts: default_compact_shortcuts(),
             recent_fields: Vec::new(),
@@ -2846,6 +2850,7 @@ mod tests {
             broadcast_warning_crawl: false,
             broadcast_branding: String::new(),
             layer_order: Vec::new(),
+            grid_order: Vec::new(),
             favorite_fields: vec!["mrms.mesh".into()],
             compact_shortcuts: default_compact_shortcuts(),
             recent_fields: vec!["mrms.composite-reflectivity".into()],
@@ -3565,4 +3570,27 @@ mod tdwr_marker_tests {
         // An unregistered T-prefixed identifier is not classified as a TDWR by the registry.
         assert!(settings.radar_site_marker_visible(sites::network("T___")));
     }
+}
+
+impl Settings {
+    pub(crate) fn ordered_fields(&self) -> impl DoubleEndedIterator<Item = crate::render::FieldLayer> + '_ {
+        use crate::render::FieldLayer;
+        let saved = &self.grid_order;
+        let standard = FieldLayer::draw_order().filter(move |f| !saved.iter().any(|s| s == f.slug()));
+        let raised = saved.iter().enumerate().filter_map(move |(i, slug)| {
+            if saved[..i].contains(slug) { return None; }
+            FieldLayer::from_slug(slug)
+        });
+        standard.chain(raised)
+    }
+}
+
+#[test]
+fn raised_grids_preserve_unknown_and_duplicate_free_rendering() {
+    use crate::render::FieldLayer;
+    let mut prefs = Settings::default();
+    let first = FieldLayer::draw_order().next().unwrap();
+    prefs.grid_order = vec![first.slug().into(), "future".into(), first.slug().into()];
+    assert_eq!(prefs.ordered_fields().count(), FieldLayer::draw_order().count());
+    assert_eq!(prefs.ordered_fields().next_back(), Some(first));
 }

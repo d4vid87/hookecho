@@ -501,7 +501,7 @@ impl HookEchoApp {
     }
 
     pub(super) fn top_measurement_field(&self, idx: usize) -> Option<(crate::render::FieldLayer, &FieldState)> {
-        crate::render::FieldLayer::draw_order().rev().find_map(|layer| {
+        self.settings.ordered_fields().rev().find_map(|layer| {
             self.enabled_field_opacity(idx, layer)?;
             let state = self.field_state(idx, layer)?;
             (state.frame.is_some() || state.measurement_status().is_some()).then_some((layer, state))

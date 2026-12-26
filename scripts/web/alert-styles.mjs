@@ -65,10 +65,21 @@ try {
     const snapshot = async name => {
       if (snapshotDir) await page.screenshot({path: `${snapshotDir}/alerts-${tag}-${name}.png`});
     };
+    // On software rendering, a fixed delay can end before the next layout pass.
+    const afterPaint = () => page.evaluate(() => new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const settledPoint = async name => {
+      let point = await targetPoint(page, name);
+      for (let sample = 0; sample < 12; sample++) {
+        await afterPaint();
+        const next = await targetPoint(page, name);
+        if (Math.hypot(next.x - point.x, next.y - point.y) < 0.5) return next;
+        point = next;
+      }
+      assert.fail(name + ' moved before input');
+    };
     const click = async name => {
-      await targetPoint(page, name);
-      await delay(180); // Let anchored sheets settle after their first layout pass.
-      const {x, y} = await targetPoint(page, name);
+      const {x, y} = await settledPoint(name);
       if (phone) await page.touchscreen.tap(x, y);
       else await page.mouse.click(x, y, {delay: 75});
       await delay(200);
@@ -76,14 +87,14 @@ try {
     const drag = async (x, y, dx, dy) => {
       if (phone) await page.touchscreen.touchStart(x, y);
       else { await page.mouse.move(x, y); await delay(75); await page.mouse.down(); }
-      await delay(80);
+      await afterPaint();
       for (let i = 1; i <= 8; i++) {
         const point = [x + dx * i / 8, y + dy * i / 8];
         if (phone) await page.touchscreen.touchMove(...point);
         else await page.mouse.move(...point);
         await delay(40);
       }
-      await delay(140);
+      await afterPaint();
       if (phone) await page.touchscreen.touchEnd();
       else await page.mouse.up();
       await delay(350);
@@ -107,12 +118,12 @@ try {
       if (phone) await click('More tools');
       await click('Map & colors');
       await click('Alert polygons');
-      await targetPoint(page, slider);
-      await targetPoint(page, fadeSlider);
+      await settledPoint(slider);
+      await settledPoint(fadeSlider);
     };
     const fadeZoom = () => page.evaluate(() => JSON.parse(localStorage.getItem('hookecho-settings')).alert_fade_zoom);
     const changeZoom = async () => {
-      const center = await targetPoint(page, fadeSlider);
+      const center = await settledPoint(fadeSlider);
       await drag(center.x, center.y, 8, 0);
       await page.waitForFunction(() => JSON.parse(localStorage.getItem('hookecho-settings')).alert_fade_zoom > 9);
       return fadeZoom();
@@ -160,7 +171,7 @@ try {
       await click('Close controls');
       await snapshot('map');
       await open();
-      const {x, y} = await targetPoint(page, slider);
+      const {x, y} = await settledPoint(slider);
       // Move past the midpoint on both desktop and narrow phone rails.
       await drag(x, y, 15, 0);
       await page.waitForFunction(() => {
@@ -181,7 +192,7 @@ try {
       await saved('Halo', opacity);
       assert.equal(await fadeZoom(), custom, 'custom cutoff persists across a reload');
       await click('Alert polygons');
-      const restored = await targetPoint(page, slider);
+      const restored = await settledPoint(slider);
       await drag(restored.x, restored.y, -130, 0);
       await saved('Halo', 0);
       await snapshot('halo-fill-0');
@@ -195,7 +206,7 @@ try {
       await snapshot('veil-reset-100');
       for (const pct of [0, 100]) {
         await open();
-        const center = await targetPoint(page, slider);
+        const center = await settledPoint(slider);
         await drag(center.x, center.y, pct === 0 ? -130 : 130, 0);
         await saved('Veil', pct);
         await snapshot(`veil-fill-${pct}-controls`);

@@ -772,6 +772,16 @@ fn shared_heads_require_a_fresh_complete_scan_from_the_same_live_station() {
     views[0].last_poll = Some(Instant::now());
     views[0].loaded_site = views[0].site.clone();
     assert_eq!(super::shared_head_source(&views, 1, 60), Some(0));
+    views[0].volume.as_mut().unwrap().name.push_str("_N0B");
+    assert_eq!(super::shared_head_source(&views, 1, 60), None, "a retained Level III preview cannot populate Quad");
+    views[0].preview_base_product = Some(Moment::Reflectivity);
+    views[1].preview_base_product = Some(Moment::Reflectivity);
+    assert_eq!(super::shared_head_source(&views, 1, 60), Some(0));
+    views[1].preview_base_product = Some(Moment::Velocity);
+    assert_eq!(super::shared_head_source(&views, 1, 60), None);
+    views[0].preview_base_product = None;
+    views[1].preview_base_product = None;
+    views[0].volume.as_mut().unwrap().name = "KDMX20261019_170000".into();
     assert_eq!(super::shared_head_source(&views, 1, 0), None, "expired heads must poll again");
     views[1].site = Some("KTLX".into());
     assert_eq!(super::shared_head_source(&views, 1, 60), None);
@@ -860,7 +870,7 @@ fn prefetched_result_survives_origin_pane_change_only_for_remaining_consumers() 
     let camera = super::Camera::at_lonlat(-97.0, 35.0, 8.0);
     let mut views = vec![super::MapView::new(Some("KFWS".into()), camera), super::MapView::new(Some("KTLX".into()), camera)];
     let scan = super::level2::decode_volume(include_bytes!("../../../wxdata/tests/data/kdmx-one-sweep.bin").to_vec()).unwrap();
-    let msg = super::DataMsg::Prefetched { view: 5, site: "KTLX".into(), name: "frame".into(), scan };
+    let msg = super::DataMsg::Prefetched { view: 5, site: "KTLX".into(), name: "frame".into(), scan: Arc::new(scan) };
     assert!(msg.has_consumer(&views), "a closed origin pane must not discard a peer's cache fill");
     views[1].site = Some("KFWS".into());
     assert!(!msg.has_consumer(&views), "obsolete results are not retained");

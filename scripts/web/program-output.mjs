@@ -58,6 +58,16 @@ try {
     document.querySelector('iframe.on-air')?.src.includes(`obs-output=${revision}#`),
     {timeout: 8000}, revision);
   await visible(1);
+  state.outlook = ["Map center · NWS forecast", "Test graphic"];
+  await page.waitForFunction(() => !document.querySelector('#outlook').hidden, {timeout: 4500});
+  state.outlook = null;
+  state.banner = "Tornado Warning · Test";
+  await page.waitForFunction(() => {
+    const el = document.querySelector('#bulletin');
+    return document.querySelector('#outlook').hidden && !el.hidden && el.textContent === 'Tornado Warning · Test';
+  }, {timeout: 4500});
+  state.banner = null;
+  await page.waitForFunction(() => document.querySelector('#bulletin').hidden, {timeout: 4500});
   state.pending = {revision: 2, scene: 'broken', nonce: 'first-stage'};
   await wait(1100);
   await visible(1);

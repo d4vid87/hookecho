@@ -115,9 +115,21 @@ Under **Settings → Playback**, you can switch to a 15, 30 or 60 minute window 
 
 Tap a radius preset on any saved place’s card to change just that location. The default **Tile** style draws a matching ring around each marker with a radius above zero. Open **Places → Map style** to switch to **Halo**, **Pin**, **Minimal**, or **Classic**.
 
+## Search and arrange layers
+
+Open **Layers → Browse** or type into the search box. Try “hail”, “river”, “lightning”, “fire”, “satellite”, “Canada” or a product code. Star a result to keep it in **Favorites**. Use the up arrow to move a favorite earlier in the list.
+
+**Active** shows what is selected. For supported grids, check the valid time, adjust opacity and choose **Bring forward** to raise a grid within its group above or below radar. **Reset grid order** leaves favorites alone. Some products need a particular radar, zoom level, provider or time. Check the source timestamp before comparing observations with a forecast.
+
+Canada rain and snow use ECCC composites. Choose the selected composite again to return to your radar. NEXRAD cell tracking requires a local station.
+
 ## Follow a cell and check its surroundings
 
 In **Radar**, choose a station near the storm and open **Layers → Storm tracks**. Select a cell to check its direction and speed, peak reflectivity in dBZ, estimated hail size, echo top and vertically integrated liquid (VIL). **Follow cell** keeps it centered as new scans arrive.
+
+Use **In view** to see detected cells inside the current map. Cells in loaded tornado or severe thunderstorm warning polygons come first, followed by proximity to the pin or map center. **Peak dBZ** lists the whole station. **My places** ranks tracks by their first estimated entry into a saved radius. A location can be inside the projected path while outside an official warning. Check **Warnings** even when no cell is listed.
+
+Select **Compare four products** to inspect the same area across linked panes.
 
 Open **Estimated arrivals** on a fresh track to check the time windows for saved places, towns and nearby highway crossings. Tap a stop to see where it falls. These estimates assume continued motion. Compare them with the [official bulletin](#read-warning-information).
 
@@ -161,14 +173,37 @@ Open **More → Map tools** in Cove or **Map tools** in Sweep. Select the active
 - Choose **Track**, select 30, 60 or 90 minutes, then tap the storm’s current center and where you expect it to be at that time. The track shows your estimate.
 - Choose **Identify** and tap the map for coordinates and nearby features.
 
+## Field mode
+
+Open **Settings** in Sweep or **More → Controls** in Cove, then choose **Field mode**. Connect a position source if you want GPS. **Record my route** keeps a track in memory. Mark points of interest and save a GPX file before leaving. Disconnect GPS to stop recording.
+
+Add stops from the map center, a GPS fix or a followed cell. **Calculate route** sends the stops to the OSRM endpoint you specify. Check the first route against loaded warnings and projected motion. A cell stop records its position when added. The projections assume continued motion and do not establish that a road is safe. Export the route as GeoJSON to use elsewhere.
+
+Cache supported map tiles ahead of time. The web viewer can also save loaded radar scans. The cache does not provide live warnings.
+
+## Studio and sharing
+
+Open **Settings** in Sweep or **More → Controls** in Cove, then choose **Studio**. Save a PNG or export a radar loop as a GIF or video. Video support depends on the installed encoder or browser. Wide and vertical loop formats fit the whole map. Match the window to the intended output to minimize padding. Turn on the station and time footer to include a channel credit.
+
+**Follow live** opens the latest available data. Choose **Exact time** for a replay. Copy a link, embed code or scene JSON, or save an HTML page to host yourself. The page loads the viewer from app.hookecho.io and requires a connection. Links include the map center. Review visible pins and labels before sharing images. Desktop users can explicitly send a snapshot to an ntfy.sh topic.
+
+### Desktop broadcast
+
+1. Expand **OBS program and rundown**. Copy the local browser source URL into OBS and add a preview. Stage it and wait for it to become ready before taking it live. An unavailable source leaves the previous scene on air.
+2. Open **Schedule & local remote** to start after a delay. Keep HookEcho and the browser source running. A start missed by a minute or more requires a manual restart. The private remote link works on this computer. Disconnect it or issue a new link to revoke access.
+3. Enable the NWS card to request the live scene’s center forecast. It refreshes every 15 minutes while on air. Saved HRRR briefings retain their original run time. Exact replays exclude the live card.
+4. Optionally hold the show for a fresh NWS warning overlapping a saved place or radius. The banner uses public bulletin details. It clears when coverage expires or becomes unavailable. Keep a separate official alert source available.
+
 ## Explore a live storm volume
 
 Want to see whether a bright patch on the map continues higher up? The [full web app](https://app.hookecho.io/) combines reflectivity measurements from several antenna angles in the latest completed Level II scan.
 
 1. In **Radar**, choose a nearby NEXRAD station and **Reflectivity** (Rain). Go live, center the storm on the flat map and tap the cube in Cove or **3D** in Sweep. The volume covers 80 × 80 km around the map center.
-2. Drag to orbit. Tap an echo or choose **Find peak** to locate the strongest return, even if other echoes hide it. **Top** looks straight down.
+2. The view centers on the strongest return. Drag to orbit and pinch or scroll to zoom. Tap an echo to inspect it. **Peak** returns to the strongest echo and **Fit** shows the full scan. **Top** looks straight down.
 3. Choose **Slice** to cut through the selection from west to east. Move **North–south position** to see how the pattern changes on either side. Raise **Minimum return** to isolate stronger echoes.
-4. Select a bar in **Vertical profile** to compare reflectivity, estimated beam height above the radar and the time of the measurement. Open **Source ray** for the antenna angle, range and estimated beam depth.
+4. Open **Profile** and select a bar in **Vertical profile** to compare reflectivity, estimated beam height above the radar and the time of the measurement. Open **Source ray** for the antenna angle, range and estimated beam depth.
+
+Choose **Draw slice** and drag a line or tap two points at least 1 km apart in the top view. Read the section from A to B. Missing samples remain blank. **Outer shell** adds translucent echoes up to 15 dBZ below the core threshold in 3D. Select **Loop scans** once two completed scans have arrived. **Back to live** returns to the newest scan. The viewer keeps up to four volumes in memory and resets the sequence when the radar or target changes or a gap exceeds 30 minutes.
 
 ![Live KBUF volume with the strongest return selected and the measurement time beside its profile](shots/showcase/volume-live.webp)
 

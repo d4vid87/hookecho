@@ -4,7 +4,7 @@
 
 ## Live 3D
 
-Choose **Rain → 3D**. On the tilted map choose **Live storm volume** to reopen it. Center the map on nearby echoes and use a live NEXRAD station. The 80 km window stays fixed while the viewer is open. **Map** returns to the tilted map. Use **Slice** for a vertical section through a selected return and **Source ray** to check the sample time, geometry and estimated beam depth.
+Choose **Rain → 3D**. On the tilted map choose **Volume** to reopen it. Center the map on nearby echoes and use a live NEXRAD station. The 80 km window stays fixed while the viewer is open. **Map** returns to the tilted map. Use **Slice** for a vertical section through a selected return and **Source ray** to check the sample time, geometry and estimated beam depth.
 
 The viewer requests the latest published Level II file through the radar catalog. Each minute while visible, it checks for a new object. A map showing streaming sweeps may be ahead of the volume. The age clock uses the last included reflectivity ray, with a stale indication at 15 minutes. A failed update keeps the last good view and shows a retry state. The minimum display filter starts at 35 dBZ or lower for weaker scenes. Changing the display threshold never changes the input gate values.
 

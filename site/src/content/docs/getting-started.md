@@ -37,7 +37,7 @@ To switch stations, tap a radar marker or the station code beside the scan time.
 
 ## Check a location for warnings
 
-Use **GPS** (the crosshair) to locate your device, or open **Places** from **More** on a phone or the bottom toolbar on larger screens. In **Original**, **Controls → Find a location** also opens Places. Search for a town, ZIP code, U.S. street address or business. For a business or street, include the city and state or ZIP code. Check the matched address and marker before saving. If you see **Did you mean?**, check the spelling and select the suggestion before saving. Approximate matches represent a point along a street segment.
+Use **GPS** (the crosshair) to locate your device, or open **Places** from **More** on a phone or the top bar in Sweep. In **Original**, **Controls → Find a location** also opens Places. Search for a town, ZIP code, U.S. street address or business. For a business or street, include the city and state or ZIP code. Check the matched address and marker before saving. If you see **Did you mean?**, check the spelling and select the suggestion before saving. Approximate matches represent a point along a street segment.
 
 Select a match or saved place to center the map. Live local radar switches to the nearest available NEXRAD site. Replay keeps the original station and scan.
 

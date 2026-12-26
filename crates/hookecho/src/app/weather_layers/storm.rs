@@ -1,6 +1,7 @@
 //! Scan-matched storm tracks for the active radar pane. Warning polygons are
 //! painted above these estimates and receive taps first.
 mod arrivals;
+mod ranking;
 
 use super::{HookEchoApp, Layer};
 use crate::render::mercator::{lonlat_to_world, Camera};
@@ -362,32 +363,13 @@ impl HookEchoApp {
                         .size(12.)
                         .color(fs::ACCENT),
                 );
-                egui::ComboBox::from_id_salt("layers_cells")
-                    .width(116.)
-                    .selected_text(
-                        selected
-                            .as_ref()
-                            .map_or("Choose cell".to_owned(), |c| format!("Cell {}", c.id)),
-                    )
-                    .show_ui(ui, |ui| {
-                        for cell in &cells {
-                            let label =
-                                format!("{}   ·   {:.0} dBZ", cell.id, cell.max_dbz.unwrap());
-                            if ui
-                                .selectable_label(
-                                    selected.as_ref().is_some_and(|c| c.id == cell.id),
-                                    label,
-                                )
-                                .named(&format!("Select cell {}", cell.id))
-                                .clicked()
-                            {
-                                choose = Some((*cell).clone());
-                            }
-                        }
-                    })
-                    .response
-                    .named("Select storm cell");
             });
+            choose = self.storm_ranking(ui, &cells, target, selected.as_ref());
+            if ui.button("Official bulletins").clicked() {
+                self.weather_layers.open = false;
+                self.open_station_alerts();
+                return;
+            }
             if let Some(c) = selected.as_ref() {
                 let motion = match (c.mvt_deg, c.mvt_kt) {
                     (Some(d), Some(k)) => format!(
@@ -425,6 +407,12 @@ impl HookEchoApp {
                         ));
                         self.follow_notice = None;
                     }
+                }
+                if ui.button("Compare four products").clicked() {
+                    self.views[self.active].camera.center = lonlat_to_world(c.lon, c.lat);
+                    self.weather_layers.open = false;
+                    self.phone_compare(ui.ctx(), 4);
+                    return;
                 }
                 self.show_cell_arrivals(ui, c, target);
                 super::readings(

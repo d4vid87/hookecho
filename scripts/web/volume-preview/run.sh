@@ -14,5 +14,5 @@ fi
 for station in KTLX KBMX KTLH; do
   test -s "$out/$station.bin" && test -s "$out/$station.json" || { echo "Provide the archive directory as argument 1" >&2; exit 1; }
 done
-cp scripts/web/volume-preview/{index.html,app.mjs,data.mjs,render.mjs,style.css} web/icon-192.png site/public/fonts/{InterVariable-subset.woff2,Inter-LICENSE.txt} "$out/"
+cp scripts/web/volume-preview/{index.html,app.mjs,data.mjs,render.mjs,live.mjs,style.css} web/icon-192.png site/public/fonts/{InterVariable-subset.woff2,Inter-LICENSE.txt} "$out/"
 exec python3 -m http.server "${PORT:-4363}" --bind 127.0.0.1 --directory "$out"

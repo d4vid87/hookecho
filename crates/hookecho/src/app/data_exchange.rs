@@ -49,7 +49,7 @@ impl HookEchoApp {
             self.region_pending_field = None;
             return;
         }
-        let mut choices = crate::render::FieldLayer::draw_order().rev().filter_map(|layer| {
+        let mut choices = self.settings.ordered_fields().rev().filter_map(|layer| {
             self.enabled_field_opacity(pane, layer)?;
             let state = self.field_state(pane, layer)?;
             let descriptor = state.frame.as_ref().map(|frame| frame.descriptor)
@@ -307,6 +307,7 @@ impl HookEchoApp {
             "radar_upload_prepared":crate::gpu_metrics::uploads()[idx], "map_gpu_p50_p95_ms":crate::gpu_metrics::percentiles(idx as u32), "skipped_unavailable_frames":view.skipped_frames,
             "derived_bytes":self.pane_custom_sweep.get(&idx).map_or(0, |sweep| sweep.data.len() + sweep.data16.as_ref().map_or(0, |data| data.len() * 2)),
         })).collect();
+        let (scan_starts, scan_joins, scan_active) = self.scan_loads.stats();
         let (shared_starts, shared_joins, shared_active) = wxdata::shared_read::byte_stats();
         let bytes = serde_json::to_vec_pretty(&serde_json::json!({
             "schema": "hookecho.diagnostics/v2",
@@ -319,6 +320,7 @@ impl HookEchoApp {
             "renderer": &self.renderer_info,
             "timeline_availability": self.timeline_frame_statuses(),
             "recent_interactions": self.interaction_history,
+            "shared_level2_scans": { "started":scan_starts, "joined":scan_joins, "active_keys":scan_active },
             "shared_downloads": { "started":shared_starts, "joined":shared_joins, "active_keys":shared_active },
             "undo_history": { "entries":self.undo_history.len(), "serialized_bytes":self.undo_history.iter().map(|(_, bytes)| bytes).sum::<usize>() },
             "reproduction": {

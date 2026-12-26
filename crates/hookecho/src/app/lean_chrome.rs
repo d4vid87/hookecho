@@ -5,6 +5,7 @@ use crate::ui::a11y::Named as _;
 pub(super) mod colors;
 mod controls;
 mod events;
+mod studio;
 pub(super) mod signal_glass;
 pub(super) mod detail;
 pub(super) mod analysis;
@@ -45,6 +46,8 @@ pub(super) fn open_colors(ctx: &egui::Context, moment: Moment) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum ControlsPage {
     Home,
+    Studio,
+    Field,
     Settings,
     MapColors { from_display: bool },
     Playback,
@@ -57,6 +60,8 @@ impl ControlsPage {
     fn title(self) -> &'static str {
         match self {
             Self::Home => "Controls",
+            Self::Studio => "HookEcho Studio",
+            Self::Field => "Field mode",
             Self::Settings => "Settings",
             Self::MapColors { .. } => "Map & colors",
             Self::Playback => "Playback",
@@ -263,7 +268,7 @@ impl HookEchoApp {
                             if !root_page {
                                 let (parent, name) = match current {
                                     ControlsPage::MapColors { from_display: true } => (ControlsPage::Display, "Back to display"),
-                                    ControlsPage::Settings | ControlsPage::MapColors { .. } => (ControlsPage::Home, "Back to map controls"),
+                                    ControlsPage::Field | ControlsPage::Studio | ControlsPage::Settings | ControlsPage::MapColors { .. } => (ControlsPage::Home, "Back to map controls"),
                                     _ => (ControlsPage::Settings, "Back to settings"),
                                 };
                                 let back = ui.add(glacier::header_button(ph::CARET_LEFT).frame_when_inactive(true)).named(name);
@@ -531,6 +536,8 @@ impl HookEchoApp {
         match current {
             ControlsPage::Home => self.controls_home(ui, ctx, page),
             ControlsPage::Settings => controls::settings_index(ui, page),
+            ControlsPage::Studio => self.studio_panel(ui, page),
+            ControlsPage::Field => self.field_panel(ui),
             ControlsPage::Playback => self.lean_playback_settings(ui),
             ControlsPage::MapColors { .. } => unreachable!("Map & colors has a fixed tab bar"),
             ControlsPage::Display => {

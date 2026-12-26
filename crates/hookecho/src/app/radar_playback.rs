@@ -436,6 +436,38 @@ impl HookEchoApp {
         self.link_times && self.views.len() > 1 && !self.uses_single_phone_pane(ctx) && !self.analysis_focused() && leader.playing && leader.at_loop_end()
     }
 
+    /// Reopening a linked grid should not wait for a second network round trip.
+    /// Only seed an empty/preview pane. The normal head poll still validates
+    /// the newest object, and each product retains its own freshness check.
+    fn seed_linked_scan(&mut self, idx: usize, site: &str) {
+        let pane = &self.views[idx];
+        if !self.link_times || !self.lock_source_frame || self.views.len() < 2
+            || !pane.timeline.following || pane.preview_base_product.is_some()
+            || pane.timeline.seek_target.is_some() || pane.live_head.is_some()
+            || pane.feed_recovery.probe.is_some() || !pane.show_radar
+            || (pane.retained_station.is_none() && pane.volume.as_ref()
+                .is_some_and(|v| !wxdata::level3::is_base_frame(&v.name)))
+            || !wxdata::sites::is_nexrad(site) { return; }
+        let provider = if self.settings.radar_feed == crate::settings::RadarFeed::Automatic {
+            pane.feed_recovery.provider
+        } else { self.settings.radar_feed.provider() };
+        let now = Utc::now();
+        let target = pane.timeline.current().map(Identifier::name);
+        let Some((name, scan, time)) = self.scan_cache.iter().filter_map(|(name, scan)| {
+            if !name.starts_with(site) || wxdata::level3::is_base_frame(name) || name.ends_with("_LIVE")
+                || name.ends_with("_IEM.bz2") != (provider == level2::Level2Provider::Iem)
+                || target.is_some_and(|target| target != name) { return None; }
+            let time = Identifier::new(name.clone()).date_time()?;
+            wxdata::level3::base_time_is_fresh(now, time).then_some((name, scan, time))
+        }).max_by_key(|(_, _, time)| *time) else { return; };
+        let pane = &mut self.views[idx];
+        if pane.retained_station.is_some() { self.pane_shown.remove(&idx); }
+        pane.show_volume(scan.clone(), name.clone(), time);
+        pane.clamp_tilt();
+        pane.refresh_moments();
+        self.pane_upload_tokens.insert(idx, 0);
+    }
+
     /// Reconcile the frame listing and the displayed volume with the timeline: keep the
     /// listing current, poll the live head while following, or load the scrubbed frame.
     fn sync_timeline(&mut self, idx: usize, ctx: &egui::Context, site_changed: bool) {
@@ -444,6 +476,7 @@ impl HookEchoApp {
         }
         self.sync_linked_live_head(idx);
         self.views[idx].timeline.seed_shared_source();
+        self.views[idx].cancel_obsolete_frame();
         if self.views[idx].show_live_head_if_selected() {
             self.pane_upload_tokens.insert(idx, 0);
         }
@@ -471,6 +504,7 @@ impl HookEchoApp {
             )
         };
         if let Some(s) = &site {
+            if !listing && need_list { self.seed_linked_scan(idx, s); }
             if need_list && !listing {
                 let pane = &mut self.views[idx];
                 let retry_in = pane.last_list_failure.map_or(Duration::ZERO,
@@ -496,7 +530,9 @@ impl HookEchoApp {
                 let due = v.head_request.pending_name().is_none() && v
                     .last_poll
                     .is_none_or(|t| t.elapsed().as_secs() >= if v.preview_base_product.is_some() { 25 } else { self.poll_interval_secs() });
-                let current_name = if looping {
+                let current_name = if v.retained_station.is_some() {
+                    None
+                } else if looping {
                     v.timeline.frames.last().map(|id| id.name().to_string())
                 } else if self.settings.radar_feed != crate::settings::RadarFeed::Automatic
                     && v.volume.as_ref().is_some_and(|vol| vol.live_status.is_some())
@@ -511,8 +547,7 @@ impl HookEchoApp {
             };
             if !self.views[idx].loading && (site_changed || due
                 || self.views[idx].volume.is_none() || self.views[idx].retained_station.is_some()) {
-                if let Some(source) = shared_head_source(&self.views, idx, self.poll_interval_secs())
-                    .filter(|&source| self.views[source].preview_base_product == self.views[idx].preview_base_product) {
+                if let Some(source) = shared_head_source(&self.views, idx, self.poll_interval_secs()) {
                     let source = &self.views[source];
                     let volume = source.volume.as_ref().expect("shared head has a volume");
                     let (scan, name, time, polled, revision) = (Arc::clone(&volume.scan), volume.name.clone(), volume.time, source.last_poll, source.tdwr_revision.clone());
@@ -686,6 +721,11 @@ impl HookEchoApp {
             return;
         };
         let tl = &self.views[idx].timeline;
+        // In a linked comparison, let the visible scan reach the decoder before
+        // historic volumes can occupy the worker. Missing products must not block a loop.
+        if self.link_times && self.views.len() > 1 && self.views[idx].frame_request.pending_name().is_some()
+            && (self.views[idx].retained_station.is_some() || self.views[idx].volume.as_ref()
+                .is_none_or(|v| wxdata::level3::is_base_frame(&v.name))) { return; }
         // Defer speculative scrub history while the initial scan is being drawn.
         if !tl.playing && tl.following && self.views[idx].presented_time().is_none()
             && self.boot_at.elapsed() < Duration::from_secs(8) { return; }
@@ -749,6 +789,7 @@ impl HookEchoApp {
         let (site, ctx) = (site.to_string(), ctx.clone());
         let http = self.http.clone();
         let view = idx;
+        let loads = self.scan_loads.clone();
         let slot = self.prefetching.clone();
         let handle = self.spawner.spawn_abortable(async move {
             let name = id.name().to_string();
@@ -756,13 +797,13 @@ impl HookEchoApp {
                 VOLUME_TIMEOUT,
                 async {
                     if wxdata::level3::is_base_frame(id.name()) {
-                        return wxdata::level3::fetch_base_frame(&http, &id).await;
+                        return wxdata::level3::fetch_base_frame(&http, &id).await.map(Arc::new);
                     }
                     match wxdata::sites::network(&site) {
-                        wxdata::sites::Network::Tdwr => crate::volume::prefetch_tdwr_archive(&http, &id).await,
-                        wxdata::sites::Network::Dwd => wxdata::dwd::fetch_volume_at(&http, &id).await.map(|(_, _, scan)| scan),
-                        wxdata::sites::Network::Opera => wxdata::opera::fetch_volume_at(&http, &id).await.map(|(_, _, scan)| scan),
-                        wxdata::sites::Network::Nexrad => crate::volume::fetch(id, crate::paths::cache_dir()).await,
+                        wxdata::sites::Network::Tdwr => crate::volume::prefetch_tdwr_archive(&http, &id).await.map(Arc::new),
+                        wxdata::sites::Network::Dwd => wxdata::dwd::fetch_volume_at(&http, &id).await.map(|(_, _, scan)| Arc::new(scan)),
+                        wxdata::sites::Network::Opera => wxdata::opera::fetch_volume_at(&http, &id).await.map(|(_, _, scan)| Arc::new(scan)),
+                        wxdata::sites::Network::Nexrad => crate::volume::shared_scan(&loads, id, false, |_| {}).await,
                     }
                 },
             )
@@ -831,6 +872,7 @@ impl HookEchoApp {
     /// Download a specific archive volume (a scrubbed timeline frame), routed to `view_idx`.
     fn spawn_frame_fetch(&mut self, view_idx: usize, site: String, id: Identifier, ctx: egui::Context) {
         let pane = &self.views[view_idx];
+        let loads = self.scan_loads.clone();
         let retry_dwd = wxdata::dwd::is_dwd(&site) && pane.failed_frame.as_deref() == Some(id.name());
         let tdwr_retry = pane.volume.as_ref().filter(|volume| volume.name == id.name())
             .zip(pane.tdwr_archive_retry)
@@ -848,20 +890,23 @@ impl HookEchoApp {
             let fetched = wxdata::task::timeout(VOLUME_TIMEOUT, async {
                 let time = id.date_time().ok_or_else(|| anyhow::anyhow!("Radar frame {name} has no valid timestamp"))?;
                 if wxdata::level3::is_base_frame(id.name()) {
-                    return wxdata::level3::fetch_base_frame(&http, &id).await.map(|scan| (time, scan, 0));
+                    return wxdata::level3::fetch_base_frame(&http, &id).await.map(|scan| (time, Arc::new(scan), 0));
                 }
                 let (scan, missing) = match wxdata::sites::network(&site) {
                     wxdata::sites::Network::Tdwr => {
                         let retry = tdwr_retry.as_ref().map(|(scan, missing)| (scan.as_ref(), *missing));
                         crate::volume::fetch_tdwr_archive(&http, &id, retry).await
-                            .map(|(_, _, scan, missing)| (scan, missing))
+                            .map(|(_, _, scan, missing)| (Arc::new(scan), missing))
                     }
-                    wxdata::sites::Network::Dwd => wxdata::dwd::fetch_volume_at(&http, &id).await.map(|(_, _, scan)| (scan, 0)),
-                    wxdata::sites::Network::Opera => wxdata::opera::fetch_volume_at(&http, &id).await.map(|(_, _, scan)| (scan, 0)),
-                    wxdata::sites::Network::Nexrad => crate::volume::fetch_with_progress(id, crate::paths::cache_dir(), |phase| {
-                        let _ = tx.send(DataMsg::FramePhase { view: view_idx, site: site.clone(), name: name.clone(), generation, phase });
-                        ctx.request_repaint();
-                    }).await.map(|scan| (scan, 0)),
+                    wxdata::sites::Network::Dwd => wxdata::dwd::fetch_volume_at(&http, &id).await.map(|(_, _, scan)| (Arc::new(scan), 0)),
+                    wxdata::sites::Network::Opera => wxdata::opera::fetch_volume_at(&http, &id).await.map(|(_, _, scan)| (Arc::new(scan), 0)),
+                    wxdata::sites::Network::Nexrad => {
+                        let (tx, ctx, site, name) = (tx.clone(), ctx.clone(), site.clone(), name.clone());
+                        crate::volume::shared_scan(&loads, id, false, move |phase| {
+                            let _ = tx.send(DataMsg::FramePhase { view: view_idx, site: site.clone(), name: name.clone(), generation, phase });
+                            ctx.request_repaint();
+                        }).await.map(|scan| (scan, 0))
+                    }
                 }?;
                 Ok((time, scan, missing))
             })

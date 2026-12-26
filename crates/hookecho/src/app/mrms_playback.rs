@@ -189,7 +189,7 @@ impl HookEchoApp {
     pub(super) fn advance_mrms_playback(&mut self, ctx: &egui::Context) {
         let pane = &self.views[self.active];
         if pane.show_radar || self.mrms_loops.is_empty() { return; }
-        let active_mrms = crate::render::FieldLayer::draw_order().rev().find(|field| pane.fields_on.contains(field));
+        let active_mrms = self.settings.ordered_fields().rev().find(|field| pane.fields_on.contains(field));
         if let Some(state) = self.mrms_loops.iter().find(|state| Some(state.layer) == active_mrms
             && state.playing && state.frames.len() > 1 && !state.loading && state.error.is_none())
         {

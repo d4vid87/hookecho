@@ -28,7 +28,8 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=../../CHANGELOG.md");
     // The Help panel displays only the current release section.
-    let mut notes = include_str!("../../CHANGELOG.md").lines()
+    let changelog = std::fs::read_to_string("../../CHANGELOG.md").expect("read HookEcho changelog");
+    let mut notes = changelog.lines()
         .skip_while(|line| !line.starts_with("## "));
     let current_notes = notes.next().into_iter()
         .chain(notes.take_while(|line| !line.starts_with("## ")))

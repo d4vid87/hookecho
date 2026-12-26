@@ -57,9 +57,13 @@ Move through the available tilts and keep the feature geographically aligned. Re
 
 **Does the strongest echo extend higher up?** In the [full web app](https://app.hookecho.io/), return to **Radar**, select **Reflectivity** (Rain) at a live NEXRAD station and center the storm. Tap **3D** to open the latest completed Level II volume.
 
-1. Drag to orbit, then tap the feature or choose **Find peak** to locate the strongest return. A marker labeled **Inside** means other echoes obscure the selection.
+1. Drag to orbit and scroll or pinch to zoom. Tap an echo to inspect it. **Peak** centers the strongest return and **Fit** shows the full scan. A marker labeled **Inside** means other echoes obscure the selection.
 2. Choose **Slice** for an east–west section through the selection. Move **North–south position** to compare adjacent sections. Lower **Minimum return** to reveal weaker echoes.
-3. Select a bar in **Vertical profile**. Compare dBZ, estimated beam height above the radar and ray time across levels. Expand **Source ray** for the antenna angle, range and estimated beam depth.
+3. Open **Profile** and select a bar in **Vertical profile**. Compare dBZ, estimated beam height above the radar and ray time across levels. Expand **Source ray** for the antenna angle, range and estimated beam depth.
+
+Choose **Draw slice** to cut along a line you draw on the map. Drag or tap two points at least 1 km apart. The section reads from A to B. **Outer shell** adds a translucent layer of weaker echoes around the core in 3D.
+
+After two completed scans arrive, **Loop scans** plays up to four recent volumes. Choose **Back to live** to see the latest one. Moving the target or changing radar stations starts a new sequence.
 
 ![Moore storm in the archive preview with a 69.5 dBZ return selected inside the volume and its vertical profile](/shots/hookecho-volume.webp?v=20261220)
 

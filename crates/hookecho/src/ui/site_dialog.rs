@@ -37,6 +37,42 @@ pub struct SiteDialog {
     /// OPERA radars exist.
     pub network: Option<wxdata::sites::Network>,
     pub country: Option<&'static str>,
+    results: Option<SiteResults>,
+}
+
+struct SiteResults {
+    center: (f64, f64),
+    collection: Collection,
+    filter: String,
+    network: Option<wxdata::sites::Network>,
+    country: Option<&'static str>,
+    sort: SortCol,
+    desc: bool,
+    presets: Vec<String>,
+    recent: Vec<String>,
+    rows: Vec<Row>,
+}
+
+impl SiteDialog {
+    // Radar loops repaint the window even when the query has not changed.
+    // Retain only this dialog's current sorted result, including empty searches.
+    fn refresh_results(&mut self, center: (f64, f64), settings: &Settings) -> &[Row] {
+        let unchanged = self.results.as_ref().is_some_and(|r| {
+            r.center == center && r.collection == self.collection && r.filter == self.filter
+                && r.network == self.network && r.country == self.country
+                && r.sort == self.sort && r.desc == self.desc
+                && r.presets == settings.presets && r.recent == settings.recent_sites
+        });
+        if !unchanged {
+            self.results = Some(SiteResults {
+                center, collection: self.collection, filter: self.filter.clone(),
+                network: self.network, country: self.country, sort: self.sort, desc: self.desc,
+                presets: settings.presets.clone(), recent: settings.recent_sites.clone(),
+                rows: matching_sites(self, center, settings),
+            });
+        }
+        &self.results.as_ref().unwrap().rows
+    }
 }
 
 struct Row {
@@ -69,8 +105,12 @@ fn network_label(network: wxdata::sites::Network) -> &'static str {
 }
 
 fn country_name(site: &wxdata::sites::SiteEntry) -> &'static str {
+    country_for(site, wxdata::sites::network(site.id))
+}
+
+fn country_for(site: &wxdata::sites::SiteEntry, network: wxdata::sites::Network) -> &'static str {
     use wxdata::sites::Network;
-    match wxdata::sites::network(site.id) {
+    match network {
         Network::Nexrad | Network::Tdwr => match site.state {
             "GU" => "Guam", "PR" => "Puerto Rico", "KR" => "South Korea", "JP" => "Japan",
             _ => "United States",
@@ -89,34 +129,28 @@ fn country_name(site: &wxdata::sites::SiteEntry) -> &'static str {
 
 fn matching_sites(dialog: &SiteDialog, center: (f64, f64), settings: &Settings) -> Vec<Row> {
     let needle = dialog.filter.trim().to_ascii_uppercase();
-    let mut rows: Vec<Row> = wxdata::sites::all()
-        .filter(|s| {
-            dialog
-                .network
-                .is_none_or(|n| wxdata::sites::network(s.id) == n)
-        })
-        .filter(|s| dialog.country.is_none_or(|country| country_name(s) == country))
-        .filter(|s| match dialog.collection {
+    let mut rows: Vec<Row> = wxdata::sites::all_with_network()
+        .filter(|(_, network)| dialog.network.is_none_or(|n| *network == n))
+        .filter(|(s, _)| match dialog.collection {
             Collection::Nearby => true,
             Collection::Favorites => settings.presets.iter().any(|id| id == s.id),
             Collection::Recent => settings.recent_sites.iter().any(|id| id == s.id),
         })
-        .filter(|s| {
-            needle.is_empty()
-                || s.id.to_ascii_uppercase().contains(&needle)
-                || s.city.to_ascii_uppercase().contains(&needle)
-                || s.state.to_ascii_uppercase().contains(&needle)
-                || country_name(s).to_ascii_uppercase().contains(&needle)
-        })
-        .map(|s| Row {
-            id: s.id.to_string(),
-            city: s.city.to_string(),
-            state: if matches!(wxdata::sites::network(s.id), wxdata::sites::Network::Dwd | wxdata::sites::Network::Opera) {
-                country_name(s).to_string()
-            } else { format!("{}, {}", s.state, country_name(s)) },
-            kind: network_label(wxdata::sites::network(s.id)),
-            dist_km: haversine_km(center, (s.longitude as f64, s.latitude as f64)),
-            starred: settings.presets.iter().any(|id| id == s.id),
+        .filter_map(|(s, network)| {
+            let country = country_for(s, network);
+            if dialog.country.is_some_and(|selected| selected != country) { return None; }
+            if !needle.is_empty() && ![s.id, s.city, s.state, country].iter()
+                .any(|field| field.to_ascii_uppercase().contains(&needle)) { return None; }
+            Some(Row {
+                id: s.id.to_string(),
+                city: s.city.to_string(),
+                state: if matches!(network, wxdata::sites::Network::Dwd | wxdata::sites::Network::Opera) {
+                    country.to_string()
+                } else { format!("{}, {country}", s.state) },
+                kind: network_label(network),
+                dist_km: haversine_km(center, (s.longitude as f64, s.latitude as f64)),
+                starred: settings.presets.iter().any(|id| id == s.id),
+            })
         })
         .collect();
     match dialog.sort {
@@ -285,7 +319,7 @@ pub fn show(
                     .selected_text(dialog.country.unwrap_or("All countries"))
                     .show_ui(ui, |ui| {
                         ui.selectable_value(&mut dialog.country, None, "All countries");
-                        let countries: std::collections::BTreeSet<_> = wxdata::sites::all().map(country_name).collect();
+                        let countries: std::collections::BTreeSet<_> = wxdata::sites::all_with_network().map(|(s, n)| country_for(s, n)).collect();
                         for country in countries {
                             ui.selectable_value(&mut dialog.country, Some(country), country);
                         }
@@ -307,9 +341,9 @@ pub fn show(
                     }
                 });
                 ui.separator();
-                let rows = matching_sites(dialog, center, settings);
+                let count = dialog.refresh_results(center, settings).len();
                 ui.horizontal_wrapped(|ui| {
-                    ui.weak(egui::RichText::new(format!("{} sites", rows.len())).size(11.0));
+                    ui.weak(egui::RichText::new(format!("{count} sites")).size(11.0));
                     egui::ComboBox::from_id_salt("site_sort")
                         .width(104.0)
                         .selected_text(match dialog.sort {
@@ -345,7 +379,7 @@ pub fn show(
                     }
                 });
                 let list_height = (ui.available_height() - 34.0).max(48.0);
-                if rows.is_empty() {
+                if count == 0 {
                     ui.add_space(12.0);
                     ui.label("No matching radar sites");
                     ui.weak(match dialog.collection {
@@ -363,6 +397,7 @@ pub fn show(
                         dialog.country = None;
                     }
                 } else {
+                    let rows = &dialog.results.as_ref().unwrap().rows;
                     // Virtualized buttons keep long global lists responsive and accept touch reliably.
                     egui::ScrollArea::vertical()
                         .id_salt((
@@ -508,6 +543,34 @@ pub fn center_on_site(camera: &mut Camera, site: &str) {
 #[cfg(test)]
 mod selector_tests {
     use super::*;
+
+    #[test]
+    fn picker_reuses_rows_until_station_inputs_change() {
+        let mut settings = Settings::default();
+        let mut dialog = SiteDialog::default();
+        let center = (-80.273, 26.688);
+        let rows = dialog.refresh_results(center, &settings);
+        let allocation = rows.as_ptr();
+        assert_eq!(rows[0].id, "TDJT");
+        assert_eq!(dialog.refresh_results(center, &settings).as_ptr(), allocation);
+        assert_ne!(dialog.refresh_results((-124.29, 40.5), &settings)[0].id, "TDJT");
+        dialog.filter = "KBHX".into();
+        assert_eq!(dialog.refresh_results(center, &settings).len(), 1);
+        settings.presets = vec!["KBHX".into()];
+        assert!(dialog.refresh_results(center, &settings)[0].starred);
+        dialog.network = Some(wxdata::sites::Network::Tdwr);
+        assert!(dialog.refresh_results(center, &settings).is_empty());
+        dialog.network = None;
+        dialog.filter.clear();
+        dialog.collection = Collection::Recent;
+        settings.recent_sites = vec!["KBHX".into(), "KTLX".into()];
+        dialog.sort = SortCol::Recent;
+        assert_eq!(dialog.refresh_results(center, &settings)[0].id, "KBHX");
+        dialog.desc = true;
+        assert_eq!(dialog.refresh_results(center, &settings)[0].id, "KTLX");
+        settings.recent_sites.clear();
+        assert!(dialog.refresh_results(center, &settings).is_empty());
+    }
 
     #[test]
     fn rail_filters_preserve_global_networks_favorites_and_recent_order() {

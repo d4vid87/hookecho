@@ -14,10 +14,12 @@ pub(super) mod storm;
 mod tropical;
 mod cameras;
 mod rotation;
+mod catalog;
 mod models;
 
 #[derive(Default)]
 pub(super) struct WeatherLayers {
+    catalog: catalog::Catalog,
     storm: storm::State,
     pub(super) obs: obs::State,
     // An Almanac visit should never rewrite the user's saved Radar layers.
@@ -377,6 +379,7 @@ impl HookEchoApp {
             self.layers_models_detail(ui);
             return;
         }
+        if self.layer_catalog(ui) {return;}
         let local = self.layer_local_radar();
         let count = Layer::ALL.len() as f32;
         let height = if phone { 90. } else { count * 56. };

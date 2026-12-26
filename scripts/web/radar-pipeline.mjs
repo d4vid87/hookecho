@@ -7,6 +7,12 @@ import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {fixtureRadar} from './fixtures/radar.mjs';
+import {clickTarget, installUiTargets} from './fixtures/ui.mjs';
+
+// HOOKECHO_QUAD=1 requires a full Level II fixture with all four moments.
+// The committed single sweep lacks velocity.
+const checkQuad = process.env.HOOKECHO_QUAD === '1';
+if (checkQuad) assert(process.env.HOOKECHO_LEVEL2_FIXTURE, 'Supply a full HOOKECHO_LEVEL2_FIXTURE for Quad');
 
 const output = process.env.HOOKECHO_PIPELINE_OUTPUT ?? 'outputs/radar-pipeline';
 const base = process.env.HOOKECHO_BASE_URL ?? 'http://127.0.0.1:8766/';
@@ -31,6 +37,7 @@ try {
   const page = await browser.newPage();
   await page.setViewport({width: 1200, height: 900});
   await page.setBypassServiceWorker(true);
+  if (checkQuad) await installUiTargets(page);
   // Keep the recorded scan inside the live viewer’s freshness window.
   const scan = await fs.readFile(process.env.HOOKECHO_LEVEL2_FIXTURE ??
     new URL('../../crates/wxdata/tests/data/kdmx-one-sweep.bin', import.meta.url));
@@ -162,6 +169,25 @@ try {
     report.checks.mrmsRoundTrip = true;
   } else {
     report.mrmsFixture = 'not supplied; set HOOKECHO_MRMS_FIXTURE to exercise MRMS round-trips';
+  }
+  if (checkQuad) {
+    await clickTarget(page, 'Quad Pane');
+    // Match upload tokens to draws. A map or a legend alone is not a loaded product.
+    const draws = await page.waitForFunction(async site => {
+      const glue = performance.getEntriesByType('resource').find(e => /\/dist\/hookecho-[a-f0-9]+\.js/.test(e.name)).name;
+      const events = JSON.parse((await import(glue)).radar_trace());
+      const object = events.find(e => e.stage === 'upload_requested' && e.details.site === site)?.object;
+      const moments = ['Reflectivity', 'Velocity', 'CorrelationCoefficient', 'DifferentialReflectivity'];
+      if (!object || !moments.every((moment, pane) => events.some(e =>
+        e.stage === 'upload_requested' && e.object === object && e.details.moment === moment &&
+        events.some(p => p.stage === 'paint_recorded' && p.details.pane === pane && p.details.token === e.details.token)
+      ))) return false;
+      const decodes = events.filter(e => e.stage === 'worker_queued' && e.details.op === 'decode' && e.object === object);
+      return {object, moments, decodes: decodes.length};
+    }, {timeout: 30000}, site);
+    report.checks.quad = await draws.jsonValue();
+    assert.equal(report.checks.quad.decodes, 1, 'Quad should reuse the loaded Level II scan');
+    await clickTarget(page, 'Local radar');
   }
   await page.evaluateOnNewDocument(() => {globalThis.__pipelineNoBinWorker = true;});
   await page.reload({waitUntil: 'domcontentloaded'});

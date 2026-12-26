@@ -7,6 +7,23 @@
 
 use wxdata::level2::{self, Identifier, Scan};
 
+/// One producer per Level II object across live polls, playheads and loop prefetch.
+/// The pool releases the producer when its last waiter leaves. Only the existing
+/// scan cache owns completed results, so failures and cancelled loads are retryable.
+pub(crate) async fn shared_scan(
+    loads: &wxdata::shared_read::Pool<Scan>,
+    id: Identifier,
+    head: bool,
+    progress: impl Fn(level2::LoadPhase) + Send + 'static,
+) -> anyhow::Result<std::sync::Arc<Scan>> {
+    let cache = if head { None } else { crate::paths::cache_dir() };
+    // Names include station and provider. Native live polls must bypass disk,
+    // while web reads always use the same pack/network path.
+    let mut key = id.name().to_owned();
+    if !cfg!(target_arch = "wasm32") && cache.is_some() { key.push_str(":disk"); }
+    loads.read(key, fetch_with_progress(id, cache, progress)).await
+}
+
 /// Fetch and decode one volume, using whatever cache this target has.
 ///
 /// `cache` is the native disk cache directory, or `None` at the live head where the newest object

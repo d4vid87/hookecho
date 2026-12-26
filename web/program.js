@@ -34,6 +34,20 @@ function prepare(snapshot) {
   return {node, snapshot, ready: false, acknowledged: false, forecast, camera};
 }
 
+function liveGraphic(state) {
+  const card = document.getElementById("outlook");
+  const current = state?.current?.revision === onAir?.snapshot.revision;
+  const data = current && state?.outlook;
+  card.hidden = !data;
+  if (onAir?.forecast) onAir.forecast.hidden = Boolean(data);
+  if (data && card.dataset.value !== JSON.stringify(data)) {
+    card.dataset.value = JSON.stringify(data);
+    const heading = document.createElement("strong");
+    heading.textContent = data[0];
+    card.replaceChildren(heading, document.createTextNode(data[1]));
+  }
+}
+
 function updateOutput() {
   if (ready(staged) && staged.snapshot.revision === lastState?.current?.revision) {
     discard(onAir);
@@ -44,6 +58,7 @@ function updateOutput() {
     if (onAir.forecast) onAir.forecast.hidden = false;
     onAir.camera?.show();
   }
+  liveGraphic(lastState);
 }
 
 window.addEventListener("message", event => {
@@ -126,8 +141,11 @@ async function poll() {
   fetching = true;
   try {
     const response = await fetch("/program-state.json", {cache: "no-store"});
-    if (!response.ok) return;
+    if (!response.ok) throw new Error("Program feed unavailable");
     lastState = await response.json();
+    const bulletin = document.getElementById("bulletin");
+    bulletin.hidden = !lastState.banner;
+    bulletin.textContent = lastState.banner || "";
     appOrigin = lastState.app_origin || appOrigin;
     const {current, pending} = lastState;
     const next = current && current.revision !== onAir?.snapshot.revision ? current : pending;
@@ -148,6 +166,8 @@ async function poll() {
     }
     updateOutput();
   } catch {
+    document.getElementById("bulletin").hidden = true;
+    liveGraphic(null);
     // The last frame remains active while the program service reconnects.
   } finally {
     fetching = false;

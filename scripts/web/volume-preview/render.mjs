@@ -43,6 +43,16 @@ export function prepare(canvas, limit) {
 
 export function camera(state, w, h) {
   const { view, angle, tilt, zoom, scale, slice } = state;
+  if (view === 'slice' && state.line) {
+    const line = state.line,
+      { a, dx, dy, length } = line;
+    const k = zoom * Math.min((w - 68) / length, (h - 92) / (18 * scale));
+    const project = (x, y, z = 0) => [
+      w / 2 + k * (((x - a[0]) * dx + (y - a[1]) * dy) / length - length / 2),
+      h / 2 - 6 - k * (z - 9) * scale,
+    ];
+    return { line, project, k, scale, row: 0, c: dx / length, s: -dy / length, u: 1, v: 0 };
+  }
   const a = view === '3d' ? angle : 0,
     b = view === 'top' ? Math.PI / 2 : view === 'slice' ? 0 : tilt;
   const c = Math.cos(a),
@@ -56,11 +66,15 @@ export function camera(state, w, h) {
       (w - (view === 'slice' ? 62 : w > 620 ? 90 : 56)) / span,
       (h - 92) / (span * v + 18 * scale * u),
     );
+  // Translate both the axes and ray raster around the same measured pivot.
+  const [east, north, height] = state.focus ?? [0, 0, 9];
+  const shiftX = -k * (east * c - north * s);
+  const shiftY = k * ((east * s + north * c) * v + (height - 9) * scale * u);
   const project = (x, y, z = 0) => [
-    w / 2 + k * (x * c - y * s),
-    h / 2 - 6 - k * ((x * s + y * c) * v + (z - 9) * scale * u),
+    w / 2 + shiftX + k * (x * c - y * s),
+    h / 2 - 6 + shiftY - k * ((x * s + y * c) * v + (z - 9) * scale * u),
   ];
-  return { c, s, u, v, k, project, scale, row: view === 'slice' ? slice : null };
+  return { c, s, u, v, k, project, shiftX, shiftY, scale, row: view === 'slice' ? slice : null };
 }
 
 function axes(ctx, cam, state, w) {
@@ -76,9 +90,22 @@ function axes(ctx, cam, state, w) {
     ctx.stroke();
   }
   const label = (text, [x, y], dx = 0, dy = 0) => {
+    if (x + dx < 10 || x + dx > w - 10) return;
     ctx.fillStyle = '#9ab6cf';
     ctx.fillText(text, x + dx, y + dy);
   };
+  if (cam.line) {
+    const { a, b, length } = cam.line;
+    for (let z = 0; z <= 18; z += 3) {
+      line(p(...a, z), p(...b, z));
+      label(z, p(...a, z), -14, 4);
+    }
+    label('A', p(...a), 0, 16);
+    label('B', p(...b), 0, 16);
+    label(length.toFixed(1) + ' km', p((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), 0, 16);
+    label('Height above radar · km', p((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 18), 0, -14);
+    return;
+  }
   if (row !== null) {
     for (let z = 0; z <= 18; z += 3) {
       line(p(-40, row, z), p(40, row, z));
@@ -125,11 +152,12 @@ function axes(ctx, cam, state, w) {
     [sx, sy] = p(0, -40);
   label('N', [nx, ny], 0, -7);
   label('S', [sx, sy], 0, 15);
-  const length = cam.k * 10;
+  const km = [10, 5, 2, 1].find((d) => d * cam.k < w * 0.25);
+  const length = cam.k * km;
   if (length < w * 0.25) {
     line([19, 24], [19 + length, 24], '#8babc5');
     for (const x of [19, 19 + length]) line([x, 20], [x, 24], '#8babc5');
-    label('10 km', [19 + length / 2, 16]);
+    label(km + ' km', [19 + length / 2, 16]);
   }
 }
 
@@ -148,8 +176,8 @@ export function raster(data, cells, cam, w, h, ratio, buffer, scratch = {}) {
   const ids = scratch.ids.fill(-1);
   const depths = scratch.depths.fill(-Infinity);
   const px = k * ratio,
-    ox = (w * ratio) / 2,
-    oy = (h / 2 - 6) * ratio;
+    ox = (w / 2 + (cam.shiftX ?? 0)) * ratio,
+    oy = (h / 2 - 6 + (cam.shiftY ?? 0)) * ratio;
   const ex = 0.25 * px * (Math.abs(c) + Math.abs(s)),
     ey = ex * v + 0.25 * scale * u * px;
   const dx = -s * u,
@@ -162,8 +190,7 @@ export function raster(data, cells, cam, w, h, ratio, buffer, scratch = {}) {
   const plane = n * n;
   // Reverse the source order so closer cells populate depth early. Equal
   // depths still favor the first ID in the original list.
-  const columns = !ix && !iy && iz > 0
-    ? (scratch.columns ??= new Float64Array(plane)).fill(NaN) : null;
+  const columns = !ix && !iy && iz > 0 ? (scratch.columns ??= new Float64Array(plane)).fill(NaN) : null;
   const reach = 0.25 * ((Math.abs(s) + Math.abs(c)) * u + scale * v);
   for (let index = cells.length - 1; index >= 0; index--) {
     const id = cells[index];
@@ -238,6 +265,29 @@ export function raster(data, cells, cam, w, h, ratio, buffer, scratch = {}) {
 // Selecting a different gate only moves the inspection marker. Keep one
 // backing image and picking surface per layer until the camera or data change.
 // The pixel cap in prepare bounds the RGBA + ID + depth buffers to ~37 MiB.
+// Sample precisely on the drawn plane, never a slab maximum.
+export function paintSection(data, floor, cam, w, h, r, pixels, ids) {
+  const width = Math.round(w * r),
+    height = Math.round(h * r);
+  ids.fill(-1);
+  for (let x = 0; x < width; x++) {
+    const t = 0.5 + ((x + 0.5) / r - w / 2) / (cam.k * cam.line.length);
+    if (t < 0 || t > 1) continue;
+    const col = cam.line.index(t);
+    for (let y = 0; y < height; y++) {
+      const z = 9 + (h / 2 - 6 - (y + 0.5) / r) / (cam.k * cam.scale);
+      if (z < 0 || z > 18) continue;
+      const id = col + Math.round(z * 2) * data.meta.n ** 2;
+      const value = data.values[id];
+      if (!Number.isFinite(value) || value < floor) continue;
+      const i = y * width + x;
+      ids[i] = id;
+      const rgb = palette[Math.min(255, Math.max(0, Math.round(2 * value) + 64))];
+      pixels.set(rgb, i * 4);
+      pixels[i * 4 + 3] = 255;
+    }
+  }
+}
 const layers = new WeakMap();
 export function render(canvas, layer, state, fast) {
   const { data, visible, selected } = state;
@@ -252,17 +302,61 @@ export function render(canvas, layer, state, fast) {
     layers.set(layer, cache);
   }
   const { angle, tilt, zoom, scale, slice, view } = state;
-  const key = [data, visible, w, h, r, angle, tilt, zoom, scale, slice, view];
+  const key = [
+    data,
+    visible,
+    w,
+    h,
+    r,
+    angle,
+    tilt,
+    zoom,
+    scale,
+    slice,
+    view,
+    state.focus,
+    state.line,
+    state.shell,
+  ];
   if (!cache.key || key.some((value, i) => value !== cache.key[i])) {
     const lc = layer.getContext('2d');
     if (cache.image?.width !== layer.width || cache.image.height !== layer.height)
       cache.image = lc.createImageData(layer.width, layer.height);
     else cache.image.data.fill(0);
-    raster(data, visible.cells, cam, w, h, r, cache.image.data, cache);
+    if (cam.line) {
+      const size = layer.width * layer.height;
+      if (cache.ids?.length !== size || cache.depths?.length !== size) {
+        cache.ids = new Int32Array(size);
+        cache.depths = new Float64Array(size);
+      }
+      paintSection(data, state.floor, cam, w, h, r, cache.image.data, cache.ids);
+    } else {
+      // Render a faint envelope first. Opaque cores always win, including
+      // click inspection. Empty space never contributes color or a gate.
+      if (state.shell && view === '3d' && state.envelope?.length) {
+        raster(data, state.envelope, cam, w, h, r, cache.image.data, cache);
+        const outer = cache.ids.slice();
+        const pixels = cache.image.data;
+        for (let i = 0; i < outer.length; i++) if (outer[i] >= 0) pixels[i * 4 + 3] = 76;
+        raster(data, visible.cells, cam, w, h, r, pixels, cache);
+        for (let i = 0; i < outer.length; i++) if (cache.ids[i] < 0) cache.ids[i] = outer[i];
+      } else raster(data, visible.cells, cam, w, h, r, cache.image.data, cache);
+    }
     lc.putImageData(cache.image, 0, 0);
     cache.key = key;
   }
   ctx.drawImage(layer, 0, 0, canvas.width / r, canvas.height / r);
+  if (view === 'top' && state.start) {
+    ctx.strokeStyle = '#86f6fb';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(...cam.project(...state.start));
+    if (state.end) ctx.lineTo(...cam.project(...state.end));
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(...cam.project(...state.start), 5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   const ids = cache.ids;
   const pick = (x, y) => ids[Math.floor(y * r) * layer.width + Math.floor(x * r)] ?? -1;
   if (selected >= 0) {

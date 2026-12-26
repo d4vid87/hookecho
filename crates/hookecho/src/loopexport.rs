@@ -631,3 +631,40 @@ mod tests {
         }
     }
 }
+
+/// Exact, even output dimensions. Never crop the map, timestamps or attribution.
+pub fn studio_dimensions(
+    w: u32,
+    h: u32,
+    n: usize,
+    web: bool,
+    aspect: u8,
+) -> anyhow::Result<(u32, u32)> {
+    if aspect == 0 {
+        return capture_dimensions(w, h, n, web);
+    }
+    let (x, y) = if aspect == 1 { (16, 9) } else { (9, 16) };
+    let unit = (w.max(h).min(1920) / 16).max(2);
+    let (a, b) = capture_dimensions(x * unit, y * unit, n, web)?;
+    let k = (a / x).min(b / y) / 2 * 2;
+    anyhow::ensure!(k > 0, "Too many frames for this format");
+    Ok((x * k, y * k))
+}
+pub fn fit_frame(w: u32, h: u32, x: u32, y: u32) -> (u32, u32, u32, u32) {
+    let scale = (x as f64 / w as f64).min(y as f64 / h as f64);
+    let a = (w as f64 * scale).round().clamp(1., x as f64) as u32;
+    let b = (h as f64 * scale).round().clamp(1., y as f64) as u32;
+    ((x - a) / 2, (y - b) / 2, a, b)
+}
+#[test]
+fn studio_fits_without_clipping() {
+    for web in [false, true] {
+        for aspect in 1..=2 {
+            let (x, y) = studio_dimensions(1920, 1080, 20, web, aspect).unwrap();
+            assert_eq!(x.max(y) * 9, x.min(y) * 16);
+            validate_capture_bytes(x, y, 20, web).unwrap();
+            let (l, t, a, b) = fit_frame(1920, 1080, x, y);
+            assert!(l + a <= x && t + b <= y && (a * 9).abs_diff(b * 16) <= 8);
+        }
+    }
+}

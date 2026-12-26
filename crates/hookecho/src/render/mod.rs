@@ -2228,15 +2228,12 @@ impl RenderResources {
         });
     }
 
-    /// Paint the active field layers in the requested band (below/above the radar), in the fixed
+    /// Paint the active field layers in the requested band (below/above the radar), in the pane’s
     /// bottom-to-top order, using this pane's camera.
     fn draw_fields(&self, pane: &PaneGpu, pass: &mut wgpu::RenderPass<'_>, below: bool) {
         let cam = &pane.camera_bg;
-        for layer in [FieldLayer::SatelliteBlend, FieldLayer::ModelForecast].into_iter()
-            .chain(FieldLayer::draw_order())
-            .chain([FieldLayer::CompareHrrr, FieldLayer::CompareMrms])
-        {
-            if layer.below_radar() != below || !pane.field_draws.contains(&layer) {
+        for &layer in &pane.field_draws {
+            if layer.below_radar() != below {
                 continue;
             }
             if let Some(f) = self.fields.get(&(layer.is_pane_field().then_some(pane.id), layer)) {

@@ -706,6 +706,18 @@ impl MapView {
         self.presented_frame_details = None;
     }
 
+    /// A linked seek can change the target before the old completion arrives.
+    /// That completion will be ignored, so release its loading flag here.
+    pub(crate) fn cancel_obsolete_frame(&mut self) {
+        if self.frame_request.pending_name().is_some_and(|name|
+            self.timeline.current().map(level2::Identifier::name) != Some(name))
+        {
+            self.frame_request.cancel();
+            self.load_phase = None;
+            self.loading = self.head_request.pending_name().is_some();
+        }
+    }
+
     pub fn product_unavailable(&self) -> bool {
         self.custom_product.is_none()
             && self.volume.as_ref().is_some_and(|volume| !volume.moments[self.moment.index()])
@@ -1083,6 +1095,7 @@ impl MapView {
         let Some(head) = &self.live_head else { return false; };
         if self.volume.as_ref().is_some_and(|volume| Arc::ptr_eq(&volume.scan, &head.scan)) { return false; }
         if self.timeline.playing && self.timeline.frames.len() > 1
+            && !self.product_unavailable()
             && self.timeline.current().is_some_and(|frame| self.displays_frame(frame))
         {
             return false; // The painted volume stays fixed through its hold, including new chunks.
@@ -1510,6 +1523,46 @@ mod tests {
             name: format!("{}-{seconds:03}-I", start.format("%Y%m%d-%H%M%S")),
             time, scan: scan_at_millis(&[0.5], time.timestamp_millis()), changed: vec![0.5], status,
         }
+    }
+
+    #[test]
+    fn a_linked_seek_releases_superseded_requests_without_cancelling_a_head_poll() {
+        let mut view = MapView::new(Some("KTLX".into()), Camera::at_lonlat(-97.0, 35.0, 8.0));
+        let id = "KTLX20130520_120000_V06";
+        view.timeline.frames.push(level2::Identifier::new(id.into()));
+        view.loading = true;
+        let generation = view.frame_request.start(id.into());
+        view.cancel_obsolete_frame();
+        assert!(view.frame_request.matches(id, generation));
+        view.timeline.frames.clear();
+        view.cancel_obsolete_frame();
+        assert!(!view.loading && !view.frame_request.matches(id, generation));
+        view.loading = true;
+        view.frame_request.start(id.into());
+        let head = view.head_request.start("KTLX".into());
+        view.cancel_obsolete_frame();
+        assert!(view.loading && view.head_request.matches("KTLX", head));
+    }
+
+    #[test]
+    fn live_hold_allows_a_missing_product_to_recover_on_the_next_chunk() {
+        let history = level2::Identifier::new("KTLX20130520_120000_V06".into());
+        let start = history.date_time().unwrap() + chrono::Duration::minutes(5);
+        let mut view = MapView::new(Some("KTLX".into()), Camera::at_lonlat(-97.0, 35.0, 8.0));
+        view.timeline.frames.push(history);
+        view.moment = Moment::Velocity;
+        assert!(view.receive_live(streamed_update(start, 10)));
+        assert!(view.show_live_head_if_selected());
+        assert!(view.product_unavailable());
+        view.timeline.playing = true;
+        let mut update = streamed_update(start, 20);
+        update.scan = Arc::new(level2::decode_volume(
+            include_bytes!("../../wxdata/tests/data/kfws-velocity-sweep.bin").to_vec()).unwrap());
+        assert!(view.receive_live(update));
+        assert!(view.show_live_head_if_selected());
+        assert!(!view.product_unavailable());
+        assert!(view.receive_live(streamed_update(start, 30)));
+        assert!(!view.show_live_head_if_selected(), "a ready product holds through the frame");
     }
 
     #[test]

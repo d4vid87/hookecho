@@ -59,6 +59,10 @@ With Studio, Filmstrip, Storyboard, Signal Glass and the searchable storm archiv
 
 The app keeps up to three decoded frames for manual selection. Playing a forecast caches up to six frames from one run, limited to three for EPS mean. Only one forecast step loads at a time. The map reuses these frames on subsequent laps and releases the cache after five minutes with the layer inactive. The Lite WebAssembly budget stays at 80,000 bytes.
 
+### Layer catalog and Studio
+
+The local optimized viewer measured 5,937,037 bytes gzip with the searchable catalog, field controls, event library and Studio. The main build limit increased from 5,890,000 to 5,960,000 bytes. The analyst build measured 5,780,679 bytes with shared scans, storm ranking and the updated station picker. Its limit increased from 5,780,000 to 5,790,000 bytes. Lite stayed at 75,635 bytes under its 80,000-byte cap. The full-web volume module loads on demand. Its replay buffer holds at most four scans and drops older scans above a 64 MiB estimate of decoded storage. The render surfaces and browser overhead are separate.
+
 ## Live playback under load
 
 With polling accelerated to two seconds and a simulated 3.5-second delay, the previous playback logic started seven requests for the same new scan without painting it before the test timed out. The updated viewer finished one request and included that scan on the next lap. Six warmed scans played in order with no repeat downloads. Both linked panes advanced during the test.

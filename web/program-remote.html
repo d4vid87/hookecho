@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<meta name="referrer" content="no-referrer">
+<title>HookEcho · Studio remote</title>
+<style>
+body{background:#081320;color:#eff8ff;font:16px system-ui;margin:10vh auto;width:min(90%,420px)}
+main{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button{border:1px solid #365473;border-radius:14px;background:#172a40;color:inherit;min-height:70px;font:inherit}
+button:hover{border-color:#66e3ec}button:last-child{background:#8e303b}p{color:#8ce2eb}
+</style>
+<h2>HookEcho Studio</h2>
+<p id="state">Local rundown controls</p>
+<main><button value="play">Play</button><button value="pause">Pause</button><button value="next">Stage next</button><button value="take">Take ready scene</button></main>
+<p role="status"></p>
+<script>
+const key = location.hash.slice(1);
+history.replaceState(null,'','/remote');
+const feedback = document.querySelector('[role=status]');
+document.querySelector('main').onclick = async e => {
+  if (!e.target.value) return;
+  try {
+    const response = await fetch('/control',{method:'POST',headers:{'X-HookEcho-Control':key},body:e.target.value});
+    feedback.textContent = response.ok ? 'Command queued' : 'Remote disconnected or busy';
+  } catch { feedback.textContent = 'Studio unreachable'; }
+};
+setInterval(async () => {
+  try {
+    const {running,banner,pending} = await (await fetch('/program-state.json')).json();
+    document.querySelector('#state').textContent = banner ? 'Warning hold' : (running?'Running':'Paused') + (pending?' · Preview staged':'');
+  } catch { feedback.textContent = 'Studio unreachable'; }
+},1000);
+</script>
+</html>

@@ -1,4 +1,5 @@
 //! A local operator rundown and loopback OBS browser source.
+mod forecast;
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -29,6 +30,14 @@ struct ProgramCamera {
 
 #[derive(Default, Serialize)]
 struct Program {
+    #[serde(skip)]
+    remote: Option<String>,
+    #[serde(skip)]
+    command: Option<String>,
+    banner: Option<String>,
+    outlook: Option<(String, String)>,
+    running: bool,
+
     current: Option<Scene>,
     pending: Option<Scene>,
     #[serde(skip)]
@@ -72,6 +81,12 @@ pub(super) struct Broadcast {
     run: bool,
     message: String,
     loaded: bool,
+    delay_min: u16,
+    scheduled: Option<DateTime<Utc>>,
+    interrupt: bool,
+    outlook: forecast::ForecastOverlay,
+    checked: Option<Instant>,
+    holding: bool,
 }
 
 impl Broadcast {
@@ -175,6 +190,7 @@ impl Broadcast {
             };
             pending.nonce = None;
             program.current = Some(pending.clone());
+            program.outlook = None;
             program.ready = false;
             pending
         };
@@ -196,7 +212,65 @@ impl Broadcast {
         (len > 0).then(|| self.on_air.map_or(0, |(index, _)| (index + 1) % len))
     }
 
+    fn schedule_tick(&mut self, now: DateTime<Utc>) {
+        if let Some(start) = self.scheduled.filter(|t| *t <= now) {
+            self.scheduled = None;
+            self.run = !self.saved.entries.is_empty() && now - start < chrono::Duration::minutes(1);
+            if !self.run {
+                self.message = "Start missed or no scenes. Start manually.".into();
+            } else {
+                self.on_air = None;
+            }
+        }
+    }
+
     fn poll(&mut self, ctx: &egui::Context) {
+        self.schedule_tick(Utc::now());
+        if self.scheduled.is_some() {
+            ctx.request_repaint_after(Duration::from_secs(1));
+        }
+        if let Some((_, handle)) = &self.server {
+            let command = {
+                let mut p = handle.lock().expect("program lock");
+                if p.remote.is_some() || self.interrupt {
+                    ctx.request_repaint_after(Duration::from_millis(400));
+                }
+                p.running = self.run;
+                p.command.take()
+            };
+            if let Some(cmd) = command {
+                match cmd.as_str() {
+                    "pause" => {
+                        self.run = false;
+                        self.scheduled = None;
+                    }
+                    "play" if !self.saved.entries.is_empty() => {
+                        self.run = true;
+                        self.scheduled = None;
+                    }
+                    "next" if self.stage.is_none() => {
+                        if let Some(i) = self.next_index() {
+                            if let Err(e) = self.stage(i) {
+                                self.message = e.to_string();
+                            }
+                        }
+                    }
+                    "take" if !self.holding => self.commit(),
+                    _ => {}
+                }
+            }
+        }
+        if self.holding {
+            // The on-air map stays live while the ticker overrides the rundown.
+            if let Some((_, time)) = self.stage.as_mut() {
+                *time = Instant::now();
+            }
+            if let Some((_, time)) = self.on_air.as_mut() {
+                *time = Instant::now();
+            }
+            return;
+        }
+
         if let Some((_, start)) = self.stage {
             if self.ready() && self.run {
                 self.commit();
@@ -340,8 +414,78 @@ impl HookEchoApp {
             let mut stage = None;
             let mut edit = None;
             let mut changed = false;
-            let can_edit = broadcast.stage.is_none() && !broadcast.run;
+            let can_edit = broadcast.stage.is_none() && !broadcast.run && broadcast.scheduled.is_none();
             let count = broadcast.saved.entries.len();
+            ui.collapsing("Schedule & local remote", |ui| {
+                ui.weak("Keep the desktop app and OBS source open. Live radar refreshes on air. Saved briefings stay fixed.");
+                ui.checkbox(
+                    &mut broadcast.outlook.enabled,
+                    "Refresh NWS forecast at live scene center",
+                );
+                ui.weak("Sends the on-air map center to NWS every 15 minutes. Live cards replace saved briefings when available.");
+                if let Some(start) = broadcast.scheduled {
+                    ui.label(format!("Starts {}", start.format("%H:%M:%S UTC")));
+                    if ui.button("Cancel start").clicked() {
+                        broadcast.scheduled = None;
+                    }
+                } else {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add(
+                            egui::DragValue::new(&mut broadcast.delay_min)
+                                .range(1..=1440)
+                                .suffix(" min"),
+                        );
+                        if ui
+                            .add_enabled(
+                                can_edit && count > 0,
+                                egui::Button::new("Start after delay"),
+                            )
+                            .clicked()
+                        {
+                            broadcast.scheduled =
+                                Some(Utc::now() + chrono::Duration::minutes(broadcast.delay_min.max(1).into()));
+                        }
+                    });
+                }
+                if ui
+                    .checkbox(
+                        &mut broadcast.interrupt,
+                        "Hold show for saved-place warnings",
+                    )
+                    .changed()
+                {
+                    broadcast.checked = None;
+                }
+                ui.weak("Fresh live NWS warnings only. A banner appears without sharing place names. Exact replays are excluded.");
+                if broadcast.holding {
+                    ui.strong("Warning on air · rotation held");
+                }
+                if ui.button("Copy local remote link").clicked() {
+                    match broadcast.start() {
+                        Ok(port) => {
+                            let mut bytes = [0u8; 16];
+                            if getrandom::fill(&mut bytes).is_ok() {
+                                let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+                                let mut p = broadcast.server.as_ref().unwrap().1.lock().unwrap();
+                                p.command = None;
+                                p.remote = Some(token.clone());
+                                ui.ctx()
+                                    .copy_text(format!("http://127.0.0.1:{port}/remote#{token}"));
+                                broadcast.message =
+                                    "Private control link copied · on this computer only".into();
+                            }
+                        }
+                        Err(e) => broadcast.message = e.to_string(),
+                    }
+                }
+                if let Some((_, handle)) = &broadcast.server {
+                    let mut p = handle.lock().unwrap();
+                    if p.remote.is_some() && ui.button("Disconnect remote").clicked() {
+                        p.remote = None;
+                        p.command = None;
+                    }
+                }
+            });
             let features = self.active_alert_features();
             for (index, entry) in broadcast.saved.entries.iter_mut().enumerate() {
                 ui.horizontal_wrapped(|ui| {
@@ -404,7 +548,7 @@ impl HookEchoApp {
             }
             ui.horizontal_wrapped(|ui| {
                 if ui
-                    .add_enabled(broadcast.ready(), egui::Button::new("Take live"))
+                    .add_enabled(!broadcast.holding && broadcast.ready(), egui::Button::new("Take live"))
                     .clicked()
                 {
                     broadcast.commit();
@@ -420,6 +564,7 @@ impl HookEchoApp {
                     )
                     .clicked()
                 {
+                    broadcast.scheduled=None;
                     broadcast.run = !broadcast.run;
                 }
                 if ui
@@ -452,7 +597,73 @@ impl HookEchoApp {
     }
 
     pub(super) fn tick_broadcast_program(&mut self, ctx: &egui::Context) {
+        if self.broadcast.server.is_some()
+            && (self.broadcast.interrupt || self.broadcast.holding)
+            && self
+                .broadcast
+                .checked
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(2))
+        {
+            self.broadcast.checked = Some(Instant::now());
+            let live = self
+                .broadcast
+                .saved
+                .current
+                .as_ref()
+                .and_then(|s| crate::workspace::SharedScene::decode(&s.scene).ok())
+                .is_some_and(|s| s.time_mode == crate::workspace::SceneTimeMode::Live);
+            let banner = if self.broadcast.interrupt && live {
+                self.live_warning_banner()
+            } else {
+                None
+            };
+            self.broadcast.holding = banner.is_some();
+            if let Some((_, h)) = &self.broadcast.server {
+                h.lock().unwrap().banner = banner;
+            }
+        }
         self.broadcast.poll(ctx);
+        if let Some((_, handle)) = &self.broadcast.server {
+            let mut overlay = std::mem::take(&mut self.broadcast.outlook);
+            let card = overlay.tick(self, ctx, self.broadcast.saved.current.as_ref());
+            handle.lock().expect("program lock").outlook = card;
+            self.broadcast.outlook = overlay;
+        }
+    }
+
+    fn live_warning_banner(&self) -> Option<String> {
+        let health = self.request_health(RequestLane::Feed("Weather alerts"));
+        if health.last_update_failed()
+            || health.last_success? > health.freshness_window
+            || self.settings.markers.is_empty()
+        {
+            return None;
+        }
+        let now = Utc::now();
+        self.alert_features
+            .iter()
+            .filter_map(|f| {
+                let a = f.alert.as_ref()?;
+                let expires = a.expires?;
+                if !a.nws_inline || expires <= now || a.sent_at? > now {
+                    return None;
+                }
+                let bounds = f.bbox()?;
+                self.settings
+                    .markers
+                    .iter()
+                    .any(|m| warning_tones::warning_in_bounds(f, bounds, m))
+                    .then_some(a)
+            })
+            .max_by_key(|a| alerts::escalation(a))
+            .map(|a| {
+                format!(
+                    "NWS · {} · {} · until {}",
+                    a.event,
+                    a.area,
+                    a.expires.unwrap().format("%H:%M UTC")
+                )
+            })
     }
 }
 
@@ -491,6 +702,7 @@ fn serve(mut stream: TcpStream, port: u16, handle: &Mutex<Program>) -> anyhow::R
         .map(str::to_owned)
         .collect::<Vec<_>>();
     let mut host_ok = false;
+    let mut control = String::new();
     let mut nonce = String::new();
     let mut length = 0;
     loop {
@@ -501,6 +713,7 @@ fn serve(mut stream: TcpStream, port: u16, handle: &Mutex<Program>) -> anyhow::R
         if let Some((key, value)) = line.split_once(':') {
             match key.to_ascii_lowercase().as_str() {
                 "host" => host_ok = value.trim() == format!("127.0.0.1:{port}"),
+                "x-hookecho-control" => control = value.trim().to_owned(),
                 "x-hookecho-ready" => nonce = value.trim().to_owned(),
                 "content-length" => length = value.trim().parse::<usize>().unwrap_or(0),
                 _ => (),
@@ -512,6 +725,32 @@ fn serve(mut stream: TcpStream, port: u16, handle: &Mutex<Program>) -> anyhow::R
         request.first().map(String::as_str),
         request.get(1).map(String::as_str),
     ) {
+        (true, Some("GET"), Some("/remote")) => (
+            "200 OK",
+            "text/html",
+            include_bytes!("../../../../web/program-remote.html").to_vec(),
+        ),
+        (true, Some("POST"), Some("/control")) if (4..=5).contains(&length) => {
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body)?;
+            let cmd = std::str::from_utf8(&body)?;
+            let mut p = handle.lock().unwrap();
+            let ok = p.remote.as_deref() == Some(control.as_str())
+                && matches!(cmd, "play" | "pause" | "next" | "take")
+                && p.command.is_none();
+            if ok {
+                p.command = Some(cmd.into());
+            }
+            (
+                if ok {
+                    "204 No Content"
+                } else {
+                    "403 Forbidden"
+                },
+                "text/plain",
+                Vec::new(),
+            )
+        }
         (true, Some("GET"), Some("/")) => (
             "200 OK",
             "text/html",
@@ -559,6 +798,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn operator_link_requires_local_host_and_current_key() {
+        let handle = Mutex::new(Program {
+            remote: Some("test-key".into()),
+            ..Program::default()
+        });
+        let request = |host: &str, key: &str, body: &str| {
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+            write!(client, "POST /control HTTP/1.1\r\nHost: {host}:{port}\r\nX-HookEcho-Control: {key}\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+            serve(listener.accept().unwrap().0, port, &handle).unwrap();
+            let mut reply = String::new();
+            client.read_to_string(&mut reply).unwrap();
+            reply.starts_with("HTTP/1.1 204")
+        };
+        assert!(!request("127.0.0.1", "", "play"));
+        assert!(!request("example.org", "test-key", "play"));
+        assert!(!request("127.0.0.1", "test-key", "stop"));
+        assert!(request("127.0.0.1", "test-key", "next"));
+        let mut p = handle.lock().unwrap();
+        assert_eq!(p.command.take().as_deref(), Some("next"));
+        assert!(!serde_json::to_string(&*p).unwrap().contains("test-key"));
+        p.remote = None;
+        drop(p);
+        assert!(!request("127.0.0.1", "test-key", "play"));
+    }
+
+    #[test]
     fn program_take_requires_ready_and_preserves_last_scene_while_staging() {
         let scene = |revision| Scene {
             revision,
@@ -580,6 +847,30 @@ mod tests {
         broadcast.commit();
         assert_eq!(state.lock().unwrap().current.as_ref().unwrap().revision, 1);
         assert_eq!(state.lock().unwrap().pending.as_ref().unwrap().revision, 2);
+    }
+
+    #[test]
+    fn scheduled_show_only_runs_once_and_never_after_long_sleep() {
+        let now = Utc::now();
+        let mut show = Broadcast::default();
+        show.saved.entries.push(Entry {
+            label: "Test".into(),
+            token: "".into(),
+            dwell: 20,
+            last: None,
+            warning_watch: vec![],
+            camera: None,
+            forecast: None,
+        });
+        show.scheduled = Some(now);
+        show.schedule_tick(now - chrono::Duration::seconds(1));
+        assert!(!show.run);
+        show.schedule_tick(now);
+        assert!(show.run && show.scheduled.is_none());
+        show.run = false;
+        show.scheduled = Some(now);
+        show.schedule_tick(now + chrono::Duration::minutes(2));
+        assert!(!show.run && show.scheduled.is_none());
     }
 
     #[test]

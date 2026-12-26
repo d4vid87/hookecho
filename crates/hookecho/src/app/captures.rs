@@ -43,6 +43,7 @@ impl HookEchoApp {
         });
         v.cut_selection = None;
         self.loop_export = Some(LoopExport {
+            aspect: self.studio_aspect,
             view_index: self.active,
             dest: path,
             format,
@@ -160,7 +161,7 @@ impl HookEchoApp {
         let dimensions = match le.capture_dimensions {
             Some((original, dimensions)) if original == (w, h) => Ok(dimensions),
             Some(_) => Err(anyhow::anyhow!("The viewport changed size during export; try again")),
-            None => crate::loopexport::capture_dimensions(w, h, le.requested_count, cfg!(target_arch = "wasm32")),
+            None => crate::loopexport::studio_dimensions(w, h, le.requested_count, cfg!(target_arch = "wasm32"), le.aspect),
         }.and_then(|dimensions| {
             crate::loopexport::validate_capture_bytes(dimensions.0, dimensions.1, le.frames.len() + 1, cfg!(target_arch = "wasm32"))?;
             Ok(dimensions)
@@ -175,9 +176,13 @@ impl HookEchoApp {
         };
         le.capture_dimensions = Some(((w, h), (width, height)));
         // Sample directly into the bounded image; a full-resolution intermediate doubles peak memory.
+        let (left, top, iw, ih) = crate::loopexport::fit_frame(w, h, width, height);
         let img = image::RgbaImage::from_fn(width, height, |x, y| {
-            let sx = x as usize * image.size[0] / width as usize;
-            let sy = y as usize * image.size[1] / height as usize;
+            if x < left || y < top || x >= left + iw || y >= top + ih {
+                return image::Rgba([9, 18, 28, 255]);
+            }
+            let sx = (x - left) as usize * image.size[0] / iw as usize;
+            let sy = (y - top) as usize * image.size[1] / ih as usize;
             let px = image.pixels[sy * image.size[0] + sx];
             image::Rgba([px.r(), px.g(), px.b(), px.a()])
         });
@@ -343,8 +348,7 @@ impl HookEchoApp {
     }
 
     /// PUT a captured frame to the user's ntfy topic as an attachment.
-    fn push_snapshot(&self, title: String, image: &egui::ColorImage) {
-        let topic = self.settings.ntfy_topic.trim().to_string();
+    fn push_snapshot(&self, topic: String, title: String, image: &egui::ColorImage) {
         if topic.is_empty() {
             return;
         }
@@ -378,8 +382,8 @@ impl HookEchoApp {
                 .body(body)
                 .send()
                 .await;
-            if let Err(e) = res {
-                log::warn!("ntfy snapshot push failed: {e}");
+            if let Err(e) = res.and_then(reqwest::Response::error_for_status) {
+                log::warn!("ntfy snapshot push failed: {}", e.without_url());
             }
         });
     }
@@ -428,6 +432,21 @@ impl HookEchoApp {
             self.draw_single_share_card(ctx);
         }
 
+        if !self.settings.broadcast_branding.trim().is_empty() {
+            egui::Area::new(egui::Id::new("studio-credit"))
+                .order(egui::Order::Tooltip)
+                .fade_in(false)
+                .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-12., -68.))
+                .show(ctx, |ui| {
+                    ui.label(
+                        egui::RichText::new(self.settings.broadcast_branding.trim())
+                            .size(16.)
+                            .strong()
+                            .color(egui::Color32::WHITE)
+                            .background_color(egui::Color32::from_rgb(9, 23, 39)),
+                    );
+                });
+        }
         if fire {
             // Keep drawing the footer until the backend returns the captured frame.
             let (dest, _) = self.share_card.take().expect("checked above");
@@ -620,7 +639,9 @@ impl HookEchoApp {
                     self.toast(ToastKind::Success, "View copied to clipboard");
                 }
                 ShotDest::Loop { source, token, .. } => self.record_loop_frame(ctx, &image, source, token),
-                ShotDest::Push(title) => self.push_snapshot(title, &image),
+                ShotDest::Push(title) => self.push_snapshot(self.settings.ntfy_topic.trim().into(), title, &image),
+                #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+                ShotDest::StudioPush(topic) => self.push_snapshot(topic, "HookEcho radar".into(), &image),
                 #[cfg(target_os = "android")]
                 ShotDest::Widget(path) => self.queue_widget_write(Some((path, image))),
             }

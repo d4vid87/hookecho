@@ -37,12 +37,14 @@ viewer_features=()
 # grids remain on demand and are never bundled in the startup payload.
 # Five touch layouts share the existing maps and weather data (+~30 KB gzip).
 # Studio navigation, archive search and Signal Glass measure 5,879,014 B gzip.
-viewer_budget=5890000
+# Search, storm ranking, Field mode and Studio add ~65 KB gzip. Volume history
+# and the OBS controller stay outside the viewer download.
+viewer_budget=5960000
 if [ "${HOOKECHO_LIGHTWEIGHT:-1}" = 0 ]; then
   viewer_features+=(--no-default-features)
-  # The analyst build shares the GRIB decoder and NOAA fallback. CI with
-  # Rust 1.100.1 measured 5,771,251 bytes vs 5,769,950 on Rust 1.98.
-  viewer_budget=5780000
+  # Shared scan handling, storm ranking and the site picker also ship in
+  # the analyst viewer. Reserve ~9 KB over its measured 5.781 MB gzip.
+  viewer_budget=5790000
 fi
 cargo build --profile web --target wasm32-unknown-unknown -p hookecho --lib "${viewer_features[@]}"
 wasm-bindgen --target web --no-typescript \

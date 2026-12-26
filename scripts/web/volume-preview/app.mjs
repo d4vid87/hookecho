@@ -1,5 +1,5 @@
-import { decode, visibleCells } from './data.mjs';
-import { prepare, render, rgb } from './render.mjs';
+import { decode, visibleCells, transect, sectionCells, remember } from './data.mjs';
+import { camera, prepare, render, rgb } from './render.mjs';
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'),
   layer = document.createElement('canvas');
@@ -11,7 +11,32 @@ let frame,
   request,
   profileRows = [];
 function reset() {
-  Object.assign(state, { angle: -0.37, tilt: 0.51, zoom: 1 });
+  Object.assign(state, { angle: -0.37, tilt: 0.51, zoom: 1, focus: null });
+  draw();
+}
+// Frame the echo, leaving the full 80 km window accessible with Fit.
+// A bounded histogram avoids sorting the grid to estimate the typical radius.
+function focusEcho(id) {
+  const { data, visible } = state;
+  if (id < 0 || state.line || state.drawing || state.view === 'slice') return;
+  const pivot = data.xy(id);
+  const n = data.meta.n;
+  const x = id % n,
+    y = Math.floor(id / n) % n;
+  const radii = new Uint32Array(42);
+  for (const i of visible.cells) {
+    const dx = ((i % n) - x) * 0.5;
+    const dy = ((Math.floor(i / n) % n) - y) * 0.5;
+    radii[Math.min(41, Math.ceil(Math.hypot(dx, dy)))]++;
+  }
+  // Exclude distant clusters from the zoom calculation when the peak is isolated.
+  const nearby = radii.slice(0, 16).reduce((a, b) => a + b, 0);
+  const isolated = nearby > 0 && nearby < visible.cells.length * 0.2;
+  let radius = 0,
+    remaining = (isolated ? nearby : visible.cells.length) * 0.8;
+  while (radius < 41 && (remaining -= radii[radius]) > 0) radius++;
+  state.focus = pivot;
+  state.zoom = Math.min(5, Math.max(1.45, 34 / Math.max(radius, 1)));
   draw();
 }
 function draw() {
@@ -22,7 +47,7 @@ function draw() {
 }
 function profile() {
   const { data, selected, floor } = state;
-  if (selected < 0) return;
+  if (selected < 0 || !$('profile').clientWidth) return;
   const { n, nz } = data.meta;
   const { ctx, w, h } = prepare($('profile'), 2);
   const x = (d) => 29 + ((d + 32) / 112) * (w - 44),
@@ -69,13 +94,14 @@ function profile() {
 function inspect(id, mode) {
   state.selected = id;
   const { data } = state;
+  if (id < 0) toggleProfile(false);
   $('selection').hidden = id < 0;
   $('empty').hidden = id >= 0;
   $('peak').disabled = id < 0;
   if (id >= 0) {
     const b = data.beam(id);
     $('dbz').textContent = b.dbz.toFixed(1);
-    $('dbz').style.color = rgb(b.dbz);
+    $('dbz').style.color = 'color-mix(in srgb, ' + rgb(b.dbz) + ' 70%, white)';
     $('status').textContent = mode;
     $('height').textContent = b.height.toFixed(2) + ' km';
     $('time').textContent = clock(b.time);
@@ -114,7 +140,14 @@ function update() {
   const { view, scale, floor, slice, data, selected } = state;
   $('threshold').textContent = Number(floor) + ' dBZ';
   $('floor').value = floor;
-  $('section').hidden = view !== 'slice';
+  $('section').hidden = view !== 'slice' || Boolean(state.line);
+  $('shell').hidden = view !== '3d';
+  $('shell').setAttribute('aria-pressed', Boolean(state.shell));
+  canvas.classList.toggle('drawing', !!state.drawing);
+  $('peak').hidden = !!state.drawing;
+  $('peak').title = view === 'slice' ? 'Strongest return in this slice' : 'Focus strongest return';
+  $('cut').textContent = state.drawing ? 'Cancel drawing' : state.line ? 'Reset slice' : 'Draw slice';
+  $('cut').setAttribute('aria-pressed', Boolean(state.drawing));
   $('slice').value = slice;
   $('distance').textContent = slice === 0 ? 'Center' : Math.abs(slice) + ' km ' + (slice > 0 ? 'N' : 'S');
   $('hint').textContent =
@@ -129,11 +162,22 @@ function update() {
     b.setAttribute('aria-pressed', Number(b.dataset.scale) === scale);
   $('scales').parentNode.style.display = view === 'top' ? 'none' : '';
   if (!data) return;
-  const visible = visibleCells(data, floor, view === 'slice' ? slice : null);
+  if (state.drawing)
+    $('hint').textContent = state.start ? 'Tap B at least 1 km from A' : 'Drag a line or tap two points';
+  if (state.line && view === 'slice') $('hint').textContent = 'A → B   ·   Measured section';
+  const visible =
+    view === 'slice' && state.line
+      ? sectionCells(data, floor, state.line)
+      : visibleCells(data, floor, view === 'slice' ? slice : null);
+  state.envelope =
+    view === '3d' && state.shell ? visibleCells(data, Math.max(-32, floor - 15), null).cells : null;
+  if (state.envelope)
+    $('hint').textContent =
+      'Shell from ' + Math.max(-32, floor - 15) + ' dBZ   ·   Core from ' + floor + ' dBZ';
   state.visible = visible;
   $('stats').textContent = visible.cells.length.toLocaleString('en-US') + ' cells in filter · 500 m grid';
   const id =
-    selected >= 0 && data.values[selected] >= floor && (view !== 'slice' || data.xy(selected)[1] === slice)
+    selected >= 0 && data.values[selected] >= floor && (view !== 'slice' || visible.cells.includes(selected))
       ? selected
       : visible.peak;
   inspect(
@@ -151,6 +195,8 @@ async function load() {
   const signal = request.signal,
     station = $('scan').value;
   prepare(canvas, 1);
+  state.beforeCut = state.line = state.drawing = state.start = state.end = null;
+  toggleProfile(false);
   state.data = null;
   pick = null;
   drag = null;
@@ -193,6 +239,7 @@ async function load() {
     state.floor = station === 'KTLH' ? 38 : 35;
     reset();
     update();
+    focusEcho(state.selected);
   } catch (e) {
     if (!signal.aborted) {
       $('loading').textContent = 'Archive unavailable. Choose another scan or reload.';
@@ -201,17 +248,20 @@ async function load() {
   }
 }
 function zoom(factor) {
-  state.zoom = Math.min(4, Math.max(0.6, state.zoom * factor));
+  state.zoom = Math.min(8, Math.max(0.6, state.zoom * factor));
   draw();
 }
 $('scan').onchange = load;
 $('views').onclick = (e) => {
   const b = e.target.closest('[data-view]');
   if (!b || b.dataset.view === state.view) return;
+  state.beforeCut = state.drawing = state.start = state.end = state.line = null;
   state.view = b.dataset.view;
+  state.focus = null;
   state.zoom = 1;
   if (state.view === 'slice' && state.selected >= 0) state.slice = state.data.xy(state.selected)[1];
   update();
+  if (state.view === '3d' && state.data) focusEcho(state.selected);
 };
 $('scales').onclick = (e) => {
   if (e.target.dataset.scale) {
@@ -227,11 +277,53 @@ $('slice').oninput = (e) => {
   state.slice = Number(e.target.value);
   update();
 };
+$('cut').onclick = () => {
+  if (!state.data) return;
+  if (state.line || state.drawing) {
+    state.line = state.drawing = state.start = state.end = null;
+    state.slice = state.selected >= 0 ? state.data.xy(state.selected)[1] : 0;
+    if (state.beforeCut) {
+      Object.assign(state, state.beforeCut);
+      state.beforeCut = null;
+      update();
+      return;
+    }
+  } else {
+    state.beforeCut = { view: state.view, slice: state.slice, zoom: state.zoom, focus: state.focus };
+    state.drawing = true;
+    state.view = 'top';
+  }
+  state.focus = null;
+  state.zoom = 1;
+  update();
+};
+$('shell').onclick = () => {
+  state.shell = !state.shell;
+  update();
+};
 $('peak').onclick = () => {
   state.zoom = 1;
   state.selected = -1;
+  state.focus = null;
   update();
+  focusEcho(state.selected);
 };
+function toggleProfile(open) {
+  $('inspector').hidden = !open;
+  $('profileToggle').setAttribute('aria-expanded', open);
+  if (open) profile();
+}
+$('profileToggle').onclick = () => toggleProfile($('inspector').hidden);
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || $('guide').open) return;
+  if (!$('inspector').hidden) toggleProfile(false);
+  else if (state.drawing) $('cut').click();
+  else return;
+  event.stopImmediatePropagation();
+});
+document.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('aside') && !$('inspector').hidden) toggleProfile(false);
+});
 $('about').onclick = () => $('guide').showModal();
 $('plus').onclick = () => zoom(1.2);
 $('minus').onclick = () => zoom(1 / 1.2);
@@ -254,12 +346,62 @@ canvas.onkeydown = (e) => {
     rotate({ ArrowLeft: -12, ArrowRight: 12 }[e.key] || 0, { ArrowUp: 12, ArrowDown: -12 }[e.key] || 0);
   }
 };
+const contacts = new Map();
+let pinch, stroke;
+function slicePoint(e) {
+  const box = canvas.getBoundingClientRect();
+  const { k } = camera(state, box.width, box.height);
+  return [(e.clientX - box.left - box.width / 2) / k, (box.height / 2 - 6 - e.clientY + box.top) / k];
+}
+function finishSlice(point) {
+  const line = transect(state.start, point);
+  if (!line) return;
+  state.line = line;
+  state.beforeCut = null;
+  state.drawing = state.start = state.end = null;
+  state.view = 'slice';
+  state.zoom = 1;
+  state.selected = -1;
+  update();
+}
+function separation() {
+  const [a, b] = contacts.values();
+  return Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
+}
 canvas.onpointerdown = (e) => {
-  if (!pick || drag) return;
+  if (!pick) return;
   canvas.setPointerCapture(e.pointerId);
+  if (state.drawing) {
+    const point = slicePoint(e);
+    if (point.some((x) => Math.abs(x) > 40)) return;
+    if (!state.start) {
+      state.start = point;
+      stroke = e;
+      update();
+    } else finishSlice(point);
+    return;
+  }
+  contacts.set(e.pointerId, e);
+  if (contacts.size >= 2) {
+    drag = null;
+    pinch = separation();
+    return;
+  }
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
 };
 canvas.onpointermove = (e) => {
+  if (state.drawing && state.start) {
+    state.end = slicePoint(e).map((n) => Math.max(-40, Math.min(40, n)));
+    draw();
+    return;
+  }
+  if (contacts.has(e.pointerId)) contacts.set(e.pointerId, e);
+  if (contacts.size >= 2) {
+    const distance = separation();
+    zoom(distance / pinch);
+    pinch = distance;
+    return;
+  }
   if (drag?.id !== e.pointerId) return;
   const dx = e.clientX - drag.x,
     dy = e.clientY - drag.y;
@@ -270,6 +412,16 @@ canvas.onpointermove = (e) => {
   if (state.view === '3d') rotate(dx, dy);
 };
 canvas.onpointerup = (e) => {
+  contacts.delete(e.pointerId);
+  if (stroke?.pointerId === e.pointerId) {
+    if (
+      state.drawing &&
+      state.start &&
+      Math.hypot(e.clientX - stroke.clientX, e.clientY - stroke.clientY) > 9
+    )
+      finishSlice(slicePoint(e).map((n) => Math.max(-40, Math.min(40, n))));
+    stroke = null;
+  }
   if (e.pointerId !== drag?.id) return;
   if (!drag.moved) {
     const rect = canvas.getBoundingClientRect(),
@@ -279,7 +431,15 @@ canvas.onpointerup = (e) => {
   drag = null;
   draw();
 };
-canvas.onpointercancel = () => {
+canvas.ondblclick = (e) => {
+  if (!pick || state.drawing) return;
+  const rect = canvas.getBoundingClientRect();
+  const id = pick(e.clientX - rect.left, e.clientY - rect.top);
+  if (id >= 0) focusEcho(id);
+};
+canvas.onpointercancel = (e) => {
+  contacts.delete(e.pointerId);
+  stroke = null;
   drag = null;
   draw();
 };
@@ -327,11 +487,33 @@ if (window.frameElement?.liveVolume || new URLSearchParams(location.search).has(
     $('scan').disabled = true;
   } else {
     const { follow } = await import('./live.mjs');
-    follow(host, (data) => {
+    const scans = [];
+    let timer,
+      index = 0;
+    const replay = $('replay');
+
+    const showScan = (data) => {
+      if (state.data !== data) state.selected = -1;
       const { meta } = data;
-      if (!state.data) {
+      const first = !state.data;
+      if (first) {
         if (host.section) state.view = 'slice';
         state.floor = Math.max(-32, Math.min(35, Math.floor(meta.peak - 3)));
+        // On sparse scans, reveal enough actual weaker echoes for context.
+        // Compute only on first load. A user-adjusted minimum survives refresh.
+        if (!host.section) {
+          const bins = new Uint32Array(41);
+          for (const i of data.sorted) {
+            const dbz = Math.floor(data.values[i]);
+            if (dbz >= -5) bins[Math.min(35, dbz) + 5]++;
+          }
+          let count = 0;
+          for (let dbz = 35; dbz >= -5; dbz--) {
+            count += bins[dbz + 5];
+            state.floor = Math.min(state.floor, dbz);
+            if (count >= 1200) break;
+          }
+        }
         reset();
       } else if (state.selected === state.visible.peak) state.selected = -1;
       state.data = data;
@@ -351,7 +533,35 @@ if (window.frameElement?.liveVolume || new URLSearchParams(location.search).has(
         ' UTC  ·  ' +
         meta.cuts.length +
         ' tilts';
+      $('history').textContent = timer
+        ? 'Replay ' + (index + 1) + ' / ' + scans.length
+        : scans.length + (scans.length === 1 ? ' scan' : ' scans');
+      document.body.classList.toggle('replaying', !!timer);
       update();
+      if (first) focusEcho(state.selected);
+    };
+    replay.onclick = () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+        replay.textContent = 'Loop scans';
+        showScan(scans.at(-1));
+      } else {
+        index = scans.length - 1;
+        replay.textContent = 'Back to live';
+        timer = setInterval(() => {
+          if (!document.hidden && !drag && !state.drawing) {
+            index = (index + 1) % scans.length;
+            showScan(scans[index]);
+          }
+        }, 1100);
+      }
+    };
+    follow(host, (data) => {
+      remember(scans, data);
+      replay.hidden = replay.disabled = scans.length < 2;
+      if (timer && replay.disabled) replay.onclick();
+      if (!timer) showScan(data);
     });
   }
 } else load();

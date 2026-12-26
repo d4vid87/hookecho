@@ -165,11 +165,15 @@ pub mod sites {
 
     /// Every site the app can fetch: WSR-88Ds first, then TDWRs, then DWD, then OPERA.
     pub fn all() -> impl Iterator<Item = &'static SiteEntry> {
-        sites()
-            .iter()
-            .chain(crate::tdwr::SITES)
-            .chain(crate::dwd::SITES)
-            .chain(crate::opera::SITES)
+        all_with_network().map(|(site, _)| site)
+    }
+
+    /// The registry already knows each network. Avoid searching three tables per row.
+    pub fn all_with_network() -> impl Iterator<Item = (&'static SiteEntry, Network)> {
+        sites().iter().map(|site| (site, Network::Nexrad))
+            .chain(crate::tdwr::SITES.iter().map(|site| (site, Network::Tdwr)))
+            .chain(crate::dwd::SITES.iter().map(|site| (site, Network::Dwd)))
+            .chain(crate::opera::SITES.iter().map(|site| (site, Network::Opera)))
     }
 
     #[test]

@@ -24,6 +24,7 @@ impl HookEchoApp {
         self.active_alert_features()
             .iter()
             .filter(|feature| feature.kind == overlay::FeatureKind::Warning)
+            .filter(|feature| ui::priority::map_visible(feature, self.archive_warning_frame().warning_time()))
             .filter_map(|feature| {
                 wxdata::route::first_intersection_m(&route.points, &feature.rings)
                     .map(|distance| (feature.title.clone(), distance))
@@ -134,10 +135,11 @@ impl HookEchoApp {
             .as_ref()
             .or_else(|| self.follow_cell.as_ref().map(|(_, cell, _)| cell))?;
         let (bearing, speed) = (cell.mvt_deg? as f64, cell.mvt_kt? as f64);
-        let age_s = cell
-            .time
-            .map(|time| (Utc::now() - time).num_seconds().clamp(0, 1_800) as f64)
-            .unwrap_or(0.0);
+        let age = (Utc::now() - cell.time?).num_seconds();
+        if !(0..=900).contains(&age) || !bearing.is_finite() || !speed.is_finite() || speed <= 1.0 {
+            return None;
+        }
+        let age_s = age as f64;
         let origin = crate::geo::destination_point(
             [cell.lon, cell.lat],
             bearing,
