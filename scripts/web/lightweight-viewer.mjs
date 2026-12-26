@@ -215,15 +215,15 @@ try {
           ['Local radar', 'National Overview', 'Dual Pane', 'Quad Pane',
             'Switch interface', 'Locate with GPS', targets['Go live'] ? 'Go live' : 'Live mode', 'Archive scans'],
           ['Layers', 'MRMS mosaic', 'SPC Outlook', 'Places', 'Map & colors',
-            'Forecast tools', 'Map controls', 'Quick map tools', 'Edit top bar'],
+            'Forecast tools', 'Map controls', 'Quick map tools', 'Toggle Field mode', 'Edit top bar'],
         ];
         for (const [index, row] of rows.entries()) {
           let right = 0;
           for (const name of row) {
             assert.equal(targets[name]?.length, 1, 'one visible ' + name);
             const [{x, y, w, h}] = targets[name];
-            assert(w >= 42 && h >= 42 && x >= right - 0.01 && x + w <= width &&
-              y >= (index ? 56 : 0) && y+h <= (index ? 124 : 56),
+            assert(w >= 44 && h >= (index ? 72 : 60) && x >= right - 0.01 && x + w <= width &&
+              y >= (index ? 72 : 0) && y+h <= (index ? 152 : 72),
               name + ' must fit in its Studio row without overlapping its neighbor');
             right = x+w;
           }

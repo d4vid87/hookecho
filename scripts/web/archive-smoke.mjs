@@ -70,7 +70,7 @@ try {
       return [mode, 'Archive scans', 'Open weather alerts'].map(name => {
         assert.equal(controls[name]?.length, 1, name);
         const [{x, y, w, h}] = controls[name];
-        assert(x >= right && x + w <= page.viewport().width && y >= 0 && y + h <= 56,
+        assert(x >= right && x + w <= page.viewport().width && y >= 0 && y + h <= 72,
           name + ' must fit in the header without overlap');
         assert(w >= 44 && h >= 44, name + ' must remain easy to tap');
         right = x + w;
@@ -104,8 +104,31 @@ try {
       await page.keyboard.type('17:01');
       await click('Open station replay');
       await checkTime('01');
+      await click('Radar tilt');
+      await page.waitForFunction(() => Object.keys(globalThis.__hookechoUiTargets.controls)
+        .some(name => name.startsWith('Select elevation ')));
+      await click('Close controls');
+      await checkTime('01');
+      // The station console and the footer share one playhead. Step in both
+      // directions and verify the actual archived object, not just the button.
+      await click('Station next scan');
+      await checkTime('02');
+      await click('Station previous scan');
+      await checkTime('01');
+      await click('Station play');
+      await targetPoint(page, 'Pause radar loop');
+      await click('Station pause');
+      await targetPoint(page, 'Play radar loop');
+      await click('Restart radar loop');
+      await targetPoint(page, 'Pause radar loop');
+      await click('Pause radar loop');
+      await targetPoint(page, 'Station play');
+      await click('Station replay date');
+      await targetPoint(page, 'Search storms');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !globalThis.__hookechoUiTargets.controls['Search storms']);
       const live = await targetPoint(page, 'Go live');
-      assert.ok(live.y < 56, 'Live stays in the desktop header');
+      assert.ok(live.y < 72, 'Live stays in the desktop header');
       await click('Go live');
       await targetPoint(page, 'Live mode');
       await page.waitForFunction(() => {

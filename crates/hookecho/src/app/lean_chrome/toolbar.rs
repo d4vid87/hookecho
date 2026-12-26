@@ -723,7 +723,7 @@ impl HookEchoApp {
         ctx.request_repaint();
     }
 
-    fn radar_values(&self) -> (&'static str, String) {
+    pub(super) fn radar_values(&self) -> (&'static str, String) {
         let view = &self.views[self.active];
         let source = match view.site.as_deref().map(wxdata::sites::network) {
             Some(Network::Nexrad) if self.analyst_open || !view.timeline.following => "Level II",

@@ -70,11 +70,11 @@ Open **Settings → Layout & theme** for all **27 layouts**, including the 20 or
 
 ### Customize the top bar
 
-On larger screens, the Studio bar keeps **Local**, **National**, **Dual Pane** and **Quad Pane** above a row of labeled shortcuts. The highlighted frame marks the active view. The thumbnails are archived examples. Check the timestamp on the map for the scan you’re viewing. The default order is **Layers**, **Radar mosaic**, **Storm outlook**, **Places**, **Map & colors**, **Forecast**, **Settings** and **Map tools**. In narrower windows, **More** lists overflow shortcuts in your chosen order, followed by unpinned tools.
+On larger screens, the Studio bar keeps **Radar**, **National Analysis**, **Dual Pane** and **Quad Pane** above a row of large shortcut icons. The highlighted frame marks the active view. The icons illustrate the views. Check the timestamp on the map for the scan you’re viewing. The default order is **Layers**, **MRMS**, **SPC**, **Places**, **Map and Colors**, **Forecast**, **Settings**, **Map Tools** and **Field Mode**. In narrower windows, **More** lists overflow shortcuts in your chosen order, followed by unpinned tools.
 
-1. Choose **Customize top bar** during layout or theme selection. On the map, choose **Edit bar** or press **T**.
-2. Use **+** and **−** to pin up to nine shortcuts, including **Field mode**. In **Dual Pane** and **Quad Pane**, **Radar mosaic** toggles MRMS on the active pane and **Storm outlook** toggles the SPC outlook across the maps. National has its own mosaic controls.
-3. Use the arrows to change the order. Choose **Done** to keep it or **Cancel** to discard changes. **Reset → Done** restores the original eight pins. During setup, finish the location step to save your choices.
+1. Choose **Customize top bar** during layout or theme selection. On the map, choose **Customize** or press **T**.
+2. Use **+** and **−** to pin up to nine shortcuts, including **Field Mode**. In **Dual Pane** and **Quad Pane**, **MRMS** toggles MRMS on the active pane and **SPC** toggles the SPC outlook across the maps. National has its own mosaic controls.
+3. Use the arrows to change the order. Choose **Done** to keep it or **Cancel** to discard changes. **Reset → Done** restores the original nine pins. During setup, finish the location step to save your choices.
 
 You can remove every pin and still reach the tools from the menu. The playback timeline and 3D Dock stay separate. On phones, use [More → Edit shortcuts](#phone-interfaces).
 
@@ -91,9 +91,11 @@ You can remove every pin and still reach the tools from the menu. The playback t
 
 Street addresses are approximate. If you see **Did you mean?**, check the spelling and select the suggestion to view it before saving. Verify the marker on the map before checking warning coverage.
 
+On larger screens, tap the station clock to choose a replay date. Use the arrows to step through scans, the center button to play or pause and the circular arrow to restart the loop. The station panel and the timeline share one playhead. In compact windows, use the timeline for playback.
+
 The station clock describes the scan on screen. **Loop 3 of 6** means the third of six scans is showing. **Buffering** means the next frame is pending. **Delayed** means radar updates need attention. Check the separate MRMS time when the mosaic is on. Warning updates have their own status.
 
-On live or archived **Reflectivity**, tap the station in Cove or look below the clock in Sweep for **Display filter**. The white line marks the minimum signal strength. Stripes show what the filter hides. For example, at 16 dBZ the filter hides a 12 dBZ return and keeps a 20 dBZ return. Tap the scale to lower the cutoff or turn it off. Use the product legend to match colors to the radar image.
+On live or archived **Reflectivity**, look for the **dBZ** scale at the lower left of the station panel. In compact Sweep, look below the clock for **Display filter**. In Cove, tap the station. The white line marks the minimum signal strength. Stripes show what the filter hides. For example, at 16 dBZ the filter hides a 12 dBZ return and keeps a 20 dBZ return. Tap the scale to lower the cutoff or turn it off. Use the product legend to match colors to the radar image.
 
 For wider coverage beyond the selected radar station, turn on **MRMS**. A blank radar image cannot establish that the area is safe.
 
@@ -175,7 +177,7 @@ Open **More → Map tools** in Cove or **Map tools** in Sweep. Select the active
 
 ## Field mode
 
-**Compass** opens over the active radar pane. In Sweep, choose **Settings → Field mode**. In Cove, choose **More → Controls → Field mode**. For a desktop shortcut, choose **Edit bar → + Field mode → Done**. Click the shortcut again to close Compass.
+**Compass** opens over the active radar pane. In Sweep, choose **Settings → Field mode**. In Cove, choose **More → Controls → Field mode**. On desktop, **Field Mode** is pinned by default. If you removed it, choose **Customize → + Field Mode → Done**. Click the shortcut again to close Compass.
 
 - **Target** starts at the map center. The cyan ring marks the watch radius. The gold diamond marks the target. Use **Set pin** and tap the map to move the reference, or choose **GPS** or a saved place. **Pick target** measures any point, even without GPS. The dial shows the initial bearing from the reference relative to true north. GPS readings expire after two minutes. If a fix is unavailable, use **Set pin** or select a place. **Disconnect GPS** stops tracking.
 - When scan-matched storm cells above 50 dBZ are available, Compass starts with the nearest. Choose a gold marker or **Next cell** to select another. Otherwise the radar site is a distance reference. For supported motion, compare the observed center with estimates 5, 10 or 15 minutes after the cell scan. These assume constant motion and cannot predict the arrival of rain or hazards.
@@ -315,7 +317,7 @@ Under **Tilt**, tap an angle in the grid. The choices depend on the Level II pro
 
 ## See the country or check an outlook
 
-Tap **More → National** in Cove or **National** on the top bar in Sweep to see the MRMS mosaic, active tornado and severe thunderstorm warnings, and surface features including highs, lows, fronts, and troughs. Tap a warning to frame it on local radar or tap a radar site to open that station. On local radar, tap **More → MRMS** in Cove or **Radar mosaic** in Sweep to show the national mosaic there.
+Tap **More → National** in Cove or **National Analysis** on the top bar in Sweep to see the MRMS mosaic, active tornado and severe thunderstorm warnings, and surface features including highs, lows, fronts, and troughs. Tap a warning to frame it on local radar or tap a radar site to open that station. On local radar, tap **More → MRMS** in Cove or **MRMS** in Sweep to show the national mosaic there.
 
 When you enter **National Overview** from Radar or Analysis, **Live radar** opens with **Jet stream** and **Fronts & pressure** on. Open **Weather legend** to identify each front, trough and pressure center. Arrows follow the GFS wind analysis at 250 hPa. The display starts at 70 knots, with brighter lines for faster winds. Each layer shows its own analysis time. Switch either layer off to simplify the map. HRRR hides both layers and returning to Live radar restores your choices.
 

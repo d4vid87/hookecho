@@ -13,7 +13,7 @@ The [README loop](radar-loop.webp) combines 11 consecutive KTLX Level II reflect
 | [Map & colors](https://app.hookecho.io/#goto=KTLX,-97.159,35.38,10.5,2013-05-20T20:31:10Z) | Select [Alerts](colors.webp). Zoom out past 7.35 to see Veil shading return while the outline and label stay visible. |
 | [Linked panes](https://app.hookecho.io/#goto=KTLX,-97.48,35.386,10.38,2013-05-20T20:25:30Z) | Select **Prism**. Pin 35.343° N, 97.484° W in [Quad](analysis.webp) and compare all four readings. Reflectivity was sampled at 20:25:28 UTC and velocity at 20:25:43 UTC. |
 | [Phone layouts](#phone-layouts) | Switch between five views of Moore in the mobile browser. |
-| [Desktop setup](https://app.hookecho.io/?setup) | Choose a layout, theme and location. Choose **Layout** for the [gallery](interfaces.webp) or **Edit bar** for the [Studio shortcut editor](shortcuts.webp). The editor capture uses the archived KDMX test sweep with fixture timestamps and no basemap. |
+| [Desktop setup](https://app.hookecho.io/?setup) | Choose a layout, theme and location. Choose **Layout** for the [gallery](interfaces.webp) or **Customize** for the [Studio shortcut editor](shortcuts.webp). The editor capture uses the archived KDMX test sweep with fixture timestamps and no basemap. |
 
 | Prism · Wipe | Ascent · Storm profile |
 | --- | --- |

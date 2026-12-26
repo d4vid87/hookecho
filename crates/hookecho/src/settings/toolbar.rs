@@ -38,8 +38,8 @@ impl ToolbarKey {
         Self::Spc,
         Self::Field,
     ];
-    // Studio preserves labels from the left when space is limited.
-    pub const DEFAULT_PINS: [Self; 8] = [
+    // Studio keeps the leftmost shortcuts visible when space is limited.
+    pub const DEFAULT_PINS: [Self; 9] = [
         Self::Layers,
         Self::Mrms,
         Self::Spc,
@@ -48,6 +48,7 @@ impl ToolbarKey {
         Self::Forecast,
         Self::Controls,
         Self::MapTools,
+        Self::Field,
     ];
 
     // Legacy bottom bar only. Field mode is a Studio shortcut.
@@ -162,17 +163,13 @@ mod tests {
     use ToolbarKey::*;
 
     #[test]
-    fn studio_keeps_eight_defaults_and_offers_field_mode_separately() {
+    fn studio_defaults_to_all_nine_shortcuts_in_display_order() {
         let prefs = ToolbarPrefs::default();
         assert_eq!(
             prefs.pins,
-            [Layers, Mrms, Spc, Places, Colors, Forecast, Controls, MapTools]
+            [Layers, Mrms, Spc, Places, Colors, Forecast, Controls, MapTools, Field]
         );
-        assert!(prefs
-            .pins
-            .iter()
-            .all(|key| ToolbarKey::PINNABLE.contains(key)));
-        assert!(ToolbarKey::PINNABLE.contains(&Field));
+        assert!(ToolbarKey::PINNABLE.iter().all(|key| prefs.pins.contains(key)));
         assert!(!ToolbarKey::ALL.contains(&Field));
     }
 

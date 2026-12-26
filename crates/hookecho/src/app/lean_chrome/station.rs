@@ -3,6 +3,10 @@
 use super::{glacier, national, open_colors, HookEchoApp, Moment};
 use crate::{render::FieldLayer, ui::a11y::Named as _};
 use chrono::Utc;
+
+mod console;
+use console::Readout;
+pub(super) use console::console_surface;
 use egui::{pos2, vec2, Align2, Color32, FontId, Rect, Response, Sense, Stroke, StrokeKind, Ui};
 use egui_phosphor::regular as ph;
 
@@ -223,6 +227,14 @@ impl HookEchoApp {
     }
 
     pub(super) fn station_clock(&mut self, ui: &mut Ui) {
+        self.station_readout(ui, false);
+    }
+
+    pub(super) fn station_console(&mut self, ui: &mut Ui) {
+        self.station_readout(ui, true);
+    }
+
+    fn station_readout(&mut self, ui: &mut Ui, console: bool) {
         let view = &self.views[self.active];
         let selected = view.site.as_deref().unwrap_or("Radar");
         let displayed = view
@@ -287,6 +299,11 @@ impl HookEchoApp {
         };
         let stack = !level.is_empty() && ui.available_width() < 202.;
         let hint = format!("{displayed} {level} · {clock} · {state} {age}\nChoose radar station");
+        if console {
+            let readout = Readout { displayed: displayed.to_owned(), level, clock, age, state, hint, archive };
+            self.console_controls(ui, readout);
+            return;
+        }
         let res = row(
             ui,
             if stack { 60. } else { glacier::TARGET },

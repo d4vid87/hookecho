@@ -7,3 +7,11 @@ The matching files for Sweep, Almanac, Pulse, Dispatch, Lookout, Prism, Ascent a
 The Mobile tab uses portrait captures of Cove, Arc, Beacon, Reel and Tandem. Save each as a 393 px wide JPEG with its lowercase layout name. Use the Signal theme, dismiss browser prompts and include the full phone controls.
 
 Radar data from NOAA NEXRAD, archived warnings and METARs via Iowa Environmental Mesonet, map © OpenMapTiles and OpenStreetMap contributors.
+
+## Console controls
+
+`console.jpg` is the supplied control artwork, separate from the gallery previews.
+The sheet uses three rows of seven 112 × 112 cells, in the order of `artwork::Tile`.
+The two projection halves and the lightning strip are displayed at their original
+aspect ratios. Station values, playback state and control hit areas are rendered
+by the app. The web build hashes and caches this sheet with the interface art.

@@ -739,6 +739,23 @@ impl Timeline {
         }
     }
 
+    /// Replay the current window, including an event range or live lap, from its first cut.
+    pub(crate) fn restart_loop(&mut self) {
+        let Some((start, _)) = self.loop_bounds() else { return };
+        self.shared_source = None;
+        self.seek_target = None;
+        self.seek_forecast_hour = None;
+        self.playhead = start;
+        self.cut_index = 0;
+        self.cut_count = 0;
+        self.cut_reverse_pending = false;
+        self.playing = true;
+        self.starting_live_loop = false;
+        self.last_advance = Some(Instant::now());
+        self.clear_station_pacing();
+        self.sync_live_lap();
+    }
+
     /// Step `delta` slots (observed frames + forecast tail), un-pinning and pausing playback.
     pub fn step(&mut self, delta: i32) {
         self.clear_temporary_loop();
@@ -1149,6 +1166,23 @@ mod tests {
         t.enable_cut_playback(true);
         assert_eq!(t.playhead, 1);
         assert!(!t.following);
+    }
+
+    #[test]
+    fn station_restart_preserves_event_and_live_windows() {
+        let mut t = with_frames(12);
+        t.live_window = 4;
+        t.restart_loop();
+        assert!(t.following && t.playing);
+        assert_eq!(t.playhead, 8);
+        t.following = false;
+        t.replay = Some((3, 6));
+        t.cut_playback = true;
+        t.cut_index = 5;
+        t.restart_loop();
+        assert_eq!((t.playhead, t.cut_index), (3, 0));
+        assert!(!t.following && t.playing);
+        assert_eq!(t.loop_bounds(), Some((3, 6)));
     }
 
     #[test]

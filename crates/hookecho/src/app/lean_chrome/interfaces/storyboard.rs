@@ -7,13 +7,13 @@ impl HookEchoApp {
         let gap = if row.width() >= 400. { 8. } else { 4. };
         let clock = row.with_min_x(
             row.right()
-                - (row.width() * 0.427)
-                    .clamp(124., 196.)
+                - (row.width() * 0.50)
+                    .clamp(124., 222.)
                     .min(row.width() - 96.),
         );
         let cards = row.with_max_x(clock.left() - gap);
-        let layout = cards.with_max_x(cards.center().x - gap * 0.5);
-        let locate = cards.with_min_x(cards.center().x + gap * 0.5);
+        let locate = cards.with_min_x(cards.right() - (cards.width() * 0.5 - gap * 0.5).min(76.));
+        let layout = cards.with_max_x(locate.left() - gap);
         let name = if self.settings.layout == Harbor {
             "Original"
         } else {
@@ -57,22 +57,22 @@ enum Action<'a> {
 }
 
 fn action_card(ui: &Ui, hit: Rect, c: Ink, action: Action<'_>) -> egui::Response {
-    let layout = matches!(action, Action::Layout(_));
-    let (name, hint, title, detail, glyph, tone) = match action {
+    use super::super::artwork::Tile;
+    let (name, hint, fallback, detail, tile, tone) = match action {
         Action::Layout(current) => (
             "Switch interface",
             "Change layout · I",
             "Layout",
             current,
-            ph::LAYOUT,
+            Tile::Layout,
             c.accent,
         ),
         Action::Locate(busy) => (
             "Locate with GPS",
             "Center the map on your location",
-            "Locate me",
-            if busy { "Locating…" } else { "Center map" },
-            ph::CROSSHAIR,
+            "GPS",
+            if busy { "Locating…" } else { "" },
+            Tile::Locate,
             c.secondary,
         ),
     };
@@ -81,105 +81,52 @@ fn action_card(ui: &Ui, hit: Rect, c: Ink, action: Action<'_>) -> egui::Response
         .named_hint(name, hint)
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     let hot = res.hovered() || res.has_focus();
-    let r = Rect::from_center_size(hit.center(), vec2(hit.width(), hit.height().min(46.)));
-    let base = c
-        .surface
-        .lerp_to_gamma(tone, if hot { 0.14 } else { 0.015 });
-    let p = ui.painter_at(r);
-    p.rect_filled(r, 9, base);
-    let illustrated = r.width() >= 117.;
-    if illustrated {
-        let center = r.right_center() - vec2(24., 0.);
-        // Concentric contour lines are clipped to the card, with no extra textures.
-        for i in 0..5 {
-            p.circle_filled(
-                center,
-                48. - 7. * i as f32,
-                base.lerp_to_gamma(tone, 0.035 * (i + 1) as f32),
-            );
-        }
-        let stroke = Stroke::new(1.7, tone);
-        if layout {
-            let turn = egui::emath::Rot2::from_angle(-0.16);
-            let at = |x, y| center + turn * vec2(x, y);
-            p.add(
-                egui::epaint::RectShape::stroke(
-                    Rect::from_center_size(center, vec2(25., 21.)),
-                    4,
-                    stroke,
-                    StrokeKind::Middle,
-                )
-                .with_angle(-0.16),
-            );
-            p.line_segment([at(-12., -4.), at(12., -4.)], stroke);
-            p.line_segment([at(-4., -4.), at(-4., 10.)], stroke);
-        } else {
-            p.circle_stroke(center, 13., Stroke::new(1., base.lerp_to_gamma(tone, 0.68)));
-            for v in [vec2(1., 0.), vec2(-1., 0.), vec2(0., 1.), vec2(0., -1.)] {
-                p.line_segment([center + v * 11., center + v * 16.], stroke);
-            }
-            let tip = center + vec2(7., -8.);
-            let notch = center + vec2(0., 0.);
-            for v in [vec2(-9., 1.), vec2(0., 9.)] {
-                p.add(egui::Shape::convex_polygon(
-                    vec![tip, center + v, notch],
-                    tone,
-                    Stroke::new(1., tone),
-                ));
-            }
-        }
-    }
-    p.rect_stroke(
-        r,
-        9,
-        Stroke::new(
-            1.,
-            if hot {
-                tone
-            } else {
-                base.lerp_to_gamma(tone, 0.36)
-            },
-        ),
-        StrokeKind::Inside,
-    );
-    let text = |pt, align, word: &str, size, color| {
-        p.text(pt, align, word, FontId::proportional(size), color)
+    let p = ui.painter_at(hit);
+    let side = hit.height().min(hit.width()) - 6.;
+    let label = p.layout_no_wrap(detail.into(), FontId::proportional(13.), tone);
+    let show = !detail.is_empty() && hit.width() >= side + label.size().x + 14.;
+    let center = if show {
+        hit.left_center() + vec2(side * 0.5 + 3., 0.)
+    } else {
+        hit.center()
     };
-    if r.width() >= 79. {
-        let origin = r.left_center() + vec2(if illustrated { 11. } else { 6. }, 0.);
-        text(
-            origin - vec2(0., 8.),
-            Align2::LEFT_CENTER,
-            title,
-            14.,
+    if show || hot {
+        p.rect(
+            hit,
+            14,
+            c.surface
+                .lerp_to_gamma(tone, if hot { 0.14 } else { 0.015 }),
+            Stroke::new(1., if hot { tone } else { c.border }),
+            StrokeKind::Inside,
+        );
+    }
+    if !tile.paint(ui, Rect::from_center_size(center, vec2(side, side))) {
+        p.text(
+            center,
+            Align2::CENTER_CENTER,
+            fallback,
+            FontId::proportional(12.),
             c.text,
         );
-        let sub = text(
-            origin + vec2(0., 9.),
-            Align2::LEFT_CENTER,
-            detail,
-            11.5,
+    }
+    if show {
+        let x = hit.left() + side + 8.;
+        p.galley(
+            pos2(x, hit.center().y - label.size().y * 0.5),
+            label.clone(),
             tone,
         );
-        if layout && sub.right() + 14. < r.right() - if illustrated { 40. } else { 0. } {
-            text(
-                sub.right_center() + vec2(8., 0.),
+        if hit.right() - x - label.size().x >= 17. {
+            p.text(
+                hit.right_center() - vec2(10., 0.),
                 Align2::CENTER_CENTER,
                 ph::CARET_DOWN,
-                10.,
+                FontId::proportional(11.),
                 tone,
             );
         }
-    } else if r.width() >= 56. {
-        text(
-            r.center(),
-            Align2::CENTER_CENTER,
-            if layout { "Layout" } else { "GPS" },
-            13.,
-            c.text,
-        );
-    } else {
-        text(r.center(), Align2::CENTER_CENTER, glyph, 19., tone);
+    } else if matches!(action, Action::Locate(true)) {
+        p.circle_filled(hit.right_top() + vec2(-6., 6.), 5., tone);
     }
     res
 }

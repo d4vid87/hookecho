@@ -93,6 +93,13 @@ try {
   await offline.waitForFunction(() => !document.getElementById('boot'), {timeout: 90000});
   assert(await offline.$('#hookecho'));
   assert.equal(await offline.evaluate(() => typeof globalThis.__decodeVolume), 'function');
+  const artwork = await offline.evaluate(async () => {
+    const image = new Image();
+    image.src = globalThis.__interfaceUrls.console;
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  });
+  assert.deepEqual(artwork, [784, 336], 'the complete control sheet must decode offline');
   assert.deepEqual(errors, []);
   console.log('Cold offline boot passed with HTTP cache cleared, local server stopped, and Cache Storage retained');
 } finally {

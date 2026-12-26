@@ -11,6 +11,7 @@ pub(super) fn image(ui: &Ui, name: &'static str) -> Option<TextureHandle> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let bytes: &[u8] = match name {
+            "console" => include_bytes!("../../../data/interfaces/console.jpg"),
             "sweep" => include_bytes!("../../../data/interfaces/sweep.jpg"),
             "brief" => include_bytes!("../../../data/interfaces/brief.jpg"),
             "pulse" => include_bytes!("../../../data/interfaces/pulse.jpg"),
@@ -77,4 +78,110 @@ async fn fetch(ctx: &Context, id: Id, name: &str) -> Option<TextureHandle> {
         return None;
     }
     decode(ctx, id, name, &response.bytes().await.ok()?)
+}
+
+// The console sheet uses 112px cells in row-major order. Half-texel insets
+// keep adjacent icons out of the sample when a map is scaled to fractional DPI.
+#[derive(Clone, Copy)]
+pub(super) enum Tile {
+    Mrms,
+    Spc,
+    Places,
+    Colors,
+    Forecast,
+    Settings,
+    Tools,
+    Field,
+    Layers,
+    Customize,
+    Flat,
+    Raised,
+    Dual,
+    Quad,
+    Radar,
+    National,
+    Layout,
+    Locate,
+    Replay,
+    Warnings,
+    Lightning,
+}
+
+impl Tile {
+    pub(super) fn shortcut(key: crate::settings::ToolbarKey) -> Option<Self> {
+        use crate::settings::ToolbarKey as K;
+        Some(match key {
+            K::Mrms => Self::Mrms,
+            K::Spc => Self::Spc,
+            K::Places => Self::Places,
+            K::Colors => Self::Colors,
+            K::Forecast => Self::Forecast,
+            K::Controls => Self::Settings,
+            K::MapTools => Self::Tools,
+            K::Field => Self::Field,
+            K::Layers => Self::Layers,
+            _ => return None,
+        })
+    }
+
+    pub(super) fn paint(self, ui: &Ui, rect: egui::Rect) -> bool {
+        let Some(sheet) = image(ui, "console") else {
+            return false;
+        };
+        self.draw(ui, &sheet, rect, egui::Color32::WHITE);
+        true
+    }
+
+    pub(super) fn draw(
+        self,
+        ui: &Ui,
+        sheet: &TextureHandle,
+        rect: egui::Rect,
+        tint: egui::Color32,
+    ) {
+        let i = self as usize;
+        let center = egui::pos2(((i % 7) as f32 + 0.5) / 7., ((i / 7) as f32 + 0.5) / 3.);
+        let uv = egui::Rect::from_center_size(center, egui::vec2(1. / 7., 1. / 3.) * (111. / 112.));
+        let radius = (rect.height() * 0.21).round() as u8;
+        let corners = match self {
+            Self::Flat => egui::CornerRadius {
+                nw: 19,
+                sw: 19,
+                ne: 0,
+                se: 0,
+            },
+            Self::Raised => egui::CornerRadius {
+                ne: 19,
+                se: 19,
+                nw: 0,
+                sw: 0,
+            },
+            Self::Lightning => egui::CornerRadius {
+                nw: 16,
+                sw: 16,
+                ne: 0,
+                se: 0,
+            },
+            _ => egui::CornerRadius::same(radius),
+        };
+        ui.painter()
+            .add(egui::epaint::RectShape::filled(rect, corners, tint).with_texture(sheet.id(), uv));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn console_sheet_is_complete_and_cached() {
+        let ctx = Context::default();
+        let _ = ctx.run_ui(Default::default(), |ui| {
+            let sheet = image(ui, "console").unwrap();
+            assert_eq!(sheet.size(), [7 * 112, 3 * 112]);
+            assert_eq!(image(ui, "console").unwrap().id(), sheet.id());
+            for key in crate::settings::ToolbarKey::PINNABLE {
+                assert!(Tile::shortcut(key).is_some(), "{key:?}");
+            }
+        });
+    }
 }

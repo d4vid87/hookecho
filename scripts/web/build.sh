@@ -40,6 +40,8 @@ viewer_features=()
 # Search, storm ranking, Field mode and Studio add ~65 KB gzip. Volume history
 # and the OBS controller stay outside the viewer download.
 # Compass, GPS and the offline picker add 22,651 B gzip (5,974,125 B total).
+# The illustrated toolbar and station panel add 2,223 B gzip (5,976,348 B total).
+# Their 210,354 B control sheet is cached separately.
 viewer_budget=5980000
 if [ "${HOOKECHO_LIGHTWEIGHT:-1}" = 0 ]; then
   viewer_features+=(--no-default-features)

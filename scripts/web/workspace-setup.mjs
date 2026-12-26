@@ -14,7 +14,7 @@ try {
   for (const scenario of ['defaults', 'desktop', 'mobile tab', 'touch phone', 'saved place', 'GPS', 'homepage', 'embed', 'bulletin']) {
     const phone = scenario === 'touch phone';
     const customize = scenario === 'desktop';
-    const defaults = ['Layers', 'Mrms', 'Spc', 'Places', 'Colors', 'Forecast', 'Controls', 'MapTools'];
+    const defaults = ['Layers', 'Mrms', 'Spc', 'Places', 'Colors', 'Forecast', 'Controls', 'MapTools', 'Field'];
     const extras = ['SPC outlook', 'Map tools', 'Map & colors', 'Controls', 'MRMS'];
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
@@ -189,14 +189,14 @@ try {
         await visible('Save pins');
         await settle();
         await capture('-editor');
-        const rows = ['Layers', 'MRMS', 'SPC outlook', 'Places', 'Map & colors', 'Forecast tools', 'Controls', 'Map tools'];
+        const rows = ['Layers', 'MRMS', 'SPC outlook', 'Places', 'Map & colors', 'Forecast tools', 'Controls', 'Map tools', 'Field mode'];
         let last = 0;
         for (const name of rows) {
           const {y} = await visible('Pin ' + name);
           assert(y > last, name + ' in default pin order');
           last = y;
         }
-        for (const name of extras) await click('Pin ' + name);
+        for (const name of [...extras, 'Field mode']) await click('Pin ' + name);
 
         await click('Move Places up');
         assert((await visible('Pin Places')).y < (await visible('Pin Layers')).y);
@@ -253,11 +253,15 @@ try {
         // A clean install must reach the complete desktop header without a preview URL.
         await persisted('Sweep', 'Signal');
         await checkPins(defaults);
+        for (const name of ['Station replay date', 'Station previous scan', 'Station next scan',
+          'Restart radar loop', 'Radar detail', 'Radar tilt', 'Adjust station gate filter']) {
+          await visible(name);
+        }
         let previousX = 0;
         for (const name of ['Local radar', 'National Overview', 'Dual Pane', 'Quad Pane',
           'Switch interface', 'Locate with GPS', 'Live mode', 'Archive scans', 'Open weather alerts']) {
           const {x, y} = await visible(name);
-          assert(x > previousX && y < 56, name + ' is out of order in the Studio header');
+          assert(x > previousX && y < 72, name + ' is out of order in the Studio header');
           previousX = x;
         }
       }

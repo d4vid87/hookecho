@@ -413,7 +413,13 @@ impl HookEchoApp {
                 .constrain_to(map)
                 .anchor(egui::Align2::LEFT_TOP, egui::vec2(12.0, status_y))
                 .show(ctx, |ui| {
-                    let frame = if national { national::surface() } else { station::surface(map.width()) };
+                    // Leave space for the perspective switch and compact drawers.
+                    let console = !national && !self.embed && !clock_only && page.is_none()
+                        && (if wide { map.width() >= 1160. } else { map.width() >= 620. })
+                        && bar.top() - map.top() - status_y >= 208.;
+                    let frame = if national { national::surface() } else if console {
+                        station::console_surface()
+                    } else { station::surface(map.width()) };
                     frame.show(ui, |ui| {
                         glacier::apply(ui);
                         if national {
@@ -436,9 +442,14 @@ impl HookEchoApp {
                             let compact = room < 185.
                                 || (page.is_some() && (map.width() < 980. || map.height() < 710.))
                                 || (room < 385. && (self.perspective_expanded(ctx) || self.interrupted_station()));
-                            self.lean_radar_status(ui, available, compact, room);
+                            if console {
+                                ui.set_width(454.);
+                                self.station_console(ui);
+                            } else {
+                                self.lean_radar_status(ui, available, compact, room);
+                            }
                             if controls_top.is_some() { return; }
-                            if !self.embed && available >= 180. && bar.top() - ui.cursor().top() >= 55. {
+                            if !console && !self.embed && available >= 180. && bar.top() - ui.cursor().top() >= 55. {
                                 self.station_detail(ui);
                             }
                             self.radar_recovery(ui);
@@ -480,6 +491,31 @@ impl HookEchoApp {
         use egui_phosphor::regular as ph;
         let tilted = self.views[self.active].camera.pitch_deg > 0.0;
         let analysis = self.analysis_grid();
+        if !self.embed {
+            if let Some(sheet) = artwork::image(ui, "console") {
+                let width = if wide { 112. } else { 92. };
+                let (_, r) = ui.allocate_space(egui::vec2(width, 44.));
+                for (i, (tile, name, hint)) in [
+                    (artwork::Tile::Flat,"2D map","Return to a flat, north-up map"),
+                    (artwork::Tile::Raised,"3D map", if tilted { "Show or hide 3D controls" } else { "Explore map tilt and storm height" }),
+                ].into_iter().enumerate() {
+                    let raised = i == 1;
+                    let cell = presets::cells(r,i,2);
+                    let res = ui.interact(cell,ui.id().with(name),egui::Sense::click())
+                        .named_toggle_hint(name,raised == tilted,hint)
+                        .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    let tint = if tilted && !raised { egui::Color32::from_gray(110) } else { egui::Color32::WHITE };
+                    tile.draw(ui, &sheet, cell, tint);
+                    if (tilted && raised) || res.has_focus() || res.hovered() {
+                        let border = cell.shrink(2.);
+                        ui.painter().rect(border, 14, egui::Color32::from_rgba_unmultiplied(0,150,255,48),
+                            egui::Stroke::new(if raised == tilted {2.} else {1.}, glacier::ACCENT),egui::StrokeKind::Inside);
+                    }
+                    if res.clicked() { self.set_projection(ui.ctx(), raised); }
+                }
+                return;
+            }
+        }
         if analysis {
             ui.painter().rect_filled(
                 ui.max_rect().shrink2(egui::vec2(0., 3.)), 10, glacier::TINT,

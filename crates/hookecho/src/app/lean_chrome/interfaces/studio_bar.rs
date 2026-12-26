@@ -1,4 +1,5 @@
-//! Studio keeps view changes above a customizable row of labeled shortcuts.
+//! Studio keeps view changes above a customizable row of illustrated shortcuts.
+use super::super::artwork::Tile;
 use super::*;
 use crate::settings::ToolbarKey as Tool;
 
@@ -25,37 +26,15 @@ fn title(k: Tool) -> &'static str {
     }
 }
 
-// Keep the label with its icon. Reserve overflow only when it has content.
+// More takes less than one icon slot so a single overflowing tool
+// never forces its neighbor off the ribbon.
+const MORE_WIDTH: f32 = 76.;
 fn fit(pins: usize, width: f32, extra: bool) -> (usize, bool) {
-    const PIN: f32 = 112.;
+    const PIN: f32 = 80.;
     if !extra && width >= PIN * pins as f32 {
         (pins, false)
     } else {
-        (pins.min(((width - 88.) / PIN) as usize), true)
-    }
-}
-
-// Static examples, independent of the active site, timeline and network.
-// Keep the source textures across frames just as the phone picker does.
-type Samples = [Option<egui::TextureHandle>; 6];
-
-fn film_frame(ui: &Ui, r: Rect, panes: usize, wipe: bool, images: &mut Samples) {
-    let cols = if panes >= 2 { 2 } else { 1 };
-    let rows = if panes == 4 { 2 } else { 1 };
-    for i in 0..panes.max(1) {
-        let col = cells(r, i % cols, cols);
-        let h = r.height() / rows as f32;
-        let tile = Rect::from_min_size(
-            col.min + vec2(0., h * (i / cols) as f32),
-            vec2(col.width(), h),
-        );
-        let source = if panes == 0 { 5 } else { i };
-        super::super::setup::Setup::archive(ui, tile.shrink(0.5), source, &mut images[source]);
-    }
-    if wipe {
-        ui.painter()
-            .vline(r.center().x, r.y_range(), Stroke::new(2., Color32::WHITE));
-        ui.painter().circle_filled(r.center(), 3., Color32::WHITE);
+        (pins.min(((width - MORE_WIDTH) / PIN) as usize), true)
     }
 }
 
@@ -77,9 +56,9 @@ impl HookEchoApp {
         let w = root.available_width();
         let split = w < 820.;
         let short = ctx.content_rect().height() < 600.;
-        let header = if short { 44. } else { 56. };
-        let tabs = if split { 40. } else { 0. };
-        let ribbon = if short { 44. } else { 68. };
+        let header = if short { 48. } else { 72. };
+        let tabs = if split { 52. } else { 0. };
+        let ribbon = if short { 52. } else { 80. };
         let bar = egui::Panel::top("interface bar")
             .exact_size(header + tabs + ribbon)
             .resizable(false)
@@ -119,7 +98,7 @@ impl HookEchoApp {
 
                 let panel_width = if show_panel { 42. } else { 0. };
                 let room = r.width() - panel_width - if split { 0. } else { 336. };
-                let actions = r.with_min_x(r.right() - room.clamp(188., 466.));
+                let actions = r.with_min_x(r.right() - room.clamp(188., 432.));
                 self.storyboard(ui, actions, c);
                 r.max.x = actions.left() - 4.;
                 if show_panel {
@@ -161,11 +140,7 @@ impl HookEchoApp {
         let analysis = self.analysis_grid();
         let point = self.analysis_pin.filter(|_| self.interface_pin_enabled());
         let slots = if prism { 5 } else { 4 };
-        let width = (r.width() - if point.is_some() { 42. } else { 0. }).min(slots as f32 * 134.);
-        let id = Id::new("Studio filmstrip");
-        let mut images = ctx
-            .data_mut(|d| d.remove_temp::<Samples>(id))
-            .unwrap_or_default();
+        let width = (r.width() - if point.is_some() { 42. } else { 0. }).min(slots as f32 * 80.);
         let views = r.with_max_x(r.left() + width);
         let wipe =
             prism && analysis && self.views.len() == 2 && flag(&ctx, WIPE) && self.link_cameras;
@@ -176,28 +151,38 @@ impl HookEchoApp {
         } else {
             1
         };
-        for (i, (panes, word, name, hint)) in [
-            (1, "Local", "Local radar", "Show one radar station"),
+        for (i, (panes, tile, word, name, hint)) in [
+            (
+                1,
+                Some(Tile::Radar),
+                "Radar",
+                "Local radar",
+                "Show one radar station",
+            ),
             (
                 0,
+                Some(Tile::National),
                 "National",
                 "National Overview",
                 "See combined U.S. radar and forecasts",
             ),
             (
                 2,
+                Some(Tile::Dual),
                 "Dual Pane",
                 "Dual Pane",
                 "Compare two linked radar products side by side",
             ),
             (
                 4,
+                Some(Tile::Quad),
                 "Quad Pane",
                 "Quad Pane",
                 "Compare four linked radar products in a grid",
             ),
             (
                 2,
+                None,
                 "Wipe",
                 "Wipe comparison",
                 "Drag a divider between two radar products",
@@ -215,61 +200,29 @@ impl HookEchoApp {
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             let hot = res.hovered() || res.has_focus();
             let painter = ui.painter_at(cell);
-            let card = Rect::from_center_size(
-                cell.center(),
-                vec2(cell.width() - 4., (cell.height() - 4.).min(44.)),
-            );
-            if selected || hot {
-                painter.rect(
-                    card,
-                    7,
-                    if selected {
-                        c.bg.lerp_to_gamma(c.accent, 0.12)
-                    } else {
-                        c.selected()
-                    },
-                    Stroke::new(
-                        1.,
-                        if res.has_focus() {
-                            c.accent
-                        } else if selected {
-                            c.bg.lerp_to_gamma(c.accent, 0.4)
-                        } else {
-                            c.border
-                        },
-                    ),
-                    StrokeKind::Inside,
+            let size = (cell.height() - 8.).min(cell.width() - 8.);
+            let tile_rect = Rect::from_center_size(cell.center(), vec2(size, size));
+            let card = cell.shrink2(vec2(2., 1.));
+            if hot || selected {
+                painter.rect_filled(card, 9, c.selected());
+            }
+            if !tile.is_some_and(|tile| tile.paint(ui, tile_rect)) {
+                painter.text(
+                    cell.center(),
+                    Align2::CENTER_CENTER,
+                    word.replace(' ', "\n"),
+                    FontId::proportional(13.),
+                    c.text,
                 );
             }
-            let size = if cell.width() >= 106. { 14. } else { 12. };
-            let ink = if selected {
-                c.accent
-            } else if hot {
-                c.text
-            } else {
-                c.muted()
-            };
-            let label = if cell.width() < 72. {
-                word.replace(' ', "\n")
-            } else {
-                word.to_owned()
-            };
-            let text = painter.layout_no_wrap(label, FontId::proportional(size), ink);
-            // Keep the complete label even when a sidebar or pin leaves little space.
-            let w = (card.width() - text.size().x - 20.).min(42.);
-            let mut center = card.center();
-            if w >= 24. {
-                let thumb = Rect::from_center_size(
-                    card.left_center() + vec2(6. + w * 0.5, 0.),
-                    vec2(w, (card.height() - 10.).min(w * 0.8)),
+            if selected || res.has_focus() {
+                painter.rect_stroke(card, 9, Stroke::new(1.5, c.accent), StrokeKind::Inside);
+                painter.hline(
+                    card.x_range().shrink(9.),
+                    card.bottom() - 1.,
+                    Stroke::new(3., c.accent),
                 );
-                film_frame(ui, thumb, panes, i == 4, &mut images);
-                if selected {
-                    painter.rect_stroke(thumb, 5, Stroke::new(1., c.accent), StrokeKind::Outside);
-                }
-                center.x = (thumb.right() + card.right()) * 0.5;
             }
-            painter.galley(center - text.size() * 0.5, text, ink);
             if res.clicked() && (!selected || self.analysis_focus) {
                 self.finish_map_tools();
                 self.weather_layers.open = false;
@@ -284,7 +237,6 @@ impl HookEchoApp {
                 ctx.request_repaint();
             }
         }
-        ctx.data_mut(|d| d.insert_temp(id, images));
         r.min.x = views.right() + 2.;
         if let Some([lon, lat]) = point {
             let value = self.analysis_reading(self.active, [lon, lat]);
@@ -327,16 +279,11 @@ impl HookEchoApp {
                 || ctx.content_rect().height() < 440.);
         let day = self.filters.outlook_day;
         let extra = detail || day != 0 || pins.len() < Tool::PINNABLE.len() - usize::from(national);
-        let edit = r.with_min_x(r.right() - if r.width() >= 900. { 118. } else { 99. });
+        let edit = r.with_min_x(r.right() - 88.);
         let (n, more) = fit(pins.len(), edit.left() - r.left(), extra);
-        r.max.x = edit.left() - if more { 88. } else { 0. };
-        // Keep targets stationary as context tools (e.g. SPC days) appear.
-        let slots = if !more && fit(n, r.width(), true).0 == n {
-            r.with_max_x(r.right() - 88.)
-        } else {
-            r
-        };
-        let slots = slots.with_max_x(slots.right().min(slots.left() + 192. * n as f32));
+        r.max.x = edit.left() - if more { MORE_WIDTH } else { 0. };
+        // Leave the customization target fixed as contextual tools appear.
+        let slots = r.with_max_x(r.right().min(r.left() + 192. * n as f32));
         for (i, &k) in pins[..n].iter().enumerate() {
             self.studio_tool(ui, cells(slots, i, n), k, false, page);
         }
@@ -356,13 +303,16 @@ impl HookEchoApp {
         if res.hovered() || res.has_focus() {
             ui.painter().rect_filled(edit.shrink(3.), 7, c.selected());
         }
-        ui.painter().text(
-            edit.center(),
-            Align2::CENTER_CENTER,
-            format!("{}  Edit bar", ph::SLIDERS_HORIZONTAL),
-            FontId::proportional(14.),
-            c.accent,
-        );
+        let size = edit.height() - 4.;
+        if !Tile::Customize.paint(ui, Rect::from_center_size(edit.center(), vec2(size, size))) {
+            ui.painter().text(
+                edit.center(),
+                Align2::CENTER_CENTER,
+                ph::SLIDERS_HORIZONTAL,
+                FontId::proportional(24.),
+                c.accent,
+            );
+        }
         if res.clicked() {
             toolbar::editor::request(&ctx);
         }
@@ -424,7 +374,7 @@ impl HookEchoApp {
                         }
                         let day = self.filters.outlook_day;
                         if day != 0 {
-                            ui.label("Storm outlook");
+                            ui.label("SPC outlook");
                             let cell = row(ui);
                             for d in 1..=3 {
                                 if key(
@@ -523,31 +473,41 @@ impl HookEchoApp {
         } else {
             c.text
         };
+        let painter = ui.painter_at(cell);
+        let size = cell.height() - 4.;
+        let thumb = Rect::from_center_size(cell.center(), vec2(size, size));
         if menu {
-            label(
-                ui,
-                cell.shrink2(vec2(10., 0.)),
-                icon,
-                18.,
-                if on { c.secondary } else { fg },
-            );
-            label(ui, cell.with_min_x(cell.left() + 35.), word, 14., fg);
-        } else {
-            let compact = cell.height() <= 44.;
-            let painter = ui.painter_at(cell);
             painter.text(
-                cell.center() - vec2(0., if compact { 8. } else { 11. }),
+                cell.left_center() + vec2(23., 0.),
                 Align2::CENTER_CENTER,
                 icon,
-                FontId::proportional(if compact { 17. } else { 22. }),
-                if enabled { c.accent } else { fg },
-            );
-            painter.text(
-                cell.center() + vec2(0., if compact { 10. } else { 14. }),
-                Align2::CENTER_CENTER,
-                word,
-                FontId::proportional(if compact { 12. } else { 14. }),
+                FontId::proportional(21.),
                 fg,
+            );
+            painter.text(
+                cell.left_center() + vec2(46., 0.),
+                Align2::LEFT_CENTER,
+                word,
+                FontId::proportional(14.),
+                fg,
+            );
+        } else if !Tile::shortcut(k).is_some_and(|tile| tile.paint(ui, thumb)) {
+            // Keep the action legible until the artwork is available.
+            painter.text(
+                cell.center(),
+                Align2::CENTER_CENTER,
+                word.replace(' ', "\n"),
+                FontId::proportional(13.),
+                fg,
+            );
+        } else if !enabled {
+            painter.rect_filled(thumb, 12, Color32::from_black_alpha(130));
+        }
+        if on || res.has_focus() {
+            painter.hline(
+                cell.x_range().shrink(10.),
+                cell.bottom() - 2.,
+                Stroke::new(2., c.accent),
             );
         }
         if k == Tool::Layers && self.weather_layer_count() > 0 {
@@ -635,49 +595,14 @@ impl HookEchoApp {
 mod tests {
     use super::*;
     #[test]
-    fn filmstrip_uses_the_right_archive_tiles_and_reuses_textures() {
-        let ctx = Context::default();
-        let mut images = Samples::default();
-        let frame = Rect::from_min_size(pos2(10., 10.), vec2(42., 32.));
-        for (count, wipe, expected) in [
-            (1, false, &[0][..]),
-            (0, false, &[5]),
-            (2, false, &[0, 1]),
-            (4, false, &[0, 1, 2, 3]),
-            (2, true, &[0, 1]),
-        ] {
-            let output = ctx.run_ui(Default::default(), |ui| {
-                film_frame(ui, frame, count, wipe, &mut images);
-            });
-            let mut tiles = Vec::new();
-            for item in &output.shapes {
-                if let egui::Shape::Rect(tile) = &item.shape {
-                    if tile.brush.is_some() {
-                        assert!(frame.contains_rect(tile.rect));
-                        tiles.push(tile.fill_texture_id());
-                    }
-                }
-            }
-            let ids: Vec<_> = expected
-                .iter()
-                .map(|&i: &usize| images[i].as_ref().unwrap().id())
-                .collect();
-            assert_eq!(tiles, ids);
-            if wipe {
-                assert!(output.textures_delta.set.is_empty());
-            }
-        }
-    }
-
-    #[test]
-    fn studio_keeps_labels_and_reserves_more_only_when_needed() {
-        assert_eq!(fit(9, 1008., false), (9, false));
-        assert_eq!(fit(9, 1007., false), (8, true));
-        assert_eq!(fit(9, 1096., true), (9, true));
-        assert_eq!(fit(8, 896., false), (8, false));
-        assert_eq!(fit(8, 895., false), (7, true));
-        assert_eq!(fit(8, 984., true), (8, true));
-        assert_eq!(fit(3, 200., true), (1, true));
+    fn studio_fits_large_icons_and_reserves_more_only_when_needed() {
+        assert_eq!(fit(9, 720., false), (9, false));
+        assert_eq!(fit(9, 719., false), (8, true));
+        assert_eq!(fit(9, 796., true), (9, true));
+        assert_eq!(fit(8, 640., false), (8, false));
+        assert_eq!(fit(8, 639., false), (7, true));
+        assert_eq!(fit(8, 716., true), (8, true));
+        assert_eq!(fit(3, 156., true), (1, true));
         assert_eq!(fit(0, 100., true), (0, true));
     }
 }

@@ -96,7 +96,7 @@ Tap **Layout** or press **I**. **Shift+I** takes you back to your previous view 
 
 Use **Lookout** to check saved places, **Dispatch** to follow warning updates, **Almanac** for nearby station reports or **Pulse** to see when the strongest echo passed your pin. **Original** brings back Harbor.
 
-The **Studio** top bar uses a filmstrip of radar thumbnails to switch between **Local**, **National**, **Dual Pane** and **Quad Pane**. Use **Layout** to switch workspaces, **Locate me** to center the map and **Replay** to explore a past storm. Select **Live** to return to the latest station scans. Eight labeled shortcuts sit below the controls. Choose [Edit bar](docs/GUIDE.md#customize-the-top-bar) or press **T** to make the shortcuts your own. **Settings → Layout & theme** offers all **27 desktop layouts**. Playback and the 3D Dock stay separate.
+The **Studio** top bar uses a filmstrip of icons to switch between **Radar**, **National Analysis**, **Dual Pane** and **Quad Pane**. Use **Layout** to switch workspaces, **Locate me** to center the map and **Replay** to explore a past storm. Select **Live** to return to the latest station scans. Nine shortcut icons sit below the controls. Choose [Customize](docs/GUIDE.md#customize-the-top-bar) or press **T** to make the shortcuts your own. **Settings → Layout & theme** offers all **27 desktop layouts**. Playback and the 3D Dock stay separate.
 
 ### Everyday checks
 
