@@ -13,9 +13,9 @@ Release notes for the browser, desktop, and Android apps. See the
 - Use **Studio** to export wide or vertical loops and share a scene.
 - Desktop **Studio** adds delayed OBS starts, a local remote, live NWS forecast cards and optional warning holds for saved places.
 
-- Desktop starts in **Sweep** with the **Signal** theme. Use the **Studio** top bar to switch between **Local**, **National**, **Dual Pane** and **Quad Pane** with a single click on the Filmstrip.
-- **Layout** shows your current workspace and **Locate me** centers the map. **Live** returns to current radar. The new **Signal Glass** controls show the selected UTC date in **Replay** and the alert count and feed status in **Warnings**.
-- Choose **Edit bar** or press **T** to reorder the eight default shortcuts or pin **Field mode** as a ninth. Removed shortcuts stay in **More**. The playback timeline and **3D Dock** stay separate from navigation.
+- **Clearline** is the default desktop toolbar. Switch between **Radar**, **National**, **Dual** and **Quad** from the top row. The arrow at the far right hides the shortcuts and gives the map more room.
+- **Replay** shows the date in the station panel’s time zone. **Archive** returns to live radar. **Warnings** shows the alert count and feed status when available.
+- Choose **Customize** or press **T** to reorder the nine default shortcuts. When space runs out, **More** keeps your remaining pins in order and groups unpinned tools by purpose.
 - Phones still start in **Cove**. Saved phone and desktop layout choices remain independent.
 
 ## Phone layouts, forecast loops and backup alerts - 2026-12-21

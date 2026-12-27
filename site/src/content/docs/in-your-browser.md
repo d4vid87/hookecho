@@ -8,7 +8,7 @@ order: 7
 
 On phones, tap the **HookEcho logo** to [switch between five layouts](/docs/on-your-phone/#getting-around). Use **More → Set up workspace** to change your theme or location.
 
-On larger screens, tap **Layout** or press **I** to [switch views](/docs/getting-started/#change-the-interface). Try **Pulse** to review the echo history at a pin, **Prism** to compare radar products or **Original** to return to Harbor. **Shift+I** goes back to your previous interface in this session. Press **T** on the map to rearrange or hide shortcuts.
+On larger screens, tap the current layout name or icon, or press **I** to [switch views](/docs/getting-started/#change-the-interface). Try **Pulse** to review the echo history at a pin, **Prism** to compare radar products or **Original** to return to Harbor. **Shift+I** goes back to your previous interface in this session. Press **T** on the map to rearrange or hide shortcuts.
 
 Open **Settings → Layout & theme** to explore the seven new interfaces, all 20 original layouts and 10 themes. **Keep current location** preserves the area you’re viewing. Set radar palettes and alert styles under **Map & colors**.
 
@@ -22,7 +22,7 @@ To [look inside a storm](/docs/storm-analysis/#examine-hail-and-vertical-structu
 | --- | --- | --- |
 | Saved places | **More → Places** | **Places** |
 | Radar source and elevation | Tap the station, then **Source & tilt** | **Source / Tilt** |
-| Linked radar products | **Compare** for two or four panes | **Dual Pane** or **Quad Pane** |
+| Linked radar products | **Compare** for two or four panes | **Dual** or **Quad** |
 | National mosaic | **More → National** | **National** |
 | Forecast playback | **Models → Play loop** | **Layers → Models → Play loop** |
 | Convective outlook | **More → SPC outlook** | **Storm outlook** |

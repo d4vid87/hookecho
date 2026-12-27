@@ -81,7 +81,7 @@ async function exercise(context, device) {
   const checkDesk = async name => {
     await hidden('Close interface gallery');
     await settle();
-    for (const control of ['Switch interface', 'Edit top bar', 'Layers', 'Forecast tools',
+    for (const control of ['Switch interface', 'Hide shortcuts', 'Edit top bar', 'Layers', 'Forecast tools',
       'Open weather alerts', '3D map', 'Dual Pane', 'Quad Pane']) await visible(control);
     if (name === 'Original') await visible('Product REF');
     else if (name === 'Prism') await visible('Wipe comparison');

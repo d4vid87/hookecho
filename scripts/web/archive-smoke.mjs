@@ -61,16 +61,16 @@ try {
       );
     await page.goto(base + '#goto=KBHX,-125.156,39.929,8');
     await page.waitForFunction(() => !document.querySelector('#boot'));
-    // Signal Glass reserves space for the date and count. Opening a
+    // Clearline reserves space for the date and count. Opening a
     // recording must not shift the adjacent Live or Warnings targets.
     const header = async mode => {
       await targetPoint(page, mode);
       const controls = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
       let right = 0;
-      return [mode, 'Archive scans', 'Open weather alerts'].map(name => {
+      return [mode, 'Archive scans', 'Open weather alerts', 'Hide shortcuts'].map(name => {
         assert.equal(controls[name]?.length, 1, name);
         const [{x, y, w, h}] = controls[name];
-        assert(x >= right && x + w <= page.viewport().width && y >= 0 && y + h <= 72,
+        assert(x >= right && x + w <= page.viewport().width && y >= 0 && y + h <= 58,
           name + ' must fit in the header without overlap');
         assert(w >= 44 && h >= 44, name + ' must remain easy to tap');
         right = x + w;

@@ -103,7 +103,7 @@ try {
         assert(!controls['More tools'], 'Drawing should free the map from the phone dock');
       } else {
         const [tools] = controls['Edit top bar'];
-        assert(tools.y >= 44 && tools.y < 110 && tools.w >= 44 && tools.h >= 44, 'Edit bar stays reachable in Studio');
+        assert(tools.y >= 44 && tools.y < 110 && tools.w >= 44 && tools.h >= 44, 'Customize stays reachable in Clearline');
       }
       for (const name of ['Pen','Circle','Arrow','Measure','Storm track','Identify','Done drawing']) {
         const [button] = controls[name];
@@ -142,12 +142,16 @@ try {
       await click('Undo'); await click('Redo');
       await click('Clear map drawings');
       await click('Measure');
-      await tap(width*.28,height*.27);
+      // The desktop source and tilt selectors cover the upper left of the map.
+      // Start below those controls and check the first tap registered a point.
+      await tap(width*.28,height*.43);
+      await targetPoint(page,'Clear map drawings');
       if (!phone) {
         await page.mouse.move(width*.43,height*.34);
         await snap('preview');
       }
       await tap(width*.43,height*.34);
+      await targetPoint(page,'Clear map drawings');
       await snap('measure');
       await click('Storm track'); await click('30 min');
       await tap(width*.36,height*.34);

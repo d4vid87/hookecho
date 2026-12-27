@@ -4,16 +4,12 @@ use crate::workspace_style::Ink;
 
 impl HookEchoApp {
     pub(super) fn storyboard(&mut self, ui: &mut Ui, row: Rect, c: Ink) {
-        let gap = if row.width() >= 400. { 8. } else { 4. };
-        let clock = row.with_min_x(
-            row.right()
-                - (row.width() * 0.50)
-                    .clamp(124., 222.)
-                    .min(row.width() - 96.),
-        );
-        let cards = row.with_max_x(clock.left() - gap);
-        let locate = cards.with_min_x(cards.right() - (cards.width() * 0.5 - gap * 0.5).min(76.));
-        let layout = cards.with_max_x(locate.left() - gap);
+        let width = (row.width() - 96.).clamp(92., 220.);
+        let clock = row.with_min_x(row.right() - width);
+        let locate = row
+            .with_min_x(clock.left() - 48.)
+            .with_max_x(clock.left() - 4.);
+        let layout = row.with_max_x(locate.left() - 4.);
         let name = if self.settings.layout == Harbor {
             "Original"
         } else {
@@ -32,12 +28,18 @@ impl HookEchoApp {
         // Derive the mode from the playhead even after keyboard seeks, shared
         // scenes and site changes. National forecasts have their own clock.
         let national = self.lean_national_active() || self.comparing_forecast();
-        let timeline = &self.views[self.active].timeline;
+        let view = &self.views[self.active];
+        let timeline = &view.timeline;
         let live = !national && timeline.following && !timeline.cut_playback;
         let replay = (!national && !live).then(|| {
-            timeline
-                .selected_time()
-                .map(|t| t.date_naive())
+            // Match the station panel across local midnight. Archive indexing stays UTC.
+            let tz = self
+                .settings
+                .tz_for(view.displayed_station().or(view.site.as_deref()));
+            view.presented_time()
+                .filter(|_| !view.presented_as_live())
+                .or_else(|| timeline.selected_time())
+                .map(|t| tz.map_or(t.date_naive(), |zone| t.with_timezone(&zone).date_naive()))
                 .unwrap_or(timeline.date)
         });
         let (now, archive) = time_switch(ui, clock, c, live, replay);
@@ -57,76 +59,54 @@ enum Action<'a> {
 }
 
 fn action_card(ui: &Ui, hit: Rect, c: Ink, action: Action<'_>) -> egui::Response {
-    use super::super::artwork::Tile;
-    let (name, hint, fallback, detail, tile, tone) = match action {
-        Action::Layout(current) => (
-            "Switch interface",
-            "Change layout · I",
-            "Layout",
-            current,
-            Tile::Layout,
-            c.accent,
-        ),
-        Action::Locate(busy) => (
+    let (name, hint, glyph) = match action {
+        Action::Layout(_) => ("Switch interface", "Change layout · I", ph::LAYOUT),
+        Action::Locate(_) => (
             "Locate with GPS",
             "Center the map on your location",
-            "GPS",
-            if busy { "Locating…" } else { "" },
-            Tile::Locate,
-            c.secondary,
+            ph::CROSSHAIR,
         ),
     };
     let res = ui
         .interact(hit, ui.id().with(name), Sense::click())
         .named_hint(name, hint)
         .on_hover_cursor(egui::CursorIcon::PointingHand);
-    let hot = res.hovered() || res.has_focus();
     let p = ui.painter_at(hit);
-    let side = hit.height().min(hit.width()) - 6.;
-    let label = p.layout_no_wrap(detail.into(), FontId::proportional(13.), tone);
-    let show = !detail.is_empty() && hit.width() >= side + label.size().x + 14.;
-    let center = if show {
-        hit.left_center() + vec2(side * 0.5 + 3., 0.)
+    let fg = studio_bar::highlight(ui, &res, false, c);
+    let wide = matches!(action, Action::Layout(_)) && hit.width() >= 108.;
+    let center = if wide {
+        hit.left_center() + vec2(16., 0.)
     } else {
         hit.center()
     };
-    if show || hot {
-        p.rect(
-            hit,
-            14,
-            c.surface
-                .lerp_to_gamma(tone, if hot { 0.14 } else { 0.015 }),
-            Stroke::new(1., if hot { tone } else { c.border }),
-            StrokeKind::Inside,
-        );
-    }
-    if !tile.paint(ui, Rect::from_center_size(center, vec2(side, side))) {
-        p.text(
-            center,
-            Align2::CENTER_CENTER,
-            fallback,
-            FontId::proportional(12.),
-            c.text,
-        );
-    }
-    if show {
-        let x = hit.left() + side + 8.;
-        p.galley(
-            pos2(x, hit.center().y - label.size().y * 0.5),
-            label.clone(),
-            tone,
-        );
-        if hit.right() - x - label.size().x >= 17. {
+    p.text(
+        center,
+        Align2::CENTER_CENTER,
+        glyph,
+        FontId::proportional(21.),
+        fg,
+    );
+    match action {
+        Action::Layout(current) if wide => {
             p.text(
-                hit.right_center() - vec2(10., 0.),
+                center + vec2(16., 0.),
+                Align2::LEFT_CENTER,
+                current,
+                FontId::proportional(13.),
+                fg,
+            );
+            p.text(
+                hit.right_center() - vec2(12., 0.),
                 Align2::CENTER_CENTER,
                 ph::CARET_DOWN,
-                FontId::proportional(11.),
-                tone,
+                FontId::proportional(12.),
+                fg,
             );
         }
-    } else if matches!(action, Action::Locate(true)) {
-        p.circle_filled(hit.right_top() + vec2(-6., 6.), 5., tone);
+        Action::Locate(true) => {
+            p.circle_filled(hit.right_top() + vec2(-7., 8.), 4., c.secondary);
+        }
+        _ => {}
     }
     res
 }
@@ -138,9 +118,8 @@ fn time_switch(
     live: bool,
     replay: Option<chrono::NaiveDate>,
 ) -> (egui::Response, egui::Response) {
-    let wide = hit.width() >= 164.;
-    let left = hit.with_max_x(hit.left() + (hit.width() * 0.34).clamp(47., 65.));
-    let right = hit.with_min_x(left.right() + if wide { 7. } else { 4. });
+    let left = hit.with_max_x(hit.left() + (hit.width() * 0.44).clamp(44., 96.));
+    let right = hit.with_min_x(left.right() + 4.);
     let now = ui
         .interact(left, ui.id().with("Studio live"), Sense::click())
         .named_toggle_hint(
@@ -161,51 +140,82 @@ fn time_switch(
             "Replay a storm or choose a date and time",
         )
         .on_hover_cursor(egui::CursorIcon::PointingHand);
-    let mint = if c.bg.r() > 160 {
-        Color32::from_rgb(0, 103, 77)
-    } else {
-        Color32::from_rgb(133, 245, 201)
-    };
     let p = ui.painter_at(left);
-    let live_rect =
-        Rect::from_center_size(left.center(), vec2(left.width(), left.height().min(44.)));
     let hot = now.hovered() || now.has_focus();
-    let fill = if live {
-        0.15
-    } else if hot {
-        0.09
-    } else {
-        0.
-    };
-    let edge = if hot {
-        mint
+    let light = c.bg.r() > 160;
+    let (glyph, word, tone) = if replay.is_some() {
+        (ph::FOLDER_OPEN, "ARCHIVE", signal_glass::amber(c))
     } else if live {
-        c.bg.lerp_to_gamma(mint, 0.56)
+        (
+            ph::BROADCAST,
+            "LIVE",
+            if light {
+                Color32::from_rgb(0, 100, 72)
+            } else {
+                Color32::from_rgb(97, 236, 194)
+            },
+        )
     } else {
-        c.border
+        (ph::BROADCAST, "Go live", c.muted())
     };
+    let pill = Rect::from_center_size(left.center(), vec2(left.width(), 30.));
     p.rect(
-        live_rect,
-        22,
-        c.bg.lerp_to_gamma(mint, fill),
-        Stroke::new(if now.has_focus() { 1.6 } else { 1. }, edge),
+        pill,
+        15,
+        c.surface.lerp_to_gamma(tone, if hot { 0.22 } else { 0.08 }),
+        Stroke::new(
+            1.,
+            if hot {
+                tone
+            } else {
+                c.surface.lerp_to_gamma(tone, 0.45)
+            },
+        ),
         StrokeKind::Inside,
     );
-    let dot = left.center() - vec2(if wide { 17. } else { 14. }, 0.);
-    if live {
-        p.circle_filled(dot, 6.5, c.bg.lerp_to_gamma(mint, 0.28));
-        p.circle_filled(dot, 3.5, mint);
-    } else {
-        p.circle_stroke(dot, 3., Stroke::new(1., c.muted()));
+    let symbol = left.width() >= 84.;
+    if symbol {
+        p.text(
+            left.left_center() + vec2(16., 0.),
+            Align2::CENTER_CENTER,
+            glyph,
+            FontId::proportional(16.),
+            tone,
+        );
     }
     p.text(
-        left.center() + vec2(if wide { 7. } else { 6. }, 0.),
+        left.center() + vec2(if symbol { 10. } else { 0. }, 0.),
         Align2::CENTER_CENTER,
-        "Live",
-        FontId::proportional(if wide { 14. } else { 12. }),
-        if live { mint } else { c.text },
+        word,
+        FontId::proportional(if left.width() < 64. { 10. } else { 11.5 }),
+        tone,
     );
     let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&archive));
     signal_glass::replay(ui, &archive, c, replay, open);
     (now, archive)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_station_replay_shows_the_archive_badge() {
+        let ctx = Context::default();
+        let date = chrono::NaiveDate::from_ymd_opt(2023, 3, 25);
+        for (live, replay, expected) in [
+            (true, None, "LIVE"),
+            (false, date, "ARCHIVE"),
+            (false, None, "Go live"), // National forecast
+            (true, None, "LIVE"),
+        ] {
+            let output = ctx.run_ui(Default::default(), |ui| {
+                let row = Rect::from_min_size(ui.cursor().min, vec2(220., 54.));
+                let (mode, selector) = time_switch(ui, row, Colorway::Signal.ink(), live, replay);
+                assert!(mode.rect.right() < selector.rect.left());
+            });
+            assert!(output.shapes.iter().any(|s| matches!(&s.shape,
+                egui::Shape::Text(t) if t.galley.text() == expected)));
+        }
+    }
 }

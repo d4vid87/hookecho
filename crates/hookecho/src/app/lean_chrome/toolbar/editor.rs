@@ -40,13 +40,11 @@ impl HookEchoApp {
 impl Key {
     pub(in crate::app::lean_chrome) fn studio_label(self) -> (&'static str, &'static str) {
         match self {
-            Self::Mrms => (ph::STACK_SIMPLE, "MRMS"),
-            Self::Spc => (ph::WARNING, "SPC"),
+            Self::Mrms => (ph::MAP_TRIFOLD, "MRMS"),
+            Self::Spc => (ph::POLYGON, "SPC"),
             Self::Forecast => (ph::CLOUD_SUN, "Forecast"),
             Self::Controls => (ph::GEAR, "Settings"),
-            Self::Colors => (ph::PALETTE, "Map and Colors"),
-            Self::MapTools => (ph::PENCIL_RULER, "Map Tools"),
-            Self::Field => (ph::CROSSHAIR, "Field Mode"),
+            Self::Field => (ph::COMPASS, "Field mode"),
             _ => self.description(),
         }
     }

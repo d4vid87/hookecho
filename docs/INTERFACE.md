@@ -10,11 +10,11 @@ In [Cove](shots/showcase/phone-cove.webp), tap **Rain intensity** to switch prod
 
 ### Larger screens
 
-The default **Sweep** layout uses the Studio top bar. Use the **Filmstrip** to switch between **Radar**, **National Analysis**, **Dual Pane** and **Quad Pane**. The highlighted icon marks the active view. Hover over an icon for its purpose. The **Storyboard** controls show your current layout and let you center the map on your location. **Signal Glass** shows the selected UTC date beside **Replay** when space allows and feed status beside **Warnings**. The product legend and timeline stay together at the lower edge of the map. In 3D, the Dock has its own controls above playback.
+The default **Sweep** layout uses the Clearline toolbar. Select **Radar**, **National**, **Dual** or **Quad** to change views. An underline marks the active view. Hover over a control for its purpose. The layout menu and GPS control sit beside the time controls. In replay, **Archive** returns to live radar. The date beside **Replay** uses the station panel’s time setting. **Warnings** shows the feed status when space allows. Use the far-right arrow to hide or show shortcuts. The product legend and timeline stay together at the lower edge of the map. In 3D, the Dock has its own controls above playback.
 
 | Action | On the map | Keyboard |
 | --- | --- | --- |
-| Switch interfaces | Tap **Layout** in the top bar to open **Switch interface**. [Compare the seven interfaces](GUIDE.md#choose-your-workspace) or choose **Original** for Harbor. | **I** |
+| Switch interfaces | Tap the current layout name or layout icon in the top bar to open **Switch interface**. [Compare the seven interfaces](GUIDE.md#choose-your-workspace) or choose **Original** for Harbor. | **I** |
 | Return to the last interface | Choose **Previous** in the gallery after switching once in this session. | **Shift+I** |
 | Rearrange shortcuts | Choose [Customize](GUIDE.md#customize-the-top-bar) at the right of the shortcut row. | **T** |
 
@@ -26,7 +26,7 @@ These positions assume the default pins. Look in **More** for unpinned shortcuts
 
 | Control | What it does |
 | --- | --- |
-| **Radar**, **National Analysis**, **Dual Pane**, **Quad Pane** on the top bar | Switch between the local map, national radar and forecasts, and linked two- or four-pane storm analysis. |
+| **Radar**, **National**, **Dual**, **Quad** on the top bar | Switch between the local map, national radar and forecasts, and linked two- or four-pane storm analysis. |
 | **Live radar** and **HRRR forecast** in National Overview | Compare observed MRMS with simulated radar. Warnings stay live. |
 | **National radar timeline** | Step through the past hour of radar, return to **Now**, then explore short motion estimates and hourly HRRR forecasts. |
 | **Compare** in National Overview | Check the earlier three-hour HRRR forecast against radar for the latest complete hour. |
@@ -36,9 +36,9 @@ These positions assume the default pins. Look in **More** for unpinned shortcuts
 | **Fronts & pressure** and **Jet stream** in Live radar | Show or hide surface features and upper-level winds independently. Each has its own analysis time. |
 | **Weather legend** in Live radar | Match the map symbols to descriptions of fronts, troughs, pressure centers and jet stream speeds. |
 | **Play loop** in HRRR forecast | Cycle through the available hours from one run. Tap **Pause** or select +3, +6, +9, +12, or +18 hours to stop. |
-| **Locate me** | Center the map on your device. In smaller windows, look for the **Locate** pin. |
+| **GPS crosshair** | Center the map on your device. |
 | **Replay** | Search the storm archive or jump to a UTC date and time. Select **Replay** again to choose a different scan. |
-| **Live** | Follow the latest station scans. Check the scan age on the map to see when the radar last updated. |
+| **Live** or **Archive** | **Live** means the map follows the latest station scans. Select **Archive** during replay to resume live updates. Check the scan age on the map to see when the radar last updated. |
 | **Product legend** beside **Play** | In local Radar, choose Reflectivity (REF), Radial velocity (VEL), Particle similarity (CC) or Drop shape (ZDR). In Analysis, use each pane’s title. |
 | **Station clock** | Open the archive to choose a date and time. |
 | **Station playback** | Step back or forward, play or pause, or use the circular arrow to restart the selected loop. The timeline below the map follows the same scan. |
@@ -96,7 +96,7 @@ Obsidian is the default map. At zoom 6, interstates appear in pale blue and majo
 
 **Analysis** opens four panes for reflectivity, velocity, correlation coefficient and differential reflectivity. Pan, zoom and playback stay linked. Check each pane’s timestamp for differences in acquisition time.
 
-For a quick comparison from **Sweep**, tap **Dual Pane** or **Quad Pane** above the map. Choose **Radar** to return to one map. **Prism** adds **Wipe** to compare two products by dragging a divider.
+For a quick comparison from **Sweep**, tap **Dual** or **Quad** above the map. Choose **Radar** to return to one map. **Prism** adds **Wipe** to compare two products by dragging a divider.
 
 | Analysis control | What it does |
 | --- | --- |

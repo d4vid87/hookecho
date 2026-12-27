@@ -11,6 +11,9 @@ pub(super) fn image(ui: &Ui, name: &'static str) -> Option<TextureHandle> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let bytes: &[u8] = match name {
+            "wordmark" => include_bytes!("../../../data/interfaces/wordmark.jpg"),
+            "live" => include_bytes!("../../../data/interfaces/live.jpg"),
+            "archive" => include_bytes!("../../../data/interfaces/archive.jpg"),
             "console" => include_bytes!("../../../data/interfaces/console.jpg"),
             "sweep" => include_bytes!("../../../data/interfaces/sweep.jpg"),
             "brief" => include_bytes!("../../../data/interfaces/brief.jpg"),
@@ -57,11 +60,17 @@ fn decode(ctx: &Context, id: Id, name: &str, bytes: &[u8]) -> Option<TextureHand
         .ok()?
         .to_rgb8();
     let size = [rgb.width() as usize, rgb.height() as usize];
-    let texture = ctx.load_texture(
-        name,
-        ColorImage::from_rgb(size, rgb.as_raw()),
-        TextureOptions::LINEAR,
-    );
+    let mut image = ColorImage::from_rgb(size, rgb.as_raw());
+    if name == "wordmark" {
+        // The artwork is on black. Fade its dark background into the current
+        // theme, keeping the original premultiplied colors of the radar glow.
+        for pixel in &mut image.pixels {
+            let [r, g, b, _] = pixel.to_array();
+            let alpha = r.max(g).max(b).saturating_mul(3);
+            *pixel = egui::Color32::from_rgba_premultiplied(r, g, b, alpha);
+        }
+    }
+    let texture = ctx.load_texture(name, image, TextureOptions::LINEAR);
     ctx.data_mut(|d| d.insert_temp(id, texture.clone()));
     Some(texture)
 }
@@ -84,46 +93,13 @@ async fn fetch(ctx: &Context, id: Id, name: &str) -> Option<TextureHandle> {
 // keep adjacent icons out of the sample when a map is scaled to fractional DPI.
 #[derive(Clone, Copy)]
 pub(super) enum Tile {
-    Mrms,
-    Spc,
-    Places,
-    Colors,
-    Forecast,
-    Settings,
-    Tools,
-    Field,
-    Layers,
-    Customize,
-    Flat,
-    Raised,
-    Dual,
-    Quad,
-    Radar,
-    National,
-    Layout,
-    Locate,
-    Replay,
-    Warnings,
-    Lightning,
+    // Retain the original sheet offsets for the remaining map and station art.
+    Flat = 10,
+    Raised = 11,
+    Lightning = 20,
 }
 
 impl Tile {
-    pub(super) fn shortcut(key: crate::settings::ToolbarKey) -> Option<Self> {
-        use crate::settings::ToolbarKey as K;
-        Some(match key {
-            K::Mrms => Self::Mrms,
-            K::Spc => Self::Spc,
-            K::Places => Self::Places,
-            K::Colors => Self::Colors,
-            K::Forecast => Self::Forecast,
-            K::Controls => Self::Settings,
-            K::MapTools => Self::Tools,
-            K::Field => Self::Field,
-            K::Layers => Self::Layers,
-            _ => return None,
-        })
-    }
-
     pub(super) fn paint(self, ui: &Ui, rect: egui::Rect) -> bool {
         let Some(sheet) = image(ui, "console") else {
             return false;
@@ -142,7 +118,6 @@ impl Tile {
         let i = self as usize;
         let center = egui::pos2(((i % 7) as f32 + 0.5) / 7., ((i / 7) as f32 + 0.5) / 3.);
         let uv = egui::Rect::from_center_size(center, egui::vec2(1. / 7., 1. / 3.) * (111. / 112.));
-        let radius = (rect.height() * 0.21).round() as u8;
         let corners = match self {
             Self::Flat => egui::CornerRadius {
                 nw: 19,
@@ -162,7 +137,6 @@ impl Tile {
                 ne: 0,
                 se: 0,
             },
-            _ => egui::CornerRadius::same(radius),
         };
         ui.painter()
             .add(egui::epaint::RectShape::filled(rect, corners, tint).with_texture(sheet.id(), uv));
@@ -176,12 +150,16 @@ mod tests {
     fn console_sheet_is_complete_and_cached() {
         let ctx = Context::default();
         let _ = ctx.run_ui(Default::default(), |ui| {
+            let wordmark = image(ui, "wordmark").unwrap();
+            assert_eq!(wordmark.size(), [480, 180]);
+            assert_eq!(image(ui, "live").unwrap().size(), [300, 102]);
+            assert_eq!(image(ui, "archive").unwrap().size(), [300, 102]);
             let sheet = image(ui, "console").unwrap();
             assert_eq!(sheet.size(), [7 * 112, 3 * 112]);
             assert_eq!(image(ui, "console").unwrap().id(), sheet.id());
-            for key in crate::settings::ToolbarKey::PINNABLE {
-                assert!(Tile::shortcut(key).is_some(), "{key:?}");
-            }
+            assert_eq!(Tile::Flat as usize, 10);
+            assert_eq!(Tile::Raised as usize, 11);
+            assert_eq!(Tile::Lightning as usize, 20);
         });
     }
 }

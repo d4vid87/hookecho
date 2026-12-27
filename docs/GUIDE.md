@@ -36,7 +36,7 @@ Open **More → Edit shortcuts** to change the three shortcuts for this layout. 
 
 ### Desktop interfaces
 
-**Switch without repeating setup.** Choose **Layout** at the top of the map or press **I**. Choose a card to switch immediately. The **Previous** card and **Shift+I** take you back to the last interface you used in this session.
+**Switch without repeating setup.** Choose the current layout name or icon at the top of the map or press **I**. Choose a card to switch immediately. The **Previous** card and **Shift+I** take you back to the last interface you used in this session.
 
 ![The Switch interface gallery with seven radar views and Original](shots/showcase/interfaces.webp)
 
@@ -53,7 +53,7 @@ Open **More → Edit shortcuts** to change the three shortcuts for this layout. 
 
 Try pinning a location in **Sweep**, switching to **Pulse** for its history, then opening **Ascent** to inspect the same point at several elevations. To give the storm more room, use **Expand map** on a layout with a panel. **Show panel** brings it back.
 
-In the seven newer interfaces, tap the legend beside **Play** in local **Radar** to switch products. On desktop, use **Layout** to change interfaces and **Locate me** to center the map. **Replay** opens the storm archive. Its subtitle changes from **Past storms** to the selected UTC date during replay. Select **Live** to follow incoming station scans. Check the scan age for freshness.
+In the seven newer interfaces, tap the legend beside **Play** in local **Radar** to switch products. On desktop, choose the current layout to switch interfaces or use the crosshair to center the map. **Replay** opens the storm archive and shows the selected date in the same time zone as the station panel. Select **Archive** to follow incoming station scans again. Check the scan age for freshness.
 
 Open **Settings → Layout & theme** for all **27 layouts**, including the 20 originals below. Choose **Keep current location** on the last step to stay in the same area.
 
@@ -70,10 +70,12 @@ Open **Settings → Layout & theme** for all **27 layouts**, including the 20 or
 
 ### Customize the top bar
 
-On larger screens, the Studio bar keeps **Radar**, **National Analysis**, **Dual Pane** and **Quad Pane** above a row of large shortcut icons. The highlighted frame marks the active view. The icons illustrate the views. Check the timestamp on the map for the scan you’re viewing. The default order is **Layers**, **MRMS**, **SPC**, **Places**, **Map and Colors**, **Forecast**, **Settings**, **Map Tools** and **Field Mode**. In narrower windows, **More** lists overflow shortcuts in your chosen order, followed by unpinned tools.
+On larger screens, the Clearline toolbar keeps **Radar**, **National**, **Dual** and **Quad** above your shortcuts. An underline marks the active view. Use the arrow at the far right to hide or show the shortcut row without changing your pins.
+
+The default order is **Layers**, **MRMS**, **SPC**, **Places**, **Map & colors**, **Forecast**, **Settings**, **Map tools** and **Field mode**. Pins that don’t fit continue in **More** in your saved order. Unpinned shortcuts follow, grouped by purpose.
 
 1. Choose **Customize top bar** during layout or theme selection. On the map, choose **Customize** or press **T**.
-2. Use **+** and **−** to pin up to nine shortcuts, including **Field Mode**. In **Dual Pane** and **Quad Pane**, **MRMS** toggles MRMS on the active pane and **SPC** toggles the SPC outlook across the maps. National has its own mosaic controls.
+2. Use **+** and **−** to pin up to nine shortcuts, including **Field Mode**. In **Dual** and **Quad**, **MRMS** toggles MRMS on the active pane and **SPC** toggles the SPC outlook across the maps. National has its own mosaic controls.
 3. Use the arrows to change the order. Choose **Done** to keep it or **Cancel** to discard changes. **Reset → Done** restores the original nine pins. During setup, finish the location step to save your choices.
 
 You can remove every pin and still reach the tools from the menu. The playback timeline and 3D Dock stay separate. On phones, use [More → Edit shortcuts](#phone-interfaces).
@@ -317,7 +319,7 @@ Under **Tilt**, tap an angle in the grid. The choices depend on the Level II pro
 
 ## See the country or check an outlook
 
-Tap **More → National** in Cove or **National Analysis** on the top bar in Sweep to see the MRMS mosaic, active tornado and severe thunderstorm warnings, and surface features including highs, lows, fronts, and troughs. Tap a warning to frame it on local radar or tap a radar site to open that station. On local radar, tap **More → MRMS** in Cove or **MRMS** in Sweep to show the national mosaic there.
+Tap **More → National** in Cove or **National** on the top bar in Sweep to see the MRMS mosaic, active tornado and severe thunderstorm warnings, and surface features including highs, lows, fronts, and troughs. Tap a warning to frame it on local radar or tap a radar site to open that station. On local radar, tap **More → MRMS** in Cove or **MRMS** in Sweep to show the national mosaic there.
 
 When you enter **National Overview** from Radar or Analysis, **Live radar** opens with **Jet stream** and **Fronts & pressure** on. Open **Weather legend** to identify each front, trough and pressure center. Arrows follow the GFS wind analysis at 250 hPa. The display starts at 70 knots, with brighter lines for faster winds. Each layer shows its own analysis time. Switch either layer off to simplify the map. HRRR hides both layers and returning to Live radar restores your choices.
 
@@ -345,13 +347,13 @@ See the [forecast tools guide](https://hookecho.io/docs/forecast-tools/) for wor
 
 ## Compare four radar products
 
-In Cove, tap **Compare → Four panes**. In Sweep, tap **Quad Pane** at the top. Reflectivity, radial velocity, correlation coefficient and differential reflectivity open at the same location with linked scan times. Pan or zoom any pane to move all four maps. Tap a pane’s title to read short descriptions and choose another product. Tap the corner brackets to enlarge that pane, then tap them again to restore the grid.
+In Cove, tap **Compare → Four panes**. In Sweep, tap **Quad** at the top. Reflectivity, radial velocity, correlation coefficient and differential reflectivity open at the same location with linked scan times. Pan or zoom any pane to move all four maps. Tap a pane’s title to read short descriptions and choose another product. Tap the corner brackets to enlarge that pane, then tap them again to restore the grid.
 
 ![Rain intensity, radial velocity, particle similarity and drop shape over Moore](shots/showcase/analysis.webp)
 
 *Compare the pane clocks. The radar can sample velocity and reflectivity seconds apart, even in a linked view.*
 
-For a closer comparison, choose **Prism → Wipe**. Set one side to reflectivity and the other to velocity. Drag the divider back and forth across a narrow band of rain to check how the wind pattern lines up with the echoes. Choose **Dual Pane** to keep both maps in view or **Quad Pane** to bring back all four.
+For a closer comparison, choose **Prism → Wipe**. Set one side to reflectivity and the other to velocity. Drag the divider back and forth across a narrow band of rain to check how the wind pattern lines up with the echoes. Choose **Dual** to keep both maps in view or **Quad** to bring back all four.
 
 Hover over a point to preview readings across the panes. Hold **Alt** while hovering for details from the original scan. Tap an empty spot on the map to pin that location. To sample inside a warning, choose **Pin readings** in the top bar (**Pin** on small screens), then tap the location. Use **Play**, **Previous**, or **Next** to see how the readings change there. Tap the amber **×** at the top to clear the pin.
 
@@ -361,7 +363,7 @@ Choose an angle under **Tilt** to apply it across the panes where available. Ope
 
 ## Open archived radar
 
-In Cove, tap the clock beside the product name or choose **More → Archive**. In Sweep, choose **Replay** beside **Live** in the top bar. Under **Storm archive**, choose a storm to jump straight to its station and time. Search the 12 featured events by location, hazard, radar ID or UTC date. For a different storm, select its radar station on the map first. Under **Jump to a scan**, enter the UTC date (YYYY-MM-DD) and time (HH:MM), then choose **Open [station] replay**. The nearest available scan opens paused. Press **Play** to loop recent scans from that day. These are shortcuts to historical data and require an available archive source. You can also start with a [historical radar replay](https://hookecho.io/storms/) or open a shared link for an exact radar time. Playback uses the archive scan time, and available warning polygons follow the recording. SPC shows the current operational outlook when enabled. Select **Live** on desktop or **Go live** on a phone to return to current radar.
+In Cove, tap the clock beside the product name or choose **More → Archive**. In Sweep, choose **Replay** beside **Live** in the top bar. Under **Storm archive**, choose a storm to jump straight to its station and time. Search the 12 featured events by location, hazard, radar ID or UTC date. For a different storm, select its radar station on the map first. Under **Jump to a scan**, enter the UTC date (YYYY-MM-DD) and time (HH:MM), then choose **Open [station] replay**. The nearest available scan opens paused. Press **Play** to loop recent scans from that day. These are shortcuts to historical data and require an available archive source. You can also start with a [historical radar replay](https://hookecho.io/storms/) or open a shared link for an exact radar time. Playback uses the archive scan time, and available warning polygons follow the recording. SPC shows the current operational outlook when enabled. Select **Archive** on desktop or **Go live** on a phone to return to current radar.
 
 ## If the map looks wrong
 

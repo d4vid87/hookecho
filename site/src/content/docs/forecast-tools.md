@@ -4,7 +4,7 @@ description: Find a weather window, check storm trends, compare model forecasts 
 order: 2.25
 ---
 
-Tap **Forecast** on the Studio top bar or **More → Forecast tools** in Cove. Choose a saved place, the map center or a pin in [Analysis](/docs/storm-analysis/#compare-readings-at-one-point). Check the coordinates before opening a tool.
+Tap **Forecast** on the Clearline toolbar or **More → Forecast tools** in Cove. Choose a saved place, the map center or a pin in [Analysis](/docs/storm-analysis/#compare-readings-at-one-point). Check the coordinates before opening a tool.
 
 > Most tools use the latest guidance even while the radar replays an older scan. A briefing marked **Replay** uses the selected historical time and hides live hourly guidance.
 

@@ -74,7 +74,7 @@ try {
       const [button] = targets['Forecast tools'];
       const [tools] = targets['Edit top bar'];
       assert(button.x + button.w <= tools.x && Math.abs(button.y-tools.y)<2 && button.y >= 44 && button.y < 110,
-        mode + ' keeps Forecast pinned on the Studio toolbar');
+        mode + ' keeps Forecast pinned on the Clearline toolbar');
       await click('Forecast tools');
       await visible('Local forecast');
     };

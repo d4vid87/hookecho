@@ -81,14 +81,18 @@ pub(super) fn workspace_photo(ui: &Ui, layout: Layout, rect: Rect, cover: bool, 
 }
 
 pub(super) fn logo(ui: &Ui, r: Rect, color: Color32) {
-    let image = crate::icon::texture(ui.ctx(), 64);
-    ui.painter().image(
-        image.id(),
-        Rect::from_center_size(r.left_center() + vec2(16., 0.), vec2(32., 32.)),
-        Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
-        Color32::WHITE,
-    );
-    label(ui, r.with_min_x(r.left() + 37.), "HookEcho", 18., color);
+    if let Some(mark) = artwork::image(ui, "wordmark") {
+        let aspect = mark.aspect_ratio();
+        let width = r.width().min(r.height() * aspect);
+        ui.painter().image(
+            mark.id(),
+            Rect::from_center_size(r.left_center() + vec2(width / 2., 0.), vec2(width, width / aspect)),
+            Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
+            Color32::WHITE,
+        );
+    } else {
+        label(ui, r, "HookEcho", 18., color);
+    }
 }
 
 fn gallery_order(previous: Option<Layout>) -> Vec<Layout> {
@@ -378,7 +382,11 @@ impl HookEchoApp {
         let show_panel = matches!(l, Almanac | Lookout | Dispatch | Ascent | Pulse)
             && local
             && !self.analyst_open;
-        self.studio_navigation(root, show_panel, l.experience() && local && !self.analysis_grid());
+        self.clearline_navigation(
+            root,
+            show_panel,
+            l.experience() && local && !self.analysis_grid(),
+        );
         if flag(&ctx, PICKER) {
             if let Some(next) = gallery(&ctx, l, previous, &self.settings.toolbar) {
                 self.change_interface(&ctx, next);

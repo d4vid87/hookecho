@@ -259,11 +259,20 @@ try {
         }
         let previousX = 0;
         for (const name of ['Local radar', 'National Overview', 'Dual Pane', 'Quad Pane',
-          'Switch interface', 'Locate with GPS', 'Live mode', 'Archive scans', 'Open weather alerts']) {
+          'Switch interface', 'Locate with GPS', 'Live mode', 'Archive scans', 'Open weather alerts', 'Hide shortcuts']) {
           const {x, y} = await visible(name);
-          assert(x > previousX && y < 72, name + ' is out of order in the Studio header');
+          assert(x > previousX && y < 58, name + ' is out of order in the Clearline header');
           previousX = x;
         }
+        const station = await visible('Station replay date');
+        await click('Hide shortcuts');
+        await visible('Show shortcuts');
+        assert(!(await page.evaluate(() => globalThis.__hookechoUiTargets.controls['Edit top bar'])));
+        for (const name of ['Live mode', 'Archive scans', 'Open weather alerts']) await visible(name);
+        assert((await visible('Station replay date')).y <= station.y - 59, 'folding gives the row back to the map');
+        await click('Show shortcuts');
+        await checkPins(defaults);
+        assert.equal((await visible('Station replay date')).y, station.y);
       }
       if (phone) {
         await phoneLayout('Tandem');
@@ -303,6 +312,21 @@ try {
         await page.waitForFunction(() => location.hash.startsWith('#scene=') &&
           JSON.parse(atob(location.hash.slice(7).replaceAll('-', '+').replaceAll('_', '/'))).workspace.panes.length === 1);
         await page.reload({waitUntil:'domcontentloaded'});
+        await checkPins(all);
+        // The last three pins move into More. Keep their saved order even
+        // when they belong to different groups in the unpinned catalog.
+        const wide = page.viewport();
+        await page.setViewport({...wide, width: 700});
+        await visible('Tools');
+        await click('Tools');
+        const settings = await visible('Map controls');
+        const mosaic = await visible('MRMS mosaic');
+        const field = await visible('Toggle Field mode');
+        assert(settings.y < mosaic.y && mosaic.y < field.y, 'More must preserve the saved pin order');
+        await click('Toggle Field mode');
+        await visible('Back to map controls');
+        await click('Close controls');
+        await page.setViewport(wide);
         await checkPins(all);
         await click('Toggle Field mode');
         await visible('Back to map controls');

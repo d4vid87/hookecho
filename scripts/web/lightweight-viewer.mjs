@@ -213,7 +213,8 @@ try {
         const {width, height} = page.viewport();
         const rows = [
           ['Local radar', 'National Overview', 'Dual Pane', 'Quad Pane',
-            'Switch interface', 'Locate with GPS', targets['Go live'] ? 'Go live' : 'Live mode', 'Archive scans'],
+            'Switch interface', 'Locate with GPS', targets['Go live'] ? 'Go live' : 'Live mode', 'Archive scans',
+            'Hide shortcuts'],
           ['Layers', 'MRMS mosaic', 'SPC Outlook', 'Places', 'Map & colors',
             'Forecast tools', 'Map controls', 'Quick map tools', 'Toggle Field mode', 'Edit top bar'],
         ];
@@ -222,9 +223,9 @@ try {
           for (const name of row) {
             assert.equal(targets[name]?.length, 1, 'one visible ' + name);
             const [{x, y, w, h}] = targets[name];
-            assert(w >= 44 && h >= (index ? 72 : 60) && x >= right - 0.01 && x + w <= width &&
-              y >= (index ? 72 : 0) && y+h <= (index ? 152 : 72),
-              name + ' must fit in its Studio row without overlapping its neighbor');
+            assert(w >= 44 && h >= (index ? 56 : 44) && x >= right - 0.01 && x + w <= width &&
+              y >= (index ? 58 : 0) && y+h <= (index ? 118 : 58),
+              name + ' must fit in its Clearline row without overlapping its neighbor');
             right = x+w;
           }
         }
@@ -1188,7 +1189,7 @@ try {
         const national = await targetPoint(page, 'National Overview');
         const controls = await targetPoint(page, 'Edit top bar');
         assert(national.x < controls.x && national.y < controls.y,
-          'Studio keeps views above the tools on desktop');
+          'Clearline keeps views above the tools on desktop');
       };
       const beforeNational = mrmsRequests;
       await openNational();
@@ -1270,7 +1271,7 @@ try {
       await mode('Local radar');
       await where(() => readTestScene()?.workspace.panes[0].show_radar === true);
       await openNational();
-      console.log('National Overview reopens on live MRMS with both weather layers and the Studio toolbar');
+      console.log('National Overview reopens on live MRMS with both weather layers and the Clearline toolbar');
       // Pick a point inside the synthetic warning, well away from any radar marker.
       await waitForNationalCamera();
       await tapMap([-92.4, 40.1]);

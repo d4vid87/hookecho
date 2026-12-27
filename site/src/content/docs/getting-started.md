@@ -22,7 +22,7 @@ To switch stations, tap a radar marker or the station code beside the scan time.
 
 **On a phone**, tap the HookEcho logo at the top left. Choose [Cove, Arc, Beacon, Reel or Tandem](/docs/on-your-phone/#getting-around). Tap **More → Edit shortcuts** to change the tools for this layout.
 
-**On larger screens**, tap **Layout** at the top of the map. You can also press **I**. Choose a card to switch immediately. The **Previous** badge marks the view you just left. Press **Shift+I** to go back during this session.
+**On larger screens**, tap the current layout name or icon at the top of the map. You can also press **I**. Choose a card to switch immediately. The **Previous** badge marks the view you just left. Press **Shift+I** to go back during this session.
 
 ![Switch interface gallery with seven radar views and Original](/shots/hookecho-interfaces.webp?v=20261220)
 
@@ -31,7 +31,7 @@ To switch stations, tap a radar marker or the station code beside the scan time.
 - **For a closer look**, pin a point in **Sweep**. Try **Pulse** to see when the strongest echo passed, **Prism** to compare products or **Ascent** to check readings at different heights.
 - **For the familiar Harbor layout**, choose **Original**.
 
-**Arrange your shortcuts.** Choose **Edit bar** or press **T** on the map. Use the arrows to move **Places** to the front, **−** to remove a shortcut or **+** to pin it again. Choose **Done** to save. Unpinned tools stay in **More**.
+**Arrange your shortcuts.** Use the arrow at the far right of Clearline to hide or show the shortcut row. Choose **Customize** or press **T** on the map. Use the arrows to move **Places** to the front, **−** to remove a shortcut or **+** to pin it again. Choose **Done** to save. Unpinned tools stay in **More**.
 
 **Explore all 27 layouts and 10 themes** in **Settings → Layout & theme**. The first two steps also offer **Customize top bar**. Choose **Keep current location** at the last step to stay in the same area. Themes style the controls. Radar palettes and alert styles stay under **Map & colors**.
 
@@ -66,7 +66,7 @@ Choose **National Overview** on the bottom toolbar for the MRMS mosaic, active t
 
 ## Replay something that already happened
 
-Choose **Replay** in Sweep or **More → Archive** in Cove. Search for a storm, enter a UTC date and time or open a [historical storm case](/storms/). The NOAA archive goes back to June 1991, and product availability varies by radar and date. In Sweep, **Live** returns to the latest available radar at the current location.
+Choose **Replay** in Sweep or **More → Archive** in Cove. Search for a storm, enter a UTC date and time or open a [historical storm case](/storms/). The NOAA archive goes back to June 1991, and product availability varies by radar and date. In Sweep, **Archive** returns to the latest available radar at the current location.
 
 ## Next
 

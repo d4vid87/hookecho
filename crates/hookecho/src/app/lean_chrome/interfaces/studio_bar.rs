@@ -1,8 +1,9 @@
-//! Studio keeps view changes above a customizable row of illustrated shortcuts.
-use super::super::artwork::Tile;
+//! Clearline keeps the views and clock visible above a collapsible row of pinned tools.
 use super::*;
 use crate::settings::ToolbarKey as Tool;
+use crate::workspace_style::Ink;
 
+const FOLDED: &str = "Clearline folded";
 const ACTION: &str = "Studio action";
 
 pub(in crate::app::lean_chrome) fn queue_shortcut(ctx: &Context, k: Tool) {
@@ -38,27 +39,105 @@ fn fit(pins: usize, width: f32, extra: bool) -> (usize, bool) {
     }
 }
 
+fn group(k: Tool) -> &'static str {
+    match k {
+        Tool::Layers | Tool::Mrms | Tool::Spc => "Weather",
+        Tool::Places | Tool::Colors | Tool::Forecast => "Map & forecast",
+        _ => "Workspace",
+    }
+}
+
+pub(super) fn highlight(ui: &Ui, res: &egui::Response, on: bool, c: Ink) -> Color32 {
+    let card = res.rect.shrink(3.);
+    if on || res.hovered() || res.has_focus() {
+        let p = ui.painter_at(res.rect);
+        p.rect_filled(card, 7, c.selected());
+        if on {
+            p.hline(
+                card.x_range().shrink(9.),
+                card.bottom() - 1.,
+                Stroke::new(2., c.accent),
+            );
+        }
+        if res.has_focus() {
+            p.rect_stroke(card, 7, Stroke::new(1.5, c.accent), StrokeKind::Inside);
+        }
+        c.accent
+    } else {
+        c.text
+    }
+}
+
+fn shortcut(ui: &Ui, cell: Rect, icon: &str, word: &str, fg: Color32) {
+    let p = ui.painter_at(cell);
+    let size = if cell.height() < 52. { 19. } else { 21. };
+    p.text(
+        cell.center() - vec2(0., 9.),
+        Align2::CENTER_CENTER,
+        icon,
+        FontId::proportional(size),
+        fg,
+    );
+    p.text(
+        cell.center() + vec2(0., 11.),
+        Align2::CENTER_CENTER,
+        word,
+        FontId::proportional(if cell.width() < 92. { 11.5 } else { 12.5 }),
+        fg,
+    );
+}
+
+fn fold_button(ui: &mut Ui, cell: Rect, folded: bool, c: Ink) {
+    let (icon, name) = if folded {
+        (ph::CARET_DOWN, "Show shortcuts")
+    } else {
+        (ph::CARET_UP, "Hide shortcuts")
+    };
+    let res = ui
+        .interact(cell, ui.id().with(FOLDED), Sense::click())
+        .named_hint(name, name)
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    let fg = highlight(ui, &res, false, c);
+    ui.painter().text(
+        cell.center(),
+        Align2::CENTER_CENTER,
+        icon,
+        FontId::proportional(17.),
+        fg,
+    );
+    if res.clicked() {
+        set(ui.ctx(), FOLDED, !folded);
+    }
+}
+
 impl HookEchoApp {
     pub(in crate::app) fn studio_ink(&self) -> crate::workspace_style::Ink {
         let mut c = active();
         if self.settings.colorway == Colorway::Signal {
-            c.bg = Color32::from_rgb(9, 18, 29);
+            c.bg = Color32::from_rgb(12, 22, 35);
             c.surface = Color32::from_rgb(17, 31, 45);
-            c.accent = Color32::from_rgb(255, 223, 135);
+            c.accent = Color32::from_rgb(125, 216, 255);
             c.border = Color32::from_rgb(46, 65, 84);
         }
         c
     }
 
-    pub(super) fn studio_navigation(&mut self, root: &mut Ui, show_panel: bool, alert: bool) {
+    pub(super) fn clearline_navigation(&mut self, root: &mut Ui, show_panel: bool, alert: bool) {
         let ctx = root.ctx().clone();
         let c = self.studio_ink();
         let w = root.available_width();
         let split = w < 820.;
         let short = ctx.content_rect().height() < 600.;
-        let header = if short { 48. } else { 72. };
+        let folded = flag(&ctx, FOLDED);
+        let header = if short { 48. } else { 58. };
         let tabs = if split { 52. } else { 0. };
-        let ribbon = if short { 52. } else { 80. };
+        let ribbon = if folded {
+            0.
+        } else if short {
+            52.
+        } else {
+            60.
+        };
         let bar = egui::Panel::top("interface bar")
             .exact_size(header + tabs + ribbon)
             .resizable(false)
@@ -70,8 +149,13 @@ impl HookEchoApp {
                 let top = full.with_max_y(full.top() + header);
                 let mut r = top.shrink2(vec2(pad, 2.));
                 if w >= 1000. || (split && w >= 600.) {
-                    logo(ui, r, c.text);
-                    r.min.x += 145.;
+                    let width = if w >= 1100. { 128. } else { 102. };
+                    logo(ui, r.with_max_x(r.left() + width), c.text);
+                    r.min.x += width + 12.;
+                }
+                if !split {
+                    fold_button(ui, r.with_min_x(r.right() - 44.), folded, c);
+                    r.max.x -= 46.;
                 }
                 if alert {
                     let mut right = ui.new_child(
@@ -80,7 +164,7 @@ impl HookEchoApp {
                             .layout(egui::Layout::right_to_left(egui::Align::Center)),
                     );
                     glacier::apply(&mut right);
-                    let alerts = self.lean_warning_button(&mut right, w < 680.);
+                    let alerts = self.lean_warning_button(&mut right, w < 960.);
                     self.tour_anchors.alerts = Some(alerts.rect);
                     r.max.x = alerts.rect.left() - 7.;
                     if alerts.clicked() {
@@ -96,9 +180,9 @@ impl HookEchoApp {
                     }
                 }
 
-                let panel_width = if show_panel { 42. } else { 0. };
-                let room = r.width() - panel_width - if split { 0. } else { 336. };
-                let actions = r.with_min_x(r.right() - room.clamp(188., 432.));
+                let panel_width = if show_panel { 44. } else { 0. };
+                let room = r.width() - panel_width - if split { 0. } else { 358. };
+                let actions = r.with_min_x(r.right() - room.clamp(188., 392.));
                 self.storyboard(ui, actions, c);
                 r.max.x = actions.left() - 4.;
                 if show_panel {
@@ -113,21 +197,30 @@ impl HookEchoApp {
                     }
                     r.max.x -= panel_width;
                 }
-                let views = if split {
+                let mut views = if split {
                     full.with_min_y(top.bottom())
                         .with_max_y(top.bottom() + tabs)
                         .shrink2(vec2(pad, 0.))
                 } else {
                     r.with_min_y(top.top()).with_max_y(top.bottom())
                 };
-                let band = full.with_min_y(top.bottom() + tabs);
-                ui.painter().rect_filled(band, 0, c.surface);
-                for y in [band.top(), band.bottom() - 0.5] {
-                    ui.painter()
-                        .hline(full.x_range(), y, Stroke::new(1., c.border));
+                if split {
+                    fold_button(ui, views.with_min_x(views.right() - 44.), folded, c);
+                    views.max.x -= 46.;
                 }
                 self.studio_views(ui, views);
-                self.studio_ribbon(ui, band.shrink2(vec2(pad, 2.)));
+                let band = full.with_min_y(top.bottom() + tabs);
+                if !folded {
+                    ui.painter().rect_filled(band, 0, c.surface);
+                    ui.painter()
+                        .hline(full.x_range(), band.top(), Stroke::new(1., c.border));
+                    self.studio_ribbon(ui, band.shrink2(vec2(pad, 2.)));
+                }
+                ui.painter().hline(
+                    full.x_range(),
+                    full.bottom() - 0.5,
+                    Stroke::new(1., c.border),
+                );
             });
         self.mobile_occlusion.push(bar.response.rect);
     }
@@ -140,7 +233,7 @@ impl HookEchoApp {
         let analysis = self.analysis_grid();
         let point = self.analysis_pin.filter(|_| self.interface_pin_enabled());
         let slots = if prism { 5 } else { 4 };
-        let width = (r.width() - if point.is_some() { 42. } else { 0. }).min(slots as f32 * 80.);
+        let width = (r.width() - if point.is_some() { 42. } else { 0. }).min(slots as f32 * 98.);
         let views = r.with_max_x(r.left() + width);
         let wipe =
             prism && analysis && self.views.len() == 2 && flag(&ctx, WIPE) && self.link_cameras;
@@ -151,38 +244,38 @@ impl HookEchoApp {
         } else {
             1
         };
-        for (i, (panes, tile, word, name, hint)) in [
+        for (i, (panes, icon, word, name, hint)) in [
             (
                 1,
-                Some(Tile::Radar),
+                ph::BROADCAST,
                 "Radar",
                 "Local radar",
                 "Show one radar station",
             ),
             (
                 0,
-                Some(Tile::National),
+                ph::GLOBE_HEMISPHERE_WEST,
                 "National",
                 "National Overview",
                 "See combined U.S. radar and forecasts",
             ),
             (
                 2,
-                Some(Tile::Dual),
-                "Dual Pane",
+                ph::COLUMNS,
+                "Dual",
                 "Dual Pane",
                 "Compare two linked radar products side by side",
             ),
             (
                 4,
-                Some(Tile::Quad),
-                "Quad Pane",
+                ph::SQUARES_FOUR,
+                "Quad",
                 "Quad Pane",
                 "Compare four linked radar products in a grid",
             ),
             (
                 2,
-                None,
+                ph::ARROWS_LEFT_RIGHT,
                 "Wipe",
                 "Wipe comparison",
                 "Drag a divider between two radar products",
@@ -198,30 +291,29 @@ impl HookEchoApp {
                 .interact(cell, ui.id().with(name), Sense::click())
                 .named_toggle_hint(name, selected, hint)
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
-            let hot = res.hovered() || res.has_focus();
-            let painter = ui.painter_at(cell);
-            let size = (cell.height() - 8.).min(cell.width() - 8.);
-            let tile_rect = Rect::from_center_size(cell.center(), vec2(size, size));
-            let card = cell.shrink2(vec2(2., 1.));
-            if hot || selected {
-                painter.rect_filled(card, 9, c.selected());
-            }
-            if !tile.is_some_and(|tile| tile.paint(ui, tile_rect)) {
-                painter.text(
-                    cell.center(),
-                    Align2::CENTER_CENTER,
-                    word.replace(' ', "\n"),
-                    FontId::proportional(13.),
-                    c.text,
-                );
-            }
-            if selected || res.has_focus() {
-                painter.rect_stroke(card, 9, Stroke::new(1.5, c.accent), StrokeKind::Inside);
-                painter.hline(
-                    card.x_range().shrink(9.),
-                    card.bottom() - 1.,
-                    Stroke::new(3., c.accent),
-                );
+            let fg = highlight(ui, &res, selected, c);
+            // Keep the full name in the accessibility tree at compact widths.
+            let p = ui.painter_at(cell);
+            let caption = p.layout_no_wrap(word.into(), FontId::proportional(13.), fg);
+            let inline = cell.width() >= 91.;
+            let stacked = !inline && cell.width() >= caption.size().x + 4.;
+            let offset = if inline {
+                vec2(-0.5 * caption.size().x - 3., 0.)
+            } else if stacked {
+                vec2(0., -9.)
+            } else {
+                egui::Vec2::ZERO
+            };
+            p.text(
+                cell.center() + offset,
+                Align2::CENTER_CENTER,
+                icon,
+                FontId::proportional(21.),
+                fg,
+            );
+            if inline || stacked {
+                let at = cell.center() + if inline { vec2(13., 0.) } else { vec2(0., 11.) };
+                p.galley(at - caption.size() * 0.5, caption, fg);
             }
             if res.clicked() && (!selected || self.analysis_focus) {
                 self.finish_map_tools();
@@ -279,13 +371,21 @@ impl HookEchoApp {
                 || ctx.content_rect().height() < 440.);
         let day = self.filters.outlook_day;
         let extra = detail || day != 0 || pins.len() < Tool::PINNABLE.len() - usize::from(national);
-        let edit = r.with_min_x(r.right() - 88.);
+        let edit = r.with_min_x(r.right() - 92.);
         let (n, more) = fit(pins.len(), edit.left() - r.left(), extra);
         r.max.x = edit.left() - if more { MORE_WIDTH } else { 0. };
         // Leave the customization target fixed as contextual tools appear.
         let slots = r.with_max_x(r.right().min(r.left() + 192. * n as f32));
         for (i, &k) in pins[..n].iter().enumerate() {
-            self.studio_tool(ui, cells(slots, i, n), k, false, page);
+            let cell = cells(slots, i, n);
+            if i > 0 && group(k) != group(pins[i - 1]) {
+                ui.painter().vline(
+                    cell.left(),
+                    cell.y_range().shrink(14.),
+                    Stroke::new(1., c.border),
+                );
+            }
+            self.studio_tool(ui, cell, k, false, page);
         }
         if more {
             let tools = edit.with_min_x(r.right()).with_max_x(edit.left());
@@ -300,19 +400,8 @@ impl HookEchoApp {
             .interact(edit, ui.id().with("studio edit"), Sense::click())
             .named_hint("Edit top bar", "Show, hide or reorder shortcuts · T")
             .on_hover_cursor(egui::CursorIcon::PointingHand);
-        if res.hovered() || res.has_focus() {
-            ui.painter().rect_filled(edit.shrink(3.), 7, c.selected());
-        }
-        let size = edit.height() - 4.;
-        if !Tile::Customize.paint(ui, Rect::from_center_size(edit.center(), vec2(size, size))) {
-            ui.painter().text(
-                edit.center(),
-                Align2::CENTER_CENTER,
-                ph::SLIDERS_HORIZONTAL,
-                FontId::proportional(24.),
-                c.accent,
-            );
-        }
+        let fg = highlight(ui, &res, false, c);
+        shortcut(ui, edit, ph::SLIDERS_HORIZONTAL, "Customize", fg);
         if res.clicked() {
             toolbar::editor::request(&ctx);
         }
@@ -356,16 +445,34 @@ impl HookEchoApp {
                     .max_height(height)
                     .show(ui, |ui| {
                         let row =
-                            |ui: &mut Ui| ui.allocate_space(vec2(ui.available_width(), 41.)).1;
+                            |ui: &mut Ui| ui.allocate_space(vec2(ui.available_width(), 44.)).1;
                         let national = self.lean_national_active() || self.comparing_forecast();
-                        let unpinned = Tool::PINNABLE.into_iter().filter(|&k| {
-                            (k != Tool::Mrms || !national)
-                                && !self.settings.toolbar.pins.contains(&k)
-                        });
-                        let keys: Vec<_> = overflow.iter().copied().chain(unpinned).collect();
-                        for k in keys {
+                        // Overflow continues the user's ribbon in its saved order.
+                        // Only the unpinned catalog is organized by category.
+                        for &k in overflow {
                             let cell = row(ui);
                             self.studio_tool(ui, cell, k, true, page);
+                        }
+                        let unpinned: Vec<_> = Tool::PINNABLE
+                            .into_iter()
+                            .filter(|&k| {
+                                (k != Tool::Mrms || !national)
+                                    && !self.settings.toolbar.pins.contains(&k)
+                            })
+                            .collect();
+                        for section in ["Weather", "Map & forecast", "Workspace"] {
+                            let mut items = unpinned
+                                .iter()
+                                .copied()
+                                .filter(|k| group(*k) == section)
+                                .peekable();
+                            if items.peek().is_some() {
+                                ui.label(egui::RichText::new(section).small().color(c.muted()));
+                            }
+                            for k in items {
+                                let cell = row(ui);
+                                self.studio_tool(ui, cell, k, true, page);
+                            }
                         }
                         // Detail stays accessible even when a drawer covers the station.
                         if detail {
@@ -462,20 +569,12 @@ impl HookEchoApp {
                     _ => title(k),
                 },
             );
-        let hot = res.hovered() || res.has_focus();
-        if hot || on {
-            ui.painter().rect_filled(cell.shrink(2.), 8, c.selected());
-        }
-        let fg = if !enabled {
-            c.muted()
-        } else if hot || on {
-            c.accent
+        let fg = if enabled {
+            highlight(ui, &res, on, c)
         } else {
-            c.text
+            c.muted()
         };
         let painter = ui.painter_at(cell);
-        let size = cell.height() - 4.;
-        let thumb = Rect::from_center_size(cell.center(), vec2(size, size));
         if menu {
             painter.text(
                 cell.left_center() + vec2(23., 0.),
@@ -491,24 +590,8 @@ impl HookEchoApp {
                 FontId::proportional(14.),
                 fg,
             );
-        } else if !Tile::shortcut(k).is_some_and(|tile| tile.paint(ui, thumb)) {
-            // Keep the action legible until the artwork is available.
-            painter.text(
-                cell.center(),
-                Align2::CENTER_CENTER,
-                word.replace(' ', "\n"),
-                FontId::proportional(13.),
-                fg,
-            );
-        } else if !enabled {
-            painter.rect_filled(thumb, 12, Color32::from_black_alpha(130));
-        }
-        if on || res.has_focus() {
-            painter.hline(
-                cell.x_range().shrink(10.),
-                cell.bottom() - 2.,
-                Stroke::new(2., c.accent),
-            );
+        } else {
+            shortcut(ui, cell, icon, word, fg);
         }
         if k == Tool::Layers && self.weather_layer_count() > 0 {
             ui.painter()
@@ -595,7 +678,7 @@ impl HookEchoApp {
 mod tests {
     use super::*;
     #[test]
-    fn studio_fits_large_icons_and_reserves_more_only_when_needed() {
+    fn clearline_reserves_more_only_when_needed() {
         assert_eq!(fit(9, 720., false), (9, false));
         assert_eq!(fit(9, 719., false), (8, true));
         assert_eq!(fit(9, 796., true), (9, true));

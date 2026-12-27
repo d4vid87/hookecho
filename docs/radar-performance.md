@@ -59,9 +59,9 @@ With Studio, Filmstrip, Storyboard, Signal Glass and the searchable storm archiv
 
 The app keeps up to three decoded frames for manual selection. Playing a forecast caches up to six frames from one run, limited to three for EPS mean. Only one forecast step loads at a time. The map reuses these frames on subsequent laps and releases the cache after five minutes with the layer inactive. The Lite WebAssembly budget stays at 80,000 bytes.
 
-### Layer catalog and Studio
+### Layer catalog and Clearline
 
-The local optimized viewer measured 5,951,474 bytes gzip with the searchable catalog, field controls, event library and Studio. Compass, GPS fixes and the offline picker brought it to 5,974,125 bytes gzip (+22,651 bytes). The illustrated toolbar and station panel bring it to 5,976,348 bytes gzip (+2,223 bytes). Their 210,354-byte JPEG is cached separately in the offline shell. The main build limit is 5,980,000 bytes. The analyst build measured 5,781,201 bytes with shared scans, storm ranking and the updated station picker. Its limit increased from 5,780,000 to 5,790,000 bytes. Lite stayed at 75,635 bytes under its 80,000-byte cap. The full-web volume module loads on demand. Its replay buffer holds at most four scans and drops older scans above a 64 MiB estimate of decoded storage. The render surfaces and browser overhead are separate.
+The local optimized viewer measured 5,951,474 bytes gzip with the searchable catalog, field controls, event library and Studio. Compass, GPS fixes and the offline picker brought it to 5,974,125 bytes gzip (+22,651 bytes). The illustrated toolbar and station panel brought it to 5,976,348 bytes gzip. With Clearline as the default toolbar, the optimized viewer measures 5,975,855 bytes gzip (493 bytes smaller). The offline shell caches the station artwork and wordmark separately. The main build limit is 5,980,000 bytes. The analyst build measured 5,781,201 bytes with shared scans, storm ranking and the updated station picker. Its limit increased from 5,780,000 to 5,790,000 bytes. Lite stayed at 75,635 bytes under its 80,000-byte cap. The full-web volume module loads on demand. Its replay buffer holds at most four scans and drops older scans above a 64 MiB estimate of decoded storage. The render surfaces and browser overhead are separate.
 
 ## Live playback under load
 
