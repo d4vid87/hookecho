@@ -19,8 +19,8 @@ const warning = {
 const json = value => ({status: 200, contentType: 'application/geo+json', body: JSON.stringify(value)});
 const sites = {KINX: [-95.5647, 36.1750], KTLX: [-97.2778, 35.3331], KFWS: [-97.3031, 32.5731]};
 
-// Analysis exposes the first map. In Harbor, infer the top of the single map
-// from the rendered height and bottom inset so the interface switcher is included.
+// Analysis exposes the first map. In Inset, infer the top of the single map
+// from the rendered height and bottom inset so the station ribbon is included.
 // Use the rendered camera, since a warning or station handoff can move it before the next tap.
 async function mapPoint(page, [lon, lat]) {
   return page.evaluate(([lon, lat]) => {
@@ -213,10 +213,10 @@ try {
         const {width, height} = page.viewport();
         const rows = [
           ['Local radar', 'National Overview', 'Dual Pane', 'Quad Pane',
-            'Switch interface', 'Locate with GPS', targets['Go live'] ? 'Go live' : 'Live mode', 'Archive scans',
+            'Locate with GPS', targets['Go live'] ? 'Go live' : 'Live mode', 'Archive scans',
             'Hide shortcuts'],
           ['Layers', 'MRMS mosaic', 'SPC Outlook', 'Places', 'Map & colors',
-            'Forecast tools', 'Map controls', 'Quick map tools', 'Toggle Field mode', 'Edit top bar'],
+            'Forecast tools', 'Map controls', 'Quick map tools', ...(day ? ['Tools'] : ['Toggle Field mode']), 'Edit top bar'],
         ];
         for (const [index, row] of rows.entries()) {
           let right = 0;
@@ -229,12 +229,13 @@ try {
             right = x+w;
           }
         }
-        const player = [targets['Pause radar loop'] ? 'Pause radar loop' : 'Play radar loop', 'Product REF', 'Product VEL'];
+        const player = [targets['Pause radar loop'] ? 'Pause radar loop' : 'Play radar loop', 'Station previous scan', 'Station next scan', 'Restart radar loop'];
         if (archive) assert.ok(targets['Go live'], 'Live is available in the header during replay');
         for (const name of player) assert(targets[name][0].y > height-90, name + ' stays with playback');
         if (day) {
           await click('Tools');
           await targetPoint(page, 'SPC outlook Day 3');
+          await targetPoint(page, 'Toggle Field mode');
           await click('Tools');
           await where(() => !globalThis.__hookechoUiTargets.controls['SPC outlook Day 3']);
         }
@@ -409,7 +410,7 @@ try {
       const archivedScan = await page.evaluate(() => readTestScene().radar_sources[0].object);
       if (phone) {
         // A phone has its own controls. Exercise real touch input on the dock,
-        // sheets, and maps without assuming that the Harbor toolbar exists.
+        // sheets, and maps without assuming that the desktop toolbar exists.
         const controls = () => page.evaluate(() => globalThis.__hookechoUiTargets.controls);
         const closed = name => where(name => !globalThis.__hookechoUiTargets.controls[name], name);
         const more = async name => {
@@ -643,7 +644,7 @@ try {
       const [flat, tilted] = await Promise.all(['2D map', '3D map', 'Open weather alerts']
         .map(name => targetPoint(page, name)));
       assert(flat.x < tilted.x && flat.y === tilted.y);
-      assert(Math.abs((flat.x + tilted.x - page.viewport().width) / 2) < 4, 'view switch centered above the map');
+      assert(flat.x > page.viewport().width * 0.85 && flat.y < 200, 'view switch at upper right');
       assert.equal(await page.evaluate(() => readTestScene().workspace.panes[0].pitch_deg), 0,
         'a map without a saved orientation starts in 2D');
       for (const pitch of [45, 0]) {
@@ -717,9 +718,11 @@ try {
       assert.deepEqual(await mapPosition(), flatPosition, 'layers keep the site and camera');
       assert.equal(await page.evaluate(() => readTestScene().radar_sources[0].object), archivedScan);
       await checkRadarToolbar({archive: true});
-      await click('Product VEL');
+      await click('Choose radar product');
+      await click('Show velocity');
       await where(() => readTestScene()?.workspace.panes[0].moment === 'Velocity');
-      await click('Product REF');
+      await click('Choose radar product');
+      await click('Show rain intensity');
       await where(() => readTestScene()?.workspace.panes[0].moment === 'Reflectivity');
       await searchAddress('exact', misspelling);
       await searchAddress('exact');
@@ -739,8 +742,8 @@ try {
       url.hash = 'goto=KTLX,-97.51,35.47,8';
       await page.goto(url.href, {waitUntil: 'domcontentloaded'});
       await targetPoint(page, 'Open weather alerts');
-      await targetPoint(page, 'Product REF');
-      await targetPoint(page, 'Product VEL');
+      await targetPoint(page, 'Choose radar product');
+      await targetPoint(page, 'Radar detail');
       await click('Tornado Warning · Home is inside');
       await targetPoint(page, 'All alerts');
       await targetPoint(page, 'Show on map');
@@ -795,10 +798,10 @@ try {
       await drawer(true);
       await afterPaint();
       const quickActions = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
-      for (const name of ['Settings', 'Layout & theme', 'Choose map and radar colors']) {
+      for (const name of ['Settings', 'Layout & theme', 'Map & colors']) {
         assert(quickActions[name]?.[0].h >= 44, `${name} stays fully tappable with an active warning`);
       }
-      for (const label of ['Radar sites', 'Find a location', 'Warning details']) {
+      for (const label of ['Choose radar station', 'Places', 'Open weather alerts']) {
         await targetPoint(page, label);
       }
       assert.equal(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Saved locations'])), false,
@@ -812,7 +815,7 @@ try {
       for (const label of ['Frame count', 'Playback speed']) await targetPoint(page, label);
       const playing = await page.evaluate(() => !!globalThis.__hookechoUiTargets.controls['Pause radar loop']);
       for (const pause of [playing, !playing]) {
-        await click(pause ? 'Pause loop in Controls' : 'Play loop in Controls');
+        await click(pause ? 'Station pause' : 'Station play');
         await targetPoint(page, pause ? 'Play radar loop' : 'Pause radar loop');
         await targetPoint(page, 'Close controls');
       }
@@ -838,9 +841,9 @@ try {
       }
       console.log('Controls adjusts frame count and FPS independently and saves each change');
       await drawer(false);
-      await targetPoint(page, 'Adjust station gate filter');
+      const filter = await targetPoint(page, 'Adjust station gate filter');
       const detail = await targetPoint(page, 'Radar detail');
-      assert(detail.y > (await targetPoint(page, 'Adjust station gate filter')).y, 'Source and tilt follow the station filter');
+      assert(detail.y === filter.y && detail.x < filter.x, 'Source precedes the filter in the same row');
       // Use the recorded Level II scans while pinning the map. The stale Level III
       // fixture can trigger a station change between reading and saving the center.
       const selectSource = async (button, level) => {
@@ -1332,16 +1335,16 @@ try {
         assert.deepEqual(await mapPosition(), position, `${name} keeps the same radar site, center and zoom`);
       }
       const legend = async () => {
+        // The drawer temporarily hides the scale. Sample the painted strip clear of the ticks.
+        await click('Close controls');
+        await where(() => !globalThis.__hookechoUiTargets.controls['Basemap']);
+        const {x, y} = await targetPoint(page, 'Radar color scale');
         await afterPaint();
-        // Sample the legend nine points below the map edge, clear of the interface bar.
-        const y = await page.evaluate(() => {
-          const canvas = document.getElementById('hookecho');
-          const rect = canvas.getBoundingClientRect();
-          const {scale} = globalThis.__hookechoUiTargets.controls['Edit top bar'][0];
-          const mapHeight = globalThis.__hookechoMapTrace.frames.findLast(frame => frame[1] === 0)[7];
-          return Math.round(rect.bottom - (mapHeight + 8 - 9) * scale * rect.height / canvas.height);
-        });
-        return page.screenshot({clip: {x: 65, y, width: width - 130, height: 3}, captureBeyondViewport: false, encoding: 'base64'});
+        const clip = {x: Math.round(x + 14), y: Math.round(y - 70), width: 4, height: 160};
+        const strip = await page.screenshot({clip, captureBeyondViewport: false, encoding: 'base64'});
+        await click('Map & colors');
+        await targetPoint(page, 'Basemap');
+        return strip;
       };
       const defaultLegend = await legend();
       await displayChoice('Rain intensity palette', 'Colorblind-safe (viridis)');

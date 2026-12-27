@@ -30,6 +30,7 @@ pub(super) struct Readout {
     pub state: String,
     pub hint: String,
     pub archive: bool,
+    pub caution: bool,
 }
 
 fn action(ui: &Ui, rect: Rect, name: &str, hint: &str) -> Response {

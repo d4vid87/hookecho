@@ -372,8 +372,8 @@ impl Colorway {
                 0xFF9085_u32,
             ],
             Self::Signal => [
-                0x070A0C_u32,
-                0x111519_u32,
+                0x000000_u32,
+                0x000000_u32,
                 0xF8EA70_u32,
                 0x72ECFF_u32,
                 0xFFFFFF_u32,
@@ -482,11 +482,19 @@ mod tests {
         assert_eq!(Settings::default().layout, Layout::Sweep);
         let saved: Settings =
             serde_json::from_str(r#"{"setup_done":true,"layout":"Harbor"}"#).unwrap();
-        assert_eq!(saved.layout, Layout::Harbor);
+        assert!(saved.setup_done);
+        assert_eq!(saved.layout, loaded_layout(Layout::Harbor));
         assert!(Layout::PRIMARY.contains(&saved.layout));
     }
+    fn loaded_layout(saved: Layout) -> Layout {
+        if cfg!(feature = "lightweight-viewer") {
+            Layout::Sweep
+        } else {
+            saved
+        }
+    }
     #[test]
-    fn every_workspace_and_theme_pair_round_trips() {
+    fn legacy_desktop_layouts_keep_their_theme() {
         let mut pairs = HashSet::new();
         for layout in Layout::ALL {
             for colorway in Colorway::ALL {
@@ -498,7 +506,7 @@ mod tests {
                 };
                 let s: Settings =
                     serde_json::from_slice(&serde_json::to_vec(&settings).unwrap()).unwrap();
-                assert_eq!((s.layout, s.colorway), (layout, colorway));
+                assert_eq!((s.layout, s.colorway), (loaded_layout(layout), colorway));
             }
         }
         assert_eq!(pairs.len(), 270);

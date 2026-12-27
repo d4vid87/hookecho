@@ -6,13 +6,13 @@ order: 1
 
 ## Open your first radar
 
-Setup runs once per browser profile or local installation. Phones start in **Cove**. Larger screens start in **Sweep**. Both use the **Signal** theme. HookEcho remembers your choices. Direct alert links open immediately.
+Setup runs once per browser profile or local installation. Phones start in **Cove**. Larger screens start in **Inset**. Both use the **Signal** theme. HookEcho remembers your choices. Direct alert links open immediately.
 
 1. [Open HookEcho in your browser](https://app.hookecho.io/), or launch the [installed app](/docs/install/).
 2. On first run, choose a layout, a theme and a location. The preview uses archived data. Search by address, city, ZIP or radar ID, use GPS, or choose a saved place or station to open live radar.
-3. In **Cove**, tap the product name above the timeline. In **Sweep**, tap the product legend beside **Play**. Choose **Reflectivity** to see rain intensity or **Radial velocity** to see motion toward or away from the radar.
+3. In **Cove**, tap the product name above the timeline. In **Inset**, tap the product below the station code. Choose **Reflectivity** to see rain intensity or **Radial velocity** to see motion toward or away from the radar.
 4. Tap **Play** (the triangle) to start the loop. Tap **Pause** (two bars) to pause on a scan. Tap the station to check the scan time, age and source.
-5. Open the controls drawer from **Settings** in Sweep or **More → Controls** in Cove. Inside, choose **Settings → Playback** to adjust the loop length, speed and hold time on the newest scan.
+5. Open the controls drawer from **Settings** in Inset or **More → Controls** in Cove. Inside, choose **Settings → Playback** to adjust the loop length, speed and hold time on the newest scan.
 
 ![The HookEcho Controls drawer open during an archived KTLX replay](/shots/hookecho-radar-controls.webp?v=20261220)
 
@@ -22,22 +22,15 @@ To switch stations, tap a radar marker or the station code beside the scan time.
 
 **On a phone**, tap the HookEcho logo at the top left. Choose [Cove, Arc, Beacon, Reel or Tandem](/docs/on-your-phone/#getting-around). Tap **More → Edit shortcuts** to change the tools for this layout.
 
-**On larger screens**, tap the current layout name or icon at the top of the map. You can also press **I**. Choose a card to switch immediately. The **Previous** badge marks the view you just left. Press **Shift+I** to go back during this session.
-
-![Switch interface gallery with seven radar views and Original](/shots/hookecho-interfaces.webp?v=20261220)
-
-- **For a quick check**, follow the rain in **Sweep** or compare nearby station readings in **Almanac**.
-- **For a saved place**, check whether a warning reaches your radius in **Lookout**. Open **Dispatch** to follow the bulletin’s timeline.
-- **For a closer look**, pin a point in **Sweep**. Try **Pulse** to see when the strongest echo passed, **Prism** to compare products or **Ascent** to check readings at different heights.
-- **For the familiar Harbor layout**, choose **Original**.
+**On larger screens**, choose **Radar**, **National**, **Dual** or **Quad**. An orange underline marks the active view. In **Inset**, choose the product below the station code, beside the radar source and tilt. Read the units and colors on the right edge of the map. Hover or drag along the scale for an exact value. Use the timeline below the map to step, play or restart the loop.
 
 **Arrange your shortcuts.** Use the arrow at the far right of Clearline to hide or show the shortcut row. Choose **Customize** or press **T** on the map. Use the arrows to move **Places** to the front, **−** to remove a shortcut or **+** to pin it again. Choose **Done** to save. Unpinned tools stay in **More**.
 
-**Explore all 27 layouts and 10 themes** in **Settings → Layout & theme**. The first two steps also offer **Customize top bar**. Choose **Keep current location** at the last step to stay in the same area. Themes style the controls. Radar palettes and alert styles stay under **Map & colors**.
+**Choose from 10 themes** in **Settings → Layout & theme**. The first two steps also offer **Customize top bar**. Choose **Keep current location** at the last step to stay in the same area. Themes style the controls. Radar palettes and alert styles stay under **Map & colors**.
 
 ## Check a location for warnings
 
-Use **GPS** (the crosshair) to locate your device, or open **Places** from **More** on a phone or the top bar in Sweep. In **Original**, **Controls → Find a location** also opens Places. Search for a town, ZIP code, U.S. street address or business. For a business or street, include the city and state or ZIP code. Check the matched address and marker before saving. If you see **Did you mean?**, check the spelling and select the suggestion before saving. Approximate matches represent a point along a street segment.
+Use **GPS** (the crosshair) to locate your device, or open **Places** from **More** on a phone or the top bar in Inset. Search for a town, ZIP code, U.S. street address or business. For a business or street, include the city and state or ZIP code. Check the matched address and marker before saving. If you see **Did you mean?**, check the spelling and select the suggestion before saving. Approximate matches represent a point along a street segment.
 
 Select a match or saved place to center the map. Live local radar switches to the nearest available NEXRAD site. Replay keeps the original station and scan.
 
@@ -53,7 +46,7 @@ Tap **Warning details** for the warning covering the chosen place. If more than 
 
 ## Watch a storm
 
-In Sweep, find **Source** and **Tilt** on the station card. In Cove, tap the station and choose **Source & tilt**. Choose **Level II** for more elevation angles, then tap one in the grid. Drag to pan and pinch or scroll to zoom. On desktop, hold **Shift** and drag across a region, then release to fit the box. Press **Esc** to cancel.
+In Inset, select the radar source or tilt beside the product name. In Cove, tap the station and choose **Source & tilt**. Choose **Level II** for more elevation angles, then tap one in the grid. Drag to pan and pinch or scroll to zoom. On desktop, hold **Shift** and drag across a region, then release to fit the box. Press **Esc** to cancel.
 
 Choose **National Overview** on the bottom toolbar for the MRMS mosaic, active tornado and severe thunderstorm warnings, and surface analysis. Tap a warning or radar site to return to local radar. To see the severe weather outlook, turn on **SPC** and choose **Day 1**, **Day 2**, or **Day 3** beside it.
 
@@ -66,7 +59,7 @@ Choose **National Overview** on the bottom toolbar for the MRMS mosaic, active t
 
 ## Replay something that already happened
 
-Choose **Replay** in Sweep or **More → Archive** in Cove. Search for a storm, enter a UTC date and time or open a [historical storm case](/storms/). The NOAA archive goes back to June 1991, and product availability varies by radar and date. In Sweep, **Archive** returns to the latest available radar at the current location.
+Choose **Replay** in Inset or **More → Archive** in Cove. Search for a storm, enter a UTC date and time or open a [historical storm case](/storms/). The NOAA archive goes back to June 1991, and product availability varies by radar and date. In Inset, **Archive** returns to the latest available radar at the current location.
 
 ## Next
 

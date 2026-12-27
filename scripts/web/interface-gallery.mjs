@@ -9,7 +9,6 @@ const base = new URL(process.env.HOOKECHO_BASE_URL ?? 'http://127.0.0.1:4357/');
 base.search = base.hash = '';
 const shots = process.env.INTERFACE_SHOTS;
 if (shots) await mkdir(shots, {recursive: true});
-const layouts = ['Sweep', 'Almanac', 'Dispatch', 'Lookout', 'Pulse', 'Ascent', 'Prism', 'Original'];
 const products = ['Reflectivity', 'Velocity', 'CorrelationCoefficient', 'DifferentialReflectivity'];
 
 async function exercise(context, device) {
@@ -72,40 +71,15 @@ async function exercise(context, device) {
   const snapshot = async name => {
     if (shots) await page.screenshot({path: `${shots}/${device}-${name}.png`});
   };
-  const persisted = async name => {
-    await page.waitForFunction(layout => {
-      const s = JSON.parse(localStorage.getItem('hookecho-settings'));
-      return s?.setup_done && s.layout === layout && s.colorway === 'Signal' && s.default_site === 'KDMX';
-    }, {}, name === 'Original' ? 'Harbor' : name);
-  };
-  const checkDesk = async name => {
-    await hidden('Close interface gallery');
-    await settle();
-    for (const control of ['Switch interface', 'Hide shortcuts', 'Edit top bar', 'Layers', 'Forecast tools',
-      'Open weather alerts', '3D map', 'Dual Pane', 'Quad Pane']) await visible(control);
-    if (name === 'Original') await visible('Product REF');
-    else if (name === 'Prism') await visible('Wipe comparison');
-    else await visible('Choose radar product');
-    if (name === 'Sweep') {
-      await visible('Pin a reading');
-      await hidden('Expand map');
-    } else if (name !== 'Prism' && name !== 'Original') {
-      await visible('Expand map');
+  const checkInset = async () => {
+    for (const name of ['Hide shortcuts', 'Edit top bar', 'Layers', 'Forecast tools', 'Open weather alerts',
+      '3D map', 'Dual Pane', 'Quad Pane', 'Choose radar product', 'Radar color scale', 'Pin a reading']) {
+      await visible(name);
     }
-    if (name === 'Lookout') await visible('Add a place');
-    if (name === 'Pulse') await visible('Scrub echo history');
-    assert.deepEqual(errors, []);
-    await snapshot(name);
-  };
-  const choose = async name => {
-    await click('Switch interface');
-    await visible('Close interface gallery');
+    await hidden('Switch interface');
+    await hidden('Close interface gallery');
+    await hidden('Expand map');
     await settle();
-    for (const option of layouts) await visible('Switch to ' + option);
-    if (name === 'Almanac') await snapshot('gallery');
-    await click('Switch to ' + name);
-    await persisted(name);
-    await checkDesk(name);
   };
   const linked = count => page.waitForFunction(expected => {
     const scene = globalThis.readTestScene();
@@ -123,8 +97,16 @@ async function exercise(context, device) {
     await settle();
     const controls = await page.evaluate(() => globalThis.__hookechoUiTargets.controls);
     const [site] = controls[station], [rail] = controls[scale];
-    assert(rail.y >= site.y + site.h - 1 && rail.h >= 44,
-      'the filter scale has its own touch row below the station');
+    assert(rail.y >= site.y + site.h - 1 && rail.h >= 24,
+      'the station filter stays below the site');
+    const [product] = controls['Choose radar product'];
+    const [legend] = controls['Radar color scale'];
+    const [zoom] = controls['Zoom out'];
+    const [play] = controls['Play radar loop'];
+    assert(product.y === rail.y && product.x < rail.x && product.y < 120,
+      'the product shares the station controls row');
+    assert(legend.x > page.viewport().width * 0.9 && legend.y >= zoom.y + zoom.h
+      && legend.y + legend.h < play.y, 'the scale fits between zoom and playback on the right');
     for (const name of ['Open weather alerts', '2D map', '3D map']) {
       const [other] = controls[name];
       for (const rect of [site, rail]) {
@@ -206,34 +188,6 @@ async function exercise(context, device) {
     await page.setViewport(viewport);
     await settle();
   };
-  const testWipe = async () => {
-    await linked(4);
-    await click('Wipe comparison');
-    await linked(2);
-    const divider = 'Drag product divider';
-    const {x, y} = await visible(divider);
-    if (phone) await page.touchscreen.touchStart(x, y);
-    else { await page.mouse.move(x, y); await page.mouse.down(); }
-    await settle();
-    const distance = page.viewport().width * 0.12;
-    for (let i = 1; i <= 4; i++) {
-      const next = x + distance * i / 4;
-      if (phone) await page.touchscreen.touchMove(next, y);
-      else await page.mouse.move(next, y);
-      await settle();
-    }
-    if (phone) await page.touchscreen.touchEnd();
-    else await page.mouse.up();
-    await settle();
-    assert((await visible(divider)).x > x + distance / 2, 'Dragging must move the product divider');
-    await snapshot('wipe');
-    await click('Dual Pane');
-    await hidden(divider);
-    await linked(2);
-    await click('Quad Pane');
-    await linked(4);
-  };
-
   try {
     const url = new URL(base);
     url.hash = 'goto=KDMX,-93.72,41.73,8,2022-03-05T17:01:00Z';
@@ -316,39 +270,62 @@ async function exercise(context, device) {
       console.log('Passed mobile interface gallery');
       return;
     }
-    await checkDesk('Sweep');
+    await checkInset();
     await testFilterScale();
-    if (!phone) {
-      await page.focus('#hookecho');
+    await page.focus('#hookecho');
+    for (const shift of [false, true]) {
+      if (shift) await page.keyboard.down('Shift');
       await page.keyboard.press('KeyI');
-      await click('Close interface gallery');
-      await hidden('Close interface gallery');
+      if (shift) await page.keyboard.up('Shift');
+      await settle();
+      await checkInset();
     }
     await click('Pin a reading');
     const {width, height} = page.viewport();
-    if (phone) await page.touchscreen.tap(width * 0.43, height * 0.43);
-    else {
-      // Leave the floating control and let egui hit-test the radar before pressing.
-      await page.mouse.move(width * 0.43, height * 0.43);
+    await page.mouse.move(width * 0.43, height * 0.43);
+    await settle();
+    await page.mouse.click(width * 0.43, height * 0.43, {delay: 70});
+    await click('Clear pinned readings');
+    // Check the painted selection on the default OLED theme, including the return from National.
+    const tabs = ['Local radar', 'Dual Pane', 'Quad Pane', 'National Overview'];
+    for (const selected of [...tabs, 'Local radar']) {
+      await click(selected);
       await settle();
-      await page.mouse.click(width * 0.43, height * 0.43, {delay: 70});
+      const clip = {x: 0, y: 0, width: page.viewport().width, height: 58};
+      const png = await page.screenshot({clip, encoding: 'base64'});
+      const highlighted = await page.evaluate(async (tabs, png) => {
+        const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));
+        const image = await createImageBitmap(new Blob([bytes], {type: 'image/png'}));
+        const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d');
+        ctx.drawImage(image, 0, 0);
+        return tabs.filter(name => {
+          const [{x, y, w, h}] = globalThis.__hookechoUiTargets.controls[name];
+          const {data} = ctx.getImageData(x + 8, y + h - 8, w - 16, 8);
+          let orange = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i] > 235 && Math.abs(data[i + 1] - 100) < 15 && data[i + 2] < 20) orange++;
+          }
+          return orange > w / 2;
+        });
+      }, tabs, png);
+      assert.deepEqual(highlighted, [selected], 'only the active view has an orange underline');
     }
-    await visible('Clear pinned readings');
-    for (const name of layouts.slice(1)) {
-      await choose(name);
-      if (name === 'Almanac') {
-        await click('Expand map');
-        await click('Show panel');
-        await visible('Expand map');
-      }
-      if (['Pulse', 'Ascent', 'Prism'].includes(name)) await visible('Clear pinned readings');
-      if (name === 'Prism') await testWipe();
-    }
-    // A fresh document must retain the Original layout without a setup or scene link.
+    await checkInset();
+    // A retired desktop layout must not replace Inset on the next visit.
+    await page.evaluate(() => {
+      const settings = JSON.parse(localStorage.getItem('hookecho-settings'));
+      localStorage.setItem('hookecho-settings', JSON.stringify({...settings,
+        layout: 'Prism', colorway: 'Dusk', phone_layout: 'Tandem'}));
+    });
     await page.goto('about:blank');
     await page.goto(base.href, {waitUntil: 'domcontentloaded'});
-    await checkDesk('Original');
-    await choose('Sweep');
+    await checkInset();
+    await snapshot('Inset');
+    // Opening a saved profile is read-only. Commit an edit before checking the persisted layout.
+    await click('Adjust station gate filter');
+    await click('Turn off gate filter');
+    await click('Close controls');
+    await hidden('Gate filter');
     await click('Choose radar product');
     for (const product of ['Show rain intensity', 'Show particle similarity', 'Show drop shape']) {
       await visible(product);
@@ -357,18 +334,15 @@ async function exercise(context, device) {
     await page.waitForFunction(() => globalThis.readTestScene()?.workspace.panes[0].moment === 'Velocity');
     await hidden('Adjust station gate filter');
     await visible('Choose radar station');
-    if (!phone) {
-      await page.focus('#hookecho');
-      for (const previous of ['Original', 'Sweep']) {
-        await page.keyboard.down('Shift');
-        await page.keyboard.press('KeyI');
-        await page.keyboard.up('Shift');
-        await persisted(previous);
-        await checkDesk(previous);
-      }
-    }
+    await visible('Product colors');
+    await visible('Radar color scale');
+    await page.waitForFunction(() => {
+      const s = JSON.parse(localStorage.getItem('hookecho-settings'));
+      return s.setup_done && s.layout === 'Sweep' && s.colorway === 'Dusk'
+        && s.phone_layout === 'Tandem' && s.default_site === 'KDMX';
+    });
     assert.deepEqual(errors, []);
-    console.log('Passed interface gallery on ' + device);
+    console.log('Passed Inset and saved desktop layout migration on ' + device);
   } catch (error) {
     console.error(device, errors, await page.evaluate(() => ({
       layout: JSON.parse(localStorage.getItem('hookecho-settings'))?.layout,

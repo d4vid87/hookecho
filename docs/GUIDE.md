@@ -14,7 +14,7 @@
 
 [Open workspace setup](https://app.hookecho.io/?setup) or follow these steps the first time you open HookEcho on a device or browser profile.
 
-1. **Layout.** Phones start with **Cove**. Larger screens start with **Sweep**. Choose the interface that puts your most-used tools within reach.
+1. **Layout.** Phones start with **Cove**. Larger screens start with **Inset**. Choose the interface that puts your most-used tools within reach.
 2. **Theme.** Start with **Signal** or choose another of the 10 themes. Themes style the controls. Change radar palettes and alert styles separately in **Map & colors**.
 3. **Location.** Search for an address, city, ZIP code or radar ID, use GPS, or select a saved place or station. Live radar opens immediately. HookEcho remembers your choices.
 
@@ -36,41 +36,13 @@ Open **More → Edit shortcuts** to change the three shortcuts for this layout. 
 
 ### Desktop interfaces
 
-**Switch without repeating setup.** Choose the current layout name or icon at the top of the map or press **I**. Choose a card to switch immediately. The **Previous** card and **Shift+I** take you back to the last interface you used in this session.
+In **Inset**, choose the product below the station code, beside the radar source and tilt. Read the units and colors on the right edge of the map. Hover or drag along the scale for an exact value. Use the timeline below the map to step, play or restart the loop.
 
-![The Switch interface gallery with seven radar views and Original](shots/showcase/interfaces.webp)
-
-| Interface | When to use it | Try this |
-| --- | --- | --- |
-| **Sweep** | Follow rain across town | Tap an empty spot to pin a reading. Drag the timeline to compare recent scans there. |
-| **Almanac** | Check conditions at the surface | Select a nearby station and tap a measurement to feature it. Compare the **METAR** report time with the radar clock. |
-| **Pulse** | Find when the strongest echo passed a point | Drag across **Echo history** to see the scan behind a peak at the pin or map center. |
-| **Dispatch** | Follow an evolving warning | Pick an alert in view, follow its timeline and open the official bulletin. During replay, check the historical warning for that scan where available. |
-| **Lookout** | Check on home and work | Select a saved place. See whether a warning covers its pin or only overlaps its radius. |
-| **Prism** | Match a feature across products | Start with four linked maps. Choose **Wipe** and drag the divider across the storm to compare two products in place. |
-| **Ascent** | Compare radar readings by height | With **Level II**, select a tilt at the pin or map center. Larger screens also show a 75 km south-to-north section. |
-| **Original** | Return to the Harbor layout | Switch products from the legend beside the timeline. |
-
-Try pinning a location in **Sweep**, switching to **Pulse** for its history, then opening **Ascent** to inspect the same point at several elevations. To give the storm more room, use **Expand map** on a layout with a panel. **Show panel** brings it back.
-
-In the seven newer interfaces, tap the legend beside **Play** in local **Radar** to switch products. On desktop, choose the current layout to switch interfaces or use the crosshair to center the map. **Replay** opens the storm archive and shows the selected date in the same time zone as the station panel. Select **Archive** to follow incoming station scans again. Check the scan age for freshness.
-
-Open **Settings → Layout & theme** for all **27 layouts**, including the 20 originals below. Choose **Keep current location** on the last step to stay in the same area.
-
-| Original layouts | What changes |
-| --- | --- |
-| Harbor, Horizon, Beacon | Try the floating dock, edge controls or plain-language playback shelf. |
-| Tandem, Crosscheck, Vector | Compare two products, all four products or four with a scan ledger. |
-| Meridian, Briefing, Watchtower | Keep tools, local bulletins or saved places in a side column on wide displays. |
-| Atlas, Stratus | Pair local radar with a national mosaic or infrared imagery. Check each source time. |
-| Summit, Section | Start in 3D or a vertical slice on supported live web stations. Other builds offer tilt and a beam profile. |
-| Pocket, Relay, Fieldbook | Reach products from below, use both edges in landscape or view surface observations. |
-| Reel, Magnet | Scrub through recent scans or reposition the floating instruments. |
-| Outlook, Gallery | Launch point guidance or show a larger clock above paired maps. |
+Choose **Replay** for an archived storm or **Archive** to return to live scans. The crosshair beside these controls centers the map on your location. To change the theme, open **Settings → Layout & theme**. Choose **Keep current location** to stay in the same area.
 
 ### Customize the top bar
 
-On larger screens, the Clearline toolbar keeps **Radar**, **National**, **Dual** and **Quad** above your shortcuts. An underline marks the active view. Use the arrow at the far right to hide or show the shortcut row without changing your pins.
+On larger screens, the Clearline toolbar keeps **Radar**, **National**, **Dual** and **Quad** above your shortcuts. An orange underline marks the active view. Use the arrow at the far right to hide or show the shortcut row without changing your pins.
 
 The default order is **Layers**, **MRMS**, **SPC**, **Places**, **Map & colors**, **Forecast**, **Settings**, **Map tools** and **Field mode**. Pins that don’t fit continue in **More** in your saved order. Unpinned shortcuts follow, grouped by purpose.
 
@@ -86,7 +58,7 @@ You can remove every pin and still reach the tools from the menu. The playback t
 
 ## Watch a storm near a place
 
-1. In Cove, tap **More → Places**. In Sweep, tap **Places**. In **Original**, **Controls → Find a location** opens the same panel. Search for a business, U.S. town, ZIP code, or street address. Include a city and state or ZIP code with a business name or street address. Check the full match before selecting it.
+1. In Cove, tap **More → Places**. In Inset, tap **Places**. Search for a business, U.S. town, ZIP code, or street address. Include a city and state or ZIP code with a business name or street address. Check the full match before selecting it.
 2. Choose **Reflectivity** for rain intensity or **Radial velocity** for motion toward or away from the radar. A mint sweep marks the active station. Tap a nearby mast or the station code beside the scan time to switch stations.
 3. Check the upper-left card for the station, time and age of the scan on screen. On NEXRAD, **Level II** or **Level III** identifies its source. During replay the date replaces the age. If you see **Loading** followed by a station code, the previous station’s scan may still be on screen.
 4. Tap a saved place to center the map. Reopen **Places** to see its warning coverage. Active warnings also appear on the map. Live local radar selects the nearest available NEXRAD site. During replay, the map moves while the station and scan time stay the same.
@@ -97,7 +69,7 @@ On larger screens, tap the station clock to choose a replay date. Use the arrows
 
 The station clock describes the scan on screen. **Loop 3 of 6** means the third of six scans is showing. **Buffering** means the next frame is pending. **Delayed** means radar updates need attention. Check the separate MRMS time when the mosaic is on. Warning updates have their own status.
 
-On live or archived **Reflectivity**, look for the **dBZ** scale at the lower left of the station panel. In compact Sweep, look below the clock for **Display filter**. In Cove, tap the station. The white line marks the minimum signal strength. Stripes show what the filter hides. For example, at 16 dBZ the filter hides a 12 dBZ return and keeps a 20 dBZ return. Tap the scale to lower the cutoff or turn it off. Use the product legend to match colors to the radar image.
+On **Reflectivity**, select the **dBZ** value beside tilt to adjust the display filter. In Cove, tap the station. A 16 dBZ cutoff hides a 12 dBZ return and keeps a 20 dBZ return. The line on the right-hand scale marks the cutoff.
 
 For wider coverage beyond the selected radar station, turn on **MRMS**. A blank radar image cannot establish that the area is safe.
 
@@ -107,7 +79,7 @@ Tap **Play** (the triangle) beside the timeline to start the loop. While scans a
 
 By default, live radar loops up to six frames at 10 frames per second, with a two-second hold on the newest scan.
 
-Open **More → Controls** in Cove or **Settings** in Sweep. Tap **−** or **+** beside **Loop length** to choose how many recent scans to replay. Adjust **Speed** in frames per second. You can also tap either number and type a value. The available scans and device memory can limit the loop.
+Open **More → Controls** in Cove or **Settings** in Inset. Tap **−** or **+** beside **Loop length** to choose how many recent scans to replay. Adjust **Speed** in frames per second. You can also tap either number and type a value. The available scans and device memory can limit the loop.
 
 Under **Settings → Playback**, you can switch to a 15, 30 or 60 minute window or change the pause on the newest scan.
 
@@ -150,7 +122,7 @@ Check the time on each layer. The three map views remember their own layer choic
 
 ## Compare model forecasts
 
-On live radar, tap **Models** in Cove or **Layers → Models** in Sweep. The first time you open it, you’ll see **HRRR reflectivity** six hours into the model run. Pick the question you want to answer.
+On live radar, tap **Models** in Cove or **Layers → Models** in Inset. The first time you open it, you’ll see **HRRR reflectivity** six hours into the model run. Pick the question you want to answer.
 
 - **Where could storms form?** Choose **Reflectivity** and step through the forecast hours. The colors show simulated composite radar echoes in dBZ. HRRR and RRFS show regional detail. GFS looks farther ahead.
 - **How much precipitation could fall?** Choose **Precipitation** on any of the six models. Check the time window next to the reading. For example, at +6 h HRRR shows the hour from +5 to +6, while GFS shows all six hours since the run began. The total includes frozen precipitation as its equivalent depth of water.
@@ -170,7 +142,7 @@ Warnings stay live. Models pause during archive playback and National Overview�
 
 ## Use Map tools
 
-Open **More → Map tools** in Cove or **Map tools** in Sweep. Select the active tool again to return to panning.
+Open **More → Map tools** in Cove or **Map tools** in Inset. Select the active tool again to return to panning.
 
 - Use **Pen**, **Circle** or **Arrow** to mark a feature. Choose **Fade 15s** for temporary drawings.
 - Choose **Measure** and tap two points to see the distance and direction between them.
@@ -179,7 +151,7 @@ Open **More → Map tools** in Cove or **Map tools** in Sweep. Select the active
 
 ## Field mode
 
-**Compass** opens over the active radar pane. In Sweep, choose **Settings → Field mode**. In Cove, choose **More → Controls → Field mode**. On desktop, **Field Mode** is pinned by default. If you removed it, choose **Customize → + Field Mode → Done**. Click the shortcut again to close Compass.
+**Compass** opens over the active radar pane. In Inset, choose **Settings → Field mode**. In Cove, choose **More → Controls → Field mode**. On desktop, **Field Mode** is pinned by default. If you removed it, choose **Customize → + Field Mode → Done**. Click the shortcut again to close Compass.
 
 - **Target** starts at the map center. The cyan ring marks the watch radius. The gold diamond marks the target. Use **Set pin** and tap the map to move the reference, or choose **GPS** or a saved place. **Pick target** measures any point, even without GPS. The dial shows the initial bearing from the reference relative to true north. GPS readings expire after two minutes. If a fix is unavailable, use **Set pin** or select a place. **Disconnect GPS** stops tracking.
 - When scan-matched storm cells above 50 dBZ are available, Compass starts with the nearest. Choose a gold marker or **Next cell** to select another. Otherwise the radar site is a distance reference. For supported motion, compare the observed center with estimates 5, 10 or 15 minutes after the cell scan. These assume constant motion and cannot predict the arrival of rain or hazards.
@@ -190,7 +162,7 @@ Open **More → Map tools** in Cove or **Map tools** in Sweep. Select the active
 
 ## Studio and sharing
 
-Open **Settings** in Sweep or **More → Controls** in Cove, then choose **Studio**. Save a PNG or export a radar loop as a GIF or video. Video support depends on the installed encoder or browser. Wide and vertical loop formats fit the whole map. Match the window to the intended output to minimize padding. Turn on the station and time footer to include a channel credit.
+Open **Settings** in Inset or **More → Controls** in Cove, then choose **Studio**. Save a PNG or export a radar loop as a GIF or video. Video support depends on the installed encoder or browser. Wide and vertical loop formats fit the whole map. Match the window to the intended output to minimize padding. Turn on the station and time footer to include a channel credit.
 
 **Follow live** opens the latest available data. Choose **Exact time** for a replay. Copy a link, embed code or scene JSON, or save an HTML page to host yourself. The page loads the viewer from app.hookecho.io and requires a connection. Links include the map center. Review visible pins and labels before sharing images. Desktop users can explicitly send a snapshot to an ntfy.sh topic.
 
@@ -205,7 +177,7 @@ Open **Settings** in Sweep or **More → Controls** in Cove, then choose **Studi
 
 Want to see whether a bright patch on the map continues higher up? The [full web app](https://app.hookecho.io/) combines reflectivity measurements from several antenna angles in the latest completed Level II scan.
 
-1. In **Radar**, choose a nearby NEXRAD station and **Reflectivity** (Rain). Go live, center the storm on the flat map and tap the cube in Cove or **3D** in Sweep. The volume covers 80 × 80 km around the map center.
+1. In **Radar**, choose a nearby NEXRAD station and **Reflectivity** (Rain). Go live, center the storm on the flat map and tap the cube in Cove or **3D** in Inset. The volume covers 80 × 80 km around the map center.
 2. The view centers on the strongest return. Drag to orbit and pinch or scroll to zoom. Tap an echo to inspect it. **Peak** returns to the strongest echo and **Fit** shows the full scan. **Top** looks straight down.
 3. Choose **Slice** to cut through the selection from west to east. Move **North–south position** to see how the pattern changes on either side. Raise **Minimum return** to isolate stronger echoes.
 4. Open **Profile** and select a bar in **Vertical profile** to compare reflectivity, estimated beam height above the radar and the time of the measurement. Open **Source ray** for the antenna angle, range and estimated beam depth.
@@ -226,7 +198,7 @@ Each 500 m grid cell keeps its strongest measured return. Gaps can reflect missi
 
 ## Switch between 2D and the tilted map
 
-In **Sweep**, choose **3D** on the web or **Tilt** in the native app for a 45° map. If the live volume opens, tap **Map** to return to the dock. Tap the angle (**45°** initially) to adjust **Map tilt** and **Bearing**. Tap the compass to face north while keeping your tilt. Close the panel with **×** or press **Esc** to return to the dock. You can also right-drag the map to tilt or turn, or twist two fingers to turn on a touchscreen. **2D** returns to a flat, north-up map.
+In **Inset**, choose **3D** for a 45° map. If the live volume opens, tap **Map** to return to the dock. Tap the angle (**45°** initially) to adjust **Map tilt** and **Bearing**. Tap the compass to face north while keeping your tilt. Close the panel with **×** or press **Esc** to return to the dock. You can also right-drag the map to tilt or turn, or twist two fingers to turn on a touchscreen. **2D** returns to a flat, north-up map.
 
 For a station's **Rain** sweep, peaks start at **Flat**. Tap the angle and choose **Normal** or **High** to raise them. Switching to **2D** and back keeps your choice. **Reset** restores the 45° tilt, north-up bearing and Flat peaks on Rain.
 
@@ -240,7 +212,7 @@ The profile reads the tilts available in the displayed scan. Each row pairs the 
 
 ## Change the map and radar colors
 
-Tap **More → Map & colors** in Cove or **Map & colors** in Sweep.
+Tap **More → Map & colors** in Cove or **Map & colors** in Inset.
 
 1. Choose **Map** for the background, **Site** for the station marker, or **Alerts** for alert polygons. The other tabs control **Rain**, **Velocity**, **CC** (correlation coefficient), and **ZDR** (differential reflectivity).
 2. Tap a map thumbnail or color strip. A checkmark shows the saved choice. You can try several before tapping **Done**.
@@ -254,7 +226,7 @@ Open **Map & colors → Rain → Display range** to see how far the sweep extend
 
 Under **Map & colors → CC** or **ZDR**, **Filter by reflectivity** applies to both products. **Off** keeps the original data visible. **Valid REF** requires a measured reflectivity value. **Match Rain** also applies the station gate filter when enabled. **Custom** sets an independent minimum. Filtering can hide real echoes. **Raw · No matching REF** means that the selected scan lacks a matching reflectivity sweep and the filter could not be applied.
 
-Tap the product legend to change the measurement. In **Analysis**, use the pane title. The color scale updates with your selection.
+Tap the product name to change the measurement. In **Analysis**, use the pane title. The color scale updates with your selection.
 
 ### Adjust alert polygons
 
@@ -313,13 +285,13 @@ Choose **Controls → Monitor mode** in live Radar or National Overview. The car
 
 ## Choose a radar source or elevation
 
-On live NEXRAD radar, tap the station in Cove and choose **Source & tilt**. In Sweep, tap the **Source** and **Tilt** row in the station card. Under **Source**, **Auto** starts with Level III and loads Level II as you zoom in. Select **Level II** or **Level III** to keep one source selected as you zoom. The status reports the source of the displayed image while a different source loads.
+On live NEXRAD radar, tap the station in Cove and choose **Source & tilt**. In Inset, tap the source or angle next to the product name. Under **Source**, **Auto** starts with Level III and loads Level II as you zoom in. Select **Level II** or **Level III** to keep one source selected as you zoom. The status reports the source of the displayed image while a different source loads.
 
 Under **Tilt**, tap an angle in the grid. The choices depend on the Level II product and scan. Level III in the local view supplies the base elevation. Archived radar uses the recorded Level II volume, with the published products for that scan.
 
 ## See the country or check an outlook
 
-Tap **More → National** in Cove or **National** on the top bar in Sweep to see the MRMS mosaic, active tornado and severe thunderstorm warnings, and surface features including highs, lows, fronts, and troughs. Tap a warning to frame it on local radar or tap a radar site to open that station. On local radar, tap **More → MRMS** in Cove or **MRMS** in Sweep to show the national mosaic there.
+Tap **More → National** in Cove or **National** on the top bar in Inset to see the MRMS mosaic, active tornado and severe thunderstorm warnings, and surface features including highs, lows, fronts, and troughs. Tap a warning to frame it on local radar or tap a radar site to open that station. On local radar, tap **More → MRMS** in Cove or **MRMS** in Inset to show the national mosaic there.
 
 When you enter **National Overview** from Radar or Analysis, **Live radar** opens with **Jet stream** and **Fronts & pressure** on. Open **Weather legend** to identify each front, trough and pressure center. Arrows follow the GFS wind analysis at 250 hPa. The display starts at 70 knots, with brighter lines for faster winds. Each layer shows its own analysis time. Switch either layer off to simplify the map. HRRR hides both layers and returning to Live radar restores your choices.
 
@@ -335,7 +307,7 @@ Tap **SPC** to turn on the current SPC convective outlook. The day menu appears 
 
 ## Plan with Forecast tools
 
-Tap **More → Forecast tools** in Cove or **Forecast** on the top bar in Sweep. Choose the map center, a saved place or an Analysis pin and check the coordinates. The latest guidance runs independently of radar playback. A briefing labeled **Replay** uses the selected historical time.
+Tap **More → Forecast tools** in Cove or **Forecast** on the top bar in Inset. Choose the map center, a saved place or an Analysis pin and check the coordinates. The latest guidance runs independently of radar playback. A briefing labeled **Replay** uses the selected historical time.
 
 - **When can I head out?** Open **Local forecast → Hourly** to compare rain chances, wind and gusts. In **Plan**, set a duration and weather limits to find consecutive hours that meet them.
 - **What else could affect this location?** Check **Hazard outlooks** for flood, winter, fire and tropical guidance. In **Flood**, confirm the gauge is on the river you need.
@@ -347,13 +319,13 @@ See the [forecast tools guide](https://hookecho.io/docs/forecast-tools/) for wor
 
 ## Compare four radar products
 
-In Cove, tap **Compare → Four panes**. In Sweep, tap **Quad** at the top. Reflectivity, radial velocity, correlation coefficient and differential reflectivity open at the same location with linked scan times. Pan or zoom any pane to move all four maps. Tap a pane’s title to read short descriptions and choose another product. Tap the corner brackets to enlarge that pane, then tap them again to restore the grid.
+In Cove, tap **Compare → Four panes**. In Inset, tap **Quad** at the top. Reflectivity, radial velocity, correlation coefficient and differential reflectivity open at the same location with linked scan times. Pan or zoom any pane to move all four maps. Tap a pane’s title to read short descriptions and choose another product. Tap the corner brackets to enlarge that pane, then tap them again to restore the grid.
 
 ![Rain intensity, radial velocity, particle similarity and drop shape over Moore](shots/showcase/analysis.webp)
 
 *Compare the pane clocks. The radar can sample velocity and reflectivity seconds apart, even in a linked view.*
 
-For a closer comparison, choose **Prism → Wipe**. Set one side to reflectivity and the other to velocity. Drag the divider back and forth across a narrow band of rain to check how the wind pattern lines up with the echoes. Choose **Dual** to keep both maps in view or **Quad** to bring back all four.
+Choose **Dual** to see reflectivity and velocity side by side or **Quad** to compare all four products.
 
 Hover over a point to preview readings across the panes. Hold **Alt** while hovering for details from the original scan. Tap an empty spot on the map to pin that location. To sample inside a warning, choose **Pin readings** in the top bar (**Pin** on small screens), then tap the location. Use **Play**, **Previous**, or **Next** to see how the readings change there. Tap the amber **×** at the top to clear the pin.
 
@@ -363,7 +335,7 @@ Choose an angle under **Tilt** to apply it across the panes where available. Ope
 
 ## Open archived radar
 
-In Cove, tap the clock beside the product name or choose **More → Archive**. In Sweep, choose **Replay** beside **Live** in the top bar. Under **Storm archive**, choose a storm to jump straight to its station and time. Search the 12 featured events by location, hazard, radar ID or UTC date. For a different storm, select its radar station on the map first. Under **Jump to a scan**, enter the UTC date (YYYY-MM-DD) and time (HH:MM), then choose **Open [station] replay**. The nearest available scan opens paused. Press **Play** to loop recent scans from that day. These are shortcuts to historical data and require an available archive source. You can also start with a [historical radar replay](https://hookecho.io/storms/) or open a shared link for an exact radar time. Playback uses the archive scan time, and available warning polygons follow the recording. SPC shows the current operational outlook when enabled. Select **Archive** on desktop or **Go live** on a phone to return to current radar.
+In Cove, tap the clock beside the product name or choose **More → Archive**. In Inset, choose **Replay** beside **Live** in the top bar. Under **Storm archive**, choose a storm to jump straight to its station and time. Search the 12 featured events by location, hazard, radar ID or UTC date. For a different storm, select its radar station on the map first. Under **Jump to a scan**, enter the UTC date (YYYY-MM-DD) and time (HH:MM), then choose **Open [station] replay**. The nearest available scan opens paused. Press **Play** to loop recent scans from that day. These are shortcuts to historical data and require an available archive source. You can also start with a [historical radar replay](https://hookecho.io/storms/) or open a shared link for an exact radar time. Playback uses the archive scan time, and available warning polygons follow the recording. SPC shows the current operational outlook when enabled. Select **Archive** on desktop or **Go live** on a phone to return to current radar.
 
 ## If the map looks wrong
 

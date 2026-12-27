@@ -2,7 +2,7 @@
 
 [Open radar](https://app.hookecho.io/) · [Install](https://hookecho.io/docs/install/) · [Choose your workspace](https://app.hookecho.io/?setup) · [Troubleshoot](https://hookecho.io/docs/troubleshooting/)
 
-Choose a layout, theme and location to open live radar. On a phone, start in **Cove** and tap the HookEcho logo to [switch layouts](GUIDE.md#phone-interfaces). On larger screens, tap **Sweep** above the map to change views. Both start with the **Signal** theme.
+Choose a layout, theme and location to open live radar. On a phone, start in **Cove** and tap the HookEcho logo to [switch layouts](GUIDE.md#phone-interfaces). On larger screens, use **Radar**, **National**, **Dual** or **Quad** to change views in Inset. Both start with the **Signal** theme.
 
 ## Pick a starting point
 

@@ -3,7 +3,7 @@ import { getCollection } from "astro:content";
 import Docs from "../../layouts/Docs.astro";
 const pages = (await getCollection("docs")).sort((a,b) => a.data.order-b.data.order);
 const workflows = [
-  {number:"01",title:"Build an analysis workspace",text:"Choose Prism for linked maps or drag a divider between two products.",href:"/docs/radar-and-analyst/#compare-a-storm-in-analysis",tag:"RADAR → ANALYSIS"},
+  {number:"01",title:"Build an analysis workspace",text:"Choose Dual or Quad to compare radar products on linked maps.",href:"/docs/radar-and-analyst/#compare-a-storm-in-analysis",tag:"RADAR → ANALYSIS"},
   {number:"02",title:"Investigate rotation",text:"Put velocity in context with reflectivity and successive scans.",href:"/docs/storm-analysis/#investigate-rotation-and-debris",tag:"VELOCITY / CC"},
   {number:"03",title:"Examine storm structure",text:"Orbit a live Level II volume and slice through a strong echo.",href:"/docs/storm-analysis/#examine-hail-and-vertical-structure",tag:"3D / SLICE / PROFILE"},
   {number:"04",title:"Add warning context",text:"Read official NWS warnings alongside the radar evidence.",href:"/docs/alerts-and-notifications/",tag:"OFFICIAL WARNINGS"},

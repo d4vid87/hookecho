@@ -1,5 +1,4 @@
-//! The gallery changes the active radar desk in place. No second viewer,
-//! embedded demo data or parallel copy of the radar timeline.
+//! Desktop navigation and pane controls.
 use super::presets::{cells, key};
 use super::*;
 use crate::workspace_style::{active, Colorway, Layout};
@@ -11,8 +10,6 @@ mod storyboard;
 mod studio_bar;
 pub(super) use studio_bar::{queue_shortcut, take_shortcut};
 
-const PICKER: &str = "interface gallery";
-const PREVIOUS: &str = "previous interface";
 const COLLAPSED: &str = "expand map";
 const WIPE: &str = "prism wipe";
 
@@ -34,52 +31,6 @@ fn label(ui: &Ui, r: Rect, s: &str, font: f32, color: Color32) {
     );
 }
 
-// Only the gallery and setup ever draw these offline design previews.
-pub(super) fn thumbnail(ui: &Ui, layout: Layout, rect: Rect, cover: bool) -> bool {
-    workspace_photo(ui, layout, rect, cover, true)
-}
-
-pub(super) fn workspace_photo(ui: &Ui, layout: Layout, rect: Rect, cover: bool, crop_bar: bool) -> bool {
-    let name = match layout {
-        Sweep => "sweep",
-        Almanac => "brief",
-        Pulse => "pulse",
-        Dispatch => "dispatch",
-        Lookout => "places",
-        Prism => "scope",
-        Ascent => "column",
-        Harbor => "current",
-        _ => return false,
-    };
-    if !ui.is_rect_visible(rect) || !rect.is_positive() {
-        return true;
-    }
-    let Some(image) = super::artwork::image(ui, name) else {
-        return false;
-    };
-    // The bottom 7% of the archived desktop shots contains the original bar.
-    let height = if crop_bar { 0.93 } else { 1. };
-    let ratio = rect.aspect_ratio() * height / image.aspect_ratio();
-    let (r, uv) = if cover {
-        (
-            rect,
-            Rect::from_center_size(pos2(0.5, 0.5), vec2(ratio.min(1.), ratio.recip().min(1.))),
-        )
-    } else {
-        let size = vec2(
-            rect.width() * ratio.recip().min(1.),
-            rect.height() * ratio.min(1.),
-        );
-        (
-            Rect::from_center_size(rect.center(), size),
-            Rect::from_min_max(pos2(0., 0.), pos2(1., height)),
-        )
-    };
-    ui.painter()
-        .add(egui::epaint::RectShape::filled(r, 7, Color32::WHITE).with_texture(image.id(), uv));
-    true
-}
-
 pub(super) fn logo(ui: &Ui, r: Rect, color: Color32) {
     if let Some(mark) = artwork::image(ui, "wordmark") {
         let aspect = mark.aspect_ratio();
@@ -95,202 +46,7 @@ pub(super) fn logo(ui: &Ui, r: Rect, color: Color32) {
     }
 }
 
-fn gallery_order(previous: Option<Layout>) -> Vec<Layout> {
-    previous
-        .into_iter()
-        .chain(Layout::PRIMARY.into_iter().filter(|&l| Some(l) != previous))
-        .collect()
-}
-
-fn gallery(
-    ctx: &Context,
-    current: Layout,
-    previous: Option<Layout>,
-    prefs: &crate::settings::ToolbarPrefs,
-) -> Option<Layout> {
-    let c = active();
-    let screen = ctx.content_rect();
-    let width = (screen.width() - 52.).clamp(215., 1000.);
-    let cols = if width >= 710. { 4 } else { 2 };
-    let max_h = (screen.height() - 168.).max(68.);
-    let mut pick = None;
-    let modal = egui::Modal::new(Id::new(PICKER))
-        .area(
-            egui::Modal::default_area(Id::new(PICKER))
-                .default_size(vec2(width + 34., screen.height())),
-        )
-        .backdrop_color(Color32::from_black_alpha(164))
-        .frame(
-            egui::Frame::NONE
-                .fill(c.bg)
-                .corner_radius(18)
-                .stroke(Stroke::new(1., c.border))
-                .inner_margin(16),
-        )
-        .show(ctx, |ui| {
-            ui.set_width(width);
-            let layouts = gallery_order(previous);
-            let gap = 10.;
-            let card_width = (width - 10. - gap * (cols - 1) as f32) / cols as f32;
-            let brief = card_width < 150.;
-            let rows = Layout::PRIMARY.len().div_ceil(cols) as f32;
-            let fit = ((max_h + gap) / rows - gap).max(110.);
-            let h = ((card_width * 0.61).min(152.) + if brief { 37. } else { 58. }).min(fit);
-            ui.set_height((h * rows + gap * (rows - 1.)).min(max_h) + 106.);
-            let (_, heading) = ui.allocate_space(vec2(width, 42.));
-            label(ui, heading, "Switch interface", 22., c.text);
-            if key(
-                ui,
-                heading.with_min_x(heading.right() - 42.),
-                ph::X,
-                "Close interface gallery",
-                false,
-            )
-            .clicked()
-            {
-                ui.close();
-            }
-            if width > 590. {
-                label(
-                    ui,
-                    heading.with_min_x(heading.left() + 215.),
-                    "I   Open gallery       Shift + I   Previous interface",
-                    13.,
-                    c.muted(),
-                );
-            }
-            if toolbar::editor::shortcut(ui, prefs, c) {
-                toolbar::editor::request(ctx);
-                ui.close();
-            }
-            ui.add_space(5.);
-            egui::ScrollArea::vertical()
-                .max_height(max_h)
-                .id_salt(PICKER)
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = gap;
-                    for group in layouts.chunks(cols) {
-                        let (_, row) = ui.allocate_space(vec2(width - 10., h));
-                        for (i, l) in group.iter().copied().enumerate() {
-                            let r = Rect::from_min_size(
-                                row.min + vec2(i as f32 * (card_width + gap), 0.),
-                                vec2(card_width, h),
-                            );
-                            let selected = l == current;
-                            let target = ui
-                                .interact(r, ui.id().with(l), Sense::click())
-                                .named_toggle(
-                                    &format!(
-                                        "Switch to {}",
-                                        if l == Harbor { "Original" } else { l.name() }
-                                    ),
-                                    selected,
-                                )
-                                .on_hover_cursor(egui::CursorIcon::PointingHand);
-                            let hot = target.hovered() || target.has_focus();
-                            ui.painter().rect(
-                                r,
-                                11,
-                                if selected || hot {
-                                    c.selected()
-                                } else {
-                                    c.surface
-                                },
-                                Stroke::new(
-                                    if selected { 2. } else { 1. },
-                                    if hot || selected { c.accent } else { c.border },
-                                ),
-                                StrokeKind::Inside,
-                            );
-                            let photo = r
-                                .shrink(5.)
-                                .with_max_y(r.bottom() - if brief { 32. } else { 53. });
-                            if !thumbnail(ui, l, photo, true) {
-                                label(ui, photo.shrink(5.), l.category(), 15., c.secondary);
-                            }
-                            let name = if l == Harbor { "Original" } else { l.name() };
-                            let body = r.shrink2(vec2(10., 0.)).with_min_y(photo.bottom() + 1.);
-                            label(
-                                ui,
-                                body.with_max_y(body.top() + 29.),
-                                name,
-                                16.,
-                                if selected { c.accent } else { c.text },
-                            );
-                            if !brief {
-                                label(
-                                    ui,
-                                    body.with_min_y(body.top() + 22.),
-                                    if l == Harbor {
-                                        "Harbor layout"
-                                    } else {
-                                        l.audience()
-                                    },
-                                    12.,
-                                    c.muted(),
-                                );
-                            }
-                            if selected || Some(l) == previous {
-                                let badge = Rect::from_min_size(
-                                    photo.left_top() + vec2(4., 4.),
-                                    vec2(70., 22.),
-                                );
-                                ui.painter().rect_filled(
-                                    badge,
-                                    6,
-                                    if selected { c.accent } else { c.bg },
-                                );
-                                label(
-                                    ui,
-                                    badge.shrink2(vec2(9., 0.)),
-                                    if selected { "Current" } else { "Previous" },
-                                    12.,
-                                    if selected { c.bg } else { c.secondary },
-                                );
-                            }
-                            if target.clicked() {
-                                pick = Some(l);
-                                ui.close();
-                            }
-                        }
-                    }
-                });
-        });
-    if pick.is_some() || modal.should_close() {
-        set(ctx, PICKER, false);
-    }
-    pick
-}
-
 impl HookEchoApp {
-    pub(super) fn record_interface_change(&self, ctx: &Context) {
-        ctx.data_mut(|d| d.insert_temp(Id::new(PREVIOUS), self.settings.layout));
-        set(ctx, COLLAPSED, false);
-        set(ctx, WIPE, false);
-    }
-
-    fn change_interface(&mut self, ctx: &Context, next: Layout) {
-        if next == self.settings.layout {
-            return;
-        }
-        self.record_interface_change(ctx);
-        self.settings.layout = next;
-        self.settings.setup_done = true;
-        if self.map_margin_open() {
-            self.close_map_margin();
-        }
-        self.weather_layers.open = false;
-        self.lean_warnings.location_open = false;
-        self.forecast_tools = Default::default();
-        self.finish_map_tools();
-        ctx.data_mut(|d| d.remove::<ControlsPage>(Id::new("lightweight_controls_drawer")));
-        self.apply_layout(ctx);
-        self.sync_weather_layers(ctx);
-        self.settings_checked = None;
-        self.request_settings_save();
-        ctx.request_repaint();
-    }
-
     pub(super) fn apply_interface(&mut self, ctx: &Context, l: Layout) {
         let pin = self.analysis_pin;
         if self.comparing_forecast() {
@@ -357,9 +113,6 @@ impl HookEchoApp {
         if w < 205. || self.embed || (self.map_margin_open() && ctx.content_rect().width() < 600.) {
             return;
         }
-        let previous = ctx
-            .data(|d| d.get_temp::<Layout>(Id::new(PREVIOUS)))
-            .filter(|&l| l != self.settings.layout);
         // The site picker is a modeless window. During a resize its search
         // field can lose focus between a tap and the first letter of a site ID.
         if self.site_dialog.is_none()
@@ -367,13 +120,7 @@ impl HookEchoApp {
             && !egui::Popup::is_any_open(&ctx)
             && ctx.memory(|m| m.top_modal_layer().is_none())
         {
-            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, egui::Key::I)) {
-                if let Some(target) = previous {
-                    self.change_interface(&ctx, target);
-                }
-            } else if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::I)) {
-                set(&ctx, PICKER, true);
-            } else if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::T)) {
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::T)) {
                 toolbar::editor::request(&ctx);
             }
         }
@@ -387,12 +134,6 @@ impl HookEchoApp {
             show_panel,
             l.experience() && local && !self.analysis_grid(),
         );
-        if flag(&ctx, PICKER) {
-            if let Some(next) = gallery(&ctx, l, previous, &self.settings.toolbar) {
-                self.change_interface(&ctx, next);
-                return;
-            }
-        }
         if show_panel && !flag(&ctx, COLLAPSED) && !self.map_margin_open() {
             self.experience_panel(root, l);
         }
@@ -585,13 +326,20 @@ impl HookEchoApp {
         if toolbar.top() - map.top() < 365. || self.map_margin_open() {
             return;
         }
+        let horizontal = self.inset_active();
+        let (anchor, offset) = if horizontal {
+            (Align2::RIGHT_TOP, vec2(-10., 78.))
+        } else {
+            (Align2::RIGHT_CENTER, vec2(-12., -20.))
+        };
         let rail = egui::Area::new("map zoom".into())
             .order(egui::Order::Middle)
             .constrain_to(map)
-            .anchor(Align2::RIGHT_CENTER, vec2(-12., -20.))
+            .anchor(anchor, offset)
             .show(ctx, |ui| {
                 let pin = self.interface_pin_enabled();
-                let (_, r) = ui.allocate_space(vec2(43., if pin { 129. } else { 86. }));
+                let len = if pin { 129. } else { 86. };
+                let (_, r) = ui.allocate_space(if horizontal { vec2(len, 43.) } else { vec2(43., len) });
                 super::presets::frame(ui, r);
                 for (i, (icon, name)) in [
                     (ph::PLUS, "Zoom in"),
@@ -603,7 +351,7 @@ impl HookEchoApp {
                 .enumerate()
                 {
                     let cell =
-                        Rect::from_min_size(r.min + vec2(0., 43. * i as f32), vec2(43., 43.));
+                        Rect::from_min_size(r.min + if horizontal { vec2(43. * i as f32, 0.) } else { vec2(0., 43. * i as f32) }, vec2(43., 43.));
                     if key(ui, cell, icon, name, i == 2 && self.analysis_pick).clicked() {
                         if i == 2 {
                             self.analysis_pick = !self.analysis_pick;
@@ -689,8 +437,16 @@ impl HookEchoApp {
                 display_units(v.moment, &self.settings),
             );
         }
-        let ctx = ui.ctx().clone();
-        egui::Popup::menu(&target).width(212.).show(|ui| {
+        self.moment_menu(&target);
+    }
+
+    pub(super) fn moment_menu(&mut self, target: &egui::Response) {
+        let ctx = target.ctx.clone();
+        let mut menu = egui::Popup::menu(target).width(212.);
+        if self.inset_active() {
+            menu = menu.frame(national::surface());
+        }
+        menu.show(|ui| {
             glacier::apply(ui);
             for (moment, code, name, action) in [
                 (
@@ -730,15 +486,33 @@ impl HookEchoApp {
     }
 
     pub(super) fn loop_line(&mut self, ui: &mut Ui, r: Rect, page: &mut Option<ControlsPage>) {
-        let c = active();
+        let inset = self.inset_active();
+        let c = if inset { self.studio_ink() } else { active() };
         ui.painter().rect(
             r,
-            27,
+            if inset { 15 } else { 27 },
             c.surface,
             Stroke::new(1., c.border),
             StrokeKind::Inside,
         );
-        let play = Rect::from_center_size(r.left_center() + vec2(28., 0.), vec2(44., 44.));
+        let mut play = Rect::from_center_size(r.left_center() + vec2(28., 0.), vec2(44., 44.));
+        let mut line = r.shrink2(vec2(8., 6.));
+        if inset {
+            play = play.translate(vec2(44., 0.));
+            for (rect, glyph, name, direction) in [
+                (play.translate(vec2(-44., 0.)), ph::SKIP_BACK, "Station previous scan", -1),
+                (play.translate(vec2(44., 0.)), ph::SKIP_FORWARD, "Station next scan", 1),
+                (line.with_min_x(line.right() - 44.), ph::ARROW_CLOCKWISE, "Restart radar loop", 0),
+            ] {
+                if key(ui, rect, glyph, name, false).clicked() {
+                    self.autoplay_pending = false;
+                    let timeline = &mut self.views[self.active].timeline;
+                    if direction == 0 { timeline.restart_loop(); } else { timeline.step_cut(direction); }
+                    ui.ctx().request_repaint();
+                }
+            }
+            line.max.x -= 44.;
+        }
         let running = self.views[self.active].timeline.playing;
         let action = if running {
             "Pause radar loop"
@@ -774,7 +548,11 @@ impl HookEchoApp {
         if button.clicked() {
             self.toggle_radar_loop();
         }
-        let mut line = r.shrink2(vec2(11., 4.)).with_min_x(play.right() + 2.);
+        if inset {
+            line.min.x = play.right() + 46.;
+        } else {
+            line = r.shrink2(vec2(11., 4.)).with_min_x(play.right() + 2.);
+        }
         let chart = !self.analyst_open && self.settings.layout == Pulse
             && !flag(ui.ctx(), COLLAPSED)
             && !self.map_margin_open()
@@ -821,16 +599,6 @@ fn split(full: Rect, fraction: f32) -> [Rect; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn gallery_has_one_path_per_interface() {
-        for last in Layout::ALL {
-            let cards = gallery_order(Some(last));
-            assert_eq!(cards[0], last);
-            for l in Layout::PRIMARY {
-                assert_eq!(cards.iter().filter(|&&x| x == l).count(), 1);
-            }
-        }
-    }
     #[test]
     fn wipe_panes_partition_the_identical_viewport() {
         for width in [260., 390., 740., 1480.] {

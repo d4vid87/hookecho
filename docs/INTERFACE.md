@@ -10,17 +10,15 @@ In [Cove](shots/showcase/phone-cove.webp), tap **Rain intensity** to switch prod
 
 ### Larger screens
 
-The default **Sweep** layout uses the Clearline toolbar. Select **Radar**, **National**, **Dual** or **Quad** to change views. An underline marks the active view. Hover over a control for its purpose. The layout menu and GPS control sit beside the time controls. In replay, **Archive** returns to live radar. The date beside **Replay** uses the station panel’s time setting. **Warnings** shows the feed status when space allows. Use the far-right arrow to hide or show shortcuts. The product legend and timeline stay together at the lower edge of the map. In 3D, the Dock has its own controls above playback.
+The default **Inset** layout uses the Clearline toolbar. Select **Radar**, **National**, **Dual** or **Quad** to change views. An orange underline marks the active view. Hover over a control for its purpose. The GPS control sits beside the time controls. In replay, **Archive** returns to live radar. The date beside **Replay** uses the station panel’s time setting. **Warnings** shows the feed status when space allows. Use the far-right arrow to hide or show shortcuts. The product selector sits below the station code. Read the scale on the right and control playback along the bottom. In 3D, the Dock has its own controls above playback.
 
 | Action | On the map | Keyboard |
 | --- | --- | --- |
-| Switch interfaces | Tap the current layout name or layout icon in the top bar to open **Switch interface**. [Compare the seven interfaces](GUIDE.md#choose-your-workspace) or choose **Original** for Harbor. | **I** |
-| Return to the last interface | Choose **Previous** in the gallery after switching once in this session. | **Shift+I** |
 | Rearrange shortcuts | Choose [Customize](GUIDE.md#customize-the-top-bar) at the right of the shortcut row. | **T** |
 
 ![Top bar editor with pinned tools and shortcut order controls](shots/showcase/shortcuts.webp)
 
-The [desktop setup](https://app.hookecho.io/?setup) starts with **Sweep** and **Signal**. **Settings → Layout & theme** reopens all 27 desktop layouts and 10 themes. Choose **Keep current location** to stay in the same area. You can also customize the bar during either the layout or theme step.
+The [desktop setup](https://app.hookecho.io/?setup) starts with **Inset** and **Signal**. **Settings → Layout & theme** lets you choose from 10 themes. Choose **Keep current location** to stay in the same area. You can also customize the bar during either the layout or theme step.
 
 These positions assume the default pins. Look in **More** for unpinned shortcuts or pins that no longer fit the window.
 
@@ -39,14 +37,14 @@ These positions assume the default pins. Look in **More** for unpinned shortcuts
 | **GPS crosshair** | Center the map on your device. |
 | **Replay** | Search the storm archive or jump to a UTC date and time. Select **Replay** again to choose a different scan. |
 | **Live** or **Archive** | **Live** means the map follows the latest station scans. Select **Archive** during replay to resume live updates. Check the scan age on the map to see when the radar last updated. |
-| **Product legend** beside **Play** | In local Radar, choose Reflectivity (REF), Radial velocity (VEL), Particle similarity (CC) or Drop shape (ZDR). In Analysis, use each pane’s title. |
+| **Product** below the station code | In local Radar, choose Reflectivity (REF), Radial velocity (VEL), Particle similarity (CC) or Drop shape (ZDR). In Analysis, use each pane’s title. |
 | **Station clock** | Open the archive to choose a date and time. |
 | **Station playback** | Step back or forward, play or pause, or use the circular arrow to restart the selected loop. The timeline below the map follows the same scan. |
 | **Station code** beside the scan time | Search for a radar or tap a station marker on the map. |
 | **dBZ** scale on the station card | On Reflectivity, tap the scale to open **Map & colors → Rain**. Stripes show the range below the station cutoff. When MRMS is on, the scale still opens the station setting. Switch to **MRMS** in the same menu to adjust the mosaic separately. |
-| **Places** | Search for a business, address, town or ZIP code, use your location, or manage saved places. In **Original**, **Settings → Find a location** opens the same panel. |
+| **Places** | Search for a business, address, town or ZIP code, use your location, or manage saved places. |
 | **Source** and **Tilt** in the station card | Either control opens both settings. On live NEXRAD radar, select **Auto**, **Level II**, or **Level III**. Tap an available elevation in the tilt grid. |
-| **Settings** on the shortcut row | Open Controls to adjust **Loop length** and **Speed**. In Sweep, play or pause beside the timeline. Original also has playback buttons in **Radar loop**. The default is six frames at 10 frames per second. |
+| **Settings** on the shortcut row | Open Controls to adjust **Loop length** and **Speed**. Play or pause beside the timeline or tap the status beside the station clock. The default is six frames at 10 frames per second. |
 | **Settings → Monitor mode** | Cycle through alerts on live Radar or National Overview. Use **Follow** to center the map, **Temperature** for station readings and **Exit** to return. |
 | **Settings → Playback** | Switch to a timed loop or change the two-second hold on the newest scan. |
 | **2D** and **3D** above the map | From a flat, live NEXRAD Reflectivity map in the full web app, **3D** opens the [storm volume](#live-storm-volume-controls). **Map** returns to the tilted map. **2D** faces north and flattens the map. |
@@ -76,7 +74,7 @@ You can also read the advisory, open the forecast discussion, choose a **34**, *
 
 ## Map and radar appearance
 
-Tap **Map & colors**. In **Map**, tap a thumbnail to change the background. In **Rain**, **Velocity**, **CC**, or **ZDR**, tap a color strip. A checkmark shows the saved choice. **Done** closes the picker. Change the product from the legend.
+Tap **Map & colors**. In **Map**, tap a thumbnail to change the background. In **Rain**, **Velocity**, **CC**, or **ZDR**, tap a color strip. A checkmark shows the saved choice. **Done** closes the picker. Change the product below the station code.
 
 In **Analysis**, **CC** changes the Particle similarity colors and **ZDR** changes the Drop shape colors. Each includes ten WxTools choices. To reset one product, select **Ben's BR** for Rain, **SamBV** for Velocity, **Russian CC** for CC, or **WDT CU ZDR** for ZDR.
 
@@ -96,7 +94,7 @@ Obsidian is the default map. At zoom 6, interstates appear in pale blue and majo
 
 **Analysis** opens four panes for reflectivity, velocity, correlation coefficient and differential reflectivity. Pan, zoom and playback stay linked. Check each pane’s timestamp for differences in acquisition time.
 
-For a quick comparison from **Sweep**, tap **Dual** or **Quad** above the map. Choose **Radar** to return to one map. **Prism** adds **Wipe** to compare two products by dragging a divider.
+For a quick comparison from **Inset**, tap **Dual** or **Quad** above the map. Choose **Radar** to return to one map.
 
 | Analysis control | What it does |
 | --- | --- |

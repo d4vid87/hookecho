@@ -8,7 +8,7 @@
 <p align="center">
   <a name="get-hookecho"></a>
   <a href="https://app.hookecho.io/"><img src="docs/downloads/live-radar.svg" width="360" alt="Open live radar"></a>
-  <a href="https://app.hookecho.io/?setup"><img src="docs/downloads/workspace.svg" width="360" alt="Choose a workspace from 5 phone layouts or 27 desktop layouts and 10 themes"></a><br>
+  <a href="https://app.hookecho.io/?setup"><img src="docs/downloads/workspace.svg" width="360" alt="Choose a workspace from Inset on desktop, 5 phone layouts and 10 themes"></a><br>
   <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-setup-x86_64.exe"><img src="docs/downloads/windows.svg" width="360" alt="Download HookEcho for Windows (EXE, Windows 10+ x64)"></a>
   <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-x86_64.AppImage"><img src="docs/downloads/linux.svg" width="360" alt="Download HookEcho for Linux (AppImage, x86-64)"></a><br>
   <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-arm64-v8a.apk"><img src="docs/downloads/android.svg" width="360" alt="Download HookEcho for Android (APK, Android 10+ ARM64)"></a>
@@ -31,13 +31,13 @@
 
 [![Prism in Quad mode with one point pinned across reflectivity, velocity, correlation coefficient and differential reflectivity over Moore](docs/shots/showcase/analysis.webp)](https://app.hookecho.io/#goto=KTLX,-97.48,35.386,10.38,2013-05-20T20:25:30Z)
 
-[Open the Moore scan](https://app.hookecho.io/#goto=KTLX,-97.48,35.386,10.38,2013-05-20T20:25:30Z), tap **Layout** and choose **Prism**. Pin a point in **Quad Pane** to read four measurements at the same location. The maps move together, but the radar samples them seconds apart. Here, the radar sampled velocity **14.7 seconds after** reflectivity.
+[Open the Moore scan](https://app.hookecho.io/#goto=KTLX,-97.48,35.386,10.38,2013-05-20T20:25:30Z), choose **Quad**. Pin a point in **Quad Pane** to read four measurements at the same location. The maps move together, but the radar samples them seconds apart. Here, the radar sampled velocity **14.7 seconds after** reflectivity.
 
 | Rain intensity · REF | Radial velocity · VEL | Particle similarity · CC | Drop shape · ZDR |
 | --- | --- | --- | --- |
 | Find the strongest returns in dBZ. | Compare motion toward and away from the radar. | Look for regions where the radar sees a mixture of targets. | Compare horizontal and vertical reflectivity in dB. |
 
-- **Compare two views.** Drag the [Wipe divider](docs/shots/showcase/wipe.webp) across a rain band to line it up with the wind pattern. Switch to [Ascent](docs/shots/showcase/ascent.webp) to see how the readings at your pin change with height.
+- **Compare two views.** Choose **Dual** to line up rain intensity and radial velocity at the same location.
 - **Track a cell.** In [Layers](docs/GUIDE.md#follow-a-cell-and-check-its-surroundings), inspect peak dBZ, hail estimates, echo tops and vertically integrated liquid. Follow its motion or use [Map tools](docs/GUIDE.md#use-map-tools) to measure distance and sketch a projected track.
 - **Check the surroundings.** Blend radar with visible, infrared or water vapor satellite imagery. Tap surface stations for temperature, dew point, wind, pressure and the original METAR. For tropical systems, compare the center track with wind and surge layers.
 - **Test a forecast.** Compare storm trends, dew point, CAPE, helicity and cloud tops. Open a sounding or compare model spread at a pinned point. [Forecast tools guide](https://hookecho.io/docs/forecast-tools/) · [Data and coverage](docs/DATA.md)
@@ -47,7 +47,7 @@
 
 ## Start with a place
 
-**[Choose a layout, a theme and a location](https://app.hookecho.io/?setup)** to go straight to live radar. Phones start in **Cove** and larger screens in **Sweep**. Both start with **Signal**, one of 10 themes.
+**[Choose a layout, a theme and a location](https://app.hookecho.io/?setup)** to go straight to live radar. Phones start in **Cove** and larger screens in **Inset**. Both start with **Signal**, one of 10 themes.
 
 ### On your phone
 
@@ -90,19 +90,15 @@ Use **More → Edit shortcuts** to pick three tools for each layout. **More → 
 
 ### On larger screens
 
-Tap the current layout name or icon, or press **I**. **Shift+I** takes you back to your previous view in this session.
+In **Inset**, choose the product below the station code, beside the radar source and tilt. Read the units and colors on the right edge of the map. Hover or drag along the scale for an exact value. Use the timeline below the map to step, play or restart the loop.
 
-[![Interface switcher showing Sweep, Almanac, Pulse, Dispatch, Lookout, Prism, Ascent and Original](docs/shots/showcase/interfaces.webp)](docs/GUIDE.md#choose-your-workspace)
-
-Use **Lookout** to check saved places, **Dispatch** to follow warning updates, **Almanac** for nearby station reports or **Pulse** to see when the strongest echo passed your pin. **Original** brings back Harbor.
-
-The **Clearline** toolbar keeps **Radar**, **National**, **Dual** and **Quad** one click away. Use the crosshair to center the map, **Replay** to explore a past storm and **Archive** to return to live radar. Hide or show the shortcut row with the arrow at the far right. Choose [Customize](docs/GUIDE.md#customize-the-top-bar) or press **T** to change your pins. **Settings → Layout & theme** offers all **27 desktop layouts**. Playback and the 3D Dock stay separate.
+The **Clearline** toolbar keeps **Radar**, **National**, **Dual** and **Quad** one click away. Use the crosshair to center the map, **Replay** to explore a past storm and **Archive** to return to live radar. Hide or show the shortcut row with the arrow at the far right. Choose [Customize](docs/GUIDE.md#customize-the-top-bar) or press **T** to change your pins. **Settings → Layout & theme** lets you change the theme and starting location.
 
 ### Everyday checks
 
 | What do you want to know? | Try this |
 | --- | --- |
-| Is rain heading my way? | Open **Places** under **More** in Cove or on the top bar in Sweep. Find a town, address or business. Check the pin and tap **Play** on rain intensity. [Follow a location](docs/GUIDE.md#watch-a-storm-near-a-place) |
+| Is rain heading my way? | Open **Places** under **More** in Cove or on the top bar in Inset. Find a town, address or business. Check the pin and tap **Play** on rain intensity. [Follow a location](docs/GUIDE.md#watch-a-storm-near-a-place) |
 | Does that warning cover my family? | Save Home, Work or a custom place. Set a radius for each, then tap the polygon for the affected area, timing and official instructions. [Read a bulletin](docs/GUIDE.md#read-warning-information) |
 | When can I get outside? | Open **Forecast tools → Local forecast → Plan**. Pick how long you need and set limits for rain, temperature and gusts. [Plan a window](https://hookecho.io/docs/forecast-tools/) |
 

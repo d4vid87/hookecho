@@ -5,11 +5,13 @@ use crate::{render::FieldLayer, ui::a11y::Named as _};
 use chrono::Utc;
 
 mod console;
+mod inset;
 use console::Readout;
 pub(super) use console::console_surface;
 use egui::{pos2, vec2, Align2, Color32, FontId, Rect, Response, Sense, Stroke, StrokeKind, Ui};
 use egui_phosphor::regular as ph;
 
+pub(super) const INSET_WIDTH: f32 = 366.;
 const INK: Color32 = Color32::from_rgb(245, 249, 255);
 const SOFT: Color32 = Color32::from_rgb(177, 202, 223);
 const CYAN: Color32 = Color32::from_rgb(125, 227, 255);
@@ -227,14 +229,14 @@ impl HookEchoApp {
     }
 
     pub(super) fn station_clock(&mut self, ui: &mut Ui) {
-        self.station_readout(ui, false);
+        self.station_readout(ui);
     }
 
     pub(super) fn station_console(&mut self, ui: &mut Ui) {
-        self.station_readout(ui, true);
+        self.console_controls(ui, self.scan_readout(false));
     }
 
-    fn station_readout(&mut self, ui: &mut Ui, console: bool) {
+    fn scan_readout(&self, small: bool) -> Readout {
         let view = &self.views[self.active];
         let selected = view.site.as_deref().unwrap_or("Radar");
         let displayed = view
@@ -249,7 +251,7 @@ impl HookEchoApp {
             && (scan.is_some() || self.boot_at.elapsed() >= std::time::Duration::from_secs(5));
         let switching = displayed != selected;
         let level = view.painted_nexrad_level().map_or("", |l| l.label());
-        let small = ui.available_width() < 212.;
+
         let (clock, state, age) = if !view.show_radar {
             ("Radar off".into(), String::new(), String::new())
         } else if let Some(time) = scan {
@@ -292,18 +294,16 @@ impl HookEchoApp {
             };
             (title.into(), state.into(), String::new())
         };
-        let accent = if archive || delayed || switching || view.fetch_failures > 0 {
-            AMBER
-        } else {
-            SOFT
-        };
-        let stack = !level.is_empty() && ui.available_width() < 202.;
         let hint = format!("{displayed} {level} · {clock} · {state} {age}\nChoose radar station");
-        if console {
-            let readout = Readout { displayed: displayed.to_owned(), level, clock, age, state, hint, archive };
-            self.console_controls(ui, readout);
-            return;
-        }
+        Readout { displayed: displayed.to_owned(), level, clock, age, state, hint, archive,
+            caution: archive || delayed || switching || view.fetch_failures > 0 }
+    }
+
+    fn station_readout(&mut self, ui: &mut Ui) {
+        let small = ui.available_width() < 212.;
+        let Readout { displayed, level, clock, age, state, hint, caution, .. } = self.scan_readout(small);
+        let accent = if caution { AMBER } else { SOFT };
+        let stack = !level.is_empty() && ui.available_width() < 202.;
         let res = row(
             ui,
             if stack { 60. } else { glacier::TARGET },
@@ -316,7 +316,7 @@ impl HookEchoApp {
             ui,
             first,
             Align2::LEFT_CENTER,
-            displayed,
+            &displayed,
             if small { 13. } else { 15. },
             INK,
         );
@@ -361,7 +361,8 @@ impl HookEchoApp {
             if small { 11. } else { 12. },
             accent,
         );
-        if scan.is_none() && view.show_radar && view.loading {
+        let view = &self.views[self.active];
+        if view.presented_time().is_none() && view.show_radar && view.loading {
             egui::Spinner::new().size(13.).color(CYAN).paint_at(
                 ui,
                 Rect::from_center_size(second.right_center() - vec2(7., 0.), vec2(13., 13.)),

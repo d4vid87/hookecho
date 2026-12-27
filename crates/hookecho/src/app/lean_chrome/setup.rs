@@ -1,7 +1,7 @@
 //! One draft, committed only on the last choice. No changes to alert radii or data palettes.
 use super::phone::preview_ink;
 use super::*;
-use crate::workspace_style::{Colorway, Ink, Layout, PhoneLayout};
+use crate::workspace_style::{Colorway, Ink, PhoneLayout};
 use egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Stroke, StrokeKind, Ui};
 use egui_phosphor::regular as ph;
 use std::sync::mpsc::Receiver;
@@ -34,8 +34,7 @@ fn announce(text: &str, done: bool) {
 #[derive(Default)]
 pub(in crate::app) struct Setup {
     step: usize,
-    category: usize,
-    layout: Layout,
+    mobile: bool,
     phone_layout: PhoneLayout,
     theme: Colorway,
     toolbar: crate::settings::ToolbarPrefs,
@@ -45,7 +44,7 @@ pub(in crate::app) struct Setup {
     search: Option<Receiver<Result<wxdata::geocode::SearchChoices, String>>>,
     hits: Vec<(String, [f64; 2])>,
     error: String,
-    images: [Option<egui::TextureHandle>; 8],
+    images: [Option<egui::TextureHandle>; 2],
     announced: Option<usize>,
 }
 const HEADINGS: [&str; 3] = [
@@ -53,17 +52,9 @@ const HEADINGS: [&str; 3] = [
     "Choose your theme",
     "Choose your location",
 ];
-const CATEGORIES: [&str; 5] = ["All", "Everyday", "Analysis", "Desk", "Mobile"];
-const MOBILE: usize = CATEGORIES.len() - 1;
-const IMAGES: [&[u8]; 8] = [
+const IMAGES: [&[u8]; 2] = [
     include_bytes!("../../../data/setup/0.jpg"),
     include_bytes!("../../../data/setup/1.jpg"),
-    include_bytes!("../../../data/setup/2.jpg"),
-    include_bytes!("../../../data/setup/3.jpg"),
-    include_bytes!("../../../data/setup/4.jpg"),
-    include_bytes!("../../../data/setup/5.jpg"),
-    include_bytes!("../../../data/setup/6.jpg"),
-    include_bytes!("../../../data/setup/7.jpg"),
 ];
 
 fn text(ui: &Ui, r: Rect, align: Align2, s: &str, size: f32, color: Color32) {
@@ -143,14 +134,9 @@ impl Setup {
         );
     }
     fn preview(&mut self, ui: &Ui, r: Rect) {
-        use Layout::*;
         let c = self.theme.ink();
-        let l = self.layout;
         let small = r.height() < 230.;
         let h = if small { 21. } else { 35. };
-        if self.step == 0 && super::interfaces::workspace_photo(ui, l, r, false, true) {
-            return;
-        }
         ui.painter()
             .rect(r, 12, c.bg, Stroke::new(1., c.border), StrokeKind::Inside);
         let inner = r.shrink(6.);
@@ -159,7 +145,7 @@ impl Setup {
             ui,
             top.shrink2(vec2(6., 0.)),
             Align2::LEFT_CENTER,
-            if l == Atlas { "MRMS" } else { "KRTX" },
+            "KRTX",
             13.,
             c.secondary,
         );
@@ -179,153 +165,28 @@ impl Setup {
             11.,
             c.warning,
         );
-        let mut map = inner.shrink2(vec2(0., h + 3.));
-        if l != Reel {
-            map.max.y = inner.bottom();
-        }
-        let side = match l {
-            Meridian | Briefing | Watchtower | Vector | Fieldbook | Outlook | Magnet | Section => {
-                0.24
-            }
-            Horizon | Relay => 0.08,
-            _ => 0.,
-        };
-        if side > 0. {
-            let w = map.width() * side;
-            let panel = if matches!(l, Briefing | Magnet | Section) {
-                let p = map.with_min_x(map.right() - w);
-                map.max.x -= w + 3.;
-                p
-            } else {
-                let p = map.with_max_x(map.left() + w);
-                map.min.x += w + 3.;
-                p
-            };
-            ui.painter().rect_filled(panel, 5, c.surface);
-            if l == Section {
-                self.picture(ui, panel, 7)
-            } else {
-                let lines = match l {
-                    Watchtower => ["Places", "Home", "Work", "Alerts"],
-                    Briefing => ["Warnings", "Forecast", "Sounding", "Models"],
-                    Vector => ["REF", "VEL", "CC", "ZDR"],
-                    Fieldbook => ["METAR", "Wind", "Pressure", "Dew point"],
-                    Outlook => ["Forecast", "Profile", "CAPE", "Spread"],
-                    _ => ["Radar", "Layers", "Places", "Tools"],
-                };
-                for (i, s) in lines.iter().enumerate() {
-                    let y = panel.top() + (i as f32 + 0.5) * (panel.height() / 4.).min(46.);
-                    let color = if i == 0 { c.accent } else { c.muted() };
-                    if w > 65. {
-                        text(
-                            ui,
-                            panel.with_min_y(y - 9.).with_max_y(y + 9.),
-                            Align2::CENTER_CENTER,
-                            s,
-                            11.,
-                            color,
-                        )
-                    } else {
-                        ui.painter()
-                            .circle_filled(pos2(panel.center().x, y), 3., color);
-                    }
-                }
-            }
-        }
-        let panes = if l == Atlas { 2 } else { l.panes() };
-        let cols = if panes > 1 { 2 } else { 1 };
-        let rows = if l.panes() == 4 { 2 } else { 1 };
-        let tile = vec2(map.width() / cols as f32, map.height() / rows as f32);
-        for i in 0..panes {
-            let t = Rect::from_min_size(
-                map.min + vec2((i % cols) as f32 * tile.x, (i / cols) as f32 * tile.y),
-                tile,
-            )
-            .shrink(1.);
-            let index = match l {
-                Atlas => {
-                    if i == 0 {
-                        5
-                    } else {
-                        0
-                    }
-                }
-                Summit => 6,
-                Stratus if i == 1 => 4,
-                _ => i,
-            };
-            self.picture(ui, t, index);
-            let label = t
-                .shrink(4.)
-                .with_max_y(t.top() + 22.)
-                .with_max_x(t.left() + 52.);
-            ui.painter().rect_filled(label, 4, c.bg);
-            text(
-                ui,
-                label,
-                Align2::CENTER_CENTER,
-                ["REF", "VEL", "CC", "ZDR", "IR", "US", "3D", "RF"][index],
-                11.,
-                c.text,
-            );
-        }
-        let dock = inner.with_min_y(inner.bottom() - h);
-        if l == Reel {
-            for i in 0..32 {
-                let x = dock.left() + dock.width() * (i as f32 + 0.5) / 32.;
-                ui.painter().vline(
-                    x,
-                    dock.shrink(5.).y_range(),
-                    Stroke::new(2., if i < 23 { c.secondary } else { c.border }),
-                );
-            }
-        }
+        self.picture(ui, inner.with_min_y(top.bottom() + 3.), 0);
     }
-    fn categories(&mut self, ui: &mut Ui, c: Ink, allow_mobile: bool) {
-        let count = if allow_mobile {
-            CATEGORIES.len()
-        } else {
-            MOBILE
-        };
+
+    fn categories(&mut self, ui: &mut Ui, c: Ink) {
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.;
-            let w = ui.available_width() - 3. * (count - 1) as f32;
-            for (i, category) in CATEGORIES[..count].iter().enumerate() {
-                let fraction = if allow_mobile {
-                    [0.12, 0.26, 0.24, 0.17, 0.21][i]
-                } else {
-                    0.25
-                };
-                if action(ui, w * fraction, 33., category, i == self.category, c) {
-                    self.category = i;
-                    ui.ctx().request_repaint();
+            let w = (ui.available_width() - ui.spacing().item_spacing.x) / 2.;
+            for (mobile, name) in [(false, "Desktop"), (true, "Mobile")] {
+                if action(ui, w, 33., name, mobile == self.mobile, c) {
+                    self.mobile = mobile;
                 }
             }
         });
     }
 
     fn list(&mut self, ui: &mut Ui, c: Ink) {
-        let layouts = self.step == 0;
         egui::ScrollArea::vertical()
-            .id_salt(("presets", self.step, self.category))
+            .id_salt("themes")
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 7.;
-                for i in 0..if layouts {
-                    Layout::ALL.len()
-                } else {
-                    Colorway::ALL.len()
-                } {
-                    let l = Layout::ALL[i % Layout::ALL.len()];
-                    let t = Colorway::ALL[i % Colorway::ALL.len()];
-                    if layouts && self.category != 0 && CATEGORIES[self.category] != l.category() {
-                        continue;
-                    }
-                    let (name, detail, on) = if layouts {
-                        (l.name(), l.audience(), l == self.layout)
-                    } else {
-                        (t.name(), t.mood(), t == self.theme)
-                    };
+                for t in Colorway::ALL {
+                    let (name, detail, on) = (t.name(), t.mood(), t == self.theme);
                     let (r, res) = ui.allocate_exact_size(
                         vec2(ui.available_width() - 10., 65.),
                         egui::Sense::click(),
@@ -346,77 +207,7 @@ impl Setup {
                     );
                     let thumb =
                         Rect::from_center_size(pos2(r.left() + 43., r.center().y), vec2(66., 43.));
-                    if layouts && super::interfaces::thumbnail(ui, l, thumb, true) {
-                        // Primary choices use the same gallery previews as the map switcher.
-                    } else if layouts {
-                        let panes = if l == Layout::Atlas { 2 } else { l.panes() };
-                        let cols = panes.min(2);
-                        let dim = vec2(
-                            thumb.width() / cols as f32,
-                            thumb.height() / if l.panes() == 4 { 2. } else { 1. },
-                        );
-                        for j in 0..panes {
-                            let index = match l {
-                                Layout::Atlas => {
-                                    if j == 0 {
-                                        5
-                                    } else {
-                                        0
-                                    }
-                                }
-                                Layout::Summit => 6,
-                                Layout::Section => 7,
-                                Layout::Stratus if j == 1 => 4,
-                                _ => j,
-                            };
-                            self.picture(
-                                ui,
-                                Rect::from_min_size(
-                                    thumb.min
-                                        + vec2(
-                                            (j % cols) as f32 * dim.x,
-                                            (j / cols) as f32 * dim.y,
-                                        ),
-                                    dim,
-                                )
-                                .shrink(0.6),
-                                index,
-                            );
-                        }
-                        use Layout::*;
-                        let bars = match l {
-                            Horizon | Relay => (6., 6., 0., 0.),
-                            Meridian | Watchtower | Vector => (16., 0., 0., 4.),
-                            Briefing | Magnet => (0., 16., 5., 3.),
-                            Beacon | Pocket => (0., 0., 0., 11.),
-                            Reel => (0., 0., 4., 9.),
-                            Outlook | Fieldbook | Stratus => (0., 0., 4., 7.),
-                            Gallery => (0., 0., 7., 0.),
-                            _ => (0., 0., 0., 5.),
-                        };
-                        for bar in [
-                            thumb.with_max_x(thumb.left() + bars.0),
-                            thumb.with_min_x(thumb.right() - bars.1),
-                            thumb.with_max_y(thumb.top() + bars.2),
-                            thumb.with_min_y(thumb.bottom() - bars.3),
-                        ] {
-                            if bar.is_positive() {
-                                ui.painter().rect_filled(bar, 1, c.bg);
-                                let unit = if bar.width() > bar.height() {
-                                    vec2(9., 0.)
-                                } else {
-                                    vec2(0., 6.)
-                                };
-                                for k in -2..=2 {
-                                    ui.painter().circle_filled(
-                                        bar.center() + unit * k as f32,
-                                        1.3,
-                                        if k == 0 { c.accent } else { c.muted() },
-                                    );
-                                }
-                            }
-                        }
-                    } else {
+                    {
                         let p = t.ink();
                         ui.painter().rect_filled(thumb, 6, p.bg);
                         for (j, color) in [p.text, p.secondary, p.accent].iter().enumerate() {
@@ -457,11 +248,7 @@ impl Setup {
                             ui,
                             body.translate(vec2(0., 11.)),
                             Align2::LEFT_CENTER,
-                            if layouts {
-                                l.category()
-                            } else {
-                                detail.split(" with").next().unwrap_or(detail)
-                            },
+                            detail.split(" with").next().unwrap_or(detail),
                             11.,
                             c.muted(),
                         );
@@ -478,11 +265,7 @@ impl Setup {
                         );
                     }
                     if res.named_toggle_hint(name, on, detail).clicked() {
-                        if layouts {
-                            self.layout = l
-                        } else {
-                            self.theme = t
-                        }
+                        self.theme = t;
                     }
                 }
             });
@@ -664,12 +447,7 @@ impl HookEchoApp {
         let allow_mobile = self.supports_phone_layouts();
         let handset = allow_mobile && Self::handset_screen(ctx);
         let mut d = self.setup.take().unwrap_or_else(|| Setup {
-            category: if allow_mobile && self.settings.phone_on_desktop {
-                MOBILE
-            } else {
-                0
-            },
-            layout: self.settings.layout,
+            mobile: allow_mobile && self.settings.phone_on_desktop,
             phone_layout: self.settings.phone_layout,
             theme: self.settings.colorway,
             toolbar: self.settings.toolbar.clone(),
@@ -702,7 +480,7 @@ impl HookEchoApp {
         let screen = ctx.content_rect();
         // The viewport controls the picker geometry. The selected tab controls
         // which draft, theme samples and preview to use through all three steps.
-        let phone = handset || d.category == MOBILE;
+        let phone = handset || d.mobile;
         let c = if phone {
             preview_ink(d.phone_layout, d.theme)
         } else {
@@ -782,7 +560,7 @@ impl HookEchoApp {
                             ui,
                             below,
                             Align2::LEFT_TOP,
-                            &format!("{}   /   {}", d.layout.name(), d.theme.name()),
+                            &format!("Inset   /   {}", d.theme.name()),
                             22.,
                             c.text,
                         );
@@ -792,7 +570,7 @@ impl HookEchoApp {
                             if d.step == 1 {
                                 d.theme.mood()
                             } else {
-                                d.layout.concept()
+                                "Station controls above the map, color scale on the right."
                             },
                             FontId::proportional(if right.width() < 500. { 12. } else { 14. }),
                             c.muted(),
@@ -848,8 +626,8 @@ impl HookEchoApp {
                         ui.spacing_mut().item_spacing = vec2(7., 8.);
                         ui.visuals_mut().override_text_color = Some(c.text);
                         ui.visuals_mut().extreme_bg_color = c.surface;
-                        if !handset && d.step == 0 {
-                            d.categories(ui, c, allow_mobile);
+                        if !handset && allow_mobile && d.step == 0 {
+                            d.categories(ui, c);
                         }
                         if d.step == 2 {
                             egui::ScrollArea::vertical()
@@ -857,7 +635,7 @@ impl HookEchoApp {
                                 .show(ui, |ui| {
                                     choice = self.setup_location(ui, &mut d, c, phone);
                                 });
-                        } else if handset || d.category == MOBILE {
+                        } else if handset || d.mobile {
                             if !handset && d.step == 0 {
                                 ui.label(
                                     RichText::new("Use phone controls on this screen.")
@@ -871,7 +649,13 @@ impl HookEchoApp {
                                 announce("Customize top bar", false);
                                 ctx.request_repaint();
                             }
-                            d.list(ui, c);
+                            if d.step == 1 {
+                                d.list(ui, c);
+                            } else {
+                                ui.add_space(8.);
+                                ui.label(RichText::new("Inset").size(18.).color(c.text));
+                                ui.label("Change station, product, source and tilt in the top left. Read the color scale on the right and control playback below the map.");
+                            }
                         }
                     },
                 );
@@ -974,13 +758,8 @@ impl HookEchoApp {
                         self.apply_phone_layout(ctx, d.phone_layout);
                     }
                 } else {
-                    let changed = self.settings.layout != d.layout;
-                    if changed {
-                        self.record_interface_change(ctx);
-                    }
-                    self.settings.layout = d.layout;
                     self.settings.toolbar = d.toolbar;
-                    if reset || changed {
+                    if reset {
                         self.apply_layout(ctx);
                     }
                 }

@@ -9,7 +9,7 @@ Start with a question about one storm. Use **Analysis** to compare measurements 
 ## Build the workspace
 
 1. In **Radar**, tap a station marker or tap the station code beside the scan time to select a radar near the storm.
-2. Select **Quad** in Sweep or **Compare → Four panes** in Cove. Four panes open with **reflectivity**, **velocity**, **correlation coefficient (CC)**, and **differential reflectivity (ZDR)**. Their map positions and playback are linked.
+2. Select **Quad** in Inset or **Compare → Four panes** in Cove. Four panes open with **reflectivity**, **velocity**, **correlation coefficient (CC)**, and **differential reflectivity (ZDR)**. Their map positions and playback are linked.
 3. Tap a pane’s title to see product codes and descriptions and choose a measurement. Open **Controls → Products** for additional fields.
 4. Choose an elevation under **Tilt** to apply it across the panes where available. Tap the corner brackets to enlarge one pane or restore the grid. **Radar** returns to the local map.
 
@@ -17,7 +17,7 @@ Start with a question about one storm. Use **Analysis** to compare measurements 
 
 *Archived KTLX radar from the May 20, 2013 Moore event.*
 
-To compare two products over the same street, [switch to Prism](/docs/getting-started/#change-the-interface), choose **Wipe** and drag the divider across the feature. For local and national map controls, see [Radar and Analysis modes](/docs/radar-and-analyst/).
+To compare two products over the same street, select **Dual** and pin a point. For local and national map controls, see [Radar and Analysis modes](/docs/radar-and-analyst/).
 
 ## Compare readings at one point
 
@@ -39,7 +39,7 @@ Before comparing a pattern, establish what each pane is showing.
 | Tilt and range | Record the selected elevation angle and the storm's distance from the radar. |
 | Processing | Note storm-relative velocity, thresholds, smoothing, or other enabled settings when comparing views. |
 
-If the app reports old data, or a pane has no valid scan, resolve that before interpreting apparent changes. Use [Troubleshooting](/docs/troubleshooting/) for loading and freshness problems. In Sweep, **Archive** returns playback to the newest available scan. Check its timestamp.
+If the app reports old data, or a pane has no valid scan, resolve that before interpreting apparent changes. Use [Troubleshooting](/docs/troubleshooting/) for loading and freshness problems. In Inset, **Archive** returns playback to the newest available scan. Check its timestamp.
 
 ## Investigate rotation and debris
 

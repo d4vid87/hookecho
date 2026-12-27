@@ -10,10 +10,10 @@ not a Family Hub hardware result. Keep a failed or untested device marked that w
 
 Use a fresh test profile and a test location. Record the build identifier separately from the time of the displayed scan.
 
-- Launch with fresh settings. Check that **Cove** is preselected on phones, **Sweep** on larger screens and **Signal** on both. Complete **Layout → Theme → Location** and verify live radar opens immediately. Relaunch and check that setup stays closed. Reopen **More → Set up workspace** on phones or **Controls → Layout & theme** on larger screens and verify saved places and palettes survive a change.
-- In **Sweep**, pin a point. Tap the interface name or press **I**. Check all [seven interfaces and Original](GUIDE.md#choose-your-workspace). Confirm **Pulse** and **Ascent** use the pin. In **Prism**, drag the **Wipe** divider and return to **Quad**. Check **Previous** and **Shift+I** after switching. Relaunch in **Original** and switch back to **Sweep**.
-- Check Clearline on a fresh desktop profile. Collapse the shortcuts and verify that the station card moves up while the time and warning controls remain available. Expand the row, narrow the window and check overflow pins in **More** against the saved order.
-- During setup on a larger screen, use **Customize top bar** to move Places first. Finish setup, switch interfaces and relaunch. Verify the order persists. Check that **Field Mode** is the ninth shortcut by default. Verify it opens and closes with one click and leaves GPS and recording off. Remove all pins, open **Field Mode** from **More**, close it and reopen **Customize**. Check **Reset → Cancel** retains the empty set and **Reset → Done** restores all nine pins with Layers, MRMS and SPC first. Test **T**, the separate timeline and 3D Dock.
+- Launch with fresh settings. Check that **Cove** is preselected on phones, **Inset** on larger screens and **Signal** on both. Complete **Layout → Theme → Location** and verify live radar opens immediately. Relaunch and check that setup stays closed. Reopen **More → Set up workspace** on phones or **Controls → Layout & theme** on larger screens and verify saved places and palettes survive a change.
+- Check the orange selection as you switch between Radar, National, Dual and Quad. On local radar, change product, source, tilt and gate filter above the map. Verify the right scale matches the active product and palette. Relaunch with a legacy desktop profile and confirm Inset appears without resetting pins, theme, locations or phone layout.
+- Check Clearline on a fresh desktop profile. Collapse the shortcuts and verify that the station controls remain accessible over the map while the time and warning controls remain available. Expand the row, narrow the window and check overflow pins in **More** against the saved order.
+- During setup on a larger screen, use **Customize top bar** to move Places first. Finish setup, switch views and relaunch. Verify the order persists. Check that **Field Mode** is the ninth shortcut by default. Verify it opens and closes with one click and leaves GPS and recording off. Remove all pins, open **Field Mode** from **More**, close it and reopen **Customize**. Check **Reset → Cancel** retains the empty set and **Reset → Done** restores all nine pins with Layers, MRMS and SPC first. Test **T**, the separate timeline and 3D Dock.
 - Select a live station. Confirm MRMS starts off in **Radar**, loads on request and starts on in **National Overview**. Check the observation age before changing to **HRRR forecast** and checking its run and valid time.
 - Check **Layers** in each of the three views. Enable **Surface obs** and **Satellite** separately and together, select a station and check the displayed report time. On a recorded storm, try **Storm tracks** and check for missing estimates.
 - Pin a location in Analysis. Open **Forecast tools**, verify its target and compare all four **Storm environment** clocks. Choose **Restore radar panes**.
@@ -151,7 +151,7 @@ Then check these flows on the phone:
   and check the map still accepts touch input. Test `/?hub=1` on a generic UA.
 - On RF27CG5900SRAA, open a saved `/#scene=` link and `/?hub=rf27` with
   browser bars visible. Open **Controls** and **Map & colors**, then select
-  **Radial velocity** from the **Sweep** product legend. Check again
+  **Radial velocity** from the **Inset** product menu. Check again
   after resuming. Verify the RF90 keeps the full available height.
 - With live warnings and advisories visible, pinch from a local station to the
   widest view and back several times. Include a densely outlined coastline.

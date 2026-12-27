@@ -114,12 +114,20 @@ impl HookEchoApp {
     pub(in crate::app) fn studio_ink(&self) -> crate::workspace_style::Ink {
         let mut c = active();
         if self.settings.colorway == Colorway::Signal {
-            c.bg = Color32::from_rgb(12, 22, 35);
-            c.surface = Color32::from_rgb(17, 31, 45);
+            c.bg = Color32::BLACK;
+            c.surface = Color32::BLACK;
             c.accent = Color32::from_rgb(125, 216, 255);
-            c.border = Color32::from_rgb(46, 65, 84);
+            c.border = Color32::from_gray(56);
         }
         c
+    }
+
+    pub(in crate::app::lean_chrome) fn inset_active(&self) -> bool {
+        self.settings.layout == Sweep && !self.phone_active && self.floating_legend()
+    }
+
+    pub(in crate::app::lean_chrome) fn shortcuts_folded(&self, ctx: &Context) -> bool {
+        flag(ctx, FOLDED)
     }
 
     pub(super) fn clearline_navigation(&mut self, root: &mut Ui, show_panel: bool, alert: bool) {
@@ -133,6 +141,8 @@ impl HookEchoApp {
         let tabs = if split { 52. } else { 0. };
         let ribbon = if folded {
             0.
+        } else if self.inset_active() && ctx.input(|i| i.has_touch_screen()) {
+            92.
         } else if short {
             52.
         } else {
@@ -182,7 +192,7 @@ impl HookEchoApp {
 
                 let panel_width = if show_panel { 44. } else { 0. };
                 let room = r.width() - panel_width - if split { 0. } else { 358. };
-                let actions = r.with_min_x(r.right() - room.clamp(188., 392.));
+                let actions = r.with_min_x(r.right() - room.clamp(140., 268.));
                 self.storyboard(ui, actions, c);
                 r.max.x = actions.left() - 4.;
                 if show_panel {
@@ -291,7 +301,16 @@ impl HookEchoApp {
                 .interact(cell, ui.id().with(name), Sense::click())
                 .named_toggle_hint(name, selected, hint)
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
-            let fg = highlight(ui, &res, selected, c);
+            // Reserve orange for the selected view, independent of product colors.
+            let mut tab = c;
+            if selected {
+                tab.accent = if c.surface.r() > 160 {
+                    Color32::from_rgb(180, 61, 0)
+                } else {
+                    Color32::from_rgb(255, 100, 0)
+                };
+            }
+            let fg = highlight(ui, &res, selected, tab);
             // Keep the full name in the accessibility tree at compact widths.
             let p = ui.painter_at(cell);
             let caption = p.layout_no_wrap(word.into(), FontId::proportional(13.), fg);
@@ -350,6 +369,13 @@ impl HookEchoApp {
     fn studio_ribbon(&mut self, ui: &mut Ui, mut r: Rect) {
         let ctx = ui.ctx().clone();
         let c = self.studio_ink();
+        if self.inset_active() {
+            let station = r.with_max_x(r.left() + station::INSET_WIDTH);
+            self.inset_station(ui, station);
+            r.min.x = station.right() + 8.;
+            ui.painter().vline(r.left(), r.y_range().shrink(4.), Stroke::new(1., c.border));
+            r.min.x += 4.;
+        }
         let national = self.lean_national_active() || self.comparing_forecast();
         // National already has a dedicated mosaic selector. In Dual and Quad
         // MRMS targets the active pane and the SPC outlook is a shared overlay.
@@ -363,7 +389,7 @@ impl HookEchoApp {
             .filter(|&k| available(k))
             .collect();
         let page = ctx.data(|d| d.get_temp::<ControlsPage>(Id::new("lightweight_controls_drawer")));
-        let detail = !national
+        let detail = !national && !self.inset_active()
             && (self.analysis_grid()
                 || self.drawer.is_open()
                 || self.forecast_tools.open
@@ -637,7 +663,8 @@ impl HookEchoApp {
             return;
         }
         let linked = self.analysis_grid();
-        let span = (width - 16.).clamp(1., if linked { 670. } else { 788. });
+        let inset = self.inset_active();
+        let span = (width - 16.).clamp(1., if inset { 568. } else if linked { 670. } else { 788. });
         let (_, mut r) = ui.allocate_space(vec2(span, 56.));
         if linked {
             let steps = r.with_max_x(r.left() + 88.);
@@ -654,7 +681,7 @@ impl HookEchoApp {
                 }
             }
             r.min.x = steps.right() + 5.;
-        } else {
+        } else if !inset {
             let legend = r.with_max_x(r.left() + (r.width() * 0.46).min(244.));
             if self.floating_legend() {
                 self.product_legend(ui, legend);

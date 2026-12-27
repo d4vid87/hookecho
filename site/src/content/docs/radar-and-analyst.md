@@ -1,6 +1,6 @@
 ---
 title: Radar and Analysis modes
-description: Switch layouts, explore a live 3D volume, compare linked radar products and check the national mosaic.
+description: Switch radar views, explore a live 3D volume, compare linked radar products and check the national mosaic.
 order: 2
 ---
 
@@ -10,15 +10,15 @@ Start in **Radar** for a single station, **National Overview** for the national 
 
 **Radar** opens one live map. A mint radar sweep marks the selected station. Nearby stations appear as white masts, then as dots when you zoom out to the national view. Tap a mast or dot to switch stations, or tap the station code beside the clock. To change the active marker, choose **Map & colors → Site**.
 
-On desktop, choose **Radar**, **National**, **Dual** or **Quad** in Clearline at the top of the map. Select the current layout name or icon, or press **I** to [change layouts](/docs/getting-started/#change-the-interface). Choose **Customize** or press **T** to customize your shortcuts.
+On desktop, choose **Radar**, **National**, **Dual** or **Quad** in Clearline at the top of the map. The active view has an orange underline. Choose **Customize** or press **T** to customize your shortcuts.
 
-In **Sweep**, tap the legend beside **Play** to change products. In **Original**, use **Rain** and **Velocity** on the toolbar. Tap **Places** to search or manage saved locations. **Controls → Settings** groups **Playback**, **Display**, and **Warning preferences**.
+In **Inset**, choose a product below the station code and read its scale on the right. Tap **Places** to search or manage saved locations. **Controls → Settings** groups **Playback**, **Display**, and **Warning preferences**.
 
-In Sweep, the station card has **Source** and **Tilt** controls. On live NEXRAD radar, choose **Auto**, **Level II**, or **Level III** under **Source**. Auto starts with Level III and switches to Level II as you zoom in and the volume becomes available. On Samsung Family Hub, Auto stays on Level III to limit memory use. You can still select Level II manually. The map status shows the source of the displayed scan.
+In Inset, the station card has **Source** and **Tilt** controls. On live NEXRAD radar, choose **Auto**, **Level II**, or **Level III** under **Source**. Auto starts with Level III and switches to Level II as you zoom in and the volume becomes available. On Samsung Family Hub, Auto stays on Level III to limit memory use. You can still select Level II manually. The map status shows the source of the displayed scan.
 
 Under **Tilt**, tap an available elevation in the grid. Choose Level II for higher elevations or Level III to stay on base reflectivity and velocity. Archived radar uses recorded Level II scans.
 
-The station card shows the scan time, source and age. During a replay, check the archive date. On reflectivity, tap **Display filter** to change which weak returns appear. The striped part of the scale marks hidden values. If a station falls behind, switch to a nearby radar or add **MRMS** while you wait. Check the separate alert status.
+The station card shows the scan time, source and age. During a replay, check the archive date. On reflectivity, tap the **dBZ** value beside tilt to change which weak returns appear. The line on the scale marks the cutoff. If a station falls behind, switch to a nearby radar or add **MRMS** while you wait. Check the separate alert status.
 
 ![The Controls drawer with radar loop settings during an archived replay](/shots/hookecho-radar-controls.webp?v=20261220)
 
@@ -125,11 +125,11 @@ Tap **SPC** to show the convective outlook. Use the adjacent day selector to cho
 
 ## Compare a storm in Analysis
 
-1. Choose **Quad** in Sweep or **Compare → Four panes** in Cove. Four linked panes open on the same site and map position with reflectivity, velocity, correlation coefficient, and differential reflectivity.
+1. Choose **Quad** in Inset or **Compare → Four panes** in Cove. Four linked panes open on the same site and map position with reflectivity, velocity, correlation coefficient, and differential reflectivity.
 2. Pan or zoom any pane to move all four maps. Tap a pane’s title for product descriptions and choices. Tap the corner brackets to enlarge a pane or restore the grid.
 3. Hover over the map to preview readings for the same spot in all four panes. Hold **Alt** while hovering for details from the original scan.
 4. Tap an empty spot on the map to pin it. To sample inside a warning, choose **Pin readings** in the top bar (**Pin** on small screens), then tap the location. Tap **Play** to watch readings change at that location, or use **Previous** and **Next** to step through scans. Tap the amber **×** above the maps to clear the pin.
-5. In Sweep, choose **Radar** to return to one map and **Archive** to return to current data.
+5. In Inset, choose **Radar** to return to one map and **Archive** to return to current data.
 
 Check each pane’s time. The radar can sample different products seconds apart. **Filtered** means a value falls outside the display limits. **No data** means the product has no reading at that location.
 

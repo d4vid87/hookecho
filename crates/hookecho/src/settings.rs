@@ -445,6 +445,8 @@ pub struct Settings {
     pub radar_feed: RadarFeed,
     pub radar_data_level: RadarDataLevel,
     pub theme: Theme,
+    // Retired desktop layouts load as Sweep (Inset) without resetting the profile.
+    #[cfg_attr(feature = "lightweight-viewer", serde(skip_deserializing))]
     pub layout: crate::workspace_style::Layout,
     /// A narrow window uses this choice without replacing the desktop workspace.
     #[serde(default)]
@@ -3433,7 +3435,12 @@ mod standalone_profile_tests {
             assert!(restored.phone_on_desktop);
             assert!(restored.phone_left_handed);
             assert_eq!(restored.phone_shortcuts, saved.phone_shortcuts);
-            assert_eq!(restored.layout, Layout::Prism);
+            let expected = if cfg!(feature = "lightweight-viewer") {
+                Layout::Sweep
+            } else {
+                Layout::Prism
+            };
+            assert_eq!(restored.layout, expected);
             assert_eq!(restored.colorway, Colorway::Dusk);
         }
     }

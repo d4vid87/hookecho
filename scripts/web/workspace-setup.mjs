@@ -107,7 +107,12 @@ try {
         assert(x > last && x < tools.x && Math.abs(y-tools.y) < 3);
         last = x;
       }
-      assert((await visible('Choose radar product')).y > page.viewport().height * 0.8);
+      const product = await visible('Choose radar product');
+      const source = await visible('Radar detail');
+      const tilt = await visible('Radar tilt');
+      assert(product.x < source.x && source.x < tilt.x && tilt.x < tools.x);
+      assert(product.y === source.y && source.y === tilt.y && Math.abs(product.y - tools.y) < 20,
+        'Inset groups the product, source and tilt in the shortcut row');
     };
     if (scenario === 'mobile tab') {
       await start(base.href + '?setup');
@@ -180,9 +185,11 @@ try {
         for (const name of choices) await visible(name);
         assert(!await page.evaluate(() => !!globalThis.__hookechoUiTargets.controls['Sweep']));
       }
-      if (saved) {
-        await click('Analysis');
-        await click('Tandem');
+      if (!phone) {
+        const controls = await page.evaluate(() => Object.keys(globalThis.__hookechoUiTargets.controls));
+        for (const name of ['Analysis', 'Desk', 'Tandem', 'Sweep', 'Prism']) {
+          assert(!controls.includes(name), name + ' should not be a desktop layout option');
+        }
       }
       if (customize) {
         await click('Customize top bar');
@@ -231,7 +238,7 @@ try {
         await click(await station.jsonValue());
       }
       await expectMap();
-      await persisted(saved ? 'Tandem' : 'Sweep', saved ? 'Dusk' : 'Signal');
+      await persisted('Sweep', saved ? 'Dusk' : 'Signal');
       await capture('-map');
       if (phone) {
         await phoneLayout('Cove');
@@ -259,7 +266,7 @@ try {
         }
         let previousX = 0;
         for (const name of ['Local radar', 'National Overview', 'Dual Pane', 'Quad Pane',
-          'Switch interface', 'Locate with GPS', 'Live mode', 'Archive scans', 'Open weather alerts', 'Hide shortcuts']) {
+          'Locate with GPS', 'Live mode', 'Archive scans', 'Open weather alerts', 'Hide shortcuts']) {
           const {x, y} = await visible(name);
           assert(x > previousX && y < 58, name + ' is out of order in the Clearline header');
           previousX = x;
@@ -269,7 +276,10 @@ try {
         await visible('Show shortcuts');
         assert(!(await page.evaluate(() => globalThis.__hookechoUiTargets.controls['Edit top bar'])));
         for (const name of ['Live mode', 'Archive scans', 'Open weather alerts']) await visible(name);
-        assert((await visible('Station replay date')).y <= station.y - 59, 'folding gives the row back to the map');
+        assert((await visible('Station replay date')).y > station.y,
+          'folding moves the station controls into a compact floating window');
+        assert((await visible('Choose radar product')).x < (await visible('Radar tilt')).x);
+        assert((await visible('3D map')).y < station.y + 35, 'the map expands into the folded row');
         await click('Show shortcuts');
         await checkPins(defaults);
         assert.equal((await visible('Station replay date')).y, station.y);
@@ -313,7 +323,7 @@ try {
           JSON.parse(atob(location.hash.slice(7).replaceAll('-', '+').replaceAll('_', '/'))).workspace.panes.length === 1);
         await page.reload({waitUntil:'domcontentloaded'});
         await checkPins(all);
-        // The last three pins move into More. Keep their saved order even
+        // Overflow pins move into More. Keep their saved order even
         // when they belong to different groups in the unpinned catalog.
         const wide = page.viewport();
         await page.setViewport({...wide, width: 700});
@@ -346,8 +356,7 @@ try {
         await capture('-field-mode');
         await click('Toggle Field mode');
         await page.waitForFunction(() => !globalThis.__hookechoUiTargets.controls['Close controls']);
-        await click('Switch interface');
-        await click('Customize top bar');
+        await click('Edit top bar');
         for (const name of ['Places', 'Layers', 'Forecast tools', ...extras, 'Field mode']) await click('Pin ' + name);
         await click('Save pins');
         await checkPins([]);
@@ -383,7 +392,10 @@ try {
       }
       if (saved) {
         await page.waitForFunction(() => location.hash.startsWith('#scene=') &&
-          JSON.parse(atob(location.hash.slice(7).replaceAll('-', '+').replaceAll('_', '/'))).workspace.panes.length === 2);
+          JSON.parse(atob(location.hash.slice(7).replaceAll('-', '+').replaceAll('_', '/'))).workspace.panes.length === 1);
+        await visible('Choose radar product');
+        assert(await page.evaluate(() => JSON.parse(localStorage.getItem('hookecho-settings'))
+          .markers.some(m => m.id === 'one' && m.name === 'Office')));
       } else if (scenario === 'GPS') {
         assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('hookecho-settings')).default_site), 'KTLX');
       } else if (!phone) {

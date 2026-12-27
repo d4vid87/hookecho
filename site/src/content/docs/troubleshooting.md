@@ -6,7 +6,7 @@ order: 8
 
 ## The map opens, but radar is missing
 
-1. Check the selected radar, product and time. Choose **Archive** in Sweep or **Go live** in Cove to leave archive
+1. Check the selected radar, product and time. Choose **Archive** in Inset or **Go live** in Cove to leave archive
    playback, then try **Rain** with **Source** set to **Auto**.
 2. Read the scan timestamp. No coloured echoes with a recent timestamp can mean
    there is no precipitation; it does not necessarily mean the app is broken.
@@ -74,7 +74,7 @@ see [the browser guide](/docs/in-your-browser/) before switching.
 
 ## The radar is showing an old time
 
-Choose **Archive** in Sweep or **Go live** in Cove. Archive playback and a manually selected scan
+Choose **Archive** in Inset or **Go live** in Cove. Archive playback and a manually selected scan
 show past conditions. If the newest scan itself is old, try another radar and
 check your connection.
 

@@ -352,6 +352,7 @@ impl HookEchoApp {
             return;
         }
         let national = self.lean_national_active();
+        let docked = self.inset_active();
         let modern = self.settings.layout.experience() && !national && !self.embed;
         let inset = if modern || national { 12.0 } else { 32.0 };
         let alerts_rect = if modern { egui::Rect::from_min_size(map.right_top(), egui::Vec2::ZERO) } else {
@@ -414,13 +415,15 @@ impl HookEchoApp {
                 .anchor(egui::Align2::LEFT_TOP, egui::vec2(12.0, status_y))
                 .show(ctx, |ui| {
                     // Leave space for the perspective switch and compact drawers.
-                    let console = !national && !self.embed && !clock_only && page.is_none()
+                    let console = !docked && !national && !self.embed && !clock_only && page.is_none()
                         && (if wide { map.width() >= 1160. } else { map.width() >= 620. })
                         && bar.top() - map.top() - status_y >= 208.;
-                    let frame = if national { national::surface() } else if console {
+                    let frame = if docked || national { national::surface() } else if console {
                         station::console_surface()
                     } else { station::surface(map.width()) };
-                    frame.show(ui, |ui| {
+                    // No map surface unless folded controls or contextual notices need it.
+                    let mut prepared = frame.begin(ui);
+                    let mut contents = |ui: &mut egui::Ui| {
                         glacier::apply(ui);
                         if national {
                             let available = if stacked { map.width() - 24.0 } else {
@@ -433,24 +436,33 @@ impl HookEchoApp {
                             // Leave room for both the view switch and Warnings on narrow maps.
                             let edge = if wide { map.center().x - 82. } else { map.right() - 120. };
                             let available = edge.min(alerts_rect.left()) - ui.cursor().left() - glacier::GAP - frame.total_margin().right;
-                            if clock_only {
-                                ui.set_width(available.clamp(88., 252.));
-                                self.station_clock(ui);
-                                return;
-                            }
-                            let room = controls_top.unwrap_or(bar.top()) - ui.cursor().top();
-                            let compact = room < 185.
-                                || (page.is_some() && (map.width() < 980. || map.height() < 710.))
-                                || (room < 385. && (self.perspective_expanded(ctx) || self.interrupted_station()));
-                            if console {
-                                ui.set_width(454.);
-                                self.station_console(ui);
+                            if docked {
+                                ui.set_max_width(station::INSET_WIDTH);
+                                if self.shortcuts_folded(ctx) {
+                                    let (_, station) = ui.allocate_space(egui::vec2(station::INSET_WIDTH, 72.));
+                                    self.inset_station(ui, station);
+                                }
+                                if clock_only || controls_top.is_some() { return; }
                             } else {
-                                self.lean_radar_status(ui, available, compact, room);
-                            }
-                            if controls_top.is_some() { return; }
-                            if !console && !self.embed && available >= 180. && bar.top() - ui.cursor().top() >= 55. {
-                                self.station_detail(ui);
+                                if clock_only {
+                                    ui.set_width(available.clamp(88., 252.));
+                                    self.station_clock(ui);
+                                    return;
+                                }
+                                let room = controls_top.unwrap_or(bar.top()) - ui.cursor().top();
+                                let compact = room < 185.
+                                    || (page.is_some() && (map.width() < 980. || map.height() < 710.))
+                                    || (room < 385. && (self.perspective_expanded(ctx) || self.interrupted_station()));
+                                if console {
+                                    ui.set_width(454.);
+                                    self.station_console(ui);
+                                } else {
+                                    self.lean_radar_status(ui, available, compact, room);
+                                }
+                                if controls_top.is_some() { return; }
+                                if !console && !self.embed && available >= 180. && bar.top() - ui.cursor().top() >= 55. {
+                                    self.station_detail(ui);
+                                }
                             }
                             self.radar_recovery(ui);
                             if let Some(filter) = self.mask_caption(self.active) {
@@ -473,7 +485,9 @@ impl HookEchoApp {
                                 ui.small(format!("Current SPC Day {day} outlook"));
                             }
                         }
-                    });
+                    };
+                    contents(&mut prepared.content_ui);
+                    if prepared.content_ui.min_rect().height() > 0. { prepared.end(ui); }
                 });
             self.mobile_occlusion.push(status.response.rect);
             if drawer_open && !national {
@@ -482,6 +496,7 @@ impl HookEchoApp {
         }
         if modern && page.is_none() && !self.weather_layers.open && !self.drawer.is_open() && !self.map_tools_active() && !self.forecast_tools.open {
             self.interface_map_controls(ctx, map, bar);
+            if docked { self.edge_scale(ctx, map, bar); }
         }
         if page.is_none() { self.lean_perspective(ctx, map, bar); }
         self.lean_warning_details(ctx);
@@ -491,7 +506,8 @@ impl HookEchoApp {
         use egui_phosphor::regular as ph;
         let tilted = self.views[self.active].camera.pitch_deg > 0.0;
         let analysis = self.analysis_grid();
-        if !self.embed {
+        let inset = self.inset_active();
+        if !self.embed && !inset {
             if let Some(sheet) = artwork::image(ui, "console") {
                 let width = if wide { 112. } else { 92. };
                 let (_, r) = ui.allocate_space(egui::vec2(width, 44.));
@@ -529,8 +545,8 @@ impl HookEchoApp {
                 (true, ph::CUBE, if cfg!(all(feature = "experimental-volume", target_arch = "wasm32")) { "3D" } else { "Tilt" }, "3D map"),
             ] {
                 let active = raised == tilted;
-                let choice = if analysis {
-                    analysis::projection_segment(ui, wide, active, label)
+                let choice = if analysis || inset {
+                    analysis::projection_segment(ui, wide && !inset, active, if inset && raised { "3D" } else { label })
                 } else {
                     let text = egui::RichText::new(label).strong().size(15.0);
                     let button = if wide {

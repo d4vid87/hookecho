@@ -4,22 +4,25 @@ use crate::workspace_style::Ink;
 
 impl HookEchoApp {
     pub(super) fn storyboard(&mut self, ui: &mut Ui, row: Rect, c: Ink) {
-        let width = (row.width() - 96.).clamp(92., 220.);
-        let clock = row.with_min_x(row.right() - width);
-        let locate = row
-            .with_min_x(clock.left() - 48.)
-            .with_max_x(clock.left() - 4.);
-        let layout = row.with_max_x(locate.left() - 4.);
-        let name = if self.settings.layout == Harbor {
-            "Original"
-        } else {
-            self.settings.layout.name()
-        };
-        if action_card(ui, layout, c, Action::Layout(name)).clicked() {
-            set(ui.ctx(), PICKER, true);
-        }
+        let clock = row.with_min_x(row.left() + 48.);
+        let locate = row.with_max_x(row.left() + 44.);
         let locating = self.setup_locating();
-        if action_card(ui, locate, c, Action::Locate(locating)).clicked() && !locating {
+        let res = ui
+            .interact(locate, ui.id().with("Locate with GPS"), Sense::click())
+            .named_hint("Locate with GPS", "Center the map on your location")
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let fg = studio_bar::highlight(ui, &res, false, c);
+        ui.painter().text(
+            locate.center(),
+            Align2::CENTER_CENTER,
+            ph::CROSSHAIR,
+            FontId::proportional(21.),
+            fg,
+        );
+        if locating {
+            ui.painter().circle_filled(locate.right_top() + vec2(-7., 8.), 4., c.secondary);
+        }
+        if res.clicked() && !locating {
             self.weather_layers.open = false;
             self.open_lean_location(None);
             self.request_lean_fix();
@@ -51,64 +54,6 @@ impl HookEchoApp {
         }
         self.archive_menu(&archive);
     }
-}
-
-enum Action<'a> {
-    Layout(&'a str),
-    Locate(bool),
-}
-
-fn action_card(ui: &Ui, hit: Rect, c: Ink, action: Action<'_>) -> egui::Response {
-    let (name, hint, glyph) = match action {
-        Action::Layout(_) => ("Switch interface", "Change layout · I", ph::LAYOUT),
-        Action::Locate(_) => (
-            "Locate with GPS",
-            "Center the map on your location",
-            ph::CROSSHAIR,
-        ),
-    };
-    let res = ui
-        .interact(hit, ui.id().with(name), Sense::click())
-        .named_hint(name, hint)
-        .on_hover_cursor(egui::CursorIcon::PointingHand);
-    let p = ui.painter_at(hit);
-    let fg = studio_bar::highlight(ui, &res, false, c);
-    let wide = matches!(action, Action::Layout(_)) && hit.width() >= 108.;
-    let center = if wide {
-        hit.left_center() + vec2(16., 0.)
-    } else {
-        hit.center()
-    };
-    p.text(
-        center,
-        Align2::CENTER_CENTER,
-        glyph,
-        FontId::proportional(21.),
-        fg,
-    );
-    match action {
-        Action::Layout(current) if wide => {
-            p.text(
-                center + vec2(16., 0.),
-                Align2::LEFT_CENTER,
-                current,
-                FontId::proportional(13.),
-                fg,
-            );
-            p.text(
-                hit.right_center() - vec2(12., 0.),
-                Align2::CENTER_CENTER,
-                ph::CARET_DOWN,
-                FontId::proportional(12.),
-                fg,
-            );
-        }
-        Action::Locate(true) => {
-            p.circle_filled(hit.right_top() + vec2(-7., 8.), 4., c.secondary);
-        }
-        _ => {}
-    }
-    res
 }
 
 fn time_switch(

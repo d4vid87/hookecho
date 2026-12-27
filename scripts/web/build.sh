@@ -41,8 +41,8 @@ viewer_features=()
 # and the OBS controller stay outside the viewer download.
 # Compass, GPS and the offline picker add 22,651 B gzip (5,974,125 B total).
 # The illustrated toolbar and station panel add 2,223 B gzip (5,976,348 B total).
-# Clearline measures 5,975,855 B gzip. The offline shell caches the station
-# artwork and wordmark separately.
+# Clearline with Inset measures 5,945,692 B gzip. The offline shell caches
+# the station artwork and wordmark separately.
 viewer_budget=5980000
 if [ "${HOOKECHO_LIGHTWEIGHT:-1}" = 0 ]; then
   viewer_features+=(--no-default-features)
