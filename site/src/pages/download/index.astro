@@ -1,71 +1,63 @@
 ---
-import Icon from '../../components/Icon.astro'
-import '../../styles/stormfront-download.css'
+import { getCollection } from "astro:content";
+import GuideHeader from "../../components/GuideHeader.astro";
+import Icon from "../../components/Icon.astro";
+import "../../styles/handbook.css";
+import "../../styles/download.css";
 
-const canonical = 'https://hookecho.io/download/'
-const title = 'Download HookEcho'
-const description = 'Download HookEcho for Windows, Linux, macOS, or Android, or open live radar in your browser. Free and open source.'
-const image = 'https://hookecho.io/stormfront/storm.webp'
-const repo = 'https://github.com/d4vid87/hookecho'
-const releases = repo + '/releases/latest'
-const webApp = 'https://app.hookecho.io/'
-const file = (name: string) => `/download-file/${name}`
+const guides = (await getCollection("docs")).sort((a,b) => a.data.order-b.data.order);
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const title = "Download HookEcho";
+const description = "Get live radar, storm replays and official weather warnings on Windows, Linux, macOS and Android.";
+const image = new URL("/learn/field-radar.webp", Astro.site);
+const repo = "https://github.com/d4vid87/hookecho";
+const releases = repo + "/releases/latest";
+const webApp = "https://app.hookecho.io/";
 const platforms = [
   {
-    id: 'windows',
-    name: 'Windows',
-    icon: 'windows-logo',
-    requirements: 'Windows 10+ · 64-bit',
-    note: 'Choose the installer for a standard setup. The portable ZIP runs from its own folder.',
-    primary: { label: 'Windows installer', name: 'HookEcho-setup-x86_64.exe' },
+    id: "windows", name: "Windows", icon: "windows-logo",
+    requirements: "Windows 10+ · x86-64",
+    note: "Use the EXE for a standard installation.",
+    primary: ["Installer EXE", "HookEcho-setup-x86_64.exe"],
     alternatives: [
-      { label: 'MSI package', name: 'HookEcho-x86_64.msi' },
-      { label: 'Portable ZIP', name: 'hookecho-windows-x86_64.zip' },
+      ["MSI package", "HookEcho-x86_64.msi"],
+      ["Portable ZIP", "hookecho-windows-x86_64.zip"],
     ],
   },
   {
-    id: 'linux',
-    name: 'Linux',
-    icon: 'linux-logo',
-    requirements: '64-bit Linux · x86-64',
-    note: 'Use AppImage on most distributions, or install the DEB on Debian and Ubuntu.',
-    primary: { label: 'AppImage', name: 'HookEcho-x86_64.AppImage' },
-    alternatives: [{ label: 'Debian package', name: 'HookEcho-amd64.deb' }],
+    id: "linux", name: "Linux", icon: "linux-logo",
+    requirements: "x86-64 · glibc 2.35+",
+    note: "Allow the AppImage to run as a program.",
+    primary: ["AppImage", "HookEcho-x86_64.AppImage"],
+    alternatives: [["DEB for Debian or Ubuntu", "HookEcho-amd64.deb"]],
   },
   {
-    id: 'mac',
-    name: 'macOS',
-    icon: 'apple-logo',
-    requirements: 'Experimental build',
-    note: 'Smoke-tested in CI. The app is ad-hoc signed and may require approval in Gatekeeper.',
-    primary: { label: 'macOS ZIP', name: 'HookEcho-macos.zip' },
+    id: "mac", name: "macOS", icon: "apple-logo",
+    requirements: "Intel · x86-64",
+    note: "Move the unzipped app to Applications. Gatekeeper may block this locally signed build.",
+    primary: ["macOS ZIP", "HookEcho-macos.zip"],
     alternatives: [],
   },
   {
-    id: 'android',
-    name: 'Android',
-    icon: 'android-logo',
-    requirements: 'Android 10+ · arm64',
-    note: 'Install the APK directly. Android may ask you to allow installs from this source.',
-    primary: { label: 'Android APK', name: 'HookEcho-arm64-v8a.apk' },
+    id: "android", name: "Android", icon: "android-logo",
+    requirements: "Android 10+ · ARM64",
+    note: "Open the APK in Files. Android may ask for permission to install from this source.",
+    primary: ["Android APK", "HookEcho-arm64-v8a.apk"],
     alternatives: [],
   },
-] as const
-
-const stores = ['Flathub', 'Snap Store', 'AUR', 'Homebrew', 'winget']
+] as const;
 ---
 <!doctype html>
-<html lang="en" data-design="stormfront">
+<html lang="en" data-design="midnight" data-palette="midnight">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#08111b" />
+    <meta name="theme-color" content="#07070f" />
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     <link rel="alternate" type="application/rss+xml" title="HookEcho" href="/rss.xml" />
     <link rel="icon" type="image/svg+xml" href="/stormfront/mark.svg" />
-    <link rel="preload" as="image" href="/stormfront/storm.webp" />
     <link rel="preload" as="font" type="font/woff2" href="/fonts/InterVariable-subset.woff2" crossorigin />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
@@ -79,119 +71,107 @@ const stores = ['Flathub', 'Snap Store', 'AUR', 'Homebrew', 'winget']
   </head>
   <body>
     <a class="skip" href="#platforms">Skip to downloads</a>
-    <header class="scene scene-stormfront">
-      <div class="wrap topbar">
-        <a class="brand" href="/"><img src="/stormfront/mark.svg" width="35" height="35" alt="" />HookEcho</a>
-        <a class="btn top-action" href={webApp}><Icon name="broadcast" size={18} />Open live radar <Icon name="arrow-right" size={17} /></a>
-      </div>
-      <div class="wrap hero-copy">
-          <p class="eyebrow"><Icon name="broadcast" size={16} />Free and open source</p>
-          <h1 id="download-title">Download<br /><em>HookEcho.</em></h1>
-          <p>Get live radar and official weather warnings on the device you use every day.</p>
-          <div class="actions">
-            <a href={webApp} class="btn gold" id="recommended-web">
-              <Icon name="broadcast" size={18} /> Open live radar <Icon name="arrow-right" size={17} />
-            </a>
-            <a class="btn gold" id="recommended-download" hidden>
-              <Icon name="download-simple" size={19} /> <span>Download HookEcho</span>
-            </a>
-            <a href="/docs/install/" class="quiet">Installation guide <Icon name="arrow-right" size={17} /></a>
-          </div>
-      </div>
-    </header>
-
+    <GuideHeader guides={guides}/>
     <main id="main-content">
-      <section class="wrap landing-platforms" aria-labelledby="platform-title" id="platforms" tabindex="-1">
-        <div class="section-head">
-          <h2 id="platform-title">Choose your platform</h2>
-          <a class="text-link" href={releases}>Latest release <Icon name="arrow-right" size={17} /></a>
+      <div class="banner">
+        <img class="sky" src="/learn/field-radar.webp" fetchpriority="high" alt="" />
+        <div class="wrap scene">
+          <div class="intro">
+            <div class="overline"><i></i>Free &amp; open source</div>
+            <h1 id="download-title">{title}</h1>
+            <p>{description}</p>
+            <div class="line">
+              <a class="cta" id="recommended-web" href={webApp}><Icon name="broadcast"/>Open web app</a>
+              <a class="cta" id="recommended-download" hidden><Icon name="download-simple"/><span></span></a>
+              <a href="/docs/install/" class="guide-link">Install guide <Icon name="arrow-right" size={17}/></a>
+            </div>
+          </div>
         </div>
-        <div class="platform-grid">
+      </div>
+
+      <section class="wrap" id="platforms" tabindex="-1" aria-labelledby="platform-title">
+        <div class="list-title">
+          <h2 id="platform-title">All platforms</h2>
+          <a href={releases}>Release notes &amp; checksums ↗</a>
+        </div>
+        <div class="packages">
           {platforms.map(platform => (
-            <article class="platform-card" id={`p-${platform.id}`} data-platform-name={platform.name}>
-              <div class="platform-head">
-                <span class="platform-icon"><Icon name={platform.icon} size={26} /></span>
-                <span class="detected-label" hidden>Your device</span>
+            <article id={"p-"+platform.id} data-platform-name={platform.name} tabindex="-1">
+              <div class="os">
+                <Icon name={platform.icon} size={36}/>
+                <div>
+                  <h3>{platform.name}
+                    {platform.id==="mac" && <span class="experimental">Experimental</span>}
+                  </h3>
+                  <p>{platform.requirements}</p>
+                </div>
               </div>
-              <h3>{platform.name}</h3>
-              <p class="system">{platform.requirements}</p>
-              <p class="platform-note">{platform.note}</p>
-              <div class="packages">
-                <a class="btn gold" data-package="primary" href={file(platform.primary.name)}>
-                  <Icon name="download-simple" size={19} /> {platform.primary.label}
-                </a>
+              <div class="instructions">
+                <p>{platform.note}</p>
                 {platform.alternatives.length > 0 && (
                   <div class="alternatives">
-                    {platform.alternatives.map(pkg => <a class="alternate" href={file(pkg.name)}>{pkg.label}</a>)}
+                    {platform.alternatives.map(([label, file]) => (
+                      <a href={"/download-file/"+file} aria-label={"Download "+label}><Icon name="download-simple" size={15}/>{label}</a>
+                    ))}
                   </div>
                 )}
+              </div>
+              <div class="package-action">
+                <span class="detected-label" hidden>Your device</span>
+                <a class="package" data-package="primary" href={"/download-file/"+platform.primary[1]}
+                  aria-label={"Download "+platform.primary[0]+" for "+platform.name}>
+                  <Icon name="download-simple" size={18}/>{platform.primary[0]}
+                </a>
               </div>
             </article>
           ))}
         </div>
       </section>
 
-      <section class="wrap more" id="docker">
-        <div>
-          <h2>More ways to run HookEcho</h2>
-          <p>Run it headless in Docker or build it from source.</p>
-        </div>
-        <div>
-          <a class="btn outline" href="/docs/install/#docker"><Icon name="stack" size={18} /> Docker</a>
-          <a class="btn outline" href="/docs/install/#from-source">Build from source <Icon name="arrow-right" size={17} /></a>
-        </div>
+      <section class="wrap extras" id="docker" aria-labelledby="other-title">
+        <h2 id="other-title">Other ways to run HookEcho</h2>
+        <nav aria-label="More installation options">
+          <a href="/docs/in-your-browser/"><Icon name="globe"/>Browser guide <span>→</span></a>
+          <a href="/docs/install/#container"><Icon name="stack"/>Docker <span>→</span></a>
+          <a href="/docs/install/#build-locally"><Icon name="github-logo"/>Build from source <span>→</span></a>
+        </nav>
+        <details class="stores">
+          <summary>Package managers and app stores</summary>
+          <p>HookEcho is awaiting publication on Flathub, Snap Store, AUR, Homebrew and winget. Use the packages above or check the <a href={repo+"/blob/main/packaging/SUBMITTING.md"}>store submission notes ↗</a>.</p>
+        </details>
       </section>
-
-      <details class="wrap store-status">
-        <summary>Package managers and app stores</summary>
-        <p>Build manifests are available in the repository. HookEcho is awaiting publication in these stores.</p>
-        <ul>{stores.map(store => <li>{store}</li>)}</ul>
-      </details>
     </main>
-
-    <footer class="wrap footer">
-      <div>
-        <a class="brand" href="/"><img src="/stormfront/mark.svg" width="28" height="28" alt="" />HookEcho</a>
-        <ul class="promises"><li>Free and open source</li><li>No ads</li><li>No app telemetry</li><li>No account</li></ul>
-      </div>
-      <nav aria-label="Resources">
-        <a href="/docs/install/">Install guide</a>
-        <a href={releases}>Release &amp; checksums</a>
-        <a href="/docs/storm-analysis/">Analysis</a>
-        <a href={repo}><Icon name="github-logo" size={18} /> GitHub</a>
-        <a href="/privacy/">Privacy</a>
-        <a href="/terms/">Terms</a>
-      </nav>
-    </footer>
-
+    <footer><div class="wrap">
+      <a href="/docs/">HookEcho Guides</a>
+      <a href="/docs/install/#verify-a-file">Verify a file</a>
+      <a href="/docs/storm-analysis/">Storm analysis</a>
+      <a href="/docs/troubleshooting/">Get help</a>
+      <a href="/privacy/">Privacy</a>
+      <a href="/terms/">Terms</a>
+    </div></footer>
     <script>
-      // Browser-reported system only. The complete platform grid is available without JavaScript.
-      const ua = navigator.userAgent
-      function platformId() {
-        if (/android/i.test(ua)) return 'android'
-        if (/cros|iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return
-        if (/windows/i.test(ua)) return 'windows'
-        if (/macintosh|mac os x/i.test(ua)) return 'mac'
-        if (/linux|x11/i.test(ua) && !/armv|arm64|aarch64/i.test(ua)) return 'linux'
+      // A browser hint only. All packages remain usable without JavaScript.
+      function platformId(ua:string) {
+        if (/android/i.test(ua)) return "android";
+        if (/cros|iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return;
+        if (/windows/i.test(ua)) return "windows";
+        if (/macintosh|mac os x/i.test(ua)) return "mac";
+        if (/linux/i.test(ua) && !/armv|arm64|aarch64/i.test(ua)) return "linux";
       }
-
-      const detected = platformId()
-      if (detected) {
-        const card = document.getElementById('p-' + detected)
-        const primary = card?.querySelector<HTMLAnchorElement>('[data-package=primary]')
-        const download = document.querySelector<HTMLAnchorElement>('#recommended-download')
-        const web = document.getElementById('recommended-web')
-        const badge = card?.querySelector<HTMLElement>('.detected-label')
-        const label = download?.querySelector('span')
-        if (card && primary && download && web && badge && label) {
-          card.classList.add('detected')
-          badge.hidden = false
-          // Show the experimental-build note before starting a macOS download.
-          download.href = detected === 'mac' ? '#p-mac' : primary.href
-          label.textContent = (detected === 'mac' ? 'See download for ' : 'Download for ') + card.dataset.platformName
-          download.hidden = false
-          web.hidden = true
-        }
+      const detected = platformId(navigator.userAgent);
+      const row = detected && document.getElementById("p-"+detected);
+      if (row) {
+        const download = document.querySelector<HTMLAnchorElement>("#recommended-download")!;
+        const primary = row.querySelector<HTMLAnchorElement>("[data-package=primary]")!;
+        // Show the experimental build notice before offering the Mac ZIP.
+        download.href = detected === "mac" ? "#p-mac" : primary.href;
+        download.querySelector("span")!.textContent = detected === "mac"
+          ? "View macOS build" : "Download for "+row.dataset.platformName;
+        document.getElementById("recommended-web")!.hidden = true;
+        download.hidden = false;
+        row.querySelector<HTMLElement>(".detected-label")!.hidden = false;
+        row.classList.add("detected");
+        row.parentElement!.prepend(row);
       }
     </script>
   </body>

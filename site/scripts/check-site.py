@@ -68,7 +68,7 @@ for filename, page in pages.items():
     if filename.startswith("directions/"):
         continue
     if filename in {"index.html", "weather/index.html", "download/index.html"}:
-        expected = "setup" if filename == "index.html" else "stormfront"
+        expected = {"index.html": "setup", "weather/index.html": "stormfront", "download/index.html": "midnight"}[filename]
         assert page.design == expected, f"Missing {expected} design: {filename}"
         assert "noindex" not in getattr(page, "robots", ""), f"Page must be indexable: {filename}"
         assert not any(href.startswith("/designs/") for href in page.links), f"Preview navigation on {filename}"
@@ -81,6 +81,9 @@ for filename, page in pages.items():
             assert "stormVolume" not in entry and "WebGL" not in entry
         if filename == "download/index.html":
             links = {href.removeprefix("/download-file/") for href in page.links if href.startswith("/download-file/")}
+            assert page.palette == "midnight", "Download must use Midnight"
+            assert {"/stormfront/mark.svg", "/learn/field-radar.webp"} <= set(page.media)
+            assert {"/docs/install/", "/docs/install/#container", "/docs/install/#build-locally"} <= set(page.links)
             assert links == download_files, "Download page must offer all supported packages"
             assert {"p-windows", "p-linux", "p-mac", "p-android"} <= page.ids, "Missing platform deep links"
             assert "https://app.hookecho.io/" in page.links, "Missing direct link to live radar"

@@ -1,0 +1,35 @@
+---
+import type { CollectionEntry } from "astro:content";
+import { collection, collections } from "../data/handbook";
+interface Props {
+  guides: CollectionEntry<"docs">[];
+  current?: string;
+}
+const {guides, current} = Astro.props;
+---
+<header>
+  <div class="wrap top">
+    <a href="/" class="brand"><img src="/stormfront/mark.svg" width="36" height="36" alt=""/>HookEcho</a>
+    <details class="shelf">
+      <summary>Guides <svg width="14" height="14" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5"/></svg></summary>
+      <nav aria-label="All guides">
+        <a href="/docs/">Guide library <span>→</span></a>
+        {collections.map(group=><div><b>{group}</b>{guides.filter(g=>collection(g.data.order)===group).map(g=>
+          <a href={'/docs/'+g.id+'/'} aria-current={g.id===current ? "page":undefined}>{g.data.title}</a>)}</div>)}
+      </nav>
+    </details>
+    <button aria-label="Search guides" aria-haspopup="dialog" class="search">
+      <svg width="18" height="18" viewBox="0 0 20 20"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>
+      <span>Search guides</span><kbd>/</kbd>
+    </button>
+    <a href="https://github.com/d4vid87/hookecho" class="star" aria-label="Star on GitHub">
+      <svg width="18" height="18" viewBox="0 0 24 24"><path d="m12 2 3 6.4 7 1-5 5 1 7-6-3.3-6 3.3 1-7-5-5 7-1Z"/></svg><span>Star on GitHub</span>
+    </a>
+    <a class="launch" href="https://app.hookecho.io/">Launch<span> radar</span> ↗</a>
+  </div>
+</header>
+<dialog aria-label="Guide search">
+  <form method="dialog"><input type="search" placeholder="Search every guide…" aria-label="Search every guide" autofocus/><button>Esc</button></form>
+  <div class="results"></div>
+</dialog>
+<script src="../scripts/guide-search.ts"></script>
