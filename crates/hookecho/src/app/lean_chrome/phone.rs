@@ -65,6 +65,7 @@ fn hit(ui: &mut Ui, r: Rect, name: &str) -> egui::Response {
 // Size the panel and its hit regions from the same rows. Large controls
 // retain the original spacing for users who opted into them.
 struct DockSize {
+    single_inset: f32,
     grip: f32,
     product: f32,
     play: f32,
@@ -76,14 +77,16 @@ struct DockSize {
 impl DockSize {
     fn new(large: bool) -> Self {
         if large {
-            Self { grip: 8., product: 44., play: 52., legend: 28., nav: 71., gap: 7. }
+            Self { single_inset: 4., grip: 8., product: 44., play: 52., legend: 28., nav: 71., gap: 7. }
         } else {
-            Self { grip: 4., product: 32., play: 44., legend: 22., nav: 44., gap: 2. }
+            // Reuse both outer margins and the grip space for the product
+            // and time hit targets without covering another pixel of radar.
+            Self { single_inset: 0., grip: 0., product: 44., play: 44., legend: 22., nav: 44., gap: 2. }
         }
     }
 
     fn single(&self, side: bool) -> f32 {
-        8. + self.grip + self.product + self.play + self.nav + if side { 0. } else { self.legend }
+        2. * self.single_inset + self.grip + self.product + self.play + self.nav + if side { 0. } else { self.legend }
     }
 
     fn grid(&self) -> f32 {
@@ -270,6 +273,8 @@ impl HookEchoApp {
                 if compact { 236. } else { 294. }
             } else { 170. };
         let height = if side && !compact { dock.single(true) } else { height };
+        let single = !external && !compact && !grid && matches!(layout, Phone::Midnight | Phone::Tandem);
+        let inset = if single { dock.single_inset } else { 4. };
         let bar = egui::Panel::bottom("phone transport")
             .exact_size(height)
             .resizable(false)
@@ -280,7 +285,7 @@ impl HookEchoApp {
                 ui.painter()
                     .hline(r.x_range(), r.top(), Stroke::new(1., c.line));
                 if covered { ui.disable(); }
-                self.phone_dock(ui, r.shrink2(vec2(12., 4.)), c, compact, side, &mut action);
+                self.phone_dock(ui, r.shrink2(vec2(12., inset)), c, compact, side, &mut action);
                 r
             })
             .inner;
@@ -339,9 +344,9 @@ mod tests {
     #[test]
     fn dock_keeps_play_and_shortcuts_touchable_in_the_reduced_space() {
         let dock = DockSize::new(false);
-        assert!(dock.play >= 44. && dock.nav >= 44.);
+        assert!(dock.product >= 44. && dock.play >= 44. && dock.nav >= 44.);
         assert!(dock.legend >= crate::ui::legend::HORIZONTAL_HEIGHT);
-        assert!(dock.single(false) <= 156.);
+        assert_eq!(dock.single(false), 154.);
         assert!(dock.grid() <= 100.);
         assert_eq!(dock.single(true), dock.single(false) - dock.legend);
         let large = DockSize::new(true);

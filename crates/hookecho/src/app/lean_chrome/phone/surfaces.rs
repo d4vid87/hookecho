@@ -370,7 +370,7 @@ impl HookEchoApp {
             product.with_max_x(product.right() - 20.),
             Align2::LEFT_CENTER,
             &self.product_title(),
-            if r.height() < 40. { 15. } else { 17. },
+            if self.touch_prefs(ui.ctx()).large { 17. } else { 15. },
             c.ink,
         );
         label(
@@ -470,7 +470,7 @@ impl HookEchoApp {
             }
         } else {
             let grip = Rect::from_center_size(
-                pos2(r.center().x, r.top() + dock.grip * 0.5), vec2(32., 3.),
+                pos2(r.center().x, r.top() + (dock.grip * 0.5).max(3.)), vec2(32., 3.),
             );
             ui.painter().rect_filled(grip, 2, c.line);
             let play_first = prefs.playback_first && layout == Phone::Midnight;
