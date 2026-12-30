@@ -1,7 +1,7 @@
 // Real browser gestures against the desktop workbench and the same saved radar profile.
 import assert from "node:assert/strict";
 import puppeteer from "puppeteer";
-import { installUiTargets, targetPoint } from "./fixtures/ui.mjs";
+import { installUiTargets, targetPoint, waitForPanelTargets } from "./fixtures/ui.mjs";
 import { fixtureRadar } from "./fixtures/radar.mjs";
 
 const base = process.env.HOOKECHO_BASE_URL ?? "http://127.0.0.1:4399/";
@@ -221,6 +221,7 @@ try {
   await slide(handle, map.x + 12 - start.x - start.w / 2, map.y + map.h / 2 - start.y - start.h / 2);
   const movedPanel = await area(pane + " .rd-region");
   assert.ok(movedPanel.x < map.x + 20, "drag panel tab across the map");
+  await waitForPanelTargets(page, pane + ' .rd-region[data-panel="Layers panel"]', ["Close Layers"]);
   const close = await targetPoint(page, "Close Layers");
   assert.ok(close.x < movedPanel.x + movedPanel.w && close.x > movedPanel.x);
   await page.mouse.click(close.x, close.y);

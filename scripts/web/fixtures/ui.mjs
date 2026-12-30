@@ -75,20 +75,24 @@ export async function openRadarPalettes(page) {
 }
 
 export async function waitForPalettePanel(page) {
-  const panel = '.rd-region[data-panel="Colors panel"]';
-  // FlexLayout creates the split before the canvas transforms its hit targets.
-  // Wait for the panel's two outer buttons to land inside the split.
-  await page.waitForFunction((selector) => {
+  await waitForPanelTargets(page, '.rd-region[data-panel="Colors panel"]', [
+    "Basemap", "Alert polygons", "Search radar palettes",
+  ]);
+}
+
+// FlexLayout can move a panel before the canvas updates its hit targets.
+export async function waitForPanelTargets(page, selector, labels) {
+  await page.waitForFunction((selector, labels) => {
     const panel = document.querySelector(selector)?.getBoundingClientRect();
     const canvas = document.querySelector("#hookecho");
     const rect = canvas.getBoundingClientRect();
-    return panel && ["Basemap", "Alert polygons", "Search radar palettes"].every((label) => {
+    return panel && labels.every((label) => {
       const t = globalThis.__hookechoUiTargets.controls[label]?.[0];
       if (!t) return false;
       const x = rect.x + (t.x + t.w / 2) * t.scale * rect.width / canvas.width;
       const y = rect.y + (t.y + t.h / 2) * t.scale * rect.height / canvas.height;
       return x >= panel.left && x <= panel.right && y >= panel.top && y <= panel.bottom;
     });
-  }, { timeout: 9000 }, panel);
+  }, { timeout: 9000 }, selector, labels);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
