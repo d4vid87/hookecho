@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="56" viewBox="0 0 160 56" role="img">
+  <title>Download HookEcho for Windows (EXE · x64)</title>
+  <rect x=".5" y=".5" width="159" height="55" rx="10" fill="#69ff4a" stroke="#49ce32"/>
+  <g transform="translate(12 16)">
+    <path fill="#071507" d="M1 1h10v10H1zm12 0h10v10H13zM1 13h10v10H1zm12 0h10v10H13z"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#071507">
+    <text x="46" y="25" font-size="16" font-weight="700">Windows</text>
+    <text x="46" y="41" font-size="11">EXE · x64</text>
+  </g>
+  <path d="M141 19v13m-5-5 5 5 5-5m-12 6v4h14v-4" stroke="#071507" stroke-width="1.8" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

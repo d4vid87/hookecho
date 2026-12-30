@@ -1,7 +1,14 @@
 [![HookEcho • Open source weather radar • Hurricane Ian off southwest Florida on September 28, 2022. Open the archived KTBW radar.](docs/tour/hookecho.webp)](https://app.hookecho.io/?dock=focus#goto=KTBW,-82.37,26.59,8.68,2022-09-28T18:00:00Z)
 
 <p align="center">
-  <strong><a href="https://app.hookecho.io/">Open&nbsp;live&nbsp;radar</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="#get-hookecho">Download</a> &nbsp; <a href="docs/tour/README.md">Dallas&nbsp;replay</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="docs/README.md">Field&nbsp;guide</a></strong>
+  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-setup-x86_64.exe"><img src="docs/tour/download-windows.svg" width="154" alt="Download HookEcho for Windows (EXE · x64)"></a>
+  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-x86_64.AppImage"><img src="docs/tour/download-linux.svg" width="154" alt="Download HookEcho for Linux (AppImage · x64)"></a>
+  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-arm64-v8a.apk"><img src="docs/tour/download-android.svg" width="154" alt="Download HookEcho for Android (APK · ARM64)"></a>
+  <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-macos.zip"><img src="docs/tour/download-macos.svg" width="154" alt="Download HookEcho for macOS (Experimental ZIP)"></a>
+</p>
+
+<p align="center">
+  <strong><a href="https://app.hookecho.io/">Open&nbsp;live&nbsp;radar</a>&nbsp;&nbsp;&nbsp;<a href="docs/tour/README.md">Dallas&nbsp;replay</a> &nbsp; <a href="docs/README.md">Field&nbsp;guide</a>&nbsp;&nbsp;&nbsp;<a href="#get-hookecho">All&nbsp;downloads</a></strong>
 </p>
 
 **HookEcho** is free, open-source weather radar for browsers, desktop and Android. Watch recent scans near a saved place, read the warning that covers it, or rewind years of NEXRAD data to study a storm. No account required.
@@ -18,11 +25,11 @@
 
 **Dallas, Texas · October 20, 2019 · 9:28 PM CDT**
 
-Find Plano on both maps. The left pane shows how strongly particles reflect the radar beam. The right shows their motion toward or away from KFWS. Pan either map and the other follows.
+Find Plano in all four panes. The top row shows reflectivity and radial velocity. The bottom row shows correlation coefficient and differential reflectivity. Pan or zoom any pane to follow the same spot across all four products.
 
-[![Archived Dallas radar in Dual view. Reflectivity over Plano at left and radial velocity at right with historic warnings on both maps.](docs/tour/linked.webp)](https://app.hookecho.io/?dock=focus#goto=KFWS,-96.776,32.945,9.55,2019-10-21T02:25:00Z)
+[![Dallas radar in Quad view with rain intensity and radial velocity above particle similarity and drop shape.](docs/tour/quad.webp)](https://app.hookecho.io/?dock=focus#goto=KFWS,-96.776,32.945,9.55,2019-10-21T02:25:00Z)
 
-[Open the Dallas replay](https://app.hookecho.io/?dock=focus#goto=KFWS,-96.776,32.945,9.55,2019-10-21T02:25:00Z) and choose **Views → Dual**. Switch to **Quad** to add correlation coefficient and differential reflectivity. The [guided replay](docs/tour/README.md) shows how to pin a point and check the 20-second difference between the two scans above.
+[Open the Dallas replay](https://app.hookecho.io/?dock=focus#goto=KFWS,-96.776,32.945,9.55,2019-10-21T02:25:00Z) and choose **Views → Quad**. The [guided replay](docs/tour/README.md#compare-the-clocks) shows how to pin a reading and check why velocity was sampled 20 seconds after reflectivity.
 
 ## Cut through the storm in 3D
 

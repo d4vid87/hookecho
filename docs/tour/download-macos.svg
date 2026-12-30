@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="56" viewBox="0 0 160 56" role="img">
+  <title>Download HookEcho for macOS (Experimental ZIP)</title>
+  <rect x=".5" y=".5" width="159" height="55" rx="10" fill="#69ff4a" stroke="#49ce32"/>
+  <g transform="translate(12 16)">
+    <path fill="#071507" d="M12 6c-.2-3 2.3-5.6 5.4-6-.1 3-2.1 5.7-5.4 6Zm9.6 2.8a5.9 5.9 0 0 0-1.9 4.3c0 2.1 1.3 4.1 3.1 5-1.2 3.1-3.6 5.9-5.6 5.9-1.9 0-2.7-1.1-4.7-1.1S9.7 24 7.9 24C4.8 24 1.6 17.8 1.6 13.2c0-4 2.6-6.9 6.2-6.9 1.9 0 3.2 1.1 4.7 1.1s3-1.2 5-1.2c1.8 0 3.3.9 4.1 2.6Z"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#071507">
+    <text x="46" y="25" font-size="16" font-weight="700">macOS</text>
+    <text x="46" y="41" font-size="11">Experimental</text>
+  </g>
+  <path d="M141 19v13m-5-5 5 5 5-5m-12 6v4h14v-4" stroke="#071507" stroke-width="1.8" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>
