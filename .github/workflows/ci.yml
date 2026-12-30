@@ -274,7 +274,7 @@ jobs:
           HOOKECHO_BASE_URL=http://127.0.0.1:8080/ node scripts/web/chrome-polish.mjs
           HOOKECHO_BASE_URL=http://127.0.0.1:8080/ HOOKECHO_WORLD_OUTPUT=outputs/worldwide node scripts/web/worldwide.mjs
           HOOKECHO_BASE_URL=http://127.0.0.1:8080/ node scripts/web/velocity-comparison.mjs
-          node scripts/web/offline-shell.mjs
+          node scripts/web/offline-shell.mjs --analyst
           node scripts/web/offline-weather.mjs
           HOOKECHO_BASE_URL=http://127.0.0.1:8080/ node scripts/web/forecast-recovery.mjs
 

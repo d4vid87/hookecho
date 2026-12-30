@@ -6,6 +6,8 @@ import path from 'node:path';
 import {clickTarget, installUiTargets, openRadarPalettes} from './fixtures/ui.mjs';
 
 const root = path.resolve('web');
+const analyst = process.argv.includes('--analyst');
+assert(!(analyst && process.argv.includes('--lightweight')), 'Choose one viewer to test');
 let failNavigation = false;
 const types = {'.html': 'text/html', '.js': 'application/javascript', '.wasm': 'application/wasm', '.ttf': 'font/ttf', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json', '.webmanifest': 'application/manifest+json'};
 const server = createServer(async (request, response) => {
@@ -108,10 +110,13 @@ try {
     }, name);
     assert.deepEqual(artwork, dimensions, name + ' must decode offline');
   }
-  // Load the dock for the first time after the network has gone away.
-  // Release checks must also catch a missing or still-loading React entry point.
-  if (process.argv.includes('--lightweight') ||
-      await offline.evaluate(() => typeof globalThis.__loadRadar === 'function' || !!globalThis.__radarUI)) {
+  // Analyst also exports the radar bridge, but boots directly into its canvas.
+  // Check the expected build explicitly so missing release features fail the test.
+  assert.equal(await offline.evaluate(() => !!globalThis.__setup), !analyst, 'setup availability');
+  if (analyst) {
+    await offline.waitForSelector('#hookecho', {visible: true});
+    assert.equal(await offline.$('#he-setup'), null);
+  } else {
     await offline.setViewport({width: 1320, height: 840});
     await offline.goto(base + '?setup', {waitUntil: 'domcontentloaded'});
     await offline.waitForSelector('#he-setup[open]');
@@ -198,7 +203,7 @@ try {
   }
   // The default build carries the 3D viewer in the shell, even when scan data is offline.
   const hasVolume = await offline.evaluate(() => typeof globalThis.__openStormVolume === 'function');
-  if (process.argv.includes('--lightweight')) assert(hasVolume, 'The shipping viewer must include Storm volume');
+  assert.equal(hasVolume, !analyst, 'Storm volume availability');
   if (hasVolume) {
     await offline.setViewport({width: 1320, height: 840});
     await offline.evaluate(() => globalThis.__openStormVolume('KDMX', -93.72, 41.73));
