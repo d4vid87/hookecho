@@ -1,4 +1,5 @@
 ---
+import HookEchoLogo from "../components/HookEchoLogo.astro";
 import HomeContent from '../components/HomeContent.astro';
 import {designLinks} from '../data/website-designs.js';
 import '../styles/global.css';
@@ -14,7 +15,7 @@ const tokens = `--bg:${d.bg};--bg-deep:${d.bg};--surface-1:${d.panel};--surface-
 <head>
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
 {!production && <meta name="robots" content="noindex,nofollow"/>}
-<title>{title}</title><meta name="description" content={description}/><link rel="icon" href="/logo.png"/>
+<title>{title}</title><meta name="description" content={description}/><link rel="icon" href="/stormfront/mark.svg"/>
 <meta name="theme-color" content={d.bg}/>
 <link rel="preload" href="/fonts/InterVariable-subset.woff2" as="font" type="font/woff2" crossorigin/>
 {production && <>
@@ -30,13 +31,13 @@ const tokens = `--bg:${d.bg};--bg-deep:${d.bg};--surface-1:${d.panel};--surface-
 <a class="design-skip" href="#main-content">Skip to weather</a>
 {!production && <div class="review-strip"><a href="/designs/">← All ten designs</a><span>{d.number} / {d.name}</span><a href={`/designs/${next.id}/`}>Next: {next.name} →</a></div>}
 <header class:list={['design-head',`menu-${d.menu}`]}>
- <a class="design-brand" href={production ? "/" : `/designs/${d.id}/`}><img src="/logo.png" width="30" height="30" alt=""/><span>HookEcho<small>WEATHER, IN THE OPEN</small></span></a>
+ <HookEchoLogo href={production ? "/" : `/designs/${d.id}/`} />
  {['mega','drawer'].includes(d.menu) ? <details class="design-expand"><summary>{d.menu==='mega'?'Explore HookEcho':'Menu'} <span aria-hidden="true">＋</span></summary><nav aria-label="Main navigation">{designLinks.map(l=><a href={l.href}><span aria-hidden="true">{l.icon}</span><b>{l.label}</b></a>)}</nav></details> : <nav class="design-nav" aria-label="Main navigation">{designLinks.map((l,i)=><a href={l.href}><span aria-hidden="true">{d.menu==='numbered'?`0${i+1}`:l.icon}</span>{l.label}</a>)}</nav>}
  {d.id === "nocturne" && <a class="design-star" href="https://github.com/d4vid87/hookecho" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">☆</span> Star on GitHub</a>}
  <a class="design-launch" href="https://app.hookecho.io/">Open radar <span aria-hidden="true">↗</span></a>
 </header>
 <main id="main-content"><div class="design-intro">{!production && <span>{d.number} / {d.name.toUpperCase()}</span>}<p>{d.headline}</p></div><HomeContent /></main>
-<footer class="design-footer"><a class="design-brand" href="/">HookEcho</a><p>Free, open-source weather radar. NOAA / NWS public data.</p><nav aria-label="Project links"><a href="/docs/storm-analysis/">Analysis guide</a><a href="/radar/">Radar sites</a><a href="/updates/">Updates &amp; RSS</a><a href="/roadmap/">Roadmap</a><a href="https://github.com/d4vid87/hookecho">GitHub</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav>{!production && <a href="/designs/">Compare all ten designs ↗</a>}</footer>
+<footer class="design-footer"><HookEchoLogo /><p>Free, open-source weather radar. NOAA / NWS public data.</p><nav aria-label="Project links"><a href="/docs/storm-analysis/">Analysis guide</a><a href="/radar/">Radar sites</a><a href="/updates/">Updates &amp; RSS</a><a href="/roadmap/">Roadmap</a><a href="https://github.com/d4vid87/hookecho">GitHub</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav>{!production && <a href="/designs/">Compare all ten designs ↗</a>}</footer>
 <script>
  import {applySmartCtas} from '../scripts/smart-cta.js';
  applySmartCtas(navigator.userAgent);

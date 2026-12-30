@@ -1,0 +1,23 @@
+---
+import "../../../web/wordmark.css";
+
+interface Props {
+  href?: string;
+}
+const { href = "/" } = Astro.props;
+---
+
+<a class="he-home" href={href} aria-label={href === "/" ? "HOOKECHO home" : undefined}>
+  <span class="he-wordmark"><img src="/stormfront/mark.svg" width="33" height="33" alt="" />HOOKECHO</span>
+  <slot />
+</a>
+
+<style>
+  .he-home {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    color: inherit;
+    text-decoration: none;
+  }
+</style>

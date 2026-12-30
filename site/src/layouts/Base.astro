@@ -1,4 +1,5 @@
 ---
+import HookEchoLogo from "../components/HookEchoLogo.astro";
 import "../styles/global.css";
 import "../styles/signal.css";
 import "../styles/palette-preview.css";
@@ -82,7 +83,7 @@ const current = (href: string) => href.startsWith("/") && (path === href || path
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={url} />
-    <link rel="icon" href="/logo.png" type="image/png" />
+    <link rel="icon" href="/stormfront/mark.svg" type="image/svg+xml" />
     <link rel="alternate" type="application/rss+xml" title="HookEcho" href="/rss.xml" />
     <meta name="theme-color" content={palettes.find(p => p.id === DEFAULT_PALETTE)!.colors.bg} />
     <style is:inline set:html={paletteStyles} />
@@ -135,10 +136,7 @@ const current = (href: string) => href.startsWith("/") && (path === href || path
     <a class="skip-link" href="#main-content">Skip to content</a>
     <header class="site-head">
       <div class="wrap head-inner">
-        <a class="brand" href="/" aria-label="Hookecho home">
-          <img src="/logo.png" alt="" width="28" height="28" />
-          <span>Hookecho</span>
-        </a>
+        <HookEchoLogo />
 
         <nav class="desktop-nav" aria-label="Main">
           {
@@ -183,10 +181,7 @@ const current = (href: string) => href.startsWith("/") && (path === href || path
     <footer class="site-foot">
       <div class="wrap foot-grid">
         <div class="foot-about">
-          <a class="brand" href="/">
-            <img src="/logo.png" alt="" width="28" height="28" />
-            <span>Hookecho</span>
-          </a>
+          <HookEchoLogo />
           <p>
             HookEcho is a free, open-source weather radar built on public data, with no account,
             ads or app telemetry.
@@ -233,16 +228,6 @@ const current = (href: string) => href.startsWith("/") && (path === href || path
     display: flex;
     align-items: center;
     gap: var(--sp-5);
-  }
-  .brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex: none;
-    font-weight: 750;
-    color: var(--text);
-    text-decoration: none;
-    letter-spacing: -0.01em;
   }
   .desktop-nav {
     display: flex;
@@ -327,7 +312,6 @@ const current = (href: string) => href.startsWith("/") && (path === href || path
   }
   @media (max-width: 360px) {
     .head-inner { gap: var(--sp-2); }
-    .brand { gap: 0.35rem; }
     .header-cta { font-size: 0.82rem; }
   }
   @media (max-width: 430px) {

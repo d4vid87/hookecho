@@ -39,7 +39,7 @@ const route = await OGImageRoute({
   getImageOptions: (_path, page: { title: string; description: string }) => ({
     title: page.title,
     description: page.description,
-    logo: { path: "./public/logo.png", size: [72] },
+    logo: { path: "../crates/hookecho/data/mark.png", size: [72] },
     bgGradient: [
       [17, 24, 21],
       [7, 11, 9],

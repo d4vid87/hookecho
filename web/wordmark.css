@@ -1,0 +1,37 @@
+/* Shared by the setup screen, the public viewer pages and the Astro site. */
+.he-wordmark {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  font: 800 18px/1 Arial, sans-serif;
+  letter-spacing: 0.035em;
+  white-space: nowrap;
+}
+.he-wordmark img {
+  display: block;
+  width: 33px;
+  height: 33px;
+  object-fit: contain;
+  flex: none;
+}
+@media (max-width: 785px) {
+  .he-wordmark {
+    font-size: 15px;
+    gap: 6px;
+  }
+  .he-wordmark img {
+    width: 27px;
+    height: 27px;
+  }
+}
+@media (max-width: 370px) {
+  .he-wordmark {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .he-wordmark img {
+    width: 22px;
+    height: 22px;
+  }
+}

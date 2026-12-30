@@ -1,6 +1,7 @@
 ---
+import HookEchoLogo from "../components/HookEchoLogo.astro";
 import { icon } from '../stormfront/icons.js'
-import { brand, community, forecast, github, radarBody, stormLaunch } from '../stormfront/markup.js'
+import { community, forecast, github, radarBody, stormLaunch } from '../stormfront/markup.js'
 import { defaultPlace } from '../stormfront/weather.js'
 import '../stormfront/stormfront.css'
 
@@ -43,7 +44,7 @@ const jsonld = {
   <a class="skip" href="#main">Skip to weather</a>
   <div class="storm-sky">
     <header class="wrap head">
-      <Fragment set:html={brand} />
+      <HookEchoLogo />
       <a class="btn storm-download" href="/download/"><Fragment set:html={icon('download', 19)} />Download</a>
     </header>
     <div class="wrap welcome">
@@ -84,7 +85,7 @@ const jsonld = {
       </section>
       <footer class="end-foot wrap end-labfoot">
         <div class="end-spread">
-          <Fragment set:html={brand} />
+          <HookEchoLogo />
           <div class="end-checks">{['Free and open source', 'No ads', 'No app telemetry', 'No accounts'].map(text => <span><Fragment set:html={icon('check', 15)} />{text}</span>)}</div>
         </div>
         <div class="end-spread">

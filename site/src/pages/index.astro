@@ -1,4 +1,5 @@
 ---
+import HookEchoLogo from "../components/HookEchoLogo.astro";
 // Enter the application on its own origin so setup can use the same saved
 // layouts, location permissions, service worker and account-free settings.
 const primaryURL = 'https://app.hookecho.io/?setup'
@@ -55,6 +56,7 @@ const jsonld = {
 </head>
 <body>
   <noscript>
+    <HookEchoLogo />
     <h1>Welcome to HOOKECHO</h1>
     <p>Enable JavaScript to choose a layout and open your radar, or download the desktop app.</p>
     <a href={primaryURL}>Open radar setup</a>

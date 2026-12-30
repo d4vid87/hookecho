@@ -1,4 +1,5 @@
 ---
+import HookEchoLogo from "../../components/HookEchoLogo.astro";
 import { directions } from '../../data/directions.js';
 import sites from '../../data/nexrad-sites.json';
 import '../../styles/directions.css';
@@ -8,11 +9,11 @@ const areas = sites.filter(s => s.network === 'nexrad' && s.country === 'US').so
 ---
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="robots" content="noindex"/><title>{d.name} — HookEcho design direction</title><link rel="icon" href="/logo.png"/></head>
+<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="robots" content="noindex"/><title>{d.name} — HookEcho design direction</title><link rel="icon" href="/stormfront/mark.svg"/></head>
 <body class={d.slug}>
   <a class="skip" href="#weather">Skip to forecast</a>
   <div class="review-bar"><a href="/directions/">← All five directions</a><span>{d.number} / {d.name}</span><a href={`/directions/${next.slug}/`}>Next: {next.name} →</a></div>
-  <header class="concept-header"><a class="wordmark" href={`/directions/${d.slug}/`}><span class="brand-icon" aria-hidden="true">◉</span> hookecho<span class="brand-period">.</span></a><nav aria-label="Main"><a href="#forecast">Forecast</a><a href="#radar">Radar</a><a href="/docs/">Learn</a></nav><a class="header-action" href="https://app.hookecho.io/">Open radar ↗</a></header>
+  <header class="concept-header"><HookEchoLogo href={`/directions/${d.slug}/`} /><nav aria-label="Main"><a href="#forecast">Forecast</a><a href="#radar">Radar</a><a href="/docs/">Learn</a></nav><a class="header-action" href="https://app.hookecho.io/">Open radar ↗</a></header>
   <main class="weather-home" id="weather">
     <div class="concept-intro"><p class="kicker">{d.tag}</p><h1>{d.title}</h1><p class="intro-copy">{d.slug === 'atlas' ? 'Follow the system. Find your place in it.' : d.slug === 'fieldnotes' ? 'An independent outlook on the world outside your window.' : d.slug === 'signal' ? 'FORECAST / RADAR / OFFICIAL ALERTS' : d.slug === 'afterglow' ? 'A clearer view of what comes next. Free, open, and yours.' : 'Less searching. More living. Your next seven days, clearly.'}</p></div>
     <div class="location-tools">
@@ -49,7 +50,7 @@ const areas = sites.filter(s => s.network === 'nexrad' && s.country === 'US').so
     <div class="closing"><span class="kicker">Free weather. Open possibilities.</span><h2>{d.slug === 'signal' ? 'THE DATA IS PUBLIC.\nTHE RADAR IS YOURS.' : d.slug === 'fieldnotes' ? 'For a better sense of what’s coming.' : 'Know more. Step outside.'}</h2><div><a href="https://app.hookecho.io/">Explore HookEcho ↗</a><a href="/download/">Get the app ↗</a></div></div>
     <noscript>Enable JavaScript for forecasts, or <a href="https://www.weather.gov/">visit NWS</a>.</noscript>
   </main>
-  <footer><a class="wordmark" href="/directions/">hookecho.</a><p>Forecasts & alerts: NOAA / NWS · Radar: {d.slug === 'signal' ? 'HookEcho / NOAA NEXRAD' : 'HookEcho / MRMS'}<br/>Hourly forecast temperatures, not live observations.</p><a href={`/directions/#${d.slug}`}>Leave notes on {d.name} ↗</a></footer>
+  <footer><HookEchoLogo href="/directions/" /><p>Forecasts & alerts: NOAA / NWS · Radar: {d.slug === 'signal' ? 'HookEcho / NOAA NEXRAD' : 'HookEcho / MRMS'}<br/>Hourly forecast temperatures, not live observations.</p><a href={`/directions/#${d.slug}`}>Leave notes on {d.name} ↗</a></footer>
   <script>import '../../scripts/weather-home.js';</script>
 </body>
 </html>

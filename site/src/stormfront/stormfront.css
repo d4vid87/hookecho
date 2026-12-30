@@ -151,7 +151,6 @@ div {
   margin-inline: auto;
 }
 .head,
-.brand,
 .actions,
 .eyebrow,
 .whead,
@@ -187,20 +186,6 @@ footer,
   gap: 28px;
   position: relative;
   z-index: 1;
-}
-.brand {
-  font-size: 25px;
-  font-weight: 760;
-  letter-spacing: -0.055em;
-  width: max-content;
-  gap: 9px;
-  line-height: 1;
-}
-.mark {
-  width: 37px;
-  height: 37px;
-  object-fit: contain;
-  flex-shrink: 0;
 }
 footer nav a:hover,
 .place:hover,
@@ -709,14 +694,6 @@ footer {
   font-size: 14px;
   gap: 28px;
 }
-footer .brand {
-  font-size: 21px;
-  margin-bottom: 14px;
-}
-footer .mark {
-  width: 30px;
-  height: 30px;
-}
 footer nav {
   gap: 24px;
   flex-wrap: wrap;
@@ -805,14 +782,6 @@ footer nav {
   }
   h1 {
     font-size: clamp(45px, 11.5vw, 62px);
-  }
-  .brand {
-    font-size: 21px;
-    gap: 6px;
-  }
-  .mark {
-    width: 31px;
-    height: 31px;
   }
   .btn {
     padding: 0 15px;
@@ -1457,16 +1426,8 @@ footer nav {
   }
 }
 @media (max-width: 350px) {
-  .head .brand,
   .head .square {
     flex-shrink: 0;
-  }
-  .head .brand {
-    font-size: 18px !important;
-  }
-  .head .mark {
-    width: 24px;
-    height: 24px;
   }
   .head .square {
     width: 30px;
@@ -1862,18 +1823,11 @@ dialog .hint {
   row-gap: 6px;
 }
 .end-foot nav a,
-.end-spread > a:not(.brand) {
+.end-spread > a:not(.he-home) {
   min-height: 34px;
 }
 .end-foot a:hover {
   color: var(--accent);
-}
-.end-foot .brand {
-  font-size: 22px;
-}
-.end-foot .mark {
-  width: 31px;
-  height: 31px;
 }
 .end-spread {
   justify-content: space-between;

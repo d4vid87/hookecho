@@ -12,12 +12,21 @@ class Page(HTMLParser):
         super().__init__()
         self.ids, self.links, self.classes, self.frames, self.media = set(), [], [], [], []
         self.sharing = []
-        self.feed(path.read_text(encoding="utf-8"))
+        self.favicons = []
+        html = path.read_text(encoding="utf-8")
+        self.feed(html)
+        mark = "/stormfront/mark.svg"
+        assert self.favicons == [mark], f"Incorrect favicon: {path}"
+        logos = re.findall(r'<span class="he-wordmark"[^>]*>(.*?)</span>', html, re.S)
+        assert logos and all(f'src="{mark}"' in logo and logo.strip().endswith("HOOKECHO")
+                             for logo in logos), f"Missing or inconsistent wordmark: {path}"
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if "id" in attrs:
             self.ids.add(attrs["id"])
+        if tag == "link" and attrs.get("rel") == "icon":
+            self.favicons.append(attrs.get("href"))
         if tag == "html":
             self.classes = attrs.get("class", "").split()
             self.palette = attrs.get("data-palette")

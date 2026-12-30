@@ -1,4 +1,5 @@
 ---
+import HookEchoLogo from "./HookEchoLogo.astro";
 import type { CollectionEntry } from "astro:content";
 import { collection, collections } from "../data/handbook";
 interface Props {
@@ -9,7 +10,7 @@ const {guides, current} = Astro.props;
 ---
 <header>
   <div class="wrap top">
-    <a href="/" class="brand"><img src="/stormfront/mark.svg" width="36" height="36" alt=""/>HookEcho</a>
+    <HookEchoLogo />
     <details class="shelf">
       <summary>Guides <svg width="14" height="14" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5"/></svg></summary>
       <nav aria-label="All guides">

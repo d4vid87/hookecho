@@ -98,7 +98,6 @@ header {
   z-index: 5;
 }
 .top,
-.brand,
 .star,
 .launch,
 .search,
@@ -116,12 +115,6 @@ footer .wrap {
 .top {
   height: 74px;
   gap: 26px;
-}
-.brand {
-  font-size: 23px;
-  font-weight: 820;
-  letter-spacing: -0.055em;
-  gap: 9px;
 }
 summary {
   gap: 9px;
@@ -858,14 +851,6 @@ footer a:first-child {
     height: 64px;
     gap: 15px;
   }
-  .brand {
-    font-size: 20px;
-    gap: 6px;
-  }
-  .brand img {
-    width: 30px;
-    height: 30px;
-  }
   .search {
     width: auto;
     margin: 0 0 0 auto;
@@ -1047,14 +1032,6 @@ footer a:first-child {
   }
 }
 @media (max-width: 480px) {
-  .brand {
-    font-size: 17px;
-    gap: 4px;
-  }
-  .brand img {
-    width: 25px;
-    height: 25px;
-  }
   .star svg {
     width: 16px;
   }
@@ -1081,9 +1058,6 @@ footer a:first-child {
   .launch {
     padding: 5px;
     font-size: 10px;
-  }
-  .brand {
-    font-size: 15px;
   }
   .duration svg {
     display: none;
