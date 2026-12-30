@@ -60,6 +60,9 @@ internal class AlertPoller(private val clock: () -> Long = System::nanoTime) {
         private const val REQUEST_CAP = 40
         private const val HOME_LEAD_NANOS = 5_000_000_000L
 
+        fun matchesTier(tier: Int, includeWatches: Boolean): Boolean =
+            tier >= Nws.TIER_WARNING || (includeWatches && tier == Nws.TIER_WATCH)
+
         fun deliverIfNew(
             seen: MutableSet<String>,
             alert: Nws.Alert,
@@ -103,7 +106,7 @@ internal class AlertPoller(private val clock: () -> Long = System::nanoTime) {
             shouldContinue: () -> Boolean,
             onAlert: (Nws.Watch, Nws.Alert, Boolean) -> Unit,
             point: (Double, Double, Long, () -> Boolean) -> Nws.AlertResponse = Nws::alertsAt,
-            area: (Double, Double, Double, Long, () -> Boolean) -> Nws.AlertResponse = Nws::alertsWithin,
+            area: (Nws.Watch, Long, () -> Boolean) -> Nws.AlertResponse = Nws.areaLookup(),
             clock: () -> Long = System::nanoTime,
             startAt: Int = 0,
         ): Result {
@@ -116,11 +119,12 @@ internal class AlertPoller(private val clock: () -> Long = System::nanoTime) {
                 // Home checks retain their speech priority. Elsewhere, check centres before rims.
                 for ((index, watch) in watched.withIndex()) {
                     if (watch.home && watch.samples.isNotEmpty()) {
-                        add(index to null)
+                        if (watch.radiusMi > 0.0 || watch.ring != null) add(index to null)
                         for (sample in watch.samples) add(index to sample)
                     }
                 }
                 val others = watched.withIndex().filter { !it.value.home }
+                for ((index, watch) in others) if (watch.radiusMi > 0.0 || watch.ring != null) add(index to null)
                 for (sample in 0 until (others.maxOfOrNull { it.value.samples.size } ?: 0)) {
                     for ((index, watch) in others) {
                         watch.samples.getOrNull(sample)?.let { add(index to it) }
@@ -135,8 +139,13 @@ internal class AlertPoller(private val clock: () -> Long = System::nanoTime) {
                 val (index, sample) = requests[position]
                 attempted++
                 val watch = watched[index]
-                val response = if (sample == null) area(watch.lat, watch.lon, 30.0, requestDeadline, shouldContinue)
-                    else point(sample[0], sample[1], requestDeadline, shouldContinue)
+                val response = if (sample == null)
+                    area(watch, requestDeadline, shouldContinue)
+                else point(sample[0], sample[1], requestDeadline, shouldContinue)
+                // Home speech is limited to 30 miles even when the notification radius is larger.
+                val spoken = if (sample == null && watch.home && watch.radiusMi > 30.0 && response.alerts.isNotEmpty())
+                    area(watch.copy(radiusMi = 30.0), requestDeadline, shouldContinue).alerts.map { it.id }.toSet()
+                else null
                 if (!continuing()) return false
                 if (response.successful) successful++ else {
                     failed++
@@ -146,7 +155,9 @@ internal class AlertPoller(private val clock: () -> Long = System::nanoTime) {
                     if (!continuing()) return false
                     if (alert.tier >= Nws.TIER_WARNING) hot = true
                     lines.add("${alert.event} — ${watch.name}")
-                    onAlert(watch, alert, sample == null || Nws.speaksAt(watch, sample))
+                    val speak = if (sample == null) watch.home && (spoken == null || alert.id in spoken)
+                        else Nws.speaksAt(watch, sample)
+                    onAlert(watch, alert, speak)
                 }
                 remaining[index]--
                 return true

@@ -72,6 +72,11 @@ class MainActivity : GameActivity() {
     }
 
     override fun onStart() { super.onStart(); foreground = true; updateProviders() }
+    override fun onResume() {
+        super.onResume()
+        AlertService.refreshPermission(this)
+    }
+
     override fun onStop() { foreground = false; updateProviders(); super.onStop() }
 
     override fun onRequestPermissionsResult(
@@ -79,12 +84,8 @@ class MainActivity : GameActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (gpsRequested) updateProviders()
-        if (requestCode == AlertService.REQUEST_NOTIFICATION_PERMISSION &&
-            grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED &&
-            AlertService.isEnabled(this)
-        ) {
-            // A worker already in flight may have started without permission.
-            AlertWorker.enqueueNow(this, permissionGranted = true)
+        if (requestCode == AlertService.REQUEST_NOTIFICATION_PERMISSION) {
+            AlertService.refreshPermission(this)
         }
     }
 
@@ -105,10 +106,10 @@ class MainActivity : GameActivity() {
     private var overlayBackRegistered = false
     private var rustBackConsumed = false
     private var shelfView: ComposeView? = null
-    private val shelfSection = mutableStateOf("Tools")
-    private val shelfSite = mutableStateOf("")
-    private val shelfProduct = mutableStateOf("")
-    private val shelfAlerts = mutableIntStateOf(0)
+    private val shelfSection by lazy { mutableStateOf("Tools") }
+    private val shelfSite by lazy { mutableStateOf("") }
+    private val shelfProduct by lazy { mutableStateOf("") }
+    private val shelfAlerts by lazy { mutableIntStateOf(0) }
     private var shelfVisible = false
 
     private fun handleBack() {
@@ -157,7 +158,11 @@ class MainActivity : GameActivity() {
         writeGoto(intent)
         super.onCreate(savedInstanceState)
         onBackPressedDispatcher.addCallback(this, backCallback)
-        shelfView = ComposeView(this).apply {
+    }
+
+    // Only the optional workbench opens this shelf. Leave Compose off the launch path.
+    private fun createQuietShelf() {
+        val view = ComposeView(this).apply {
             visibility = View.GONE
             setContent {
                 QuietShelf(
@@ -168,7 +173,8 @@ class MainActivity : GameActivity() {
                 )
             }
         }
-        addContentView(shelfView, ViewGroup.LayoutParams(
+        shelfView = view
+        addContentView(view, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
@@ -279,6 +285,7 @@ class MainActivity : GameActivity() {
             shelfSite.value = site
             shelfProduct.value = product
             shelfAlerts.intValue = alerts
+            if (shelfView == null) createQuietShelf()
             shelfVisible = true
             shelfView?.visibility = View.VISIBLE
             updateBackCallback()

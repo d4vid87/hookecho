@@ -11,17 +11,17 @@ const SNAPSHOT_AGE = 150000;
 const headers = {'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff'};
 const json = (value, status = 200) => Response.json(value, {status, headers});
 const empty = status => new Response(null, {status, headers});
-const hexHash = async value => Array.from(new Uint8Array(await crypto.subtle.digest(
+export const hexHash = async value => Array.from(new Uint8Array(await crypto.subtle.digest(
   'SHA-256', new TextEncoder().encode(value))), byte => byte.toString(16).padStart(2, '0')).join('');
 
-function vapid(env) {
+export function vapid(env) {
   const {VAPID_SUBJECT: subject, VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey} = env;
   if (!/^mailto:[^@\s]+@[^@\s]+$/.test(subject ?? '') || !/^[\w-]{87}$/.test(publicKey ?? '') ||
       !/^[\w-]{43}$/.test(privateKey ?? '') || !env.NWS_USER_AGENT) return null;
   return {subject, publicKey, privateKey};
 }
 
-async function boundedJson(source, limit) {
+export async function boundedJson(source, limit) {
   const contentLength = Number(source.headers.get('content-length') || 0);
   if (contentLength > limit || !source.body) throw new Error('Body too large or missing');
   const reader = source.body.getReader();
@@ -192,20 +192,24 @@ export class PushStore {
     await this.dispatch(keys, warnings);
   }
 
-  async dispatch(keys, warnings) {
+  match(part, places) {
+    return matchingPlaces(part, places);
+  }
+
+  async dispatch(keys, warnings, page = null) {
     const checked = Date.now();
     const groups = new Map();
     for (const warning of warnings) {
       if (!groups.has(warning.incident)) groups.set(warning.incident, []);
       groups.get(warning.incident).push(warning);
     }
-    if (!warnings.length) return;
+    if (!warnings.length) return page?.budget;
 
-    const devices = this.db.exec('SELECT * FROM devices ORDER BY owner').toArray().map(device =>
+    const devices = page?.devices ?? this.db.exec('SELECT * FROM devices ORDER BY owner').toArray().map(device =>
       ({...device, places: JSON.parse(device.places)}));
-    const delivered = new Map(this.db.exec('SELECT * FROM deliveries').toArray().map(row =>
-      [row.owner + ':' + row.incident, row]));
-    let remaining = MAX_DELIVERIES;
+    const rows = page?.deliveries ?? this.db.exec('SELECT * FROM deliveries').toArray();
+    const delivered = new Map(rows.map(row => [row.owner + ':' + row.incident, row]));
+    let remaining = page?.budget ?? MAX_DELIVERIES;
     let batch = [];
     for (const [incident, parts] of groups) {
       for (const part of parts) {
@@ -218,7 +222,7 @@ export class PushStore {
         for (const device of devices) {
           const old = delivered.get(device.owner + ':' + key);
           const oldState = old?.state ? JSON.parse(old.state) : undefined;
-          const places = matchingPlaces(part, device.places);
+          const places = this.match(part, device.places);
           if (!places.length && !old) continue;
           const plan = planNotification(part, places, oldState);
           if (!plan.change) {
@@ -231,6 +235,8 @@ export class PushStore {
           if (old?.retry_at > checked || !this.currentDevice(device)) continue;
           if (!remaining) {
             await Promise.all(batch);
+            // A paged caller owns its alarm and replays this page using delivery receipts.
+            if (page) return -1;
             await this.storage.setAlarm(Date.now() + 1000);
             return;
           }
@@ -248,6 +254,7 @@ export class PushStore {
       }
     }
     await Promise.all(batch);
+    return remaining;
   }
 
   currentDevice(device) {

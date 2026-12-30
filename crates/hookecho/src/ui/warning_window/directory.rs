@@ -463,6 +463,16 @@ pub(crate) fn directory(
                         ui.label(RichText::new(status).size(12.).color(accent(ui)));
                     }
                 });
+                #[cfg(target_os = "android")]
+                if !context.archive {
+                    ui.add_space(4.);
+                    let notifications = Button::new((ph::BELL, "Warning notifications", ph::CARET_RIGHT))
+                        .min_size(vec2(ui.available_width(), 44.))
+                        .corner_radius(9);
+                    if ui.add(notifications).named("Warning notifications").clicked() {
+                        action = MarginAction::OpenPlaces;
+                    }
+                }
                 ui.add_space(7.);
                 tabs(ui, counts, &mut filters);
                 if matches!(filters.kind, None | Some(FeatureKind::Warning))

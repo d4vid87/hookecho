@@ -44,6 +44,7 @@ class AlertAlarm : BroadcastReceiver() {
         private const val PERIOD_SAVER_MS = 15 * 60 * 1000L
         private const val PREFS = "alerts"
         private const val KEY_LAST_POLL = "last_alarm_poll"
+        private const val KEY_INCOMPLETE = "incomplete"
         private const val KEY_NEXT = "next_alarm"
 
         private fun prefs(context: Context) =
@@ -97,10 +98,15 @@ class AlertAlarm : BroadcastReceiver() {
             prefs(context).edit().remove(KEY_NEXT).apply()
         }
 
-        /** Record that a poll actually happened, for the health readout. */
-        @JvmStatic
-        fun markPolled(context: Context) {
-            prefs(context).edit().putLong(KEY_LAST_POLL, System.currentTimeMillis()).apply()
+        internal fun markPolled(context: Context, result: AlertPoller.Result) {
+            if (result.cancelled || !AlertService.isEnabled(context)) return
+            val edit = prefs(context).edit().putBoolean(KEY_INCOMPLETE, !result.complete)
+            if (result.successfulRequests > 0) edit.putLong(KEY_LAST_POLL, System.currentTimeMillis())
+            edit.apply()
+        }
+
+        internal fun resetCoverage(context: Context) {
+            prefs(context).edit().remove(KEY_INCOMPLETE).remove(KEY_LAST_POLL).apply()
         }
 
         /**
@@ -140,9 +146,37 @@ class AlertAlarm : BroadcastReceiver() {
             }
         }
 
+        @JvmStatic
+        fun openNotifications(context: Context) {
+            val intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
+        }
+
+        @JvmStatic
+        fun testNotification(context: Context) = AlertService.preview(context)
+
+        @JvmStatic
+        fun toggleWatches(context: Context) = AlertService.toggleWatches(context)
+
+        @JvmStatic
+        fun openChromePush(context: Context) {
+            context.startActivity(Intent(context, WatchPushActivity::class.java))
+        }
+
+        @JvmStatic
+        fun refreshPlaces(context: Context) {
+            WatchPushSync.changed(context)
+            if (AlertService.isEnabled(context)) {
+                resetCoverage(context)
+                AlertWorker.enqueueNow(context, refresh = true)
+            }
+        }
+
         /**
          * Delivery health, as a tab-separated line for the Rust settings panel to parse:
-         * `enabled \t exact \t exempt \t lastPollMsAgo \t nextAlarmInMs`. -1 means never/unknown.
+         * `enabled \t exact \t exempt \t lastPollMsAgo \t nextAlarmInMs \t notifications \t watches \t incomplete`. -1 means never/unknown.
          *
          * Deliberately one string over the existing bridge rather than five JNI calls or a second
          * bridge: the panel reads it once a second at most.
@@ -159,6 +193,9 @@ class AlertAlarm : BroadcastReceiver() {
                 isExempt(context),
                 if (last > 0) now - last else -1L,
                 if (next > 0) next - now else -1L,
+                AlertService.warningChannelOpen(context),
+                AlertService.includeWatches(context),
+                p.getBoolean(KEY_INCOMPLETE, false),
             ).joinToString("\t")
         }
     }

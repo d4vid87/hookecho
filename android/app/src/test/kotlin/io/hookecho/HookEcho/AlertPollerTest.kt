@@ -9,6 +9,75 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class AlertPollerTest {
+    @Test fun optedInWarningsSkipWatchesUnlessRequested() {
+        assertFalse(AlertPoller.matchesTier(Nws.TIER_WATCH, false))
+        assertTrue(AlertPoller.matchesTier(Nws.TIER_WATCH, true))
+        assertTrue(AlertPoller.matchesTier(Nws.TIER_WARNING, false))
+        assertTrue(AlertPoller.matchesTier(Nws.TIER_EMERGENCY, false))
+        assertFalse(AlertPoller.matchesTier(0, true))
+    }
+
+    @Test fun sharedAreaCheckCatchesWarningsBetweenSamplesAndRespectsRadius() {
+        val watches = listOf(5.0, 15.0).map { radius ->
+            Nws.Watch("Place $radius", 32.0, -97.0, listOf(doubleArrayOf(32.0, -97.0)), radiusMi = radius)
+        }
+        var fetches = 0
+        val area = Nws.areaLookup { _, _ ->
+            fetches++
+            org.json.JSONArray("""[{"geometry":{"type":"Polygon","coordinates":[[
+              [-96.9,32.1],[-96.89,32.1],[-96.89,32.11],[-96.9,32.1]]]},
+              "properties":{"event":"Flash Flood Warning","id":"a","headline":"warning"}}]""")
+        }
+        val matches = mutableListOf<String>()
+        val pass = AlertPoller.collect(watches, Long.MAX_VALUE, { true }, { watch, alert, speech ->
+            assertFalse(speech)
+            matches.add(watch.name + "/" + alert.event)
+        }, point = { _, _, _, _ -> Nws.AlertResponse(emptyList()) }, area = area)
+        assertTrue(pass.complete)
+        assertEquals(1, fetches)
+        assertEquals(listOf("Place 15.0/Flash Flood Warning"), matches)
+    }
+
+    @Test fun pointMatchesStillDeliverWhenAreaFetchFails() {
+        val warning = Nws.Alert("test", "Tornado Warning", "warning", Nws.TIER_WARNING)
+        val places = listOf("One", "Two").map {
+            Nws.Watch(it, 32.0, -97.0, listOf(doubleArrayOf(32.0, -97.0)), radiusMi = 5.0)
+        }
+        var requests = 0
+        val seen = mutableSetOf<String>()
+        var delivered = 0
+        val pass = AlertPoller.collect(places, Long.MAX_VALUE, { true }, { _, alert, _ ->
+            AlertPoller.deliverIfNew(seen, alert, false) { delivered++; true }
+        }, point = { _, _, _, _ -> Nws.AlertResponse(listOf(warning)) },
+            area = Nws.areaLookup { _, _ -> requests++; error("NWS unavailable") })
+        assertEquals(1, requests)
+        assertEquals(1, delivered)
+        assertFalse(pass.complete)
+        assertEquals(listOf("One", "Two"), pass.incomplete)
+    }
+
+    @Test fun polygonZonesCatchEdgeCrossingsAndRejectHoles() {
+        fun zone(points: String) = Nws.Watch("Zone", 0.0, 0.0, listOf(doubleArrayOf(0.0, 0.0)),
+            ring = org.json.JSONArray(points))
+        val area = Nws.areaLookup { _, _ ->
+            org.json.JSONArray("""[{"geometry":{"type":"Polygon","coordinates":[
+                [[-2,-1],[2,-1],[2,1],[-2,1],[-2,-1]],
+                [[-0.5,-0.5],[0.5,-0.5],[0.5,0.5],[-0.5,0.5],[-0.5,-0.5]]]},
+                "properties":{"event":"Tornado Warning","id":"test"}}]""")
+        }
+        val zones = listOf(
+            zone("[[1,-2],[1.1,-2],[1.1,2],[1,2]]").copy(name = "Crossing"),
+            zone("[[0,0],[0.1,0],[0.1,0.1],[0,0.1]]").copy(name = "Hole"),
+            zone("[[-3,-3],[3,-3],[3,3],[-3,3]]").copy(name = "Enclosing"),
+            zone("[[3,0],[4,0],[4,1],[3,1]]").copy(name = "Outside"),
+        )
+        val matches = mutableListOf<String>()
+        val pass = AlertPoller.collect(zones, Long.MAX_VALUE, { true }, { watch, _, _ -> matches.add(watch.name) },
+            point = { _, _, _, _ -> Nws.AlertResponse(emptyList()) }, area = area)
+        assertTrue(pass.complete)
+        assertEquals(listOf("Crossing", "Enclosing"), matches)
+    }
+
     @Test fun overlappingSchedulesShareRequestsAndSeenTransaction() {
         val poller = AlertPoller()
         val entered = CountDownLatch(1)
@@ -164,7 +233,7 @@ class AlertPollerTest {
             if (seen.add(value.id)) notified.add(watch.name to speak)
         }, point = { lat, _, _, _ ->
             Nws.AlertResponse(if (lat == 32.0) emptyList() else listOf(alert))
-        }, area = { _, _, _, _, _ -> Nws.AlertResponse(emptyList()) })
+        }, area = { _, _, _ -> Nws.AlertResponse(emptyList()) })
         assertTrue(result.complete)
         assertEquals(listOf("Home" to true), notified)
     }
@@ -246,7 +315,7 @@ class AlertPollerTest {
             }, point = { lat, _, _, _ ->
                 attempted.add(lat.toInt())
                 Nws.AlertResponse(if (startAt != 0 && lat == 42.0) listOf(warning) else emptyList())
-            }, area = { _, _, _, deadline, _ ->
+            }, area = { _, deadline, _ ->
                 attempted.add(-1)
                 if (startAt == 0) Nws.AlertResponse(emptyList()) else {
                     assertTrue("Home consumed the whole pass budget", deadline < AlertPoller.BUDGET_NANOS)

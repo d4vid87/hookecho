@@ -1097,7 +1097,7 @@ impl MapView {
         }
         let Some(head) = &self.live_head else { return false; };
         if self.volume.as_ref().is_some_and(|volume| Arc::ptr_eq(&volume.scan, &head.scan)) { return false; }
-        if self.timeline.playing && self.timeline.frames.len() > 1
+        if self.timeline.playing && !self.timeline.starting_live_loop && self.timeline.frames.len() > 1
             && !self.product_unavailable()
             && self.timeline.current().is_some_and(|frame| self.displays_frame(frame))
         {

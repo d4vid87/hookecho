@@ -42,7 +42,7 @@ class AlertWorker(context: Context, params: WorkerParameters) : Worker(context, 
             !isStopped && (AlertService.isEnabled(context) || widget)
         } ?: return Result.success()
         if (isStopped || poll.cancelled) return Result.success()
-        if (enabled && poll.successfulRequests > 0) AlertAlarm.markPolled(context)
+        if (enabled) AlertAlarm.markPolled(context, poll)
         // Watchdog half: an exact alarm is a one-shot that re-arms itself, so anything that eats
         // one — a force-stop, a reboot before BootReceiver, the OS cancelling on package replace
         // — ends the chain silently. Re-arming here every 15 minutes is what restarts it.
@@ -57,13 +57,13 @@ class AlertWorker(context: Context, params: WorkerParameters) : Worker(context, 
     companion object {
         private const val NAME = "alert-poll"
         private const val NOW = "alert-poll-now"
-        private const val PERMISSION_GRANTED = "alert-poll-permission-granted"
+        private const val REFRESH = "alert-poll-permission-granted"
 
         /** Receiver work is unique and returns immediately; concurrent service polls are shared. */
-        fun enqueueNow(context: Context, permissionGranted: Boolean = false) {
+        fun enqueueNow(context: Context, refresh: Boolean = false) {
             WorkManager.getInstance(context).enqueueUniqueWork(
-                if (permissionGranted) PERMISSION_GRANTED else NOW,
-                if (permissionGranted) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+                if (refresh) REFRESH else NOW,
+                if (refresh) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<AlertWorker>()
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                     .build(),
@@ -86,7 +86,7 @@ class AlertWorker(context: Context, params: WorkerParameters) : Worker(context, 
         fun cancel(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(NAME)
             WorkManager.getInstance(context).cancelUniqueWork(NOW)
-            WorkManager.getInstance(context).cancelUniqueWork(PERMISSION_GRANTED)
+            WorkManager.getInstance(context).cancelUniqueWork(REFRESH)
         }
     }
 }

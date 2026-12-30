@@ -127,7 +127,7 @@ impl HookEchoApp {
             ink.accent = if ascent {
                 Color32::from_rgb(208, 182, 255)
             } else {
-                crate::workspace_style::SIGNAL_YELLOW
+                crate::workspace_style::MIDNIGHT_ACCENT
             };
         }
         ink

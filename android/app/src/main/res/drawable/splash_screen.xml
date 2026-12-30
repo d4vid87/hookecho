@@ -5,7 +5,7 @@
   draws it the moment the window exists and throws it away on our first frame.
 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/hookecho_navy" />
+    <item android:drawable="@color/hookecho_black" />
     <item>
         <bitmap
             android:gravity="center"

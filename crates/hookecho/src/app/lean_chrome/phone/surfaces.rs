@@ -7,13 +7,30 @@ fn part(r: Rect, top: f32, height: f32) -> Rect {
     Rect::from_min_size(r.min + vec2(0., top), vec2(r.width(), height))
 }
 
+// Fit the station name, source, tilt and age without dropping the last glyph.
+fn station_line(ui: &Ui, r: Rect, text: &str, size: f32, color: Color32) {
+    if r.width() <= 2. { return; }
+    let painter = ui.painter_at(r);
+    let mut font = FontId::proportional(size);
+    let mut line = painter.layout_no_wrap(text.to_owned(), font.clone(), color);
+    if line.size().x > r.width() {
+        font.size *= (r.width() - 2.) / line.size().x;
+        line = painter.layout_no_wrap(text.to_owned(), font, color);
+    }
+    painter.galley(pos2(r.left(), r.center().y - line.size().y / 2.), line, color);
+}
+
 fn plate(ui: &Ui, r: Rect, c: Paint) {
     ui.painter()
         .rect(r, 18, c.bg, Stroke::new(1., c.line), StrokeKind::Inside);
 }
 
 fn switch(ui: &mut Ui, r: Rect, c: Paint, name: &str, action: &mut Option<Action>) {
-    let icon = Rect::from_center_size(pos2(r.left() + 20., r.center().y), vec2(29., 29.));
+    let icon = if r.width() <= 46. {
+        Rect::from_center_size(pos2(r.left() + 18., r.center().y), vec2(24., 24.))
+    } else {
+        Rect::from_center_size(pos2(r.left() + 20., r.center().y), vec2(29., 29.))
+    };
     let logo = crate::icon::texture(ui.ctx(), 64);
     ui.painter().image(
         logo.id(),
@@ -55,8 +72,8 @@ impl HookEchoApp {
         let source = v.painted_nexrad_level().map_or("", |level| level.label());
         let tilt = crate::app::lean_modes::elevation_volume(v)
             .and_then(|volume| volume.elevations.get(v.tilt))
-            .map_or_else(String::new, |angle| format!("  ·  {angle:.1}°"));
-        format!("{station}  {source}{tilt}")
+            .map_or_else(String::new, |angle| format!(" · {angle:.1}°"));
+        format!("{station} {source}{tilt}")
     }
 
     fn phone_age(&self) -> String {
@@ -153,21 +170,23 @@ impl HookEchoApp {
             }
             return;
         }
-        let top = r.center().y - 24.;
+        let small = r.height() <= 48.;
+        let top = r.center().y - if small { 20. } else { 24. };
+        let split = top + if small { 22. } else { 27. };
         label(
             ui,
-            r.with_min_y(top).with_max_y(top + 29.),
+            r.with_min_y(top).with_max_y(split + 2.),
             Align2::CENTER_CENTER,
             icon,
-            if r.height() > 65. { 26. } else { 22. },
+            if small { 19. } else if r.height() > 65. { 26. } else { 22. },
             c.accent,
         );
         label(
             ui,
-            r.with_min_y(top + 27.).with_max_y(top + 47.),
+            r.with_min_y(split).with_max_y(split + if small { 18. } else { 20. }),
             Align2::CENTER_CENTER,
             if a == Show(Sheet::More) { "More" } else { name },
-            12.5,
+            if small { 12. } else { 12.5 },
             c.ink,
         );
         if res.clicked() {
@@ -273,7 +292,7 @@ impl HookEchoApp {
             }
             return;
         }
-        let logo = r.with_max_x(r.left() + 50.);
+        let logo = r.with_max_x(r.left() + if grid { 44. } else { 50. });
         switch(ui, logo, c, layout.name(), action);
         let end = r.with_min_x(r.right() - 48.);
         let middle = r.with_min_x(logo.right() + 5.).with_max_x(end.left() - 6.);
@@ -310,22 +329,8 @@ impl HookEchoApp {
         self.alerts_key(ui, alert, action);
         let details = middle.with_max_x(alert.left() - 4.);
         if grid {
-            label(
-                ui,
-                part(details, 0., 25.),
-                Align2::LEFT_CENTER,
-                &self.phone_station(),
-                15.,
-                TEXT,
-            );
-            label(
-                ui,
-                part(details, 24., 21.),
-                Align2::LEFT_CENTER,
-                &self.phone_age(),
-                11.5,
-                c.accent,
-            );
+            station_line(ui, part(details, 1., 22.), &self.phone_station(), 13., TEXT);
+            station_line(ui, part(details, 22., 20.), &self.phone_age(), 11.5, c.accent);
             if hit(ui, details, "Station").clicked() {
                 *action = Some(Show(Sheet::Station));
             }
@@ -365,7 +370,7 @@ impl HookEchoApp {
             product.with_max_x(product.right() - 20.),
             Align2::LEFT_CENTER,
             &self.product_title(),
-            17.,
+            if r.height() < 40. { 15. } else { 17. },
             c.ink,
         );
         label(
@@ -412,6 +417,7 @@ impl HookEchoApp {
         action: &mut Option<Action>,
     ) {
         let prefs = self.touch_prefs(ui.ctx());
+        let dock = DockSize::new(prefs.large);
         let layout = self.settings.phone_layout;
         let more = Show(Sheet::More);
         let grid = self.analysis_grid();
@@ -440,7 +446,7 @@ impl HookEchoApp {
             }
             self.phone_transport(
                 ui,
-                part(track, (r.height()-52.) * 0.5, 52.),
+                part(track, (r.height() - dock.play) * 0.5, dock.play),
                 c.accent,
                 compact && track.width() > 232.,
             );
@@ -455,28 +461,30 @@ impl HookEchoApp {
             self.reel_deck(ui, part(r, 22., 187.), c.accent);
             return;
         }
-        let nav = r.with_min_y(r.bottom() - if prefs.large { 71. } else { 55. });
-        let playback = part(r, nav.top() - r.top() - 57., 52.);
+        let nav = r.with_min_y(r.bottom() - dock.nav);
         if grid || layout == Phone::Beacon {
+            let playback = part(r, nav.top() - r.top() - dock.gap - dock.play, dock.play);
             self.phone_transport(ui, playback, c.accent, true);
             if !grid {
                 self.beacon_card(ui, r.with_max_y(playback.top() - 5.), c, action);
             }
         } else {
-            let grip = Rect::from_center_size(pos2(r.center().x, r.top() + 4.), vec2(34., 4.));
+            let grip = Rect::from_center_size(
+                pos2(r.center().x, r.top() + dock.grip * 0.5), vec2(32., 3.),
+            );
             ui.painter().rect_filled(grip, 2, c.line);
-            let drag = ui.interact(part(r, if prefs.playback_first && layout == Phone::Midnight { 59. } else { 0. }, 44.), ui.id().with("pull up"), Sense::drag());
-            if drag.dragged() && drag.drag_delta().y < -14. {
+            let play_first = prefs.playback_first && layout == Phone::Midnight;
+            let product = part(r, dock.grip + if play_first { dock.play } else { 0. }, dock.product);
+            let play = part(r, dock.grip + if play_first { 0. } else { dock.product }, dock.play);
+            let drag = ui.interact(product, ui.id().with("pull up"), Sense::drag());
+            if drag.total_drag_delta().is_some_and(|delta| delta.y < -24. && -delta.y > delta.x.abs()) {
                 *action = Some(more);
             }
-            if prefs.playback_first && layout == Phone::Midnight {
-                self.phone_transport(ui, part(r, 7., 52.), c.accent, false);
-                self.product_line(ui, part(r, 59., 44.), c, action);
-            } else {
-                self.product_line(ui, part(r, 7., 44.), c, action);
-                self.phone_transport(ui, part(r, 51., 52.), c.accent, false);
+            self.product_line(ui, product, c, action);
+            self.phone_transport(ui, play, c.accent, false);
+            if !side {
+                self.phone_scale(ui, part(r, dock.grip + dock.product + dock.play, dock.legend), action);
             }
-            if !side { self.phone_scale(ui, part(r, 104., 26.), action); }
         }
         ui.painter()
             .hline(nav.x_range(), nav.top(), Stroke::new(1., c.line));
@@ -683,17 +691,18 @@ impl HookEchoApp {
     ) {
         let layout = self.settings.phone_layout;
         let arc = layout == Phone::Arc && !compact;
-        let w = (map.width() - 128.).clamp(136., 226.);
+        let small = !arc && !self.phone_model_active();
+        let w = (map.width() - 118.).clamp(136., if small { 188. } else { 226. });
         let plate_rect = Rect::from_min_size(
             map.min + vec2(10., 10.),
-            vec2(w, if arc { 126. } else { 62. }),
+            vec2(w, if arc { 126. } else if small { 48. } else { 62. }),
         );
         let alerts = Rect::from_min_size(map.right_top() + vec2(-98., 12.), vec2(88., 44.));
         if brand {
             self.floating(ctx, plate_rect, "interface", |app, ui, r| {
                 plate(ui, r, c);
-                let info = part(r, 2., 58.);
-                let logo = info.with_max_x(info.left() + 51.);
+                let info = if small { r } else { part(r, 2., 58.) };
+                let logo = info.with_max_x(info.left() + if small { 44. } else { 51. });
                 switch(ui, logo, c, layout.name(), action);
                 let title = info
                     .with_min_x(logo.right() + 3.)
@@ -705,28 +714,22 @@ impl HookEchoApp {
                 } else {
                     app.phone_station()
                 };
-                label(
-                    ui,
-                    part(title, 6., 24.),
-                    Align2::LEFT_CENTER,
-                    &name,
-                    if arc { 18. } else { 15. },
-                    c.ink,
-                );
+                if small {
+                    station_line(ui, part(title, 3., 22.), &name, 13., c.ink);
+                } else {
+                    label(ui, part(title, 6., 24.), Align2::LEFT_CENTER, &name, if arc { 18. } else { 15. }, c.ink);
+                }
                 let age = app.phone_age();
                 let hue = if app.views[app.active].timeline.following {
                     c.muted
                 } else {
                     c.accent
                 };
-                label(
-                    ui,
-                    part(title, 30., 22.),
-                    Align2::LEFT_CENTER,
-                    &age,
-                    12.,
-                    hue,
-                );
+                if small {
+                    station_line(ui, part(title, 24., 20.), &age, 11.5, hue);
+                } else {
+                    label(ui, part(title, 30., 22.), Align2::LEFT_CENTER, &age, 12., hue);
+                }
                 if hit(ui, title, "Station").clicked() {
                     *action = Some(Show(Sheet::Station));
                 }

@@ -726,6 +726,19 @@ fn lightweight_autoplay_waits_only_for_the_listed_tail_and_first_paint() {
 }
 
 #[test]
+fn android_can_replay_large_volumes_and_hold_both_base_products() {
+    let phone = super::RadarLimits::android(11_000);
+    // KFWS Level II, measured on the S24 Ultra. Leave space for the head and in-flight volume.
+    let scan = 48_319_200;
+    let window = phone.live_window(scan);
+    assert!(window >= 2, "a one-frame loop cannot move");
+    assert!((window + 2) * scan <= phone.payload_bytes);
+    assert!(phone.cache_scans >= 2 * phone.live_window(1_324_800) + 2);
+    assert!(super::RadarLimits::android(2_048).payload_bytes <= 96 * 1024 * 1024);
+    assert!(super::RadarLimits::android(0).payload_bytes <= 96 * 1024 * 1024);
+}
+
+#[test]
 fn web_loop_limit_tracks_scan_payload_without_exceeding_budget() {
     let mib = 1024 * 1024;
     let budget = 192 * mib;

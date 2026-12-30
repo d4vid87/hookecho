@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) const NEON_GREEN: Color32 = Color32::from_rgb(57, 255, 20);
 pub(crate) const SIGNAL_YELLOW: Color32 = Color32::from_rgb(248, 234, 112);
+pub(crate) const MIDNIGHT_ACCENT: Color32 = if cfg!(target_os = "android") { NEON_GREEN } else { SIGNAL_YELLOW };
 
 /// Match the glyph and accessible action, including while paused on a live feed.
 pub(crate) fn playback_action_color(playing: bool) -> Color32 {
@@ -358,6 +359,7 @@ impl Colorway {
     pub fn mood(self) -> &'static str {
         match self {
             Self::BlueHour => "Deep navy with clear, cool blue instruments.",
+            Self::Midnight if cfg!(target_os = "android") => "OLED black with neon green highlights.",
             Self::Midnight => "OLED black with yellow text and neon green selections.",
             Self::Dusk => "Soft plum with a quiet lavender focus.",
             Self::Porcelain => "Crisp ivory surfaces with ocean ink.",
@@ -393,6 +395,10 @@ impl Colorway {
     }
 
     pub fn ink(self) -> Ink {
+        self.ink_for_platform(cfg!(target_os = "android"))
+    }
+
+    fn ink_for_platform(self, android: bool) -> Ink {
         let [bg, surface, accent, secondary, text, border, warning] = match self {
             Self::BlueHour => [
                 0x08111E_u32,
@@ -406,8 +412,8 @@ impl Colorway {
             Self::Midnight => [
                 0x000000_u32,
                 0x000000_u32,
-                0xF8EA70_u32,
-                0xFFDF65_u32,
+                if android { 0x39FF14 } else { 0xF8EA70 },
+                if android { 0x8DFF78 } else { 0xFFDF65 },
                 0xFFFFFF_u32,
                 0x58636A_u32,
                 0xFF968C_u32,
@@ -549,6 +555,10 @@ mod tests {
         let ink = Colorway::default().ink();
         assert_eq!((ink.bg, ink.surface), (Color32::BLACK, Color32::BLACK));
         assert_eq!(ink.selection_green(), NEON_GREEN);
+        assert_eq!(ink.accent, MIDNIGHT_ACCENT);
+        let android = Colorway::default().ink_for_platform(true);
+        assert_eq!((android.bg, android.surface, android.accent), (Color32::BLACK, Color32::BLACK, NEON_GREEN));
+        assert_ne!(android.secondary, SIGNAL_YELLOW);
     }
 
     #[test]

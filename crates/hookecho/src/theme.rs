@@ -19,7 +19,7 @@ pub(crate) mod glacier {
     use crate::ui::m3;
     use egui::{Color32, Stroke};
 
-    pub const ACCENT: Color32 = crate::workspace_style::SIGNAL_YELLOW;
+    pub const ACCENT: Color32 = crate::workspace_style::MIDNIGHT_ACCENT;
     // Floating radar tools always use dark backplates for legibility over returns.
     pub fn accent() -> Color32 {
         let c = crate::workspace_style::active();
@@ -113,7 +113,7 @@ fn palette(theme: Theme, system_dark: bool) -> Palette {
         Theme::Midnight => Palette {
             is_dark: true, bg: Color32::BLACK, extreme: Color32::BLACK, faint: Color32::BLACK,
             stroke: c(0x58636a), widget: Color32::BLACK, widget_hover: c(0x202020),
-            text: Color32::WHITE, accent: crate::workspace_style::SIGNAL_YELLOW,
+            text: Color32::WHITE, accent: crate::workspace_style::MIDNIGHT_ACCENT,
         },
         Theme::Pine => Palette {
             is_dark: true, bg: c(0x152824), extreme: c(0x0d1a17), faint: c(0x20342e),

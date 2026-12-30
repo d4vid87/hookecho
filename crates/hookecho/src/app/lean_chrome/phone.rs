@@ -62,11 +62,85 @@ fn hit(ui: &mut Ui, r: Rect, name: &str) -> egui::Response {
     res
 }
 
+// Size the panel and its hit regions from the same rows. Large controls
+// retain the original spacing for users who opted into them.
+struct DockSize {
+    grip: f32,
+    product: f32,
+    play: f32,
+    legend: f32,
+    nav: f32,
+    gap: f32,
+}
+
+impl DockSize {
+    fn new(large: bool) -> Self {
+        if large {
+            Self { grip: 8., product: 44., play: 52., legend: 28., nav: 71., gap: 7. }
+        } else {
+            Self { grip: 4., product: 32., play: 44., legend: 22., nav: 44., gap: 2. }
+        }
+    }
+
+    fn single(&self, side: bool) -> f32 {
+        8. + self.grip + self.product + self.play + self.nav + if side { 0. } else { self.legend }
+    }
+
+    fn grid(&self) -> f32 {
+        8. + self.play + self.gap + self.nav
+    }
+}
+
 fn handset(width: f32, height: f32, touch: bool) -> bool {
     width < 600. || (touch && height < 600. && width < 1000.)
 }
 
 impl HookEchoApp {
+    // The lightweight phone viewer bypasses the workbench's mobile_chrome.
+    // Register only while a surface can handle Back, so Android owns root navigation.
+    #[cfg(target_os = "android")]
+    pub(in crate::app) fn phone_overlay_open(&self, ctx: &Context) -> bool {
+        egui::Popup::is_any_open(ctx)
+            || ctx.memory(|m| m.top_modal_layer().is_some())
+            || ctx.data(|d| {
+                d.get_temp::<Sheet>(Id::new("phone bottom sheet")).is_some()
+                    || d.get_temp::<ControlsPage>(Id::new("lightweight_controls_drawer")).is_some()
+            })
+            || self.voice_panel_open()
+            || self.weather_layers.open
+            || self.forecast_tools.open
+            || self.drawer.is_open()
+            || self.map_tools_active()
+            || self.map_margin_open()
+            || self.site_dialog.is_some()
+    }
+
+    #[cfg(target_os = "android")]
+    pub(in crate::app) fn phone_back_input(&mut self, ctx: &Context, raw: &mut egui::RawInput) {
+        if !self.phone_active || self.tour.open || self.lean_warnings.location_open
+            || !crate::platform::take_back_pressed()
+        {
+            return;
+        }
+        if egui::Popup::is_any_open(ctx) {
+            egui::Popup::close_all(ctx);
+        } else if self.phone_overlay_open(ctx) {
+            // Use each panel's existing dismissal logic, including cancelling edits.
+            for pressed in [true, false] {
+                raw.events.push(egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+        } else if self.analysis_focused() {
+            self.analysis_focus = false;
+        }
+        ctx.request_repaint();
+    }
+
     pub(super) fn supports_phone_layouts(&self) -> bool {
         LIGHTWEIGHT_VIEWER && !self.embed && !crate::family_hub() && program_output().is_none()
     }
@@ -127,9 +201,10 @@ impl HookEchoApp {
         page: &mut Option<ControlsPage>,
     ) -> Rect {
         let empty = Rect::from_min_size(map.left_bottom(), vec2(map.width(), 0.));
-        if page.is_some()
-            || self.weather_layers.open
-            || self.lean_warnings.location_open
+        // Keep the radar viewport stable under Layers and Controls. Removing
+        // the dock while the sheet opens shifts every map marker vertically.
+        let covered = self.weather_layers.open || page.is_some();
+        if self.lean_warnings.location_open
             || self.forecast_tools.open
             || self.drawer.is_open()
             || self.map_tools_active()
@@ -149,7 +224,9 @@ impl HookEchoApp {
         let mut action = None;
         // Reserve space for the entire scan in each pane. Single-map layouts
         // keep the switcher and map tools floating above the real radar.
-        let top = if grid || external {
+        let top = if grid {
+            52.
+        } else if external {
             56.
         } else if layout == Phone::Beacon && !compact {
             96.
@@ -166,33 +243,33 @@ impl HookEchoApp {
                 .frame(egui::Frame::NONE.fill(c.bg))
                 .show(root, |ui| {
                     let r = ui.max_rect().shrink2(vec2(10., 4.));
+                    if covered { ui.disable(); }
                     self.phone_header(ui, r, c, &mut action);
                 });
         }
         let prefs = self.touch_prefs(ctx);
+        let dock = DockSize::new(prefs.large);
         let height = if external {
-            62.
+            dock.nav + 8.
         } else if compact {
-            64.
+            if prefs.large { 80. } else { 52. }
         } else if grid {
-            122.
+            dock.grid()
         } else {
             match layout {
-                Phone::Midnight | Phone::Tandem => 195.,
-                Phone::Arc => 68.,
-                Phone::Beacon => 204.,
+                Phone::Midnight | Phone::Tandem => dock.single(false),
+                Phone::Arc => if prefs.large { 84. } else { 52. },
+                Phone::Beacon => dock.grid() + 82.,
                 Phone::Reel => 217.,
             }
         };
-        let large = prefs.large && (compact || external || grid || layout != Phone::Reel);
-        let height = if large { height + 16. } else { height };
         let reserve = if self.camera_tools_available() && !self.perspective_expanded(ctx) { perspective::DOCK_SPACE } else { 0. };
         let side = layout == Phone::Midnight && !grid && !external && prefs.scale != 0
             && !self.phone_model_active() && !self.perspective_expanded(ctx)
             && map.height() - height - reserve >= if (prefs.scale == 1) == prefs.left {
                 if compact { 236. } else { 294. }
             } else { 170. };
-        let height = if side && !compact { height - 28. } else { height };
+        let height = if side && !compact { dock.single(true) } else { height };
         let bar = egui::Panel::bottom("phone transport")
             .exact_size(height)
             .resizable(false)
@@ -202,12 +279,17 @@ impl HookEchoApp {
                 let r = ui.max_rect();
                 ui.painter()
                     .hline(r.x_range(), r.top(), Stroke::new(1., c.line));
+                if covered { ui.disable(); }
                 self.phone_dock(ui, r.shrink2(vec2(12., 4.)), c, compact, side, &mut action);
                 r
             })
             .inner;
         let inner = root.available_rect_before_wrap();
         self.chrome_rect = inner;
+        if covered {
+            self.mobile_occlusion.push(bar);
+            return empty;
+        }
         // Keep the map center fixed and lift the floating buttons, pin and
         // Beacon scale clear of the 3D dock, including on narrow screens.
         let floating = if self.camera_tools_available() && !self.perspective_expanded(ctx) {
@@ -254,6 +336,19 @@ impl HookEchoApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dock_keeps_play_and_shortcuts_touchable_in_the_reduced_space() {
+        let dock = DockSize::new(false);
+        assert!(dock.play >= 44. && dock.nav >= 44.);
+        assert!(dock.legend >= crate::ui::legend::HORIZONTAL_HEIGHT);
+        assert!(dock.single(false) <= 156.);
+        assert!(dock.grid() <= 100.);
+        assert_eq!(dock.single(true), dock.single(false) - dock.legend);
+        let large = DockSize::new(true);
+        assert_eq!(large.single(false), 211.);
+        assert_eq!(large.grid(), 138.);
+    }
+
     #[test]
     fn mobile_breakpoints_preserve_desktop_tablets_and_touch_rotation() {
         assert!(handset(390., 844., false));

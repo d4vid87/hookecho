@@ -675,18 +675,23 @@ mod native {
     }
 
     pub async fn latest_key(family: &str, prefix: &str) -> Option<String> {
+        latest_keys(family, prefix, 1).await?.pop()
+    }
+
+    /// Look up a bounded set of recent keys, newest first, in one pass over the cache.
+    pub async fn latest_keys(family: &str, prefix: &str, limit: usize) -> Option<Vec<String>> {
         let root = root()?.join(family);
         let prefix = prefix.to_string();
         crate::task::blocking(move || {
-            std::fs::read_dir(root)
-                .ok()?
-                .filter_map(Result::ok)
-                .filter_map(|entry| read_key(&entry.path()))
-                .filter(|key| key.starts_with(&prefix))
-                .max()
-        })
-        .await
-        .ok()?
+            let mut keys = std::collections::BTreeSet::new();
+            for entry in std::fs::read_dir(root).ok()?.flatten() {
+                if let Some(key) = read_key(&entry.path()).filter(|key| key.starts_with(&prefix)) {
+                    keys.insert(key);
+                    if keys.len() > limit { keys.pop_first(); }
+                }
+            }
+            Some(keys.into_iter().rev().collect())
+        }).await.ok()?
     }
 
     pub async fn set_pinned(_family: &str, _key: &str, _pinned: bool) -> anyhow::Result<()> {
@@ -726,6 +731,8 @@ mod native {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::{get, known_stats, latest_key, put, set_pinned};
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use native::latest_keys;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn set_native_root(root: std::path::PathBuf) {

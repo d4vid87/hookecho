@@ -11,7 +11,7 @@
 -->
 <resources>
     <style name="Theme.HookEcho" parent="Theme.AppCompat.NoActionBar">
-        <!-- The mark on the app's navy while the renderer starts, rather than a black flash.
+        <!-- The mark on the app's black background while the renderer starts, rather than a black flash.
              Android 12+ overrides this with the SplashScreen API (values-v31/themes.xml); the
              extra overdraw is one pre-first-frame window, not a per-frame cost. -->
         <item name="android:windowBackground">@drawable/splash_screen</item>

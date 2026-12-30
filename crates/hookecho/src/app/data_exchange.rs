@@ -593,7 +593,7 @@ impl HookEchoApp {
         self.restore_overlay_settings();
         self.palettes.reload(&self.settings.palette_paths());
         self.sync_placefiles(ctx);
-        crate::platform::set_background_alerts(self.settings.background_alerts);
+        crate::platform::restore_background_alerts(self.settings.background_alerts);
         crate::platform::set_battery_saver(self.settings.battery_saver);
         self.settings_checked = None;
         self.toast(ToastKind::Success, "Settings imported. Review and enable imported plugins in Layers.");

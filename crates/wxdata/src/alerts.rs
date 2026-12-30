@@ -553,21 +553,23 @@ async fn fetch_zone_geometry(client: &reqwest::Client, url: &str) -> Vec<Vec<Vec
 
 /// Resolve zone-only alerts (no inline polygon) in `body` into features via their `affectedZones`
 /// URLs. Alerts whose id is already in `seen` are skipped (dedup across the nationwide + scoped
-/// passes); every resolved id is added to `seen`. `budget` caps zone fetches so a burst can't fan
-/// out into thousands of requests.
+/// passes). A bulletin with several zones is complete only if each zone returned a polygon.
+/// Keep successful parts even when the remaining work runs out of time or budget.
 async fn resolve_zone_alerts(
     client: &reqwest::Client,
     body: &str,
     mut budget: usize,
     seen: &mut std::collections::HashSet<String>,
     out: &mut Vec<GeoFeature>,
-) {
+) -> bool {
+    use futures_util::{stream, StreamExt};
     let Ok(v) = serde_json::from_str::<serde_json::Value>(body) else {
-        return;
+        return false;
     };
     let Some(feats) = v.get("features").and_then(|f| f.as_array()) else {
-        return;
+        return false;
     };
+    let mut complete = true;
     for feat in feats {
         // Only alerts lacking an inline geometry need zone resolution.
         if !feat.get("geometry").map(|g| g.is_null()).unwrap_or(true) {
@@ -580,19 +582,21 @@ async fn resolve_zone_alerts(
             continue;
         };
         if !seen.insert(alert.id.clone()) {
-            continue; // already resolved in an earlier pass
+            continue;
         }
-        let zones = props
-            .get("affectedZones")
-            .and_then(|z| z.as_array())
-            .cloned()
-            .unwrap_or_default();
-        for zurl in zones.iter().filter_map(|z| z.as_str()) {
-            if budget == 0 {
-                break;
-            }
-            budget -= 1;
-            for poly in fetch_zone_geometry(client, zurl).await {
+        let Some(zones) = props.get("affectedZones").and_then(|z| z.as_array()) else {
+            complete = false;
+            continue;
+        };
+        let count = budget.min(zones.len());
+        budget -= count;
+        complete &= count > 0 && count == zones.len() && zones.iter().all(|z| z.is_string());
+        let requests: Vec<_> = zones.iter().take(count).filter_map(|z| z.as_str())
+            .map(|url| fetch_zone_geometry(client, url)).collect();
+        let mut requests = stream::iter(requests).buffer_unordered(4);
+        while let Some(polys) = requests.next().await {
+            complete &= !polys.is_empty();
+            for poly in polys {
                 out.push(GeoFeature {
                     rings: poly,
                     fill: [rgb[0], rgb[1], rgb[2], 45],
@@ -605,6 +609,7 @@ async fn resolve_zone_alerts(
             }
         }
     }
+    complete
 }
 
 /// GET an api.weather.gov alerts endpoint as a GeoJSON body.
@@ -718,12 +723,25 @@ async fn fetch_zone_map<Fut: std::future::Future<Output = anyhow::Result<String>
     {
         return Ok(0);
     }
-    let url = map_url(1, "cap_id", excluded)?;
+    let mut url = map_url(1, "cap_id", excluded)?.to_string();
+    let mut retried = false;
     let first_zone = out.len();
     let mut offset = 0;
     loop {
-        let body = fetch(format!("{url}&resultOffset={offset}")).await?;
+        let body = match fetch(format!("{url}&resultOffset={offset}")).await {
+            Ok(body) => body,
+            Err(e) if !retried => {
+                // A large page can hit the NOAA gateway timeout. Resume at the
+                // same offset with a smaller page under the original deadline.
+                log::warn!("Alert map page at {offset} failed ({e}), retrying with smaller pages");
+                retried = true;
+                url = url.replace("resultRecordCount=500", "resultRecordCount=250");
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
         let page: serde_json::Value = serde_json::from_str(&body)?;
+        anyhow::ensure!(page["features"].is_array(), "missing alert map features");
         out.extend(parse_zone_map(&body, &active)?);
         if page["exceededTransferLimit"].as_bool() != Some(true)
             && page["properties"]["exceededTransferLimit"].as_bool() != Some(true)
@@ -735,7 +753,7 @@ async fn fetch_zone_map<Fut: std::future::Future<Output = anyhow::Result<String>
         offset += count;
     }
     let zones = &out[first_zone..];
-    anyhow::ensure!(!zones.is_empty(), "no matching nationwide alert geometry");
+    if retried { log::info!("Finished alert map pagination after smaller-page retry"); }
     Ok(missing_zone_ids(&active, zones).len())
 }
 
@@ -836,16 +854,13 @@ async fn collect_alerts<Fut: std::future::Future<Output = anyhow::Result<String>
     // resolved if the fallback is interrupted while fetching a later county.
     let zone_budget = status_budget.map_or(Duration::from_secs(25), |d| d.saturating_sub(started.elapsed()));
     let inline_count = feats.len();
-    let resolved = match timeout(zone_budget, fetch_zone_map(&fetch, &body, excluded, feats)).await.and_then(|r| r) {
+    let (resolved, gaps) = match timeout(zone_budget, fetch_zone_map(&fetch, &body, excluded, feats)).await.and_then(|r| r) {
         Ok(0) => return Ok(true),
-        Ok(missing) => {
-            log::warn!("Missing geometry for {missing} active bulletins");
-            feats.len()
-        }
+        Ok(missing) => (feats.len(), missing),
         Err(e) => {
             // Retain completed pages, but a later page may contain more parts of a bulletin.
             log::warn!("nationwide alert geometry failed ({e}); resolving local zones");
-            inline_count
+            (inline_count, 0)
         }
     };
     let mut seen: std::collections::HashSet<String> = feats[..resolved]
@@ -853,22 +868,38 @@ async fn collect_alerts<Fut: std::future::Future<Output = anyhow::Result<String>
         .filter_map(|f| f.alert.as_ref().map(|a| a.id.clone()))
         .collect();
     let fallback = async {
-        if points.is_empty() {
+        // A complete map listing may lag behind the active CAP feed. Resolve
+        // just the missing bulletins, even if they are far from the radar.
+        // Never promote an interrupted map listing or a point-only lookup.
+        if gaps > 0 {
+            let before = feats.len();
+            let known = seen.len();
+            if resolve_zone_alerts(client, &body, MAX_ZONE_FETCHES, &mut seen, feats).await
+                && seen.len() - known == gaps
+            {
+                log::info!("Recovered all {gaps} missing NWS bulletins ({} polygons)", feats.len() - before);
+                return true;
+            }
+            log::warn!("Incomplete zone recovery for {gaps} NWS bulletins");
+        } else if points.is_empty() {
             resolve_zone_alerts(client, &body, MAX_ZONE_FETCHES, &mut seen, feats).await;
         }
         for (lat, lon) in points.iter().take(MAX_POINTS) {
             let url = format!("{ALERTS_URL}?point={lat:.4},{lon:.4}");
             match fetch(url).await.and_then(|b| filter_events(&b, excluded, false)) {
-                Ok(point) => resolve_zone_alerts(client, &point, 400, &mut seen, feats).await,
+                Ok(point) => { resolve_zone_alerts(client, &point, 400, &mut seen, feats).await; }
                 Err(e) => {
                     log::warn!("scoped alert fetch failed ({e}); using nationwide zone pass");
                     resolve_zone_alerts(client, &body, MAX_ZONE_FETCHES, &mut seen, feats).await;
                 }
             }
         }
+        false
     };
-    if let Err(e) = timeout(Duration::from_secs(10), fallback).await {
-        log::warn!("local alert geometry incomplete ({e})");
+    match timeout(Duration::from_secs(10), fallback).await {
+        Ok(true) => return Ok(true),
+        Ok(false) => {}
+        Err(e) => log::warn!("local alert geometry incomplete ({e})"),
     }
     anyhow::ensure!(!feats.is_empty(), "no usable geometry for active NWS alerts");
     Ok(false)
@@ -877,6 +908,70 @@ async fn collect_alerts<Fut: std::future::Future<Output = anyhow::Result<String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[tokio::test]
+    async fn map_gap_requires_every_affected_zone_before_coverage_is_complete() {
+        use serde_json::json;
+        let client = reqwest::Client::new();
+        let ring = vec![[0.,0.], [1.,0.], [1.,1.], [0.,0.]];
+        let polygon = json!({"type":"Polygon","coordinates":[ring]});
+        let page = json!({"type":"FeatureCollection","features":[
+            {"type":"Feature","geometry":polygon,"properties":{"cap_id":"A"}}
+        ]}).to_string();
+        let cache = ZONE_CACHE.get_or_init(Default::default);
+        for key in ["test-zone-a", "test-zone-b"] {
+            cache.lock().unwrap().insert(key.to_string(), vec![vec![ring.clone()]]);
+        }
+        for (urls, empty_map, expected, count) in [
+            (vec!["test-zone-a", "test-zone-b"], false, true, 3),
+            (vec!["test-zone-a", "test-zone-b"], true, true, 3),
+            (vec!["test-zone-a", "invalid-url"], false, false, 2),
+            (vec![], false, false, 1),
+        ] {
+            let feed = json!({"type":"FeatureCollection","features":[
+                {"type":"Feature","geometry":null,"properties":{"id":"A","event":"Winter Storm Watch","affectedZones":["test-zone-a"]}},
+                {"type":"Feature","geometry":null,"properties":{"id":"B","event":"Winter Weather Advisory","affectedZones":urls}}
+            ]}).to_string();
+            let mut progress = None;
+            let complete = collect_alerts(&client, &[(32., -97.)], &[], |_| {}, &mut progress, None, |url| {
+                let body = if url == ALERTS_URL { feed.clone() }
+                    else if empty_map || url.contains("?point=") { json!({"type":"FeatureCollection","features":[]}).to_string() }
+                    else { page.clone() };
+                async move { Ok(body) }
+            }).await.unwrap();
+            assert_eq!(complete, expected);
+            assert_eq!(progress.unwrap().len(), count);
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[tokio::test]
+    async fn map_page_retry_preserves_offset_and_completed_parts() {
+        use serde_json::json;
+        let feed = json!({"features":[{"geometry":null,"properties":{"id":"A","event":"Winter Storm Watch"}}]});
+        let requests = std::cell::RefCell::new(Vec::new());
+        let fetch = |url: String| {
+            let mut calls = requests.borrow_mut();
+            calls.push(url);
+            let n = calls.len();
+            async move {
+                if n == 2 { anyhow::bail!("504 Gateway Timeout"); }
+                Ok(json!({"type":"FeatureCollection","exceededTransferLimit":n==1,"features":[
+                    {"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0]]]},
+                     "properties":{"cap_id":"A"}}
+                ]}).to_string())
+            }
+        };
+        let mut out = Vec::new();
+        assert_eq!(fetch_zone_map(&fetch, &feed.to_string(), &[], &mut out).await.unwrap(), 0);
+        let requests = requests.into_inner();
+        assert_eq!(requests.len(), 3);
+        assert!(requests[1].ends_with("resultOffset=1"));
+        assert!(requests[2].ends_with("resultOffset=1"));
+        assert!(requests[2].contains("resultRecordCount=250"));
+        assert_eq!(out.len(), 2);
+    }
 
     #[test]
     fn a_watch_upgrade_uses_the_new_warning_identity() {

@@ -77,7 +77,7 @@ impl HookEchoApp {
                             ph::MONITOR_PLAY,
                             "Monitor mode",
                             None,
-                            crate::workspace_style::SIGNAL_YELLOW,
+                            crate::workspace_style::MIDNIGHT_ACCENT,
                         )
                     })
                     .inner;
@@ -112,7 +112,7 @@ impl HookEchoApp {
                             destination(
                                 ui,
                                 ph::MONITOR_PLAY,
-                                crate::workspace_style::SIGNAL_YELLOW,
+                                crate::workspace_style::MIDNIGHT_ACCENT,
                                 "Monitor mode",
                                 hint,
                                 "Monitor mode",
@@ -149,7 +149,7 @@ impl HookEchoApp {
         });
         ui.horizontal(|ui| {
             let w = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
-            if shortcut(ui, w, ph::CROSSHAIR, "Field mode", None, crate::workspace_style::SIGNAL_YELLOW) {
+            if shortcut(ui, w, ph::CROSSHAIR, "Field mode", None, crate::workspace_style::MIDNIGHT_ACCENT) {
                 *page = Some(ControlsPage::Field);
             }
             if shortcut(ui, w, ph::VIDEO_CAMERA, "Studio", None, style::ACCENT) {
@@ -175,7 +175,7 @@ pub(super) fn settings_index(ui: &mut Ui, page: &mut Option<ControlsPage>) {
             (
                 ControlsPage::Display,
                 ph::STACK,
-                crate::workspace_style::SIGNAL_YELLOW,
+                crate::workspace_style::MIDNIGHT_ACCENT,
                 "Map, radar appearance and motion",
             ),
             (

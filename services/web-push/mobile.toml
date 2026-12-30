@@ -1,0 +1,33 @@
+name = "hookecho-watch-push"
+main = "mobile.mjs"
+compatibility_date = "2026-05-01"
+compatibility_flags = ["fetch_redirect_error"]
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "./mobile-site"
+binding = "ASSETS"
+run_worker_first = true
+
+[vars]
+VAPID_SUBJECT = "mailto:hookecho.io@gmail.com"
+NWS_USER_AGENT = "HookEcho watch push (hookecho.io@gmail.com)"
+
+[[durable_objects.bindings]]
+name = "WATCH"
+class_name = "WatchPush"
+
+[[migrations]]
+tag = "watch-v1"
+new_sqlite_classes = ["WatchPush"]
+
+[[ratelimits]]
+name = "ENROLL"
+namespace_id = "82731"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "REQUESTS"
+namespace_id = "82732"
+simple = { limit = 180, period = 60 }

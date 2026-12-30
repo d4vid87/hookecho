@@ -263,6 +263,14 @@ impl Timeline {
     pub(crate) fn sync_live_lap(&mut self) {
         if !self.following || !self.playing || self.replay.is_some() {
             self.live_lap = None;
+        } else if !self.cut_playback && self.live_window == 1 {
+            // A larger scan can collapse a running lap to one slot. Never
+            // strand Play on the old buffered endpoint: continue following the
+            // newest scan until a multi-frame window is available again.
+            self.playhead = self.frames.len().saturating_sub(1);
+            self.buffered_live_end = None;
+            self.live_lap = None;
+            self.starting_live_loop = true;
         } else if self.live_lap.is_none() {
             self.begin_live_lap();
         }
@@ -638,6 +646,16 @@ impl Timeline {
     /// playhead is somewhere behind the newest frame).
     pub fn live_looping(&self) -> bool {
         self.following && self.playing && (self.buffered_live_end.is_some() || !self.at_head())
+    }
+
+    /// Pausing inside a live lap freezes a historical scan. The stopped live
+    /// head and an initial buffering frame still need their own fresh timestamps.
+    pub(crate) fn showing_loop_history(&self) -> bool {
+        if self.playing {
+            return self.live_looping() && !self.starting_live_loop;
+        }
+        self.following && !self.at_head() && !self.cut_playback && self.replay.is_none()
+            && self.loop_bounds().is_some_and(|(start, end)| (start..=end).contains(&self.playhead))
     }
 
     /// A location can be selected before the station has returned its first listing.
@@ -1861,6 +1879,53 @@ mod tests {
         t.go_begin();
         t.start_live_loop();
         assert!(!t.playing && !t.following);
+    }
+
+    #[test]
+    fn a_single_scan_budget_releases_a_buffered_lap_and_tracks_the_new_head() {
+        let mut t = with_frames(4);
+        t.following = true;
+        t.live_window = 3;
+        t.playhead = 3;
+        t.toggle_play();
+        t.buffered_live_end = t.frames[3].date_time();
+        t.advance_volume(Some(1));
+        t.live_window = 1;
+        t.sync_live_lap();
+        assert!(t.at_head());
+        assert!(t.starting_live_loop && t.playing);
+        assert!(t.buffered_live_end.is_none());
+        t.append_head(Identifier::new("KTLX20130520_000400_V06".into()));
+        assert!(t.at_head());
+        t.live_window = 3;
+        t.sync_live_lap();
+        assert_eq!(t.live_start_frames(), 2..5);
+        t.toggle_play();
+        assert!(!t.playing);
+    }
+
+    #[test]
+    fn pausing_inside_a_live_loop_keeps_the_selected_scan_displayable() {
+        let mut t = with_frames(8);
+        t.following = true;
+        t.live_window = 4;
+        t.playhead = 7;
+        t.toggle_play();
+        assert!(!t.showing_loop_history());
+        t.advance_volume(Some(4));
+        assert!(t.showing_loop_history());
+        t.toggle_play();
+        assert!(!t.playing && t.showing_loop_history());
+        assert_eq!(t.playhead, 4);
+        t.toggle_play();
+        assert!(t.playing && t.showing_loop_history());
+        t.toggle_play();
+        t.playhead = 0;
+        assert!(!t.showing_loop_history(), "outside the current window");
+        t.playhead = 7;
+        assert!(!t.showing_loop_history(), "a stopped head needs its own fresh timestamp");
+        t.scrub_to(5, 0.);
+        assert!(!t.showing_loop_history(), "archive is separate from the live loop");
     }
 
     #[test]

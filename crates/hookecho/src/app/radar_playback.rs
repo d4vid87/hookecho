@@ -31,6 +31,28 @@ impl HookEchoApp {
             .count()
     }
 
+    pub(super) fn align_pane_times(&mut self) {
+        for view in &mut self.views { view.timeline.alignment_target = None; }
+        if self.link_times {
+            let active = self.active;
+            let leader = &self.views[active].timeline;
+            let source = leader.current().cloned();
+            let source_loaded = source.as_ref().is_some_and(|source| self.views[active].displays_frame(source));
+            let pending_seek = leader.seek_target.is_some();
+            let locked_source = source.as_ref().filter(|_| self.lock_source_frame && source_loaded && !pending_seek);
+            if let Some(time) = self.views[active].linked_requested_time() {
+                let (following, playing) = (leader.following, leader.playing);
+                let restore_shared_scene = leader.holds_shared_source();
+                for (i, view) in self.views.iter_mut().enumerate() {
+                    if i != active && !(restore_shared_scene && view.timeline.holds_shared_source()) {
+                        view.timeline.alignment_target = Some(time);
+                        view.timeline.align_linked(time, locked_source, following, playing);
+                    }
+                }
+            }
+        }
+    }
+
     /// Per-frame per-pane: react to site changes, keep the timeline current, and (for the active
     /// pane) manage the live stream. Each pane fetches its own volume via its view index.
     pub(super) fn sync_pane(&mut self, idx: usize, ctx: &egui::Context) {
@@ -242,6 +264,12 @@ impl HookEchoApp {
             Some((0, now))
         };
         let starting = pane.timeline.starting_live_loop;
+        if starting && pane.timeline.live_start_frames().len() < 2 {
+            // A partial streamed head cannot be replayed as a completed frame.
+            // Let sync_timeline keep polling and wake us when history arrives.
+            self.views[idx].buffering = true;
+            return None;
+        }
         let next = if starting { pane.timeline.live_start_frames().next() }
             else { pane.timeline.next_volume_from(pane.timeline.playhead) };
         let (due, gap_due) = self.views[idx].timeline.station_playback_deadlines(now, drawn)?;
@@ -606,7 +634,11 @@ impl HookEchoApp {
                 }
             }
         }
-        if !following || self.views[idx].timeline.playing {
+        let paused_base = self.phone_active && self.views[idx].preview_base_product.is_some()
+            && self.views[idx].head_request.pending_name().is_none()
+            && self.views[idx].timeline.current().is_some_and(|id|
+                self.scan_cache.contains(id.name()) && !self.views[idx].displays_frame(id));
+        if !following || self.views[idx].timeline.playing || paused_base {
             // Setup can start playback before the first download. Let the head
             // request supply that scan once, ahead of the history downloads.
             let pane = &self.views[idx];

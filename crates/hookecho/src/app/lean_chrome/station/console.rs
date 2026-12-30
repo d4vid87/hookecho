@@ -125,7 +125,7 @@ impl HookEchoApp {
             Align2::LEFT_CENTER,
             info.level,
             16.,
-            YELLOW,
+            MIDNIGHT_ACCENT,
         );
         if action(ui, site, "Choose radar station", &info.hint).clicked() {
             self.site_dialog = Some(Default::default());
@@ -169,7 +169,7 @@ impl HookEchoApp {
                 Align2::CENTER_CENTER,
                 &format!("{value} {}", ph::CARET_DOWN),
                 12.,
-                YELLOW,
+                MIDNIGHT_ACCENT,
             );
             scale_bar(
                 ui,
@@ -219,7 +219,7 @@ impl HookEchoApp {
                 Align2::RIGHT_CENTER,
                 value,
                 14.,
-                YELLOW,
+                MIDNIGHT_ACCENT,
             );
             text(
                 ui,
@@ -249,7 +249,7 @@ impl HookEchoApp {
         } else if info.state == "Delayed" {
             AMBER
         } else {
-            YELLOW
+            MIDNIGHT_ACCENT
         };
         p.rect_filled(state, 14, DARK.lerp_to_gamma(tone, 0.12));
         glow(ui, state, 14, tone);

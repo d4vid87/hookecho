@@ -2,7 +2,7 @@
 
 [Install the latest APK](https://github.com/d4vid87/hookecho/releases/latest) · [Phone controls](https://hookecho.io/docs/on-your-phone/) · [Warning delivery](https://hookecho.io/docs/alerts-and-notifications/)
 
-Choose a layout, theme and location to start on live radar. Phones start with the **Midnight** layout and its OLED black theme. Tap the HookEcho logo to switch to **Arc**, **Beacon**, **Reel** or **Tandem**. [See all five phone layouts](../README.md#on-your-phone).
+Choose a layout, theme and location to start on live radar. Phones start with the **Midnight** layout, an OLED black background and neon green highlights. Tap the hook in the compact station card to switch to **Arc**, **Beacon**, **Reel** or **Tandem**. [See all five phone layouts](../README.md#on-your-phone).
 
 In Midnight, use **More → Places** to save a location and set its watch radius. **Layers** opens tracks, observations, satellite and tropical weather. Tap **Models** for forecast loops or **More → Forecast tools** for local guidance. The background notification service and widget are separate from the sound that plays while the live viewer is open.
 
@@ -24,6 +24,10 @@ creation.
   The tray, gpsd GPS, and MP4 export (ffmpeg) are hidden. Field grids use the
   device's real texture cap.
 - **Default viewer.** Tap the product above the timeline to change measurements. Tap the station for **Source & tilt**. Adjust loop length and speed in **More → Controls**.
+- **Playback.** Drag the timeline to pause on a scan. Tap **Go live** to return to the latest scan, then tap Play to loop. **One scan** means the viewer is following updates with too little history to animate.
+- **Radar source.** On Android phones, **Auto** keeps live NEXRAD rain intensity and velocity at the lowest elevation when you zoom. Use **More → Source & tilt → Level II** for full scans and additional elevations. The source also applies to both panes when comparing these products.
+- **Phone navigation.** Open **More → Voice** for voice controls. Android Back dismisses the open menu or returns an expanded pane to the grid. In dual view, use the arrows on the second pane to swap the products.
+- **Warning coverage.** When NOAA's map lacks a current bulletin, the app looks up the affected zones from the NWS feed. **Partial** means coverage remains incomplete for the map or a saved place. Received warnings stay visible while the app retries.
 - **Shortcuts.** Use **More → Edit shortcuts** to assign three tools for each of the [five phone layouts](../docs/GUIDE.md#phone-interfaces).
 - **Vertical structure.** Use **Storm profile** on Level II to check estimated beam heights. The [live storm volume](../docs/GUIDE.md#explore-a-live-storm-volume) opens in the full web app.
 - **Optional workbench:** the alternate build retains the phone-specific layout and
@@ -116,8 +120,42 @@ location, choose a saved place, or enter a U.S. street address, town, or ZIP cod
 Use **Save** or **Save place** to keep a location and **Edit** to manage it. Use **Warnings** to read the affected area, timing, and
 official bulletin. See the [user guide](../docs/GUIDE.md) for map and playback controls.
 
-Background alerting is opt-in from Settings. When it is on, a foreground service polls
-`api.weather.gov` for your saved markers (60 s while something is warned, 5 min otherwise,
+### Phone controls and warning notifications
+
+The default radar dock keeps product, time, playback, scan count, legend and shortcuts visible.
+Its height is 154 logical pixels on the single map and 98 in comparison mode. Large controls
+retain the previous sizing.
+
+1. Open **Warnings → Warning notifications** or **More → Places**.
+2. Save a location and select its watch radius. **Pin only** uses just the saved point.
+3. Choose **Chrome push → Connect Chrome** and allow the site to notify you. Look for a
+   connection test from Chrome. Use **Send push test** for a second test in 15 seconds.
+   You can close both the setup tab and HookEcho. Tapping a live warning opens its web bulletin.
+4. Use **Chrome push → Disconnect** to remove the server subscription. Removing all saved
+   places stops checks while keeping the pairing. **Sync areas** also refreshes the status.
+
+The optional [Android Chrome push service](../services/web-push/MOBILE.md) checks NWS on the server for warnings
+and emergencies. It sends saved geometry to HookEcho on Cloudflare after opt-in. Keep Android
+notifications enabled for Chrome and permission enabled for the HookEcho push site. Chrome
+controls sound and interruption behavior. Device quiet hours inside HookEcho only affect local
+checks. Running both methods can produce duplicates.
+
+### Optional on-device checks
+
+Choose **On-device checks** in Places and allow the app to show Android notifications.
+**Send test** checks the app's Warnings channel. If delivery is blocked, use **Android settings**
+to check permission and channels.
+
+On-device checks are off by default. New opt-ins include warnings and emergencies. Select
+**Also notify for watches** to include watches. Existing subscribers keep their previous
+all-tier behavior. Quiet hours and vibration preferences still apply to weather events.
+The background service posts a persistent status notification. Switching off stops it.
+Saved coordinates are sent to the NWS point endpoint for zone-only coverage. No additional
+account or external notification service is required.
+
+This is on-device polling. Network conditions and Android background limits can delay or
+prevent delivery. The foreground service polls `api.weather.gov` for saved places and zones
+(60 s while something is warned, 5 min otherwise,
 15 min when battery saver is enabled and no warning is active). A 15-minute WorkManager job
 (`AlertWorker`) and an allow-while-idle alarm provide recovery paths; `BootReceiver` re-arms
 them after a reboot. The alarm requests 5 min normally or 15 min in battery saver, using an
@@ -130,9 +168,11 @@ Alarm and widget receivers enqueue unique WorkManager work and return without wa
 network. The service and workers share one in-process poll, including notification history;
 widgets display that result instead of fetching the same alerts again. Each pass has a
 45-second network budget and honors cancellation between requests and while reading bodies.
-The 40-point request budget reserves saved-location centres before perimeter samples.
-Unchecked or partly sampled locations are named as partial coverage and never reported as
-an "All quiet" complete check.
+A pass shares a single active-alert snapshot across saved radii and polygon zones. Checks
+include boundary intersections and exclude polygon holes. Point requests for centres and
+perimeter samples also catch NWS alerts that lack geometry. These samples can miss a zone-only
+alert between points. The 40-check budget continues unfinished areas on the next pass.
+Places shows an incomplete result if a pass failed or skipped coverage.
 
 On Android 15 and later, this app's `dataSync` foreground service has a background time allowance
 (six hours per 24 hours). It stops when Android calls `onTimeout`; the enabled preference and

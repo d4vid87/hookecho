@@ -2,7 +2,7 @@
 //! minimum reflectivity control, separate from the product's color legend.
 use super::{glacier, national, open_colors, HookEchoApp, Moment};
 use crate::{render::FieldLayer, ui::a11y::Named as _};
-use crate::workspace_style::SIGNAL_YELLOW as YELLOW;
+use crate::workspace_style::MIDNIGHT_ACCENT;
 use chrono::Utc;
 
 mod console;
@@ -105,7 +105,7 @@ fn row(ui: &mut Ui, height: f32, name: &str, hint: &str) -> Response {
         .named_hint(name, hint)
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     if response.hovered() || response.has_focus() {
-        let focused = if response.has_focus() { YELLOW } else { EDGE };
+        let focused = if response.has_focus() { MIDNIGHT_ACCENT } else { EDGE };
         ui.painter().rect(
             r.expand2(vec2(5., 1.)),
             7,
@@ -140,14 +140,14 @@ fn filter(ui: &mut Ui, cutoff: Option<f32>, layered: bool, compact: bool) {
     if r.width() >= 150. {
         text(ui, line, Align2::LEFT_CENTER, title, 11., SOFT);
     }
-    text(ui, line, Align2::RIGHT_CENTER, ph::CARET_DOWN, 13., YELLOW);
+    text(ui, line, Align2::RIGHT_CENTER, ph::CARET_DOWN, 13., MIDNIGHT_ACCENT);
     text(
         ui,
         line.with_max_x(r.right() - 18.),
         Align2::RIGHT_CENTER,
         &value,
         if small { 13. } else { 15. },
-        YELLOW,
+        MIDNIGHT_ACCENT,
     );
     let y = r.top() + if compact { 32. } else { 35. };
     scale_bar(
@@ -363,7 +363,7 @@ impl HookEchoApp {
         );
         let view = &self.views[self.active];
         if view.presented_time().is_none() && view.show_radar && view.loading {
-            egui::Spinner::new().size(13.).color(YELLOW).paint_at(
+            egui::Spinner::new().size(13.).color(MIDNIGHT_ACCENT).paint_at(
                 ui,
                 Rect::from_center_size(second.right_center() - vec2(7., 0.), vec2(13., 13.)),
             );

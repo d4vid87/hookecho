@@ -187,17 +187,39 @@ impl HookEchoApp {
         self.phone_play(ui, play);
         let light = accent.intensity() < 0.5;
         let mut track = rect.with_min_x(play.right() + 2.);
-        if show_time {
-            let width = if rect.width() < 260. { 81. } else { 96. };
+        // Reserve the same width while paused, buffering and playing. A changing
+        // label must never move the rail under a finger during a scrub.
+        let radar = !self.phone_model_active();
+        let show_state = radar && track.width() >= 174.;
+        if show_time || show_state {
+            // Reserve enough width for “LIVE · Loop off” as well as the scan count.
+            let width = if rect.width() < 260. { 88. } else { 102. };
             let clock = track.with_max_x(track.left() + width);
-            label(
-                ui,
-                clock,
-                Align2::CENTER_CENTER,
-                &self.phone_time(),
-                if width < 90. { 12. } else { 14. },
-                if light { NIGHT } else { TEXT },
-            );
+            if show_time {
+                let time = if show_state { clock.with_max_y(clock.center().y + 2.) } else { clock };
+                label(ui, time, Align2::CENTER_CENTER, &self.phone_time(),
+                    if width < 90. { 12. } else { 14. }, if light { NIGHT } else { TEXT });
+            }
+            if show_state {
+                let view = &self.views[self.active];
+                let go_live = !view.timeline.following && !view.timeline.playing;
+                let status = if go_live {
+                    format!("{} Go live", ph::BROADCAST)
+                } else if view.timeline.following && view.timeline.playing && !view.timeline.cut_playback
+                    && view.timeline.live_start_frames().len() == 1 {
+                    "One scan".into()
+                } else if self.autoplay_pending || view.timeline.starting_live_loop {
+                    "Buffering".into()
+                } else {
+                    self.scan_state()
+                };
+                let line = if show_time { clock.with_min_y(clock.center().y - 2.) } else { clock };
+                let size = if width < 90. { 11.5 } else if show_time { 12. } else { 13. };
+                label(ui, line, Align2::CENTER_CENTER, &status, size, accent);
+                if go_live && hit(ui, clock, "Return to live radar").clicked() {
+                    self.apply_palette(PaletteAction::GoLive, ui.ctx());
+                }
+            }
             track.min.x = clock.right() + 2.;
         }
         let rail = track.shrink2(vec2(9., (track.height() - 5.) * 0.5));
@@ -261,6 +283,13 @@ impl HookEchoApp {
         };
         let x = egui::lerp(rail.x_range(), fraction.clamp(0., 1.));
         ui.painter().rect_filled(rail.with_max_x(x), 3, accent);
+        if !forecast && (2..=12).contains(&steps.range.len()) {
+            for i in 0..steps.range.len() {
+                let tick = egui::lerp(rail.x_range(), i as f32 / (steps.range.len() - 1) as f32);
+                ui.painter().circle_filled(pos2(tick, rail.center().y), 3.5,
+                    if tick <= x { accent } else { MUTED });
+            }
+        }
         let knob = pos2(x, rail.center().y);
         ui.painter()
             .circle_filled(knob, if response.dragged() { 11. } else { 7. }, accent);

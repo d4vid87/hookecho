@@ -1536,15 +1536,37 @@ impl RadarLimits {
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    fn current(_: &Settings) -> Self {
-        if cfg!(target_os = "android") {
-            Self { payload_bytes: 96 * 1024 * 1024, binned_bytes_per_pane: 16 * 1024 * 1024,
-                live_frames: 6, cache_scans: 6 + 2, prefetch: 2 }
-        } else {
-            Self { payload_bytes: NATIVE_RADAR_PAYLOAD_BUDGET, binned_bytes_per_pane: 64 * 1024 * 1024,
-                live_frames: NATIVE_LOOP_WINDOW, cache_scans: NATIVE_SCAN_CACHE_CAPACITY, prefetch: 4 }
+    #[cfg(any(test, target_os = "android"))]
+    fn android(memory_mib: usize) -> Self {
+        // Keep the original floor on small phones. A full Level II scan can exceed
+        // 46 MiB, so allow up to 1/32 of RAM for gates on larger devices.
+        let payload_mib = (memory_mib / 32).clamp(96, 256);
+        let live_frames = 6;
+        Self {
+            payload_bytes: payload_mib * 1024 * 1024,
+            binned_bytes_per_pane: 16 * 1024 * 1024,
+            live_frames,
+            // Reflectivity and velocity are distinct Level III objects in a linked pair.
+            cache_scans: 2 * live_frames + 2,
+            prefetch: 2,
         }
+    }
+
+    #[cfg(target_os = "android")]
+    fn current(_: &Settings) -> Self {
+        static MEMORY_MIB: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        Self::android(*MEMORY_MIB.get_or_init(|| {
+            std::fs::read_to_string("/proc/meminfo").ok().and_then(|info| {
+                let total = info.lines().find_map(|line| line.strip_prefix("MemTotal:"))?;
+                total.split_whitespace().next()?.parse::<usize>().ok()
+            }).unwrap_or(0) / 1024
+        }))
+    }
+
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    fn current(_: &Settings) -> Self {
+        Self { payload_bytes: NATIVE_RADAR_PAYLOAD_BUDGET, binned_bytes_per_pane: 64 * 1024 * 1024,
+            live_frames: NATIVE_LOOP_WINDOW, cache_scans: NATIVE_SCAN_CACHE_CAPACITY, prefetch: 4 }
     }
 
     fn live_window(&self, scan_bytes: usize) -> usize {
@@ -3143,6 +3165,8 @@ pub struct HookEchoApp {
     #[cfg(not(target_arch = "wasm32"))]
     perf: PerfReadout,
     renderer_info: String,
+    #[cfg(target_os = "android")]
+    map_builder: Option<std::thread::JoinHandle<RenderResources>>,
     /// Last pane state posted to the parent frame, so only real changes cross the boundary.
     #[cfg(target_arch = "wasm32")]
     last_posted: Option<crate::workspace::PaneSnap>,
@@ -3982,6 +4006,8 @@ impl eframe::App for HookEchoApp {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         // Android: feed the status-bar / gesture-bar insets so no UI draws under system chrome.
         crate::platform::apply_safe_area(ctx, raw_input);
+        #[cfg(target_os = "android")]
+        self.phone_back_input(ctx, raw_input);
         // Android: GameActivity's IME reports edits as editor state, not keystrokes; turn that
         // state into the text/backspace events egui's focused field expects.
         crate::platform::pump_ime(raw_input);
@@ -4646,9 +4672,18 @@ impl eframe::App for HookEchoApp {
         let sync_started = Instant::now();
         // Apply a linked station change before any follower can queue the old site.
         let active = self.active;
+        // The default site is only a placeholder while the phone's first-run
+        // picker is open. Don't fill the decoder with its history before selection.
+        let choosing_site = self.phone_active && self.tour.open && !self.settings.setup_done;
         for idx in std::iter::once(active).chain((0..self.views.len()).filter(|&i| i != active)) {
+            if choosing_site { break; }
             if !phone_solo || idx == self.active {
                 self.sync_pane(idx, ctx);
+                // The phone draws both products together. Pick the follower's
+                // target before it looks up its scan, not after both uploads.
+                if idx == active && self.phone_active {
+                    self.align_pane_times();
+                }
             } else {
                 // Inactive phone panes keep their choices and timeline, not decoded sweeps.
                 // The shared scan cache can refill them when selected again.
@@ -4696,6 +4731,18 @@ impl eframe::App for HookEchoApp {
         let central = if self.phone_active { central.frame(egui::Frame::NONE) } else { central };
         let mut layout_bounds = self.chrome_rect;
         central.show(root, |ui| {
+            // Wait only for the map. Keep the first frame and its navigation responsive.
+            // Do not drain incremental GPU uploads until a renderer can consume them.
+            #[cfg(target_os = "android")]
+            if let Some(builder) = self.map_builder.as_ref() {
+                if !builder.is_finished() {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(12));
+                    return;
+                }
+                let resources = self.map_builder.take().unwrap().join().expect("map pipelines");
+                _frame.wgpu_render_state().expect("wgpu backend").renderer.write()
+                    .callback_resources.insert(resources);
+            }
             let mut full = ui.available_rect_before_wrap();
             let n = self.views.len();
             if n > 1 && self.settings.radar_workspace && !self.obs_mode && !LIGHTWEIGHT_VIEWER && !chrome::compact(ctx) {
@@ -4730,24 +4777,8 @@ impl eframe::App for HookEchoApp {
                 }
             }
 
-            for view in &mut self.views { view.timeline.alignment_target = None; }
-            if self.link_times {
-                let active = self.active.min(n - 1);
-                let leader = &self.views[active].timeline;
-                let source = leader.current().cloned();
-                let source_loaded = source.as_ref().is_some_and(|source| self.views[active].displays_frame(source));
-                let pending_seek = leader.seek_target.is_some();
-                let locked_source = source.as_ref().filter(|_| self.lock_source_frame && source_loaded && !pending_seek);
-                if let Some(time) = self.views[active].linked_requested_time() {
-                    let (following, playing) = (leader.following, leader.playing);
-                    let restore_shared_scene = leader.holds_shared_source();
-                    for (i, view) in self.views.iter_mut().enumerate() {
-                        if i != active && !(restore_shared_scene && view.timeline.holds_shared_source()) {
-                            view.timeline.alignment_target = Some(time);
-                            view.timeline.align_linked(time, locked_source, following, playing);
-                        }
-                    }
-                }
+            if !self.phone_active {
+                self.align_pane_times();
             }
 
             let mut clear_tiles = self.tiles
@@ -5040,6 +5071,10 @@ impl eframe::App for HookEchoApp {
         self.adaptive.observe_cadence(ctx.input(|i| i.unstable_dt) * 1000.0, moving);
         self.adaptive.observe(ui_started.elapsed().as_secs_f32() * 1000.0,
             self.settings.map_quality == crate::settings::MapQuality::Auto);
+        #[cfg(target_os = "android")]
+        if self.phone_active && !self.tour.open && !self.lean_warnings.location_open {
+            crate::platform::set_back_consumed(self.phone_overlay_open(ctx) || self.analysis_focused());
+        }
         ctx.request_repaint_after(std::time::Duration::from_millis(idle));
     }
 }

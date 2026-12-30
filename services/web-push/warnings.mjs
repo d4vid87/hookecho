@@ -28,11 +28,10 @@ function usablePoint(lat, lon) {
   return Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lon) && Math.abs(lon) <= 180;
 }
 
-export async function subscriptionRequest(body) {
-  if (typeof body?.owner !== 'string' || !ownerKey.test(body.owner)) return null;
-  const endpoint = pushEndpoint(body.subscription?.endpoint);
-  const {p256dh, auth} = body.subscription?.keys ?? {};
-  const expirationTime = body.subscription?.expirationTime ?? null;
+export async function validateSubscription(subscription) {
+  const endpoint = pushEndpoint(subscription?.endpoint);
+  const {p256dh, auth} = subscription?.keys ?? {};
+  const expirationTime = subscription?.expirationTime ?? null;
   if (!endpoint || typeof p256dh !== 'string' || p256dh.length !== 87 || !token.test(p256dh) ||
       typeof auth !== 'string' || auth.length !== 22 || !token.test(auth) ||
       !(expirationTime === null || (Number.isFinite(expirationTime) && expirationTime > Date.now()))) return null;
@@ -41,6 +40,13 @@ export async function subscriptionRequest(body) {
     await crypto.subtle.importKey('raw', keyBytes(p256dh), {name: 'ECDH', namedCurve: 'P-256'}, false, []);
     if (keyBytes(auth).length !== 16) return null;
   } catch { return null; }
+  return {endpoint, expirationTime, keys: {p256dh, auth}};
+}
+
+export async function subscriptionRequest(body) {
+  if (typeof body?.owner !== 'string' || !ownerKey.test(body.owner)) return null;
+  const subscription = await validateSubscription(body.subscription);
+  if (!subscription) return null;
   if (!Array.isArray(body.places) || !body.places.length || body.places.length > 20) return null;
   const places = [];
   for (const place of body.places) {
@@ -50,7 +56,7 @@ export async function subscriptionRequest(body) {
         places.some(p => p.id === id)) return null;
     places.push({id, revision, lat, lon});
   }
-  return {owner: body.owner, subscription: {endpoint, expirationTime, keys: {p256dh, auth}}, places};
+  return {owner: body.owner, subscription, places};
 }
 
 export function bulletinId(value) {
@@ -62,9 +68,9 @@ export function bulletinId(value) {
   } catch { return null; }
 }
 
-function warningMessage(feature) {
+function warningMessage(feature, include) {
   const props = feature?.properties;
-  if (!hazards.has(props?.event) || props.status !== 'Actual' ||
+  if (!include(props?.event) || props.status !== 'Actual' ||
       !['Alert', 'Update', 'Cancel'].includes(props.messageType)) return null;
   const id = bulletinId(props.id) ?? bulletinId(feature.id);
   const sent = Date.parse(props.sent);
@@ -98,8 +104,9 @@ function rings(geometry) {
     ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]));
 }
 
-export function activeWarnings(features, now) {
-  const messages = new Map(features.map(warningMessage).filter(m => m && m.sent <= now).map(m => [m.id, m]));
+export function activeWarnings(features, now, policy = {}) {
+  const include = policy.include ?? (event => hazards.has(event));
+  const messages = new Map(features.map(feature => warningMessage(feature, include)).filter(m => m && m.sent <= now).map(m => [m.id, m]));
   const superseded = new Set();
   for (const message of messages.values()) {
     if (Date.parse(message.props.effective) > now) continue;
@@ -124,17 +131,19 @@ export function activeWarnings(features, now) {
     const vtec = props.parameters?.VTEC;
     const terminated = Array.isArray(vtec) && vtec.length &&
       vtec.every(code => typeof code === 'string' && /^\/O\.(?:CAN|EXP|UPG)\./.test(code));
-    if (expires > now && Date.parse(props.effective) <= now && polygons.length &&
+    const zones = !geometry && policy.zones && Array.isArray(props.geocode?.UGC)
+      ? props.geocode.UGC.filter(code => /^[A-Z]{2}[CZ]\d{3}$/.test(code)) : [];
+    if (expires > now && Date.parse(props.effective) <= now && (polygons.length || zones.length) &&
         props.messageType !== 'Cancel' && !terminated) {
       const instruction = typeof props.instruction === 'string' ? props.instruction.trim().replace(/\s+/g, ' ') : '';
-      warnings.push({incident, id, sent, event: props.event, expires, polygons, instruction, threat: threatOf(props)});
+      warnings.push({incident, id, sent, event: props.event, expires, polygons, instruction, threat: threatOf(props), ...(zones.length ? {zones} : {})});
     }
   }
   return warnings.sort((a, b) => b.sent - a.sent || b.threat - a.threat || a.id.localeCompare(b.id));
 }
 
 // Returns boundary = 0, outside = -1, inside = 1.
-function inRing(x, y, ring) {
+export function inRing(x, y, ring) {
   let inside = false;
   for (let i = 1; i < ring.length; i++) {
     const [ax, ay] = ring[i - 1];

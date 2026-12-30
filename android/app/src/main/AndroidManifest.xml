@@ -71,6 +71,7 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/export_paths" />
         </provider>
+        <activity android:name=".WatchPushActivity" android:exported="false" />
         <!-- singleTask, not the default: `android_main` runs once per process, so a second activity
              instance (a deep link, or relaunching after back) leaves the Rust event loop attached to
              the activity that is gone — the app freezes on its last frame or sits on the splash

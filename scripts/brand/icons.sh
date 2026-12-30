@@ -27,24 +27,21 @@ cp crates/hookecho/data/logo.png site/public/logo.png
 # Windows installer icon: one .ico carrying every size the shell picks from.
 magick "$src" -define icon:auto-resize=256,128,64,48,32,16 -strip packaging/windows/icon.ico
 
-# Android adaptive icon. The foreground is a 108dp canvas whose inner 72dp is the safe zone —
-# anything outside it can be masked off by the launcher's shape — so the mark is drawn at 2/3 and
-# centred. The same asset is the splash mark (drawable/splash_screen.xml, values-v31/themes.xml).
+# Android uses the current wordless mark from the app and site header. Rasterize
+# it directly into each launcher density with room for the adaptive icon mask.
 res=android/app/src/main/res
+mark=site/public/stormfront/mark.svg
 for d in mdpi:108 hdpi:162 xhdpi:216 xxhdpi:324 xxxhdpi:432; do
-    dens=${d%%:*}; px=${d##*:}; inner=$((px * 2 / 3))
-    magick "$src" -resize "${inner}x${inner}" -background none -gravity center \
+    dens=${d%%:*}; px=${d##*:}; inner=$((px * 60 / 108))
+    rsvg-convert --height "$inner" "$mark" | magick - -background none -gravity center \
         -extent "${px}x${px}" -strip "$res/mipmap-$dens/ic_launcher_foreground.png"
 done
 
-# Legacy square icon, for launchers older than adaptive icons.
-magick "$src" -resize 256x256 -strip "$res/mipmap-xxxhdpi/ic_launcher.png"
+rsvg-convert --height 208 "$mark" | magick - -background black -gravity center \
+    -extent 256x256 -alpha remove -strip "$res/mipmap-xxxhdpi/ic_launcher.png"
 
-# Themed-icon layer: white where the mark is bright, transparent elsewhere, tinted by the OS.
-# A silhouette of the alpha channel would be one solid blob (the artwork is a filled badge), so
-# the cut is on luminance instead — the scope rings, the storm and the wordmark survive it.
-magick "$src" -resize 288x288 -background none -gravity center -extent 432x432 \
-    \( +clone -colorspace gray -threshold 55% \) -alpha off -compose copy_opacity -composite \
-    -fill white -colorize 100 -strip "$res/mipmap-xxxhdpi/ic_launcher_monochrome.png"
+# Preserve the contour of the hook when the system tints themed icons.
+magick "$res/mipmap-xxxhdpi/ic_launcher_foreground.png" -channel RGB -fill white \
+    -colorize 100 +channel -strip "$res/mipmap-xxxhdpi/ic_launcher_monochrome.png"
 
-echo "icons.sh: regenerated from $src"
+echo "icons.sh: regenerated from $src and $mark"

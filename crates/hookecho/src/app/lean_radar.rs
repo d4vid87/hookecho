@@ -5,9 +5,26 @@ use super::lean_chrome::detail;
 const LEVEL2_DETAIL_ZOOM: f64 = 8.5;
 
 // A pending full-volume decode can outlive a pinch back to the regional view.
-// On Family Hub only load Level II when selected explicitly.
-fn auto_detail_zoom(zoom: f64, family_hub: bool) -> bool {
-    !family_hub && zoom >= LEVEL2_DETAIL_ZOOM
+// Keep base products stable on Android phones and Family Hub until Level II is requested.
+fn auto_detail_zoom(zoom: f64, keep_base: bool) -> bool {
+    !keep_base && zoom >= LEVEL2_DETAIL_ZOOM
+}
+
+fn supports_base_product(pane: &MapView, phone: bool) -> bool {
+    pane.show_radar && (!phone || (pane.custom_product.is_none() && !pane.srv))
+        && pane.site.as_deref().is_some_and(wxdata::sites::is_nexrad)
+        && matches!(pane.moment, Moment::Reflectivity | Moment::Velocity)
+}
+
+fn base_radar_eligible(pane: &MapView, analysis: bool, phone: bool) -> bool {
+    // Scrubbing a phone's recent Level III scans pauses live following. Keep
+    // that list until a real archive seek, station or product change.
+    let t = &pane.timeline;
+    let replay_base = phone && pane.preview_base_product == Some(pane.moment)
+        && t.seek_target.is_none() && t.replay.is_none() && !t.cut_playback
+        && t.frames_key.as_ref().is_some_and(|(site, date)| Some(site) == pane.site.as_ref() && *date == t.date)
+        && t.current().is_some_and(|id| wxdata::level3::is_base_frame_for(id.name(), pane.moment));
+    (!analysis || phone) && (t.following || replay_base) && supports_base_product(pane, phone)
 }
 
 impl RadarDataLevel {
@@ -56,6 +73,11 @@ impl HookEchoApp {
         }
     }
 
+    pub(super) fn phone_base_pair(&self) -> bool {
+        cfg!(target_os = "android") && self.phone_active && self.views.len() == 2
+            && self.views.iter().all(|v| supports_base_product(v, true))
+    }
+
     pub(super) fn lean_radar_source_control(&mut self, ui: &mut egui::Ui) {
         detail::heading(ui, egui_phosphor::regular::BROADCAST, "Radar source");
         let pane = &self.views[self.active];
@@ -94,6 +116,8 @@ impl HookEchoApp {
             status.push_str(displayed.label());
         }
         detail::hint(ui, match level {
+            RadarDataLevel::Auto if cfg!(target_os = "android") && self.phone_active =>
+                "Auto keeps rain and velocity loops at the lowest tilt. Choose Level II for full scans.",
             RadarDataLevel::Auto if crate::family_hub() => "Auto uses Level III on Family Hub. Select Level II for full scans.",
             RadarDataLevel::Auto => "Starts with Level III and loads Level II as you zoom in.",
             RadarDataLevel::LevelII => "Full scans with multiple elevations.",
@@ -117,8 +141,9 @@ impl HookEchoApp {
         let Some(time) = time else { return false; };
         if wxdata::level3::base_time_is_fresh(now, time) { return true; }
         let pane = &self.views[idx];
-        // A running loop can show older observations while a fresh scan remains available.
-        pane.timeline.live_looping() && !pane.timeline.starting_live_loop
+        // A paused lap needs the same history as a playing one. Keep the
+        // fresh-head requirement and never label an older held scan as live.
+        pane.timeline.showing_loop_history()
             && pane.timeline.frames.iter().rev().take_while(|id| id.date_time().is_some_and(|at|
                 wxdata::level3::base_time_is_fresh(now, at)))
                 .any(|id| self.scan_cache.contains(id.name()) || pane.has_decoded_frame(id.name()))
@@ -127,15 +152,16 @@ impl HookEchoApp {
     pub(super) fn sync_lightweight_base_source(&mut self, idx: usize, ctx: &egui::Context, site_changed: bool) {
         if !LIGHTWEIGHT_VIEWER { return; }
         let pane = &self.views[idx];
-        let eligible = !self.analyst_open && pane.show_radar && pane.timeline.following
-            && pane.site.as_deref().is_some_and(wxdata::sites::is_nexrad)
-            && matches!(pane.moment, Moment::Reflectivity | Moment::Velocity);
+        // Other analysis grids need a shared, full volume. The two base
+        // products can use independent small scans aligned by acquisition time.
+        let phone = cfg!(target_os = "android") && self.phone_active;
+        let eligible = base_radar_eligible(pane, self.analyst_open, phone && (!self.analyst_open || self.phone_base_pair()));
         // A cross section needs a volume. Leave explicit source choices intact.
         let level = match (self.settings.layout, self.settings.radar_data_level) {
             (crate::workspace_style::Layout::Ascent, RadarDataLevel::Auto) if !self.phone_active => RadarDataLevel::LevelII,
             (_, level) => level,
         };
-        let detail_zoom = auto_detail_zoom(pane.camera.zoom, crate::family_hub());
+        let detail_zoom = auto_detail_zoom(pane.camera.zoom, crate::family_hub() || phone);
         let detail = eligible && level == RadarDataLevel::Auto && detail_zoom;
         let detailed_volume = !site_changed && pane.preview_base_product.is_none() && pane.retained_station.is_none()
             && pane.volume.as_ref().is_some_and(|volume| !wxdata::level3::is_base_frame(&volume.name));
@@ -245,6 +271,8 @@ impl HookEchoApp {
         let max_frames = if minutes.is_some() { platform_limit } else {
             self.settings.live_loop_frames.clamp(1, platform_limit)
         };
+        #[cfg(target_os = "android")]
+        let resume_loop = self.autoplay_pending && self.views[view].timeline.frames.is_empty();
         let generation = self.views[view].head_request.start(site.clone());
         let http = self.http.clone();
         let tx = self.msg_tx.clone();
@@ -252,6 +280,22 @@ impl HookEchoApp {
             let now = Utc::now();
             let cached = async {
                 if current.is_none() {
+                    #[cfg(target_os = "android")]
+                    if resume_loop {
+                        let scans = wxdata::level3::cached_base_loop(&site, moment, now, minutes, max_frames).await;
+                        if scans.is_empty() { return; }
+                        // Send the newest scan first for the initial paint, then
+                        // publish a chronological list once all scans are queued.
+                        let mut frames = Vec::with_capacity(scans.len());
+                        for (id, scan) in scans {
+                            let _ = tx.send(DataMsg::Prefetched { view, site: site.clone(), name: id.name().into(), scan: Arc::new(scan) });
+                            frames.push(id);
+                        }
+                        frames.reverse();
+                        let _ = tx.send(DataMsg::BaseFrames { view, site: site.clone(), generation, frames, cached: true });
+                        ctx.request_repaint();
+                        return;
+                    }
                     if let Some((id, scan)) = wxdata::level3::cached_base_frame(&site, moment, now).await {
                         let _ = tx.send(DataMsg::Prefetched { view, site: site.clone(), name: id.name().into(), scan: Arc::new(scan) });
                         ctx.request_repaint();
@@ -262,7 +306,7 @@ impl HookEchoApp {
                 let result = async {
                     let frames = wxdata::level3::list_base_frames(&http, &site, moment, now, minutes, max_frames).await?;
                     let newest = frames.last().cloned().ok_or_else(|| anyhow::anyhow!("Waiting for fresh radar"))?;
-                    let _ = tx.send(DataMsg::BaseFrames { view, site: site.clone(), generation, frames });
+                    let _ = tx.send(DataMsg::BaseFrames { view, site: site.clone(), generation, frames, cached: false });
                     if current.as_deref() == Some(newest.name()) {
                         return Ok::<_, anyhow::Error>(DataMsg::UpToDate { view, site: site.clone() });
                     }
@@ -346,6 +390,34 @@ mod tests {
         assert!(view.timeline.frames_key.is_some());
         assert!(!view.timeline.following);
         assert!(!view.timeline.playing);
+    }
+
+    #[test]
+    fn phone_can_compare_base_products_without_upgrading_the_loop() {
+        let mut view = live_view();
+        for moment in [Moment::Velocity, Moment::Reflectivity] {
+            view.moment = moment;
+            assert!(base_radar_eligible(&view, true, true));
+            assert!(!base_radar_eligible(&view, true, false));
+        }
+        view.moment = Moment::SpectrumWidth;
+        assert!(!base_radar_eligible(&view, true, true));
+    }
+
+    #[test]
+    fn phone_scrub_keeps_the_loaded_base_scans_unless_an_archive_is_requested() {
+        let mut view = live_view();
+        view.preview_base_product = Some(Moment::Reflectivity);
+        view.timeline.frames = ["120000", "120500", "121000"].map(|time|
+            Identifier::new(format!("KTLX20261001_{time}_N0B"))).to_vec();
+        view.timeline.scrub_to(1, 0.);
+        assert!(!view.timeline.following);
+        assert!(base_radar_eligible(&view, false, true));
+        view.timeline.seek_target = view.timeline.frames[0].date_time();
+        assert!(!base_radar_eligible(&view, false, true));
+        view.timeline.seek_target = None;
+        view.timeline.date = view.timeline.date.pred_opt().unwrap();
+        assert!(!base_radar_eligible(&view, false, true));
     }
 
     #[test]

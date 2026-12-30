@@ -48,6 +48,24 @@ class NwsTest {
         } finally { dir.deleteRecursively() }
     }
 
+    @Test fun explicitHomeRadiusDoesNotExpandToTheSpeechRange() {
+        val dir = Files.createTempDirectory("hookecho-home-radius").toFile()
+        try {
+            val settings = dir.resolve("config/settings.json")
+            settings.parentFile!!.mkdirs()
+            fun home(radius: Int): Nws.Watch {
+                settings.writeText("""{"markers":[{"name":"Home","lat":32,"lon":-97,
+                    "home":true,"alert_radius_mi":$radius}]}""")
+                return Nws.watched(dir).single()
+            }
+            assertEquals(1, home(0).samples.size)
+            val small = home(5)
+            assertEquals(5.0, small.radiusMi, 0.0)
+            assertEquals(7, small.samples.size)
+            assertTrue(home(50).samples.any { !Nws.speaksAt(small, it) })
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun tricklingNetworkBodiesCannotExtendThePassDeadline() {
         serve({ body ->
             body.write("HTTP/1.1 200 OK\r\nContent-Length: 50\r\nConnection: close\r\n\r\n".toByteArray())

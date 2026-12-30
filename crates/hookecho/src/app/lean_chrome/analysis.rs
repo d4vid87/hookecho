@@ -130,7 +130,7 @@ pub(in crate::app) fn phone_header_rect(map: Rect) -> Rect {
     Rect::from_min_size(
         rect.min,
         vec2(
-            available.clamp(0., 205.),
+            available.clamp(0., 201.),
             rect.height().clamp(0., HEADER_HEIGHT),
         ),
     )
@@ -439,7 +439,7 @@ impl HookEchoApp {
             } else if view.timeline.playing {
                 glacier::accent()
             } else {
-                SIGNAL_YELLOW
+                crate::workspace_style::MIDNIGHT_ACCENT
             };
             (clock, state, tint)
         } else {
@@ -695,7 +695,7 @@ impl HookEchoApp {
                 status.truncate(time.len());
             }
             if custom.is_none() && ink != AMBER && rect.width() >= 178. {
-                status = format!("{}  ·  {status}", product.code);
+                status = format!("{} · {status}", product.code);
             }
         } else if model.is_none() && layer.is_none() {
             if let Some(filter) = self.mask_caption(pane) {
@@ -817,11 +817,7 @@ impl HookEchoApp {
         let name = fitted(
             &p,
             title,
-            if small && (!phone || rect.width() < 178.) {
-                13.
-            } else {
-                15.
-            },
+            if small { 13. } else { 15. },
             if small && !phone { color } else { TEXT },
             right - x - 16.,
         );

@@ -278,6 +278,11 @@ impl HookEchoApp {
         }
     }
 
+    #[cfg(target_os = "android")]
+    pub(in crate::app::lean_chrome) fn voice_panel_open(&self) -> bool {
+        self.voice.mic.open
+    }
+
     pub(in crate::app) fn voice_native(&mut self, ctx: &Context, blocked: bool) {
         let mut mic = std::mem::take(&mut self.voice.mic);
         let cancel = blocked
@@ -288,6 +293,10 @@ impl HookEchoApp {
         if cancel {
             self.voice.turn = None;
             return;
+        }
+        // A sheet owns the modal layer until the pass after it closes.
+        if std::mem::take(&mut self.voice.open_from_phone) && !mic.open {
+            mic.open();
         }
         // The optional full workbench reserves M for mute. A held key can
         // wake a cached pack, but never start a recording after key release.
@@ -360,9 +369,19 @@ impl HookEchoApp {
         if mic.keyboard && mic.decoder.is_some() {
             self.start_voice(ctx, &mut mic);
         }
+        // On phones the entry point lives in More, clear of clocks and legends.
+        if self.phone_active && !mic.open {
+            self.voice.mic = mic;
+            return;
+        }
+        let (anchor, offset) = if self.phone_active {
+            (egui::Align2::CENTER_CENTER, [0., 0.])
+        } else {
+            (egui::Align2::RIGHT_BOTTOM, [-12., -114.])
+        };
         let close = egui::Area::new(egui::Id::new("voice commands"))
             .order(egui::Order::Foreground)
-            .anchor(egui::Align2::RIGHT_BOTTOM, [-12., -114.])
+            .anchor(anchor, offset)
             .movable(false)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style())

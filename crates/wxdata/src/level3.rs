@@ -1088,6 +1088,47 @@ fn select_base_frames(
     times[start..].iter().map(|&time| base_id(site, time, product)).collect()
 }
 
+// Native cache keys arrive newest first. Stop at a gap so a previous
+// session's history cannot silently bridge an outage or a station change.
+#[cfg(not(target_arch = "wasm32"))]
+fn cached_history_ids(
+    keys: &[String], site: &str, product: &str, now: chrono::DateTime<chrono::Utc>, minutes: Option<u16>,
+) -> Vec<crate::level2::Identifier> {
+    let prefix = format!("level3/{site}/{product}/");
+    let mut times = Vec::new();
+    for key in keys {
+        let Some(name) = key.strip_prefix(&prefix) else { continue };
+        let id = crate::level2::Identifier::new(name.to_owned());
+        let Ok((station, code, time)) = base_frame_parts(&id) else { continue };
+        if station != site || code != product { continue; }
+        if !base_time_is_fresh(times.last().copied().unwrap_or(now), time) { break; }
+        times.push(time);
+    }
+    select_base_frames(times, site, product, now, minutes, keys.len())
+}
+
+/// Decode only complete local objects. The normal online listing still runs
+/// in parallel and owns freshness, provider status and subsequent updates.
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn cached_base_loop(
+    site: &str, moment: crate::level2::Moment, now: chrono::DateTime<chrono::Utc>,
+    minutes: Option<u16>, max_frames: usize,
+) -> Vec<(crate::level2::Identifier, crate::level2::Scan)> {
+    let Some(product) = base_product(moment) else { return Vec::new() };
+    let prefix = format!("level3/{site}/{product}/");
+    let Some(keys) = crate::object_cache::latest_keys("radar", &prefix, max_frames).await else {
+        return Vec::new();
+    };
+    let mut scans = Vec::new();
+    for id in cached_history_ids(&keys, site, product, now, minutes).into_iter().rev() {
+        let key = format!("{prefix}{}", id.name());
+        let Some(object) = crate::object_cache::get("radar", &key).await else { break };
+        let Ok(scan) = decode_base_scan(&id, &object.bytes) else { break };
+        scans.push((id, scan));
+    }
+    scans
+}
+
 pub async fn cached_base_frame(
     site: &str,
     moment: crate::level2::Moment,
@@ -1351,6 +1392,23 @@ mod tests {
         assert_eq!(names(Some(60), 2), all[2..]);
         assert!(select_base_frames(times, "KTLX", "N0B", now + chrono::Duration::minutes(10), None, 5).is_empty());
         assert!(base_listing_page(first, "TLX_N0B_", cursor, now, &mut Vec::new()).is_err());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn startup_history_never_splices_old_scans_or_other_products_into_the_live_loop() {
+        let now = key_time("TLX_N0B_2026_08_02_00_10_00").unwrap();
+        let keys = ["KTLX20260802_000600_N0B", "KTLX20260802_000400_N0G",
+            "KFWS20260802_000300_N0B", "KTLX20260802_000100_N0B",
+            "KTLX20260801_235500_N0B", "KTLX20260801_225500_N0B"]
+            .map(|id| format!("level3/KTLX/N0B/{id}"));
+        let history = |now, minutes| cached_history_ids(&keys, "KTLX", "N0B", now, minutes);
+        let ids = history(now, None);
+        assert_eq!(ids.len(), 3);
+        assert_eq!(ids.first().unwrap().name(), "KTLX20260801_235500_N0B");
+        assert_eq!(ids.last().unwrap().name(), "KTLX20260802_000600_N0B");
+        assert_eq!(history(now, Some(10)).len(), 2);
+        assert!(history(now + chrono::Duration::minutes(12), None).is_empty());
     }
 
     #[test]

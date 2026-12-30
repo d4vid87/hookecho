@@ -33,6 +33,8 @@ object Nws {
         val lon: Double,
         val samples: List<DoubleArray>,
         val home: Boolean = false,
+        val radiusMi: Double = if (home) 30.0 else 0.0,
+        val ring: JSONArray? = null,
     )
 
     data class Alert(
@@ -95,9 +97,8 @@ object Nws {
      * Saved markers and drawn zones from settings.json — the same file the Rust app reads and
      * writes (`markers[].name/lat/lon/alert_radius_mi`, `alert_polygons[].name/ring`).
      *
-     * ponytail: sampled points, not geometry. `?point=` resolves zone-only alerts (geometry null)
-     * server-side, which polygon math in Kotlin would have to re-implement; the ceiling is a small
-     * warning threading between two samples. Real polygon intersection is the upgrade path.
+     * Point queries cover zone-only alerts without geometry. For a saved radius the poller
+     * also checks actual warning polygons, including those entirely between point samples.
      */
     fun watched(filesDir: File): List<Watch> {
         val f = File(filesDir, "config/settings.json")
@@ -111,17 +112,18 @@ object Nws {
             val lat = m.optDouble("lat")
             val lon = m.optDouble("lon")
             if (!lat.isFinite() || !lon.isFinite()) continue
-            val radiusMi = m.optDouble("alert_radius_mi", 0.0).let { if (it.isFinite()) it else 0.0 }
             val home = m.optBoolean("home", false)
+            val radiusMi = m.optDouble("alert_radius_mi", if (home) 30.0 else 0.0)
+                .takeIf { it.isFinite() && it > 0.0 } ?: 0.0
             val samples = ArrayList<DoubleArray>()
             samples.add(doubleArrayOf(lat, lon))
-            if (home && radiusMi != 30.0) {
+            if (home && radiusMi > 30.0) {
                 for (k in 0 until RIM_POINTS) samples.add(offset(lat, lon, 30.0, k * 360.0 / RIM_POINTS))
             }
             if (radiusMi > 0.0) {
                 for (k in 0 until RIM_POINTS) samples.add(offset(lat, lon, radiusMi, k * 360.0 / RIM_POINTS))
             }
-            out.add(Watch(m.optString("name", "Saved location"), lat, lon, samples, home))
+            out.add(Watch(m.optString("name", "Saved location"), lat, lon, samples, home, radiusMi))
         }
 
         val zones = root.optJSONArray("alert_polygons")
@@ -147,7 +149,7 @@ object Nws {
             val samples = ArrayList<DoubleArray>()
             samples.add(target)
             for (k in pts.indices step step) if (!pts[k].contentEquals(target)) samples.add(pts[k])
-            out.add(Watch(z.optString("name", "Watch zone"), target[0], target[1], samples))
+            out.add(Watch(z.optString("name", "Watch zone"), target[0], target[1], samples, ring = ring))
         }
 
         return out.sortedByDescending { it.home }
@@ -189,7 +191,7 @@ object Nws {
 
     internal fun coverageKey(watched: List<Watch>): String = org.json.JSONArray(watched.map { watch ->
         JSONObject().put("name", watch.name).put("lat", watch.lat).put("lon", watch.lon)
-            .put("home", watch.home)
+            .put("home", watch.home).put("radius", watch.radiusMi).put("ring", watch.ring)
             .put("samples", org.json.JSONArray(watch.samples.map { org.json.JSONArray(it.toList()) }))
     }).toString()
 
@@ -221,18 +223,33 @@ object Nws {
         }.filter { it.tier > 0 })
     }.getOrElse { AlertResponse(emptyList(), it.message ?: it.javaClass.simpleName) }
 
-    /** Geometry-backed alerts touching a radius. Point lookup remains the zone-only fallback. */
-    fun alertsWithin(lat: Double, lon: Double, radiusMi: Double, deadline: Long, shouldContinue: () -> Boolean): AlertResponse = runCatching {
-        val features = fetchFeatures(URL("https://api.weather.gov/alerts/active"), deadline, shouldContinue)
-        AlertResponse((0 until features.length()).mapNotNull { i ->
-            val feature = features.optJSONObject(i) ?: return@mapNotNull null
-            if (!geometryTouches(feature.optJSONObject("geometry"), lat, lon, radiusMi)) {
-                return@mapNotNull null
-            }
-            val p = feature.optJSONObject("properties") ?: return@mapNotNull null
-            readAlert(p)
-        }.filter { it.tier > 0 })
-    }.getOrElse { AlertResponse(emptyList(), it.message ?: it.javaClass.simpleName) }
+    /** One snapshot per poll, shared by all radii, including a failed fetch. */
+    internal fun areaLookup(
+        fetch: (Long, () -> Boolean) -> JSONArray = { deadline, keepGoing ->
+            fetchFeatures(URL("https://api.weather.gov/alerts/active"), deadline, keepGoing)
+        },
+    ): (Watch, Long, () -> Boolean) -> AlertResponse {
+        var snapshot: Result<JSONArray>? = null
+        return { watch, deadline, keepGoing ->
+            val result = snapshot ?: runCatching { fetch(deadline, keepGoing) }.also { snapshot = it }
+            result.mapCatching { features ->
+                val alerts = buildList {
+                    for (i in 0 until features.length()) {
+                        check(keepGoing() && System.nanoTime() < deadline) { "Area check interrupted" }
+                        val feature = features.optJSONObject(i) ?: continue
+                        val geometry = feature.optJSONObject("geometry") ?: continue
+                        val touches = if (watch.ring == null)
+                            geometryTouches(geometry, watch.lat, watch.lon, watch.radiusMi)
+                        else zoneTouches(geometry, watch.ring)
+                        if (!touches) continue
+                        val properties = feature.optJSONObject("properties") ?: continue
+                        readAlert(properties).takeIf { it.tier > 0 }?.let { add(it) }
+                    }
+                }
+                AlertResponse(alerts)
+            }.getOrElse { AlertResponse(emptyList(), it.message ?: it.javaClass.simpleName) }
+        }
+    }
 
     /** The pass deadline also bounds trickling bodies; per-read timeouts alone do not. */
     internal fun fetchFeatures(url: URL, deadline: Long, shouldContinue: () -> Boolean): org.json.JSONArray {
@@ -300,12 +317,58 @@ object Nws {
         }
     }
 
+    // Either ring can surround the other entirely. Otherwise contact requires a
+    // crossing, including a crossing from a warning's interior hole into its body.
+    private fun zoneTouches(geometry: JSONObject, zone: JSONArray): Boolean {
+        val anchor = zone.optJSONArray(0) ?: return false
+        val lat = anchor.optDouble(1)
+        val lon = anchor.optDouble(0)
+        if (geometryTouches(geometry, lat, lon, 0.0)) return true
+        val coordinates = geometry.optJSONArray("coordinates") ?: return false
+        val boundary = project(zone, lat, lon)
+        fun intersects(polygon: JSONArray): Boolean {
+            val first = polygon.optJSONArray(0)?.optJSONArray(0) ?: return false
+            if (ringContact(zone, first.optDouble(1), first.optDouble(0), 0.0) != RingContact.OUTSIDE)
+                return true
+            return (0 until polygon.length()).any { i ->
+                val ring = polygon.optJSONArray(i) ?: return@any false
+                edgesCross(boundary, project(ring, lat, lon))
+            }
+        }
+        return when (geometry.optString("type")) {
+            "Polygon" -> intersects(coordinates)
+            "MultiPolygon" -> (0 until coordinates.length()).any { i ->
+                coordinates.optJSONArray(i)?.let(::intersects) == true
+            }
+            else -> false
+        }
+    }
+
+    private fun edgesCross(zone: List<DoubleArray>, ring: List<DoubleArray>): Boolean {
+        if (zone.size < 3 || ring.size < 3) return false
+        fun side(a: DoubleArray, b: DoubleArray, p: DoubleArray) =
+            (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+        var a = zone.last()
+        for (b in zone) {
+            var c = ring.last()
+            for (d in ring) {
+                if (minOf(a[0], b[0]) <= maxOf(c[0], d[0]) && minOf(c[0], d[0]) <= maxOf(a[0], b[0]) &&
+                    minOf(a[1], b[1]) <= maxOf(c[1], d[1]) && minOf(c[1], d[1]) <= maxOf(a[1], b[1]) &&
+                    side(a, b, c) * side(a, b, d) <= 0.0 && side(c, d, a) * side(c, d, b) <= 0.0
+                ) return true
+                c = d
+            }
+            a = b
+        }
+        return false
+    }
+
     private enum class RingContact { OUTSIDE, INSIDE, BOUNDARY }
 
-    private fun ringContact(ring: JSONArray, lat: Double, lon: Double, radiusMi: Double): RingContact {
+    private fun project(ring: JSONArray, lat: Double, lon: Double): List<DoubleArray> {
         val longitudeScale = Math.cos(Math.toRadians(lat)) * 69.172
         var previousOffset = 0.0
-        val points = (0 until ring.length()).mapNotNull { i ->
+        return (0 until ring.length()).mapNotNull { i ->
             val p = ring.optJSONArray(i) ?: return@mapNotNull null
             val offset = p.optDouble(0) - lon
             val y = (p.optDouble(1) - lat) * 69.0
@@ -313,6 +376,10 @@ object Nws {
             previousOffset += Math.IEEEremainder(offset - previousOffset, 360.0)
             doubleArrayOf(previousOffset * longitudeScale, y)
         }
+    }
+
+    private fun ringContact(ring: JSONArray, lat: Double, lon: Double, radiusMi: Double): RingContact {
+        val points = project(ring, lat, lon)
         if (points.size < 3) return RingContact.OUTSIDE
         var inside = false
         var previous = points.last()

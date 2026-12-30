@@ -343,16 +343,30 @@ impl HookEchoApp {
                 ui.spacing_mut().interact_size.y = 44.;
                 let header = ui.allocate_space(vec2(ui.available_width(), 46.)).1;
                 let exit = header.with_min_x(header.right() - 46.);
+                let title_rect = header.with_max_x(exit.left());
+                #[cfg(not(target_arch = "wasm32"))]
+                let title_rect = if sheet == Sheet::More {
+                    let voice = title_rect.with_min_x(title_rect.right() - 82.);
+                    ui.painter().rect_filled(voice.shrink2(vec2(2., 4.)), 12, theme.selected());
+                    label(ui, voice, Align2::CENTER_CENTER, &format!("{} Voice", ph::MICROPHONE), 15., theme.accent);
+                    if hit(ui, voice, "Voice commands").clicked() {
+                        self.voice.open_from_phone = true;
+                        close = true;
+                    }
+                    title_rect.with_max_x(voice.left() - 4.)
+                } else {
+                    title_rect
+                };
                 label(
                     ui,
-                    header.with_max_x(exit.left()),
+                    title_rect,
                     Align2::LEFT_CENTER,
                     title,
                     21.,
                     theme.text,
                 );
                 label(ui, exit, Align2::CENTER_CENTER, ph::X, 22., theme.text);
-                close = hit(ui, exit, "Close sheet").clicked();
+                close |= hit(ui, exit, "Close sheet").clicked();
                 egui::ScrollArea::vertical()
                     .id_salt(sheet)
                     .max_height((map.height() - 110.).max(90.))
@@ -497,13 +511,26 @@ impl HookEchoApp {
                                 }
                             }
                             Sheet::Compare => {
-                                for (count, icon, name) in [
-                                    (1, ph::SQUARE, "Single pane"),
-                                    (2, ph::COLUMNS, "Dual pane"),
-                                    (4, ph::SQUARES_FOUR, "Four panes"),
-                                ] {
-                                    if row(ui, icon, name, self.views.len() == count) {
-                                        self.phone_compare(ctx, count);
+                                let layouts = ui.allocate_space(vec2(ui.available_width(), 80.)).1;
+                                let split = if map.height() >= map.width() { ph::ROWS } else { ph::COLUMNS };
+                                for (i, (count, icon, name, short)) in [
+                                    (1, ph::SQUARE, "Single pane", "Single"),
+                                    (2, split, "Dual pane", "Dual"),
+                                    (4, ph::SQUARES_FOUR, "Four panes", "Four"),
+                                ].into_iter().enumerate() {
+                                    let key = cells(layouts, i, 3).shrink2(vec2(2., 0.));
+                                    let selected = self.views.len() == count;
+                                    let response = hit(ui, key, name);
+                                    let ink = if selected { theme.accent } else { theme.text };
+                                    let fill = if selected || response.hovered() { theme.selected() } else { theme.bg };
+                                    ui.painter().rect(key, 13, fill, Stroke::new(1., if selected {
+                                        theme.accent
+                                    } else { theme.border }), StrokeKind::Inside);
+                                    label(ui, key.with_max_y(key.top() + 49.), Align2::CENTER_CENTER, icon, 25., ink);
+                                    label(ui, key.with_min_y(key.top() + 40.).with_max_y(key.bottom() - 6.),
+                                        Align2::CENTER_CENTER, if key.width() < 93. { short } else { name }, 14., ink);
+                                    if response.clicked() {
+                                        if !selected { self.phone_compare(ctx, count); }
                                         close = true;
                                     }
                                 }
@@ -517,7 +544,7 @@ impl HookEchoApp {
                                     if row(
                                         ui,
                                         ph::CORNERS_OUT,
-                                        "Focus active pane",
+                                        if self.analysis_focus { "Restore grid" } else { "Focus active pane" },
                                         self.analysis_focus,
                                     ) {
                                         self.analysis_focus = !self.analysis_focus;

@@ -164,7 +164,38 @@ pub fn clear_map_cache() {
 /// desktop already keeps watching because the window is still open.
 pub fn set_background_alerts(_enabled: bool) {
     #[cfg(target_os = "android")]
-    android_alerts::set_enabled(_enabled);
+    android_alerts::set_enabled("setEnabled", _enabled);
+}
+
+/// Restore a saved preference without asking Android for permission at startup.
+pub fn restore_background_alerts(_enabled: bool) {
+    #[cfg(target_os = "android")]
+    android_alerts::set_enabled("restoreEnabled", _enabled);
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn open_chrome_push() {
+    android_alerts::call_void("openChromePush");
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn refresh_watch_areas() {
+    android_alerts::call_void("refreshPlaces");
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn open_notification_settings() {
+    android_alerts::call_void("openNotifications");
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn test_notification() {
+    android_alerts::call_void("testNotification");
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn toggle_watches() {
+    android_alerts::call_void("toggleWatches");
 }
 
 #[cfg(target_os = "android")]
@@ -214,7 +245,7 @@ pub fn alert_health() -> Option<AlertHealth> {
 }
 
 /// What the Android alert stack reports about itself.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AlertHealth {
     /// The user's background-alerts switch.
     pub enabled: bool,
@@ -226,13 +257,19 @@ pub struct AlertHealth {
     pub since_poll: Option<std::time::Duration>,
     /// Until the next scheduled alarm. `None` if none is armed.
     pub until_next: Option<std::time::Duration>,
+    /// Android allows notification delivery on the warnings channel.
+    pub notifications: bool,
+    /// Include watches in addition to warnings and emergencies.
+    pub watches: bool,
+    /// The latest background attempt failed or only covered some areas.
+    pub incomplete: bool,
 }
 
 impl AlertHealth {
-    /// `enabled \t exact \t exempt \t sincePollMs \t untilNextMs`, -1 for never/unknown.
+    /// Legacy five-field reports omit channel permission and watch preference.
     pub fn parse(line: &str) -> Option<Self> {
         let f: Vec<&str> = line.split('\t').collect();
-        if f.len() != 5 {
+        if !matches!(f.len(), 5 | 8) {
             return None;
         }
         let ms = |s: &str| {
@@ -247,6 +284,9 @@ impl AlertHealth {
             exempt: f[2] == "true",
             since_poll: ms(f[3]),
             until_next: ms(f[4]),
+            notifications: f.get(5) == Some(&"true"),
+            watches: f.get(6) == Some(&"true"),
+            incomplete: f.get(7) == Some(&"true"),
         })
     }
 }
@@ -437,6 +477,7 @@ pub(crate) mod android {
     /// (on gesture-nav phones the bars are transparent overlays, so the content rect honestly
     /// reports full-screen and the floors are all that keeps chrome off them).
     pub fn apply_safe_area(ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        super::android_back::REPAINT.get_or_init(|| ctx.clone());
         let Some(app) = APP.get() else { return };
         let ppp = ctx.pixels_per_point();
         if let Some(i) = super::android_insets::window_insets() {
@@ -707,8 +748,8 @@ mod android_alerts {
         }
     }
 
-    pub(super) fn set_enabled(enabled: bool) {
-        if let Err(e) = try_set(enabled) {
+    pub(super) fn set_enabled(method: &str, enabled: bool) {
+        if let Err(e) = try_set(method, enabled) {
             log::warn!("background alerts toggle failed: {e:?}");
         }
     }
@@ -816,13 +857,13 @@ mod android_alerts {
         )
     }
 
-    fn try_set(enabled: bool) -> jni::errors::Result<()> {
+    fn try_set(method: &str, enabled: bool) -> jni::errors::Result<()> {
         with_class(
             "io.hookecho.HookEcho.AlertService",
             |env, class, activity| {
                 let res = env.call_static_method(
                     class,
-                    "setEnabled",
+                    method,
                     "(Landroid/content/Context;Z)V",
                     &[JValue::Object(activity), JValue::Bool(enabled as u8)],
                 );
@@ -910,6 +951,9 @@ mod android_back {
     /// Set by `nativeOnBack`, drained by the UI thread on its next frame. The frame that reads it
     /// runs the same `mobile_back` chain the old `BrowserBack` key event did.
     static PENDING: AtomicBool = AtomicBool::new(false);
+    // Android Back arrives via JNI, outside of the input queue. Wake an idle map
+    // immediately instead of waiting for its next network/animation heartbeat.
+    pub(super) static REPAINT: std::sync::OnceLock<egui::Context> = std::sync::OnceLock::new();
     /// Last value pushed to Kotlin, so a steady state costs no JNI at all.
     static PUSHED: AtomicBool = AtomicBool::new(false);
 
@@ -921,6 +965,9 @@ mod android_back {
         _this: JObject,
     ) {
         PENDING.store(true, Ordering::Relaxed);
+        if let Some(ctx) = REPAINT.get() {
+            ctx.request_repaint();
+        }
     }
 
     pub fn take_back_pressed() -> bool {
@@ -1625,5 +1672,8 @@ mod health_tests {
         assert_eq!(h.until_next, Some(std::time::Duration::from_secs(42)));
         // A short line is a Kotlin-side change we haven't followed; report nothing, not garbage.
         assert_eq!(AlertHealth::parse("true\tfalse"), None);
+        let blocked = AlertHealth::parse("true\tfalse\ttrue\t-1\t-1\tfalse\ttrue\ttrue").unwrap();
+        assert!(!blocked.notifications);
+        assert!(blocked.watches && blocked.incomplete);
     }
 }

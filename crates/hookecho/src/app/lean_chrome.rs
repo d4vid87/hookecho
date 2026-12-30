@@ -717,7 +717,7 @@ impl HookEchoApp {
                 }
             }
             ControlsPage::RadarDetail => {
-                if !self.analyst_open {
+                if !self.analyst_open || self.phone_base_pair() {
                     self.lean_radar_source_control(ui);
                     ui.add_space(3.0);
                     ui.separator();

@@ -15,16 +15,9 @@ import android.os.PowerManager
 /**
  * Watches the user's saved markers for NWS alerts while the app is closed.
  *
- * Deliberately Kotlin-only, with no bridge back into Rust: `api.weather.gov/alerts/active?point=`
- * returns every alert covering a point with no geometry work, so the whole watcher is a fetch, a
- * JSON walk and a notification. The watch list is read from the same `settings.json` the app
- * writes (`markers[].name/lat/lon`, plus the `background_alerts` switch) — a shared file instead
- * of an IPC channel, since the service usually runs when the app does not.
- *
- * A foreground service, not WorkManager: a tornado warning that arrives on the OS's deferred
- * schedule is not a warning. The cost is the permanent notification, which is why this is opt-in.
- * [AlertWorker] is the safety net underneath it, not a replacement — both run the same
- * [pollOnce].
+ * * The watch list comes from settings.json. Point requests include zone-only alerts and
+ * a shared snapshot supplies polygons for radius intersection. The foreground service
+ * and recovery worker share the same polling and notification history.
  *
  * [AlertAlarm] is an additional recovery path when this service is stopped. Android can defer
  * both alarms and WorkManager in idle modes; neither promises a warning-delivery deadline.
@@ -69,7 +62,7 @@ class AlertService : Service() {
                 if (wl.isHeld) wl.release()
             }
             if (!running || result == null) break
-            if (result.successfulRequests > 0) AlertAlarm.markPolled(this)
+            AlertAlarm.markPolled(this, result)
             // Tighten the cadence while something is actually warned at a watched point. Battery
             // saver stretches the calm case only: once a warning is up, the user has bigger
             // problems than battery, and the tight loop is the whole reason this service exists.
@@ -90,13 +83,16 @@ class AlertService : Service() {
         Notification.Builder(this, CH_STATUS)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentTitle("HookEcho is watching your locations")
-            .setContentText("Alerts arrive even with the app closed")
+            .setContentText("Checking for weather warnings in the background")
             .setOngoing(true)
             .build()
 
     companion object {
         internal const val REQUEST_NOTIFICATION_PERMISSION = 1
         private const val FOREGROUND_ID = 1
+        private const val PREVIEW_ID = 2
+        private const val KEY_REQUESTED = "requested"
+        private const val KEY_WATCHES = "include_watches"
         private const val CH_STATUS = "status"
         private const val CH_WATCH = "watch"
         // Versioned id: a channel's vibration is fixed at creation and the OS ignores later
@@ -158,7 +154,8 @@ class AlertService : Service() {
             val canNotify = enabled && canPostNotifications(context)
             val tactileThreshold = Nws.tactileThreshold(context.filesDir)
             val coverage = Nws.coverageKey(watched)
-            val key = "$enabled:$quiet:$canNotify:$tactileThreshold:$coverage"
+            val watches = includeWatches(context)
+            val key = "$enabled:$quiet:$canNotify:$tactileThreshold:$watches:$coverage"
             val result = poller.run(key, shouldContinue) {
                 // Loading, notification decisions and persistence are one coordinated pass.
                 val preferences = prefs(context)
@@ -171,6 +168,7 @@ class AlertService : Service() {
                         watched, System.nanoTime() + AlertPoller.BUDGET_NANOS, shouldContinue,
                         onAlert = { watch, alert, speak ->
                             if (!enabled || !isEnabled(context) || !shouldContinue()) return@collect
+                            if (!AlertPoller.matchesTier(alert.tier, includeWatches(context))) return@collect
                             if (tactileThreshold != null && alert.tier >= Nws.TIER_WARNING) {
                                 val eligible = canNotify && alert.impact >= tactileThreshold &&
                                     (!quiet || alert.impact >= 2)
@@ -312,23 +310,76 @@ class AlertService : Service() {
             if (isEnabled(context)) AlertAlarm.arm(context)
         }
 
-        /**
-         * Start/stop entry point, called from Rust over JNI (see `platform::set_background_alerts`)
-         * so the in-app switch is the only control surface.
-         */
+        // Preserve the old all-tier behavior for existing subscribers. New opt-ins
+        // start with warnings and emergencies only.
+        internal fun includeWatches(context: Context) =
+            prefs(context).getBoolean(KEY_WATCHES, isEnabled(context))
+
+        internal fun toggleWatches(context: Context) {
+            val watches = !includeWatches(context)
+            prefs(context).edit().putBoolean(KEY_WATCHES, watches).apply()
+            if (watches && isEnabled(context)) AlertWorker.enqueueNow(context)
+        }
+
+        internal fun warningChannelOpen(context: Context) = canPostNotifications(context) &&
+            manager(context).getNotificationChannel(CH_WARNING)?.importance != NotificationManager.IMPORTANCE_NONE
+
+        internal fun preview(context: Context) {
+            if (!isEnabled(context) || !warningChannelOpen(context)) return
+            createChannels(context)
+            val preview = Notification.Builder(context, CH_WARNING)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("HookEcho • Test notification")
+                .setContentText("This is a test of warning notifications.")
+                .setTimeoutAfter(60_000L)
+                .setAutoCancel(true)
+                .build()
+            runCatching { manager(context).notify("preview", PREVIEW_ID, preview) }
+        }
+
+        private fun requested(context: Context) = prefs(context).getBoolean(KEY_REQUESTED, isEnabled(context))
+
+        // The runtime prompt belongs only to an explicit user action, never startup or import.
         @JvmStatic
         fun setEnabled(context: Context, enabled: Boolean) {
-            prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
+            restoreEnabled(context, enabled)
+            if (enabled) requestNotificationPermission(context) { requested(context) }
+        }
+
+        // Android can also grant or revoke permission from system settings.
+        internal fun refreshPermission(context: Context) {
+            if (requested(context) && canPostNotifications(context) != isEnabled(context)) {
+                restoreEnabled(context, true)
+            }
+        }
+
+        @JvmStatic
+        @Synchronized
+        fun restoreEnabled(context: Context, requested: Boolean) {
+            val previous = isEnabled(context)
+            if (!requested && !previous && !requested(context)) return
+            val enabled = requested && canPostNotifications(context)
+            prefs(context).edit()
+                .putBoolean(KEY_WATCHES, includeWatches(context))
+                .putBoolean(KEY_REQUESTED, requested)
+                .putBoolean(KEY_ENABLED, enabled)
+                .apply()
             val intent = Intent(context, AlertService::class.java)
             if (enabled) {
-                // API 33+ won't show a thing without the runtime grant, and the moment the user
-                // flips the switch is the only moment the prompt makes sense.
-                requestNotificationPermission(context) { isEnabled(context) }
-                context.startForegroundService(intent)
+                if (!previous) AlertAlarm.resetCoverage(context)
+                createChannels(context)
                 AlertWorker.enqueue(context)
                 AlertAlarm.arm(context)
-            } else {
+                // Android may refuse a foreground service start. Keep the scheduled
+                // checks and request an immediate worker pass in that case.
+                try {
+                    context.startForegroundService(intent)
+                } catch (_: IllegalStateException) {
+                    AlertWorker.enqueueNow(context)
+                }
+            } else if (previous) {
                 context.stopService(intent)
+                manager(context).cancel("preview", PREVIEW_ID)
                 AlertWorker.cancel(context)
                 AlertAlarm.cancel(context)
             }

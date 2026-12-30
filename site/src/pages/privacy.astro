@@ -51,6 +51,23 @@ import Base from "../layouts/Base.astro";
         notification permission may leave the record until one of those conditions applies.
       </p>
 
+      <h2>Chrome push in the Android app</h2>
+      <p>
+        Chrome push is off by default. When you choose Connect Chrome, HookEcho sends your saved
+        coordinates, radii and drawn boundaries to Cloudflare for up to five minutes during setup.
+        With your permission, the service stores these areas, a random installation token’s hash,
+        Chrome’s subscription and encryption keys, zone codes and delivery records. Place names
+        stay on the phone. HookEcho looks up NWS zones by sending the center of each circle or
+        first vertex of a drawn area to api.weather.gov. Google delivers the encrypted messages
+        through Chrome, including a connection test.
+      </p>
+      <p>
+        The app syncs edits when online. Removing all areas pauses monitoring and keeps the
+        connection. Choose Chrome push → Disconnect while online to remove the subscription
+        and areas from Cloudflare. Uninstalling or blocking Chrome notifications alone can leave
+        the record in place until delivery reports it invalid or 90 days pass since the last sync.
+      </p>
+
       <h2>Location searches in the radar app</h2>
       <p>
         In the radar viewer, HookEcho sends numbered U.S. street addresses to the U.S. Census

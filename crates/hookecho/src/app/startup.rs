@@ -77,25 +77,25 @@ impl HookEchoApp {
         // same honest answer instead of an empty window.
         let volume3d_supported =
             render_state.device.limits().max_texture_dimension_3d as usize >= VOL3D_N;
+        let format = render_state.target_format;
+        let device = render_state.device.clone();
+        let build_map = move || {
+            #[cfg(not(target_arch = "wasm32"))]
+            let start = std::time::Instant::now();
+            let resources = RenderResources::new(&device, format);
+            #[cfg(not(target_arch = "wasm32"))]
+            log::info!("perf: pipelines compiled in {} ms", start.elapsed().as_millis());
+            resources
+        };
+        // On phones let UI, radar requests and decoding run during shader compilation.
+        // Never hold the egui renderer lock on the worker.
+        #[cfg(target_os = "android")]
+        let map_builder = Some(std::thread::spawn(build_map));
         {
-            // Shaders and pipelines are compiled here, synchronously, before the first paint —
-            // the suspected dominant term in a cold launch. Timed so the guess is a number.
-            #[cfg(not(target_arch = "wasm32"))]
-            let pipelines_at = std::time::Instant::now();
             let mut w = render_state.renderer.write();
-            w.callback_resources.insert(RenderResources::new(
-                &render_state.device,
-                render_state.target_format,
-            ));
-            // The 3D volume pipeline is NOT compiled here — see `Volume3dCallback::prepare`.
-            // Most sessions never open that window, and it was paying for it at every launch.
-            w.callback_resources
-                .insert(crate::render3d::Volume3dFormat(render_state.target_format));
-            #[cfg(not(target_arch = "wasm32"))]
-            log::info!(
-                "perf: pipelines compiled in {} ms",
-                pipelines_at.elapsed().as_millis()
-            );
+            #[cfg(not(target_os = "android"))]
+            w.callback_resources.insert(build_map());
+            w.callback_resources.insert(crate::render3d::Volume3dFormat(format));
         }
 
         // Registering with the StatusNotifier host is a blocking D-Bus round trip; started here
@@ -821,6 +821,8 @@ impl HookEchoApp {
             #[cfg(not(target_arch = "wasm32"))]
             perf: PerfReadout::new(),
             renderer_info,
+            #[cfg(target_os = "android")]
+            map_builder,
             #[cfg(target_arch = "wasm32")]
             last_posted: None,
             obs_tour: false,
@@ -858,7 +860,7 @@ impl HookEchoApp {
         };
         app.restore_overlay_settings();
         app.palettes.reload(&app.settings.palette_paths());
-        crate::platform::set_background_alerts(app.settings.background_alerts);
+        crate::platform::restore_background_alerts(app.settings.background_alerts);
         crate::platform::set_battery_saver(app.settings.battery_saver);
         // The broker is publish-only and reconnects on its own, so it starts here and is never
         // stopped; changing the setting takes a restart, same as the tray.

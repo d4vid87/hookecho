@@ -11,6 +11,8 @@ pub(in crate::app) struct Controller {
     turn: Option<Turn>,
     #[cfg(not(target_arch = "wasm32"))]
     mic: native::Mic,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) open_from_phone: bool,
 }
 
 #[derive(PartialEq)]

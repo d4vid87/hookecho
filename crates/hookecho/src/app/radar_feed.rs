@@ -2,7 +2,7 @@ use super::*;
 
 pub(super) enum DataMsg {
     Head { view: usize, site: String, provider: level2::Level2Provider, observation_time: Option<DateTime<Utc>>, result: Box<DataMsg> },
-    BaseFrames { view: usize, site: String, generation: u64, frames: Vec<Identifier> },
+    BaseFrames { view: usize, site: String, generation: u64, frames: Vec<Identifier>, cached: bool },
     ListingFailed { view: usize, site: String, date: NaiveDate },
     Guarded { view: usize, site: String, generation: u64, head: bool, result: Box<DataMsg> },
     FramePhase { view: usize, site: String, name: String, generation: u64, phase: level2::LoadPhase },
@@ -294,6 +294,11 @@ impl HookEchoApp {
     pub(crate) fn live_loop_limit(&mut self, idx: usize) -> usize {
         let limits = RadarLimits::current(&self.settings);
         let Some(pane) = self.views.get(idx) else { return limits.live_frames; };
+        // An earlier Level II download must not shrink the phone's Level III
+        // listing after switching products or returning from a full-volume grid.
+        if cfg!(target_os = "android") && pane.preview_base_product.is_some() {
+            return limits.live_frames;
+        }
         let bytes = pane.largest_loop_scan.max(pane.volume.as_ref().filter(|_| pane.retained_station.is_none())
             .map_or(0, |volume| self.radar_memory.scan_bytes(&volume.scan)));
         if bytes == 0 && !cfg!(target_arch = "wasm32") { return limits.live_frames; }
@@ -529,9 +534,11 @@ impl HookEchoApp {
                     pane.timeline.listing = false;
                     if pane.timeline.date == date { pane.last_list_failure = Some(Instant::now()); }
                 }
-                DataMsg::BaseFrames { view, site, generation, mut frames } => {
+                DataMsg::BaseFrames { view, site, generation, mut frames, cached } => {
                     let v = &mut self.views[view];
                     if !v.head_request.matches(&site, generation) || !v.timeline.following { continue; }
+                    // Never let a slow local read replace a newer listing.
+                    if cached && !v.timeline.frames.is_empty() { continue; }
                     if v.timeline.playing {
                         let cutoff = Utc::now() - chrono::Duration::minutes(30);
                         frames.extend(v.timeline.frames.iter()

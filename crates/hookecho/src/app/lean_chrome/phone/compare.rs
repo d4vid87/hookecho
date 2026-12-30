@@ -120,7 +120,9 @@ impl HookEchoApp {
         let screen = ctx.content_rect();
         let stacked = screen.height() >= screen.width();
         let center = if stacked {
-            pos2(map.right() - 34., map.center().y)
+            // Keep the swap target in the reserved space beside the second
+            // header, clear of the upper pane's color scale.
+            pos2(map.right() - 34., map.center().y + 32.)
         } else {
             map.center()
         };
@@ -141,7 +143,7 @@ impl HookEchoApp {
                     23.
                 };
                 ui.painter()
-                    .circle(rect.center(), radius, accent, Stroke::new(2., NIGHT));
+                    .circle(rect.center(), radius, NIGHT, Stroke::new(1.5, accent));
                 label(
                     ui,
                     rect,
@@ -152,7 +154,7 @@ impl HookEchoApp {
                         ph::ARROWS_LEFT_RIGHT
                     },
                     23.,
-                    NIGHT,
+                    accent,
                 );
                 swap.clicked()
             });

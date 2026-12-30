@@ -30,7 +30,7 @@ export default defineConfig([
   },
   {
     files: ["**/*.mjs"],
-    ignores: ["services/web-push/{worker,warnings}.mjs"],
+    ignores: ["services/web-push/{worker,warnings,mobile,areas}.mjs"],
     languageOptions: { globals: globals.nodeBuiltin },
   },
   {
@@ -42,7 +42,7 @@ export default defineConfig([
     files: [
       "scripts/web/**/*.mjs", "scripts/broadcast/*.mjs", "scripts/shots/*.cjs", "site/scripts/*.mjs",
       "scripts/announce/check-replay.cjs", "scripts/checks/site-media.cjs",
-      "services/incidents/*.js", "site/public/replay-card.js", "site/src/**/*.js",
+      "services/incidents/*.js", "services/web-push/mobile-site/app.js", "site/public/replay-card.js", "site/src/**/*.js",
       "web/*.js", "web/lite/**/*.js",
     ],
     ignores: ["web/sw.src.js", "web/*-worker.js"],
@@ -69,7 +69,7 @@ export default defineConfig([
     languageOptions: { globals: globals.worker },
   },
   {
-    files: ["web/sw.src.js", "web/_worker.js/*.js", "site/public/_worker.js", "services/web-push/{worker,warnings}.mjs"],
+    files: ["web/sw.src.js", "web/_worker.js/*.js", "site/public/_worker.js", "services/web-push/mobile-site/sw.js", "services/web-push/{worker,warnings,mobile,areas}.mjs"],
     languageOptions: { globals: globals.serviceworker },
   },
 ]);

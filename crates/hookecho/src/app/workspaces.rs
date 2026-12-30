@@ -307,7 +307,18 @@ impl HookEchoApp {
                         self.queued_settings = None;
                     }
                     match result {
-                        Ok(()) => { self.saved = (*settings).clone(); self.settings_save_error = None; }
+                        Ok(()) => {
+                            // The service reads the committed file. Refresh only after the
+                            // new places are durable, including edits outside the Places sheet.
+                            #[cfg(target_os = "android")]
+                            if settings.markers != self.saved.markers
+                                || settings.alert_polygons != self.saved.alert_polygons
+                            {
+                                crate::platform::refresh_watch_areas();
+                            }
+                            self.saved = (*settings).clone();
+                            self.settings_save_error = None;
+                        }
                         Err(error) => {
                             if self.settings_save_error.as_ref() != Some(&error) {
                                 self.toast(ToastKind::Error, format!("Settings were not saved — {error}"));

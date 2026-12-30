@@ -257,6 +257,14 @@ fn result_row(ui: &mut Ui, address: &str, suggested: bool) -> (bool, bool, bool)
 
 impl HookEchoApp {
     pub(in crate::app) fn save_place_settings(&mut self) {
+        #[cfg(target_os = "android")]
+        if self.settings.background_alerts
+            && self.settings.markers.is_empty()
+            && self.settings.alert_polygons.is_empty()
+        {
+            self.settings.background_alerts = false;
+            crate::platform::set_background_alerts(false);
+        }
         self.settings_checked = None;
         self.marker_window.briefings_at = None;
         self.lean_warnings.point_status = None;
@@ -370,6 +378,106 @@ impl HookEchoApp {
         });
     }
 
+    #[cfg(target_os = "android")]
+    fn watch_notifications(&mut self, ui: &mut Ui) {
+        use crate::platform;
+        use std::time::{Duration, Instant};
+
+        let count = self.settings.markers.len() + self.settings.alert_polygons.len();
+        let enabled = self.settings.background_alerts;
+        let id = ui.make_persistent_id("notification health");
+        // Android permission may change outside the app. Poll only while the sheet
+        // is visible and the user has opted in.
+        let health = if enabled {
+            let interval = Duration::from_secs(1);
+            ui.ctx().request_repaint_after(interval);
+            let cached = ui.data(|d| d.get_temp::<(Instant, Option<platform::AlertHealth>)>(id));
+            cached.filter(|(at, _)| at.elapsed() < interval).unwrap_or_else(|| {
+                let value = (Instant::now(), platform::alert_health());
+                ui.data_mut(|d| d.insert_temp(id, value.clone()));
+                value
+            }).1
+        } else {
+            None
+        };
+        let ready = health.as_ref().is_some_and(|h| h.enabled && h.notifications);
+        let status = match (enabled, ready, health.is_some()) {
+            (false, _, _) => "Off",
+            (_, true, _) => "On",
+            (_, _, true) => "Blocked",
+            _ => "Unknown",
+        };
+        ui.separator();
+        if ui.add(action(ph::BELL, "Chrome push  ›", ui.available_width())
+            .fill(glacier::SELECTED)
+            .stroke(Stroke::new(1., glacier::ACCENT)))
+            .named("Chrome push").clicked()
+        {
+            platform::open_chrome_push();
+        }
+        ui.label(RichText::new("Get warnings even with HookEcho closed.").size(13.).color(SECONDARY));
+        let toggle = action(ph::CLOCK, &format!("On-device checks   ·   {status}"), ui.available_width())
+            .fill(if ready { glacier::SELECTED } else { PANEL })
+            .stroke(Stroke::new(1., if ready { glacier::ACCENT } else { BORDER }));
+        if ui.add_enabled(count > 0 || enabled, toggle)
+            .named_toggle("On-device checks", enabled)
+            .clicked()
+        {
+            self.settings.background_alerts = !enabled;
+            platform::set_background_alerts(!enabled);
+            self.request_settings_save();
+            ui.data_mut(|d| d.remove::<(Instant, Option<platform::AlertHealth>)>(id));
+            ui.ctx().request_repaint();
+            return;
+        }
+        let hint = |ui: &mut Ui, text: &str| {
+            ui.label(RichText::new(text).size(13.).color(SECONDARY));
+        };
+        if !enabled {
+            hint(ui, if count == 0 {
+                "Save a place to get warnings in its watch radius."
+            } else {
+                "Optional local polling. Using both methods can produce duplicate alerts."
+            });
+            return;
+        }
+
+        if let Some(h) = health.as_ref().filter(|_| ready) {
+            let last = match h.since_poll {
+                _ if h.incomplete => "Latest check incomplete".into(),
+                None => "Waiting for first check".into(),
+                Some(age) if age.as_secs() < 60 => "Checked just now".into(),
+                Some(age) => format!("Last check {} min ago", age.as_secs() / 60),
+            };
+            let areas = if count == 1 { "1 saved area".into() } else { format!("{count} saved areas") };
+            hint(ui, &format!("{areas}  ·  {last}"));
+            let mut watches = h.watches;
+            if ui.checkbox(&mut watches, "Also notify for watches")
+                .named_toggle("Also notify for watches", h.watches).changed()
+            {
+                platform::toggle_watches();
+                ui.data_mut(|d| d.remove::<(Instant, Option<platform::AlertHealth>)>(id));
+            }
+        } else if health.is_none() {
+            hint(ui, "Could not read notification status.");
+        } else {
+            hint(ui, "Notifications blocked. Allow HookEcho and the Warnings channel in Android settings.");
+        }
+        ui.horizontal(|ui| {
+            let width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.;
+            if ui.add_enabled(ready, chip("Send test", false).min_size(vec2(width, 44.)))
+                .named("Send test notification").clicked()
+            {
+                platform::test_notification();
+            }
+            if ui.add(chip("Android settings", false).min_size(vec2(width, 44.)))
+                .named("Android notification settings").clicked()
+            {
+                platform::open_notification_settings();
+            }
+        });
+    }
+
     fn lean_find_location(&mut self, ui: &mut Ui, ctx: &egui::Context) -> bool {
         if search_bar(ui, &mut self.lean_warnings) {
             self.lean_warnings.location_unavailable = false;
@@ -477,6 +585,9 @@ impl HookEchoApp {
         } else if self.lean_warnings.locating.is_some() {
             ui.colored_label(SECONDARY, "Waiting for device location…");
         }
+
+        #[cfg(target_os = "android")]
+        self.watch_notifications(ui);
 
         // The warning check also follows a device fix or Home without an explicit selection.
         if let Some(place) = self.lean_warnings.place.clone() {
