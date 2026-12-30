@@ -23,6 +23,22 @@ fn matches(query: &str, words: &str) -> bool {
 }
 
 impl HookEchoApp {
+    pub(in crate::app) fn browse_layers(&mut self, tab:u8) {
+        self.inspect_weather_layer(Layer::Storm);
+        self.weather_layers.catalog = Catalog{tab,query:String::new()};
+    }
+    pub(in crate::app) fn open_layer_controls(&mut self, ctx:&egui::Context, layer:Layer) {
+        if layer==Layer::Storm && !self.layer_local_radar(){self.open_lean_radar(ctx);}
+        if layer==Layer::Obs && self.almanac_active() {
+            self.weather_layers.almanac_obs=true;
+        } else {
+            layer.set(self.layer_prefs_mut(),true);
+        }
+        if layer==Layer::Tropical{self.sync_layers_tropical();}
+        self.weather_layers.catalog=Catalog::default();
+        self.inspect_weather_layer(layer);
+    }
+
     pub(super) fn layer_catalog(&mut self, ui: &mut Ui) -> bool {
         let state = &mut self.weather_layers.catalog;
         ui.horizontal(|ui| {

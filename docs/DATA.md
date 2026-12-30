@@ -9,7 +9,7 @@
 | Station radar and Analysis | Time of the displayed product and elevation | Linked panes can differ by seconds. A retained image keeps its original station and time. |
 | [Live 3D](#live-storm-volumes) | Scan interval and the selected ray’s time in UTC | A completed Level II volume can trail the map. Measurements at different elevations can be minutes apart. |
 | National Overview | MRMS valid time and individual layer times | The radar mosaic, surface fronts and 250 hPa winds update separately. |
-| HRRR forecast | Run time plus forecast lead | A 09:00 run at +3 h is valid at noon in the same time zone. Warnings remain live. |
+| National model forecasts | Run time plus forecast lead | A 09:00 run at +3 h is valid at noon in the same time zone. Warnings remain live. |
 | Warnings | Bulletin issue, hazard start and expiration | A map loop can show old scans alongside current alerts. Archived radar uses historical warnings where available. |
 | Layers → Models | Forecast valid time | Model playback and radar playback run independently. Check the run and valid time after changing models. |
 | Forecast tools | Location, valid time and model run | Latest guidance updates independently of scan playback. A briefing marked **Replay** uses historical time. |
@@ -50,16 +50,19 @@ button to select Auto, Level II, or Level III and an available elevation for the
 
 ### Live storm volumes
 
-The [full web viewer](GUIDE.md#explore-a-live-storm-volume) uses a single NEXRAD station’s latest completed Level II reflectivity scan. The station map can already show incoming sweeps from the next scan. While visible, the volume checks for a new file every minute. Its age starts at the last included reflectivity ray. **Stale** appears at 15 minutes. **Refresh failed** means the previous volume may still be on screen.
+The [full web viewer](GUIDE.md#explore-a-live-storm-volume) uses a single NEXRAD station’s latest completed Level II scan or a selected complete archive file. Reflectivity opens first. The station map can already show incoming sweeps from the next scan. While visible, the volume checks for a new file every minute. Its age starts at the last included ray for the displayed product. **Stale** appears at 15 minutes. **Refresh failed** means the previous volume may still be on screen.
 
 | What the viewer shows | How to interpret it |
 | --- | --- |
-| A colored cell | The strongest measured return whose radar sample center falls in that cell. The grid spans 80 × 80 km horizontally and 0–18 km above the radar, with 500 m spacing. One strong sample can color a whole cell. |
-| An empty space | Lower **Minimum return** to check for weak echoes. Unsampled cells remain empty. HookEcho leaves gaps between measurements and does not fill them from previous scans. |
+| Velocity | The signed sample with the greatest absolute radial speed per cell. Negative means toward the radar. Positive means away. Raw velocities can alias. |
+| Correlation | The lowest measured correlation coefficient per cell. A lower **Maximum CC** hides larger values. Weak signals can also have low correlation. |
+| Reflectivity | The strongest measured return whose radar sample center falls in that cell. The grid spans 80 × 80 km horizontally and 0–18 km above the radar, with 500 m spacing. One strong sample can color a whole cell. |
+| Lit volume | Nearby echoes blend visually. A tap reports a contributing measured sample. Check **Profile** or the flat slice for gaps that smoothing can conceal. |
+| An empty space | Lower **Minimum return** to check for weak echoes. Unsampled cells remain empty in the data. No readings are borrowed from previous scans. |
 | **Beam height** | Estimated height of the selected beam center above the radar using a 4/3 Earth-radius model. Local ground elevation may differ. The highest displayed sample cannot establish cloud-top height. |
 | **Ray time** and **Vertical profile** | Check the time at each height. The radar scans one elevation at a time, and the storm can move between sweeps. The volume does not adjust for this movement. |
 
-**Ascent** and **Storm profile** sample the available tilts at a point in the displayed scan. The volume’s **Vertical profile** instead shows the strongest return in each grid cell above the selected position. These values can differ, especially along a sharp edge. Optional peaks on the tilted map encode the strength of a single sweep.
+**Ascent** and **Storm profile** sample the available tilts at a point in the displayed scan. The volume’s **Vertical profile** instead shows the selected product’s winning sample in each grid cell above the selected position. These values can differ, especially along a sharp edge. Optional peaks on the tilted map encode the strength of a single sweep.
 
 See the [volume control reference](INTERFACE.md#live-storm-volume-controls) and [validation results](VOLUME_VALIDATION.md) for source measurements, sampling tests and limitations.
 
@@ -129,10 +132,14 @@ shows the current operational outlook.
 | Product | Models | What the map shows |
 | --- | --- | --- |
 | Simulated composite reflectivity (REFC) | HRRR, RRFS, GFS | Instantaneous simulated reflectivity in dBZ. Values below 5 dBZ stay transparent. |
+| Estimated reflectivity | Euro (ECMWF IFS), EPS mean | Surface estimate in dBZ from the instantaneous total precipitation rate (`tprate`). EPS averages all 51 members before conversion. |
+| Estimated reflectivity | GEFS mean | Surface estimate in dBZ from the ensemble mean accumulation divided by its 3- or 6-hour interval. |
 | Precipitation (APCP or tp) | HRRR, RRFS | Water equivalent in the **hour ending** at the selected lead |
 | Precipitation (APCP or tp) | GFS, ECMWF IFS, EPS mean | Total water equivalent **since the run began** |
 | Precipitation (APCP) | GEFS mean | Published mean for the preceding 3 or 6 hours. For example, +9 h covers +6 to +9 and +12 h covers +6 to +12. |
 | Air temperature (TMP or 2t) | All six | Instantaneous temperature 2 meters above ground |
+
+The **Estimated reflectivity** maps use the Marshall–Palmer rain relation `Z = 200 R^1.6`, with surface rate `R` in mm/h and reflectivity in dBZ given by `10 log10(Z)` for positive rates. This estimates a surface rain echo. The simulated composite uses the strongest echo in a vertical column. Surface estimates can miss hail, snow and intensity peaks, especially after averaging across members or hours.
 
 Accumulations start at the first positive forecast hour. NOAA reports water mass in kg/m², equivalent to depth in mm. HookEcho converts ECMWF totals from meters to mm. The map uses a logarithmic scale starting at 0.1 mm. Fahrenheit settings show depth in inches and Celsius settings show mm. The [NOAA GFS inventory](https://www.nco.ncep.noaa.gov/pmb/products/gfs/gfs.t00z.pgrb2.0p25.f003.shtml) lists composite reflectivity and total precipitation separately.
 

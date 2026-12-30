@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, writeFile, readFile, rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {pageAssets, shellAssets, buildShell, shellSize} from './shell-assets.mjs';
+import {pageAssets, shellAssets, buildShell, shellSize, verifyDeployment} from './shell-assets.mjs';
+
+test('deployment must serve this UI even when the Rust wasm is unchanged', () => {
+  const current = html + '<script>import("./dist/radar-ui-12345678.js")</script>';
+  verifyDeployment(current, '<!-- CDN -->' + current);
+  assert.throws(() => verifyDeployment(current, current.replace('ui-12345678', 'ui-87654321')), /Stale deployment/);
+  assert.throws(() => verifyDeployment(current, html), /radar-ui/);
+});
 
 const html = `<link href="./dist/hookecho-12345678.js?boot=2">
 <link href="./dist/hookecho_bg-abcdef01.wasm">
@@ -69,15 +76,31 @@ test('generation fails for a missing dependency and versions HTML/helper-only ch
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 
-test('cached storm viewer includes all nested modules and the display font once', async () => {
+test('cached storm viewer includes the FlexLayout workspace, nested modules and display font once', async () => {
   const files = {
     '/dist/volume-host-11111111.js': '/dist/volume-app-22222222.js /dist/volume-inter-33333333.woff2',
-    '/dist/volume-app-22222222.js': "./volume-live-44444444.js ./volume-data-55555555.js",
+    '/dist/volume-app-22222222.js': "import './volume-flex-66666666.js'; ./volume-live-44444444.js ./volume-data-55555555.js",
     '/dist/volume-inter-33333333.woff2': '',
+    '/dist/volume-flex-66666666.js': '',
     '/dist/volume-live-44444444.js': "import './volume-data-55555555.js'",
     '/dist/volume-data-55555555.js': '',
   };
   const assets = await shellAssets(html + '<script>import("./dist/volume-host-11111111.js")</script>',
     async path => files[path] ?? glue);
   assert.deepEqual(assets.filter(path => path.startsWith('/dist/volume-')), Object.keys(files));
+});
+
+test('the offline shell follows shared React and lazy dock imports once', async () => {
+  const files = {
+    '/dist/radar-ui-1234abcd.js': 'import "./radar-chunk-A123B456.js"; import("./radar-chunk-Z9Y8X7W6.js")',
+    '/dist/radar-chunk-A123B456.js': 'export const react = {}',
+    '/dist/radar-chunk-Z9Y8X7W6.js': 'import "./radar-chunk-A123B456.js"; const shots = ["./radar-preview-focus-thumb-D123B456.webp", "./radar-preview-focus-D765A432.webp"]',
+    '/dist/radar-preview-focus-thumb-D123B456.webp': '',
+  };
+  const assets = await shellAssets(html + '<script>import("./dist/radar-ui-1234abcd.js")</script>',
+    async path => files[path] ?? glue);
+  assert.deepEqual(assets.filter(path => path.startsWith('/dist/radar-')), Object.keys(files));
+  const deployed = await shellAssets(html + '<script>import("./dist/radar-ui-1234abcd.js")</script>',
+    async path => files[path] ?? glue, {includeScreenshots: true});
+  assert.deepEqual(deployed.filter(path => !assets.includes(path)), ['/dist/radar-preview-focus-D765A432.webp']);
 });

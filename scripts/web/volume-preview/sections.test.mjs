@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { transect, sectionCells, remember } from './data.mjs';
+import { transect, sectionCells, remember, swing, restrictArea } from './data.mjs';
 import { camera, paintSection, raster } from './render.mjs';
 
 test('diagonal sections preserve the measured cells in either direction', () => {
@@ -64,4 +64,61 @@ test('orbit and zoom keep focused echoes centered and pick the actual measured c
     raster({ meta: { n }, values }, [id], cam, 401, 301, 1, pixels, scratch);
     assert.equal(scratch.ids[144 * 401 + 200], id);
   }
+});
+
+test('offset sections preserve length and signed product extrema, excluding missing cells', async () => {
+  const { parallel, visibleCells } = await import('./data.mjs');
+  const line = transect([-10, 0], [20, 0]);
+  const sweep = parallel(line);
+  assert.equal(sweep.min, -40);
+  assert.equal(sweep.max, 40);
+  const offset = sweep.at(1.5);
+  assert.deepEqual(offset.a, [-10, 1.5]);
+  assert.deepEqual(offset.b, [20, 1.5]);
+  const values = new Float32Array(37 * 161 ** 2).fill(-Infinity);
+  const i = 83 * 161 + 80;
+  values[i] = -43;
+  values[i + 1] = 27;
+  const data = { values, meta: { n: 161 }, product: 'vel', sorted: [i, i + 1], peak: i };
+  assert.equal(sectionCells(data, 12, offset).peak, i);
+  assert.deepEqual([...visibleCells(data, 30, null).cells], [i]);
+  assert.equal(visibleCells(data, 44, 1.5).peak, -1);
+  values[i] = 0.68;
+  values[i + 1] = 0.99;
+  data.product = 'cc';
+  assert.deepEqual(sectionCells(data, 0.8, offset).cells, [i]);
+  assert.equal(visibleCells(data, 0.8, 1.5).peak, i);
+  assert.equal(sectionCells(data, 0.5, offset).peak, -1);
+  const diag = parallel(transect([-35, -35], [35, 35]));
+  assert.equal(diag.max, 7);
+  assert.equal(diag.min, -7);
+  assert.ok(Math.abs(diag.at(7).length - Math.hypot(70, 70)) < 1e-10);
+});
+
+test('rotating a section preserves the pivot and clips at grid edges', () => {
+  const base = transect([-7, 3], [13, 3]);
+  const rotated = swing(base, 90);
+  assert.ok(Math.abs(rotated.a[0] - 3) < 1e-8);
+  assert.equal(rotated.a[1], -7);
+  assert.equal(rotated.b[1], 13);
+  const edge = swing(transect([-20, 38], [20, 38]), 90);
+  assert.equal(edge.b[1], 40);
+  assert.equal(edge.a[1], 18);
+});
+
+test('drawn area excludes stronger outside beams even on upper cuts', () => {
+  const center = 80 * 161 + 80, edge = center + 10, outside = edge + 1 + 161 ** 2;
+  const values = new Float32Array(outside + 1).fill(-Infinity);
+  values[center] = 35;
+  values[edge] = 47;
+  values[outside] = 70;
+  const data = { sorted: Uint32Array.of(center,edge,outside), records: new Int32Array(values.length),
+    values, meta: { n: 161, peak: 70 }, product: 'ref', peak: outside };
+  assert.equal(restrictArea(data, 80), data);
+  const result = restrictArea(data, 10);
+  assert.deepEqual(Array.from(result.sorted), [center, edge]);
+  assert.equal(result.peak, edge);
+  assert.equal(result.meta.peak, 47);
+  assert.equal(result.values[outside], -Infinity);
+  assert.equal(result.records[outside], -1);
 });

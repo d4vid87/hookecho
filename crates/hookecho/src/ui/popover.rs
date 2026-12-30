@@ -53,6 +53,22 @@ impl Popovers {
         if cfg!(target_os = "android") {
             return crate::ui::phone_surface(ctx, w);
         }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let name = match id {
+                "marker" => "Marker panel",
+                "cell" => "Storm cell panel",
+                "outlook" => "Outlook panel",
+                "detail" => "Details panel",
+                "forecast" => "Forecast panel",
+                "storm_report" => "Storm report panel",
+                "zone" => "Watch zone panel",
+                _ => "Map info panel",
+            };
+            if let Some(rect) = crate::app::dock_region(name) {
+                return w.fixed_rect(rect).constrain(false).vscroll(true);
+            }
+        }
         let frame = ctx.cumulative_pass_nr();
         if frame != self.frame {
             self.at.retain(|(k, ..)| self.seen.iter().any(|s| s == k));

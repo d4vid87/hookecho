@@ -3,7 +3,10 @@ use crate::theme::glacier;
 use crate::ui::a11y::Named as _;
 
 pub(super) mod colors;
+pub(super) mod voice;
+pub(super) mod arrange;
 mod controls;
+pub(super) mod layout;
 mod events;
 mod studio;
 pub(super) mod signal_glass;
@@ -17,7 +20,11 @@ mod recovery;
 mod station;
 pub(super) mod monitor;
 mod toolbar;
+#[cfg(target_arch = "wasm32")]
+pub(super) mod react;
+pub(super) mod library;
 mod phone;
+mod touch;
 mod artwork;
 mod daily;
 mod dispatch;
@@ -122,7 +129,7 @@ impl HookEchoApp {
         };
         let view = &mut self.views[self.active];
         if view.basemap.weather_product_kind().is_some() {
-            view.basemap = crate::tiles::BasemapStyle::default();
+            view.basemap = self.settings.colorway.basemap();
         }
         view.show_radar = true;
         view.show_legend = true;
@@ -156,15 +163,80 @@ impl HookEchoApp {
 
     pub(super) fn lean_chrome(&mut self, ctx: &egui::Context, root: &mut egui::Ui) {
         let phone = self.phone_active;
+        #[cfg(target_arch = "wasm32")]
+        let flex = !phone && self.web_controls() && react::wants_scan();
+        #[cfg(target_arch = "wasm32")]
+        if !flex && self.web_controls() && (phone || root.available_width() < 820. || ctx.content_rect().height() < 400.) {
+            react::frame(self.settings.radar_layout.active.as_deref().unwrap_or(""),
+                root.available_width(), ctx.content_rect().height(), ctx.pixels_per_point());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let flex = false;
+        // Midnight reserves map space for the warning margin. FlexLayout
+        // supplies a separate region once the ribbon has begun its frame.
+        if !flex {
+            self.alert_margin(root);
+        }
+        if flex {
+            self.instrument_plan = None;
+        } else {
+            self.prepare_layout(ctx, root.available_rect_before_wrap());
+        }
         if !phone && self.monitor.is_none() {
             self.interface_chrome(root);
+        }
+        if flex {
+            self.alert_margin(root);
         }
         if !phone && self.monitor.is_none() && !self.comparing_forecast() && !self.settings.layout.experience() {
             self.preset_panels(root);
         }
+        // FlexLayout supplies a slot inside its existing header. On the full
+        // desktop reserve a row beneath the ribbon, outside the map hit area.
+        #[cfg(target_arch = "wasm32")]
+        let national_bar = !flex && !phone && self.web_controls() && self.lean_national_active()
+            && !self.analyst_open && self.monitor.is_none() && !self.drawer.is_open()
+            && !self.forecast_tools.open && !self.map_margin_open() && !self.weather_layers.open
+            && !self.map_tools_active() && !self.forecast_briefing.open
+            && ctx.data(|d| d.get_temp::<ControlsPage>(egui::Id::new("lightweight_controls_drawer"))).is_none()
+            && root.available_width() >= 560. && root.available_height() >= 350.
+            && self.national_host(ctx, root.available_rect_before_wrap()).is_none()
+            && react::national_ready();
+        #[cfg(target_arch = "wasm32")]
+        if national_bar {
+            egui::Panel::top("National toolbar")
+                .exact_size(46.)
+                .resizable(false)
+                .show_separator_line(false)
+                .frame(egui::Frame::NONE.fill(egui::Color32::BLACK))
+                .show(root, |_| {});
+        }
         let map = root.available_rect_before_wrap();
         self.chrome_rect = map;
         self.update_map_tools(ctx);
+        #[cfg(all(feature = "storm-volume", target_arch = "wasm32"))]
+        {
+            let id = egui::Id::new("draw_volume");
+            if self.tool != MapTool::BoxZoom {
+                ctx.data_mut(|d| d.remove::<bool>(id));
+            } else if ctx.data(|d| d.get_temp::<bool>(id).unwrap_or(false)) {
+                let help = egui::Area::new(id.with("help")).order(egui::Order::Foreground)
+                    .anchor(egui::Align2::CENTER_TOP, egui::vec2(0., 150.)).show(ctx, |ui| {
+                        lean_surface().show(ui, |ui| {
+                            glacier::apply(ui);
+                            ui.horizontal(|ui| {
+                                ui.label("Drag a 3D area · 4–80 km");
+                                if ui.button("Cancel").clicked() || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                                    self.tool = MapTool::Interrogate;
+                                    self.box_zoom = None;
+                                    ctx.data_mut(|d| d.remove::<bool>(id));
+                                }
+                            });
+                        });
+                    });
+                self.mobile_occlusion.push(help.response.rect);
+            }
+        }
         if self.monitor_mode(ctx, map) { return; }
         // The phone's warning sheet already owns the bottom edge and its footer.
         if self.map_margin_open() && ctx.content_rect().width() < 600.0 {
@@ -187,9 +259,17 @@ impl HookEchoApp {
         let previous = ctx.data(|data| data.get_temp::<ControlsPage>(id));
         let mut page = previous.filter(|page| !national || *page != ControlsPage::RadarDetail);
         let focus_id = id.with("focus");
-        let entering = ctx.data_mut(|data| data.remove_temp::<bool>(focus_id).unwrap_or(false));
+        let mut entering = ctx.data_mut(|data| data.remove_temp::<bool>(focus_id).unwrap_or(false));
+        let mut opened_from_library = None;
         let restore = ctx.data_mut(|data| data.remove_temp::<Option<ControlsPage>>(id.with("restore"))).flatten().or(previous);
         if !phone && !self.embed {
+            self.take_library_action(ctx, &mut page);
+            // A direct link already knows its target tab. Initialize the drawer now,
+            // before applying that tab, so next frame's focus cannot reset it.
+            if page != previous && page.is_some() {
+                entering = true;
+                opened_from_library = page;
+            }
             if let Some(tool) = interfaces::take_shortcut(ctx) {
                 if !national || tool != crate::settings::ToolbarKey::Detail {
                     self.run_shortcut(ctx, tool, &mut page);
@@ -206,7 +286,13 @@ impl HookEchoApp {
 
         // A touch can raise the bar in the same pass that reopens Places.
         // Keep it below foreground dialogs even when their hit areas overlap.
-        let bar = if phone {
+        self.show_instruments(ctx, &mut page);
+        let bar = if flex && !national && !self.comparing_forecast() && !self.worldwide_view() {
+            egui::Rect::from_min_size(map.left_bottom(), egui::vec2(map.width(),0.))
+        } else if self.detached(layout::Part::Playback) {
+            // Keep drawer geometry independent of a floating transport.
+            egui::Rect::from_min_size(map.left_bottom() - egui::vec2(0.,68.), egui::vec2(map.width(),56.))
+        } else if phone {
             self.phone_chrome(ctx, root, map, &mut page)
         } else {
             egui::Area::new(egui::Id::new("lightweight_toolbar"))
@@ -218,7 +304,7 @@ impl HookEchoApp {
         if !phone && !self.embed && self.edit_toolbar(ctx) {
             page = None;
         }
-        self.mobile_occlusion.push(bar);
+        if !self.detached(layout::Part::Playback) { self.mobile_occlusion.push(bar); }
         crate::ui::drawer::avoid_footer(ctx, bar);
         if self.weather_layers.open {
             page = None;
@@ -233,21 +319,31 @@ impl HookEchoApp {
         if let Some(current) = page {
             use egui_phosphor::regular as ph;
             let field = current == ControlsPage::Field;
-            let field_side = field && map.width() >= 720.;
+            let prefs = self.touch_prefs(ctx);
+            let field_side = field && map.width() >= 720. && prefs.field_side != 3;
             if field && (previous != page || entering) { self.begin_compass(); }
+            if field {
+                if let Some(tab) = ctx.data_mut(|d| d.remove_temp::<field::compass::Tab>(id.with("field tab"))) {
+                    self.compass.tab = tab;
+                }
+            }
             let picker = matches!(current, ControlsPage::MapColors { .. });
             // Leave the storm in the center visible while comparing styles.
             let beside = picker && map.width() >= 980.0;
             let frame = national::surface().inner_margin(glacier::PANEL_PADDING);
             let padding = frame.total_margin().sum();
-            let width = (map.width() - padding.x - 2. * glacier::GAP).clamp(1., if field { 312. } else { 440. });
-            let offset_x = if field_side { -(map.width() - width - padding.x) * 0.5 + 10. } else if beside { (map.width() - width - padding.x) * 0.5 - 12. } else { 0. };
+            let width = (map.width() - padding.x - 2. * glacier::GAP).clamp(1., if field { [312., 272., 400.][prefs.field_size as usize] } else { 440. });
+            let offset_x = if field_side {
+                let edge = (map.width() - width - padding.x) * 0.5 - 10.;
+                if prefs.field_side == 2 { edge } else { -edge }
+            } else if beside { (map.width() - width - padding.x) * 0.5 - 12. } else { 0. };
             let bottom = bar.top() - glacier::GAP;
             // Leave the station and warning buttons exposed when there is room.
             let available = bottom - map.top();
-            let reserve = if field && !field_side { (available * 0.36).min((available - 250.).max(4.)) }
+            let reserve = if field && !field_side { (available * [0.36, 0.55, 0.14][prefs.field_size as usize]).min((available - 250.).max(4.)) }
                 else if field_side && available > 460. { 94. }
-                else if available < 560. { glacier::GAP }
+                // FlexLayout puts the picker in its own column, clear of the map buttons.
+                else if (picker && flex) || available < 560. { glacier::GAP }
                 // Phone sheets can use the scale's space. Allow an extra line
                 // for the station clock where the radar level wraps.
                 else if map.width() < 380. && !national && !self.analyst_open { 118. }
@@ -300,6 +396,9 @@ impl HookEchoApp {
                                     glacier::header_button(ph::X)
                                 };
                                 let close = ui.add(close).named("Close controls");
+                                if field && ui.add(glacier::header_button(ph::SLIDERS_HORIZONTAL)).named("Arrange Compass tools").clicked() {
+                                    self.edit_touch(ctx, true);
+                                }
                                 if entering && root_page { close.request_focus(); }
                                 if close.clicked() {
                                     page = None;
@@ -325,13 +424,17 @@ impl HookEchoApp {
                     });
                 });
             if !beside { controls_top = Some(drawer.response.rect.top()); }
-            self.mobile_occlusion.push(drawer.response.rect);
+            #[cfg(target_arch = "wasm32")]
+            let bounds = arrange::panel(ctx, if field { "Compass panel" } else if picker { "Colors panel" } else { "Controls panel" }, &drawer.response);
+            #[cfg(not(target_arch = "wasm32"))]
+            let bounds = drawer.response.rect;
+            self.mobile_occlusion.push(bounds);
         }
         if page != previous {
             ctx.data_mut(|data| {
                 if let Some(page) = page {
                     data.insert_temp(id, page);
-                    data.insert_temp(focus_id, true);
+                    if opened_from_library != Some(page) { data.insert_temp(focus_id, true); }
                 } else {
                     data.remove::<ControlsPage>(id);
                 }
@@ -339,11 +442,13 @@ impl HookEchoApp {
             ctx.request_repaint();
         }
 
+        if !self.embed { self.touch_editor(ctx); }
         if phone {
             if page.is_none() { self.lean_perspective(ctx, map, bar); }
             self.lean_warning_details(ctx);
             return;
         }
+        self.analysis_charts(ctx, map, page.is_none());
         // The toolbar can switch workspaces in this same frame.
         if self.analysis_grid() {
             self.analysis_top_bar(root, map, bar);
@@ -355,7 +460,7 @@ impl HookEchoApp {
         let docked = self.inset_active();
         let modern = self.settings.layout.experience() && !national && !self.embed;
         let inset = if modern || national { 12.0 } else { 32.0 };
-        let alerts_rect = if modern { egui::Rect::from_min_size(map.right_top(), egui::Vec2::ZERO) } else {
+        let alerts_rect = if modern || flex { egui::Rect::from_min_size(map.right_top(), egui::Vec2::ZERO) } else {
         let alerts = egui::Area::new(egui::Id::new("lightweight_warning_button"))
             .order(egui::Order::Foreground)
             .constrain_to(map)
@@ -381,7 +486,7 @@ impl HookEchoApp {
         let stacked = national && map.width() < 380.0;
         let drawer_open = self.drawer.is_open() || self.forecast_tools.open;
         let short_drawer = drawer_open && bar.top() - map.top() < 400.;
-        if !short_drawer && (page.is_none() || (wide && map.height() >= 720.0)) {
+        if !flex && !short_drawer && (page.is_none() || (wide && map.height() >= 720.0)) {
             let (anchor, offset) = if modern {
                 (egui::Align2::RIGHT_TOP, egui::vec2(-10., inset))
             } else if wide {
@@ -396,23 +501,41 @@ impl HookEchoApp {
                 .constrain_to(map)
                 .anchor(anchor, offset)
                 .show(ctx, |ui| {
-                    lean_surface().show(ui, |ui| self.lean_projection(ui, wide));
+                    let c = self.studio_ink();
+                    lean_surface().fill(c.surface).stroke(egui::Stroke::new(1., c.border))
+                        .show(ui, |ui| self.lean_projection(ui));
                 });
-            self.mobile_occlusion.push(projection.response.rect);
+            #[cfg(target_arch = "wasm32")]
+            let bounds = arrange::panel(ctx, "2D / 3D", &projection.response);
+            #[cfg(not(target_arch = "wasm32"))]
+            let bounds = projection.response.rect;
+            self.mobile_occlusion.push(bounds);
             if !wide {
-                crate::ui::drawer::avoid_toolbar(ctx, projection.response.rect);
+                crate::ui::drawer::avoid_toolbar(ctx, bounds);
             }
         }
         // The drawer uses the same left edge as the station card. Keep its
         // navigation and the drawing canvas clear even during a feed outage.
         let clock_only = drawer_open || (self.map_tools_active() && map.width() < 600.);
         let covered = short_drawer || controls_top.is_some_and(|y| y - map.top() < 90.);
-        if !self.analyst_open && !covered {
+        #[cfg(target_arch = "wasm32")]
+        let web_national = national && self.web_controls() && !phone && !self.analyst_open
+            && !covered && !drawer_open && page.is_none() && !self.weather_layers.open
+            && !self.map_margin_open() && !self.map_tools_active() && !self.forecast_briefing.open
+            && (national_bar || (map.width() >= 560. && map.height() >= 350.
+                && (flex || self.national_host(ctx, map).is_some())))
+            && self.react_national(ctx, map);
+        #[cfg(target_arch = "wasm32")]
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new("national react"), web_national));
+        #[cfg(not(target_arch = "wasm32"))]
+        let web_national = false;
+        if !self.analyst_open && !covered && !web_national {
             let status_y = if stacked { alerts_rect.bottom() - map.top() + glacier::GAP } else { inset };
+            let host = national.then(|| self.national_host(ctx, map)).flatten();
             let status = egui::Area::new(egui::Id::new("lightweight_status"))
                 .order(egui::Order::Foreground)
                 .constrain_to(map)
-                .anchor(egui::Align2::LEFT_TOP, egui::vec2(12.0, status_y))
+                .anchor(egui::Align2::LEFT_TOP, host.map_or(egui::vec2(12.0, status_y), |r| r.min - map.min))
                 .show(ctx, |ui| {
                     // Leave space for the perspective switch and compact drawers.
                     let console = !docked && !national && !self.embed && !clock_only && page.is_none()
@@ -438,7 +561,7 @@ impl HookEchoApp {
                             let available = edge.min(alerts_rect.left()) - ui.cursor().left() - glacier::GAP - frame.total_margin().right;
                             if docked {
                                 ui.set_max_width(station::INSET_WIDTH);
-                                if self.shortcuts_folded(ctx) {
+                                if !flex && self.shortcuts_folded(ctx) && !self.detached(layout::Part::Station) {
                                     let (_, station) = ui.allocate_space(egui::vec2(station::INSET_WIDTH, 72.));
                                     self.inset_station(ui, station);
                                 }
@@ -494,73 +617,30 @@ impl HookEchoApp {
                 crate::ui::drawer::avoid_toolbar(ctx, status.response.rect);
             }
         }
-        if modern && page.is_none() && !self.weather_layers.open && !self.drawer.is_open() && !self.map_tools_active() && !self.forecast_tools.open {
+        if !flex && modern && page.is_none() && !self.weather_layers.open && !self.drawer.is_open() && !self.map_tools_active() && !self.forecast_tools.open {
             self.interface_map_controls(ctx, map, bar);
             if docked { self.edge_scale(ctx, map, bar); }
         }
         if page.is_none() { self.lean_perspective(ctx, map, bar); }
         self.lean_warning_details(ctx);
+
     }
 
-    fn lean_projection(&mut self, ui: &mut egui::Ui, wide: bool) {
-        use egui_phosphor::regular as ph;
-        let tilted = self.views[self.active].camera.pitch_deg > 0.0;
-        let analysis = self.analysis_grid();
-        let inset = self.inset_active();
-        if !self.embed && !inset {
-            if let Some(sheet) = artwork::image(ui, "console") {
-                let width = if wide { 112. } else { 92. };
-                let (_, r) = ui.allocate_space(egui::vec2(width, 44.));
-                for (i, (tile, name, hint)) in [
-                    (artwork::Tile::Flat,"2D map","Return to a flat, north-up map"),
-                    (artwork::Tile::Raised,"3D map", if tilted { "Show or hide 3D controls" } else { "Explore map tilt and storm height" }),
-                ].into_iter().enumerate() {
-                    let raised = i == 1;
-                    let cell = presets::cells(r,i,2);
-                    let res = ui.interact(cell,ui.id().with(name),egui::Sense::click())
-                        .named_toggle_hint(name,raised == tilted,hint)
-                        .on_hover_cursor(egui::CursorIcon::PointingHand);
-                    let tint = if tilted && !raised { egui::Color32::from_gray(110) } else { egui::Color32::WHITE };
-                    tile.draw(ui, &sheet, cell, tint);
-                    if (tilted && raised) || res.has_focus() || res.hovered() {
-                        let border = cell.shrink(2.);
-                        ui.painter().rect(border, 14, egui::Color32::from_rgba_unmultiplied(0,150,255,48),
-                            egui::Stroke::new(if raised == tilted {2.} else {1.}, glacier::ACCENT),egui::StrokeKind::Inside);
-                    }
-                    if res.clicked() { self.set_projection(ui.ctx(), raised); }
-                }
-                return;
-            }
-        }
-        if analysis {
-            ui.painter().rect_filled(
-                ui.max_rect().shrink2(egui::vec2(0., 3.)), 10, glacier::TINT,
-            );
-        }
+    fn lean_projection(&mut self, ui: &mut egui::Ui) {
+        let tilted = self.views[self.active].camera.pitch_deg > 0.;
         ui.horizontal(|ui| {
-            glacier::apply(ui);
-            ui.spacing_mut().item_spacing.x = 3.0;
-            for (raised, icon, label, name) in [
-                (false, ph::MAP_TRIFOLD, "2D", "2D map"),
-                (true, ph::CUBE, if cfg!(all(feature = "experimental-volume", target_arch = "wasm32")) { "3D" } else { "Tilt" }, "3D map"),
-            ] {
+            ui.spacing_mut().item_spacing.x = 3.;
+            for (raised, label, name) in [(false, "2D", "2D map"), (true, "3D", "3D map")] {
                 let active = raised == tilted;
-                let choice = if analysis || inset {
-                    analysis::projection_segment(ui, wide && !inset, active, if inset && raised { "3D" } else { label })
-                } else {
-                    let text = egui::RichText::new(label).strong().size(15.0);
-                    let button = if wide {
-                        glacier::tab(active, (egui::RichText::new(icon).size(19.0), text))
-                    } else {
-                        glacier::tab(active, text)
-                    };
-                    ui.add(button.corner_radius(7).min_size(egui::vec2(if wide { 68.0 } else { 44.0 }, 44.0)))
+                let hint = match (raised, tilted) {
+                    (false, _) => "Face north in 2D · Right-drag left or right to rotate the map",
+                    (true, true) => "Show or hide 3D controls",
+                    (true, false) => "Explore storm volume and map tilt",
                 };
-                let choice = choice.named_toggle(name, active);
-                let hint = if raised && tilted { "Show or hide 3D controls" }
-                    else if raised { "Explore storm volume and map tilt" }
-                    else { "Return to a flat, north-up map" };
-                if choice.on_hover_text(hint).clicked() {
+                if analysis::projection_segment(ui, active, label)
+                    .named_toggle_hint(name, active, hint)
+                    .clicked()
+                {
                     self.set_projection(ui.ctx(), raised);
                 }
             }
@@ -569,7 +649,7 @@ impl HookEchoApp {
 
     fn set_projection(&mut self, ctx: &egui::Context, raised: bool) {
         let tilted = self.views[self.active].camera.pitch_deg > 0.;
-        #[cfg(all(feature = "experimental-volume", target_arch = "wasm32"))]
+        #[cfg(all(feature = "storm-volume", target_arch = "wasm32"))]
         let analysis = self.analysis_grid();
         let view = &mut self.views[self.active];
         view.camera_motion.cancel();
@@ -581,10 +661,12 @@ impl HookEchoApp {
             perspective::toggle(ctx, tilted);
             // Keep the original pane and tilt controls ready behind the viewer.
             // Never substitute a live volume for playback or linked comparisons.
-            #[cfg(all(feature = "experimental-volume", target_arch = "wasm32"))]
-            if !tilted && !analysis && view.timeline.following {
+            #[cfg(all(feature = "storm-volume", target_arch = "wasm32"))]
+            if !tilted && !analysis {
                 if let Some((site, lon, lat)) = self.volume_focus() {
-                    crate::storm_volume::open(site, lon, lat);
+                    if let Some(object) = self.volume_object() {
+                        crate::storm_volume::open(&self.views[self.active], site, lon, lat, object, false, 0.);
+                    }
                 }
             }
         } else {
@@ -635,6 +717,29 @@ impl HookEchoApp {
                     ui.add_space(3.0);
                 }
                 self.lean_tilt_controls(ui);
+                if let Some(m) = &self.views[self.active].motion_origin {
+                    let reset = ui.horizontal_wrapped(|ui| {
+                        ui.label(format!("{} motion · {:.0}° toward · {:.0} kt · {} UTC",
+                            m.source, m.direction, m.speed, m.observed.format("%H:%M")));
+                        ui.button("Reset motion").named("Reset storm motion").clicked()
+                    }).inner;
+                    if reset {
+                        let (site, observed) = (m.site.clone(), m.observed);
+                        for view in &mut self.views {
+                            if view.motion_origin.as_ref().is_some_and(|o| o.site == site && o.observed == observed) {
+                                view.clear_storm_motion();
+                            }
+                        }
+                    }
+                }
+                self.radar_comparison_status(ui, 34.);
+                let (x, y) = self.views[self.active].camera.center;
+                let (lon, lat) = crate::render::mercator::world_to_lonlat(x.rem_euclid(1.), y);
+                if let Some(action) = ui.collapsing("Compare radars at map center", |ui| {
+                    self.storm_neighbor_ui(ui, self.active, [lon, lat])
+                }).body_returned.flatten() {
+                    self.apply_storm_neighbor(action, ctx);
+                }
             }
             ControlsPage::WarningPreferences => {
                 ui.strong("Storm tracks");

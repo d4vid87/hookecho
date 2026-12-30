@@ -302,7 +302,7 @@ impl HookEchoApp {
             .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(16.0, -16.0))
             .show(ctx, |ui| {
                 egui::Frame::new()
-                    .fill(egui::Color32::from_rgb(9, 23, 39))
+                    .fill(egui::Color32::BLACK)
                     .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(95, 159, 218)))
                     .corner_radius(8.0)
                     .inner_margin(egui::Margin::symmetric(12, 9))
@@ -443,7 +443,7 @@ impl HookEchoApp {
                             .size(16.)
                             .strong()
                             .color(egui::Color32::WHITE)
-                            .background_color(egui::Color32::from_rgb(9, 23, 39)),
+                            .background_color(egui::Color32::BLACK),
                     );
                 });
         }
@@ -485,7 +485,7 @@ impl HookEchoApp {
                 // GIF's 256-colour palette makes translucent, anti-aliased type disappear
                 // against detailed radar. A solid branded card survives that reduction.
                 egui::Frame::new()
-                    .fill(egui::Color32::from_rgb(9, 23, 39))
+                    .fill(egui::Color32::BLACK)
                     .stroke(egui::Stroke::new(1.5, egui::Color32::from_rgb(95, 159, 218)))
                     .corner_radius(9.0)
                     .inner_margin(egui::Margin::symmetric(12, 9))
@@ -561,7 +561,7 @@ impl HookEchoApp {
                 .show(ctx, |ui| {
                     ui.set_max_width((rect.width() - 20.0).max(160.0));
                     egui::Frame::new()
-                        .fill(egui::Color32::from_rgb(9, 23, 39))
+                        .fill(egui::Color32::BLACK)
                         .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(95, 159, 218)))
                         .corner_radius(7.0)
                         .inner_margin(egui::Margin::symmetric(9, 7))

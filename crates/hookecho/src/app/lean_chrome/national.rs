@@ -7,6 +7,7 @@ use crate::fronts_draw::{front_sample, pressure_symbol};
 use crate::render::FieldLayer;
 use crate::timefmt::{fmt_clock, fmt_date_clock};
 use crate::ui::a11y::Named as _;
+use crate::workspace_style::NEON_GREEN;
 use chrono::Utc;
 use egui::{vec2, Align2, Color32, FontId, Rect, RichText, Stroke, StrokeKind, Ui};
 use egui_phosphor::regular as ph;
@@ -15,8 +16,7 @@ use wxdata::fronts::FrontKind;
 const INK: Color32 = Color32::from_rgb(239, 246, 255);
 const MUTED: Color32 = Color32::from_rgb(176, 197, 219);
 const AMBER: Color32 = Color32::from_rgb(255, 199, 121);
-const MINT: Color32 = Color32::from_rgb(111, 225, 177);
-const WELL: Color32 = Color32::from_rgb(10, 19, 31);
+const WELL: Color32 = Color32::BLACK;
 const EDGE: Color32 = Color32::from_rgb(49, 68, 90);
 
 pub(super) fn surface() -> egui::Frame {
@@ -149,7 +149,7 @@ fn timeline_picker(ui: &mut Ui, selected: Step) -> Option<Step> {
         }
         let painter = ui.painter();
         for (first, last, color) in [
-            (0, 4, MINT),
+            (0, 4, NEON_GREEN),
             (4, 6, AMBER),
             (7, LAST_INDEX, glacier::accent()),
         ] {
@@ -160,7 +160,7 @@ fn timeline_picker(ui: &mut Ui, selected: Step) -> Option<Step> {
         }
         for i in 0..=LAST_INDEX {
             let color = match timeline_step(i) {
-                Step::History(_) | Step::Now => MINT,
+                Step::History(_) | Step::Now => NEON_GREEN,
                 Step::Projection(_) => AMBER,
                 Step::Lead(_) => glacier::accent(),
             };
@@ -169,7 +169,7 @@ fn timeline_picker(ui: &mut Ui, selected: Step) -> Option<Step> {
         painter.circle(at(focus), 5.5, INK, Stroke::new(1.5, WELL));
         for (i, text, align, color) in [
             (0, "−1h", Align2::LEFT_TOP, MUTED),
-            (4, "Now", Align2::CENTER_TOP, MINT),
+            (4, "Now", Align2::CENTER_TOP, NEON_GREEN),
             (LAST_INDEX, "HRRR +18h", Align2::RIGHT_TOP, glacier::accent()),
         ] {
             painter.text(
@@ -194,8 +194,8 @@ fn timeline_picker(ui: &mut Ui, selected: Step) -> Option<Step> {
         ui.horizontal(|ui| {
             ui.spacing_mut().interact_size.y = 18.;
             let (source, color) = match step {
-                Step::History(_) => ("Observed", MINT),
-                Step::Now => ("MRMS", MINT),
+                Step::History(_) => ("Observed", NEON_GREEN),
+                Step::Now => ("MRMS", NEON_GREEN),
                 Step::Projection(_) => ("Estimate", AMBER),
                 Step::Lead(_) => ("Forecast", glacier::accent()),
             };
@@ -246,6 +246,7 @@ fn legend_id() -> egui::Id {
 impl HookEchoApp {
     pub(in crate::app) fn reset_national_panel(ctx: &egui::Context) {
         ctx.data_mut(|d| {
+            d.remove::<bool>(egui::Id::new("Focus National"));
             d.remove::<bool>(folded_id());
             d.remove::<bool>(legend_id());
         });
@@ -258,12 +259,15 @@ impl HookEchoApp {
         available: f32,
         compact: bool,
     ) {
-        ui.set_width((available - 24.).clamp(198., 304.));
+        let host = self.national_host(ui.ctx(),map);
+        ui.set_width(host.map_or_else(||(available - 24.).clamp(198., 304.),|r|r.width()-24.));
         let small = map.width() < 600. || map.height() < 550.;
         ui.spacing_mut().item_spacing = vec2(5., if small { 2. } else { 4. });
         let forecast = self.national_forecast();
         let fold = folded_id();
-        let folded = compact || ui.data(|d| d.get_temp::<bool>(fold).unwrap_or(false));
+        let folded = self.layout_draft.is_none() && (compact || ui.data(|d| d.get_temp::<bool>(fold).unwrap_or(false)));
+        let custom_height = host.filter(|_| !folded).map(|r|r.height()-12.);
+        if let Some(h) = custom_height { ui.set_height(h); }
         let short = ui.available_width() < 231.;
         let key = legend_id();
         if !folded
@@ -271,14 +275,14 @@ impl HookEchoApp {
             && !self.national_timeline.previewing()
             && ui.data(|d| d.get_temp::<bool>(key).unwrap_or(false))
         {
-            weather_legend(ui, map, key);
+            weather_legend(ui, map, key, custom_height);
             return;
         }
         // The status Area inherits the shorter station card on first entry.
         // Set the height before drawing the title since set_max_height also
         // resets the cursor to the top of the card.
         let footer = if map.width() < 976. { 148. } else { 92. };
-        ui.set_max_height((map.bottom() - ui.cursor().top() - footer).max(150.));
+        ui.set_max_height(custom_height.unwrap_or_else(||(map.bottom() - ui.cursor().top() - footer).max(150.)));
         ui.horizontal(|ui| {
             let title = if folded {
                 self.national_step().label()
@@ -287,7 +291,7 @@ impl HookEchoApp {
             } else {
                 "National overview".into()
             };
-            if !short && ui.available_width() >= 253. {
+            if !short && ui.available_width() >= if host.is_some() { 320. } else { 253. } {
                 ui.label(
                     RichText::new(ph::GLOBE_HEMISPHERE_WEST)
                         .size(21.)
@@ -321,8 +325,19 @@ impl HookEchoApp {
                         (ph::CARET_UP, "Collapse national controls")
                     };
                     if icon_action(ui, icon, label) {
+                        ui.data_mut(|d| d.remove::<bool>(egui::Id::new("Focus National")));
                         ui.data_mut(|d| d.insert_temp(fold, !folded));
                         ui.ctx().request_repaint();
+                    }
+                    if host.is_some() && !folded {
+                        let focused = super::layout::panels::national_focus(ui.ctx());
+                        let icon = if focused { ph::ARROWS_IN } else { ph::ARROWS_OUT };
+                        let label = if focused { "Restore National" } else { "Focus National" };
+                        let button = egui::Button::new(RichText::new(icon).color(MUTED).size(18.))
+                            .frame_when_inactive(false);
+                        if ui.add_sized(vec2(38., 36.), button).named(label).clicked() {
+                            ui.data_mut(|d| d.insert_temp(egui::Id::new("Focus National"), !focused));
+                        }
                     }
                     if icon_action(ui, ph::CORNERS_OUT, "Fit U.S. to map") {
                         self.fit_lean_national(map);
@@ -408,7 +423,7 @@ impl HookEchoApp {
                 let tint = if forecast || hidden || failed {
                     AMBER
                 } else {
-                    MINT
+                    NEON_GREEN
                 };
                 let (_, marker) = ui.allocate_space(vec2(12., 18.));
                 ui.painter()
@@ -680,11 +695,8 @@ impl HookEchoApp {
                     .color(MUTED),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let (fill, text) = if playing {
-                    (glacier::SELECTED, INK)
-                } else {
-                    (glacier::TINT, glacier::accent())
-                };
+                let fill = crate::workspace_style::playback_action_color(playing);
+                let text = Color32::BLACK;
                 let button = egui::Button::new((
                     RichText::new(icon).size(16.).color(text),
                     RichText::new(label).strong().size(13.).color(text),
@@ -977,12 +989,12 @@ fn symbol_row(ui: &mut Ui, title: &str, detail: &str, paint: impl FnOnce(&egui::
     });
 }
 
-fn weather_legend(ui: &mut Ui, map: Rect, key: egui::Id) {
+fn weather_legend(ui: &mut Ui, map: Rect, key: egui::Id, custom_height: Option<f32>) {
     // The floating area inherits the last frame's size. Give the key the space
     // above the toolbar even when it replaces a much smaller radar card.
     let footer = if map.width() < 890. { 138. } else { 90. };
     let height = (map.bottom() - ui.cursor().top() - footer).max(135.);
-    ui.set_max_height(height);
+    ui.set_max_height(custom_height.unwrap_or(height));
     ui.horizontal(|ui| {
         ui.label(
             RichText::new(ph::BOOK_OPEN)
@@ -1129,7 +1141,7 @@ mod tests {
             let output = egui::Context::default().run_ui(input, |ui| {
                 ui.set_width(card);
                 ui.set_max_height(285.);
-                weather_legend(ui, map, ui.id().with("key"));
+                weather_legend(ui, map, ui.id().with("key"), None);
                 assert!(ui.min_rect().width() <= card + 1.);
                 assert!(ui.min_rect().bottom() <= height - 90.);
             });

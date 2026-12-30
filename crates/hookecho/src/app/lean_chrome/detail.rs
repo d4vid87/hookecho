@@ -43,3 +43,16 @@ pub(in crate::app) fn option(
     }
     response.clicked()
 }
+
+pub(in crate::app) fn timed_tilt(
+    ui: &mut Ui, width: f32, selected: bool, label: &str, time: &str, newest: bool,
+) -> bool {
+    let name = format!("Select elevation {label}");
+    let (rect, response) = colors::choice(ui, vec2(width, 46.), selected, &name);
+    let painter = ui.painter_at(rect);
+    painter.text(rect.center() - vec2(0., 8.), Align2::CENTER_CENTER, label,
+        FontId::proportional(14.), if selected { glacier::ACCENT } else { INK });
+    painter.text(rect.center() + vec2(0., 9.), Align2::CENTER_CENTER, time,
+        FontId::proportional(11.), if newest { crate::workspace_style::NEON_GREEN } else { SECONDARY });
+    response.on_hover_text(format!("{label} · {time} UTC")).clicked()
+}

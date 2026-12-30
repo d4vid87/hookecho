@@ -21,6 +21,12 @@ console.log(process.env.FAKE_MAIN_SHA);
     const image = 'ghcr.io/owner/repo';
     const env = {...process.env, PATH: `${root}${path.delimiter}${process.env.PATH}`, IMAGE: image, GITHUB_SHA: sha, GITHUB_REPOSITORY: 'owner/repo', FAKE_LOG: log, FAKE_MAIN_SHA: sha};
     const script = fileURLToPath(new URL('./publish-container.sh', import.meta.url));
+    for (const ref of ['refs/tags/vnext', 'refs/tags/v1.2', 'refs/tags/v1.2.3-', 'refs/heads/test']) {
+      await fs.writeFile(log, '');
+      const result = spawnSync('bash', [script], {env: {...env, GITHUB_REF: ref}, encoding: 'utf8'});
+      assert.notEqual(result.status, 0, ref);
+      assert.equal(await fs.readFile(log, 'utf8'), '', ref);
+    }
     for (const [ref, head, latest] of [
       ['refs/heads/main', sha, true],
       ['refs/heads/main', 'b'.repeat(40), false],

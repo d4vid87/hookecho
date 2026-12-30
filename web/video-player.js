@@ -53,19 +53,19 @@ function ensureStyle() {
     .hookecho-video-shade.docked .hookecho-video-head { margin:0; }
     .hookecho-video-shade.docked .hookecho-video-card > :not(.hookecho-video-head) { display:none; }
     .hookecho-video-card { max-height:calc(100dvh - 170px); overflow:auto; box-sizing:border-box;
-      padding:10px; border:1px solid #3c536c; border-radius:14px; background:#0e1927; color:#f1f6ff;
+      padding:10px; border:1px solid #3c536c; border-radius:14px; background:#000; color:#f1f6ff;
       box-shadow:0 10px 36px #0008; font:13px system-ui,sans-serif; }
     .hookecho-video-head,.hookecho-video-foot { display:flex; align-items:center; gap:6px; }
     .hookecho-video-head { margin-bottom:8px; }
     .hookecho-video-head strong { font-size:15px; flex:1; padding-left:4px; overflow:hidden;
       text-overflow:ellipsis; white-space:nowrap; }
     .hookecho-video-card button,.hookecho-video-card a { min-height:35px; min-width:36px; padding:7px 9px;
-      box-sizing:border-box; border:1px solid #32475d; border-radius:8px; background:#162638;
-      color:#c7e3ff; font:inherit; text-decoration:none; cursor:pointer; }
+      box-sizing:border-box; border:1px solid #32475d; border-radius:8px; background:#000;
+      color:#f8ea70; font:inherit; text-decoration:none; cursor:pointer; }
     .hookecho-video-head button { font-size:18px; line-height:1; }
-    .hookecho-video-card :is(button,a):hover { background:#264d75; }
+    .hookecho-video-card :is(button,a):hover { background:#202020; }
     .hookecho-video-card video,.hookecho-video-card iframe { display:block; width:100%; max-height:55vh;
-      aspect-ratio:16 / 9; background:#050b12; border:0; border-radius:8px; }
+      aspect-ratio:16 / 9; background:#000; border:0; border-radius:8px; }
     .hookecho-video-status { margin:8px 3px; color:#afc3d9; }
     .hookecho-video-foot { flex-wrap:wrap; }
     @media(max-height:480px){.hookecho-video-shade{top:8px}

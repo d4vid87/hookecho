@@ -86,6 +86,12 @@ The player counts preparation time against the current deadline, reuses the loop
 
 Two runs per build used Chromium 159, Vulkan on an RTX 4080, a 1,440 × 1,000 viewport and the same six KTLX volumes. The capture window can include different numbers of transitions. All warmed loops displayed the scans in order with zero repeat downloads. The 95th percentile of moving map frame intervals was 21.2–22.5 ms before and 16.9–17.0 ms after. These are local results. The viewer still waits for scanned data and keeps the previous image while the next same-product scan is prepared.
 
+### Wheel zoom with Midnight
+
+Each pane now projects visible station networks once per frame after applying camera input. The lens, hover selection, marker emphasis and road shields share those positions. Only the network and world coordinates persist across frames. A mast just outside the viewport still participates in hover testing. Browser controls skip computing diagnostic rectangles when no target recorder is listening. Widget names and tooltips remain available.
+
+Run the [playback benchmark](../scripts/web/radar-motion-playback.mjs) with an optimized web build served by HookEcho so the map tile proxy is available. On Linux with accelerated Chromium, set `HOOKECHO_URL` to the local server and run `HOOKECHO_VULKAN=1 ENFORCE_GATES=1 CAPTURE_SCENE=1 node scripts/web/radar-motion-playback.mjs`. Check the captured maps for roads and labels. The [release measurements](../outputs/layout-baseline/README.md#wheel-zoom-verification) distinguish intervals between moving map samples from time spent preparing the pane. Neither measures physical display latency.
+
 ### Cold startup
 
 | Local test | Engine ready, before → after | First map frame, before → after |
@@ -127,12 +133,15 @@ HOOKECHO_URL=http://127.0.0.1:8766/ EXERCISE_MODES=sweep \
 HOOKECHO_URL=http://127.0.0.1:8766/ ENFORCE_GATES=1 HOOKECHO_VULKAN=1 \
   node scripts/web/radar-motion-playback.mjs
 HOOKECHO_BASE_URL=http://127.0.0.1:8766/ node scripts/web/frame-continuity.mjs
+HOOKECHO_BASE_URL=http://127.0.0.1:8766/ node scripts/web/loop-recovery.mjs
 node scripts/web/offline-shell.mjs
 ```
 
 Use the actual port of the local viewer. Set `HOOKECHO_MRMS_FIXTURE` to a local gzipped CONUS composite reflectivity GRIB2 file to compare worker and inline decoding. The test used `MRMS_MergedReflectivityQCComposite_00.50_20260520-000039.grib2.gz`. All 98,500,122 output bytes matched between decoders and the output hash matched the baseline.
 
 The browser scripts require Puppeteer and Chromium. The timing harness reports local measurements in `outputs/radar-pipeline/report.json`. The Sweep test replays six NOAA Level II scans with the test tab's clock set to May 20, 2013. It delays the seventh scan by 3.5 seconds against a two-second poll interval, checks that the viewer downloads it once, and exercises linked panes, drag and pinch. The short interval is specific to the test. Set `HOOKECHO_VULKAN=1` on a compatible Linux GPU to exercise accelerated headless playback. Omit `EXERCISE_MODES` to measure 4 and 8 fps during wheel zoom.
+
+The default viewer’s recovery test serves a local sweep under six scan names and initially fails the third download. It checks actual draws through a wrap, restores the download and checks a full six-scan lap. In the motion harness, use `MISSING_SCAN=1` for a persistent failure or `COLD_START=1` for a delayed scan. The latter must still appear in order on the first lap. The Sweep interaction test also switches to a saved layout and back to Midnight during playback.
 
 To repeat the volume tests, run `scripts/web/volume-preview/run.sh /path/to/archives` with Level II files named KTLX, KBMX and KTLH, then run these commands in another terminal.
 

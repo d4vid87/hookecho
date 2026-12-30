@@ -13,19 +13,24 @@ const MUTED: Color32 = Color32::from_rgb(174, 195, 210);
 const INK: Color32 = Color32::from_rgb(235, 243, 250);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Tab {
+pub(super) enum Tab {
     Map,
     Palette(Moment),
+    Layers,
     Site,
     Alerts,
 }
 
-const TABS: [(Tab, &str, &str, &str); 7] = [
+pub(super) const TABS: [(Tab, &str, &str, &str); 11] = [
     (Tab::Map, ph::MAP_TRIFOLD, "Map", "Basemap"),
     (Tab::Palette(Moment::Reflectivity), ph::CLOUD_RAIN, "Rain", "Rain intensity palette"),
     (Tab::Palette(Moment::Velocity), ph::WIND, "Velocity", "Velocity palette"),
     (Tab::Palette(Moment::CorrelationCoefficient), ph::CIRCLES_THREE, "CC", "Correlation coefficient palette"),
     (Tab::Palette(Moment::DifferentialReflectivity), ph::DROP, "ZDR", "Differential reflectivity palette"),
+    (Tab::Palette(Moment::SpectrumWidth), ph::ARROWS_OUT_LINE_HORIZONTAL, "SW", "Spectrum width palette"),
+    (Tab::Palette(Moment::DifferentialPhase), ph::WAVE_SINE, "PHI", "Differential phase palette"),
+    (Tab::Palette(Moment::SpecificDifferentialPhase), ph::CHART_LINE, "KDP", "Specific differential phase palette"),
+    (Tab::Layers, ph::STACK, "Layers", "Radar layer palettes"),
     (Tab::Site, ph::BROADCAST, "Site", "Radar site marker"),
     (Tab::Alerts, ph::WARNING, "Alerts", "Alert polygons"),
 ];
@@ -33,15 +38,13 @@ const TABS: [(Tab, &str, &str, &str); 7] = [
 fn initial_tab(national: bool, moment: Moment) -> Tab {
     if national {
         Tab::Map
-    } else if TABS.iter().any(|t| t.0 == Tab::Palette(moment)) {
-        Tab::Palette(moment)
     } else {
-        Tab::Palette(Moment::Reflectivity)
+        Tab::Palette(moment)
     }
 }
 
 fn tab_columns(width: f32) -> usize {
-    if width >= 7.0 * 44.0 + 6.0 * 4.0 { 7 } else { 4 }
+    if width >= 11.0 * 44.0 + 10.0 * 4.0 { TABS.len() } else { 6 }
 }
 
 fn color_tabs(ui: &mut Ui, tab: &mut Tab) {
@@ -54,7 +57,8 @@ fn color_tabs(ui: &mut Ui, tab: &mut Tab) {
             let size = if width < 51.0 { 11.0 } else if width < 60.0 { 12.0 } else { 13.0 };
             for &(item, icon, label, name) in row {
                 let selected = item == before;
-                let (rect, response) = choice(ui, vec2(width, 46.0), selected, name);
+                let label = if width < 49. && label == "Velocity" { "VEL" } else { label };
+                let (rect, response) = choice(ui, vec2(width, 42.0), selected, name);
                 let painter = ui.painter_at(rect);
                 let center = rect.center();
                 let color = if selected { glacier::ACCENT } else { MUTED };
@@ -68,7 +72,15 @@ fn color_tabs(ui: &mut Ui, tab: &mut Tab) {
     }
 }
 
-fn map_name(style: BasemapStyle) -> &'static str {
+pub(super) fn basemaps() -> [BasemapStyle; 13] {
+    use BasemapStyle::{HighwaySpine, Obsidian, Nocturne, Copper, Tidal, Frost, Dark, Light,
+        EsriImagery, OsmStandard, UsgsTopo, OpenTopoMap};
+    // Keep the radar styles together above the fold, with the original maps below.
+    [Obsidian, HighwaySpine, Nocturne, Copper, Tidal, Frost, Dark, Light,
+        EsriImagery, OsmStandard, UsgsTopo, OpenTopoMap, BasemapStyle::None]
+}
+
+pub(super) fn map_name(style: BasemapStyle) -> &'static str {
     match style {
         BasemapStyle::None => "No map",
         BasemapStyle::OpenTopoMap => "Terrain",
@@ -79,8 +91,8 @@ fn map_name(style: BasemapStyle) -> &'static str {
 fn map_hint(style: BasemapStyle) -> &'static str {
     match style {
         BasemapStyle::Obsidian => "Counties, highways and local streets",
-        BasemapStyle::Nocturne => "Cities and towns",
-        BasemapStyle::Copper => "Major routes",
+        BasemapStyle::Nocturne => "Navy with cool blue roads",
+        BasemapStyle::Copper => "Copper with amber roads",
         BasemapStyle::Tidal => "Rivers and lakes",
         BasemapStyle::Frost => "Daylight view",
         _ => "Background map",
@@ -88,7 +100,11 @@ fn map_hint(style: BasemapStyle) -> &'static str {
 }
 
 fn short_name(name: &str) -> &str {
-    name.split_once(" (").map_or(name, |(title, _)| title)
+    match name {
+        "Colorblind-safe (viridis)" | "Colorblind-safe (blue/orange)" => "Colorblind-safe",
+        "High contrast (reflectivity)" | "High contrast (velocity)" => "High contrast",
+        _ => name,
+    }
 }
 
 impl HookEchoApp {
@@ -113,7 +129,7 @@ impl HookEchoApp {
         }
     }
 
-    fn color_name(&self, moment: Moment) -> &str {
+    pub(super) fn color_name(&self, moment: Moment) -> &str {
         let key = moment.short_name();
         if self.views.iter().any(|v| v.appearance.palettes.contains_key(key)) {
             "Scene palette"
@@ -135,6 +151,7 @@ impl HookEchoApp {
         let initial = initial_tab(self.lean_national_active(), self.views[self.active].moment);
         let mut tab = if entering { initial } else { ui.data(|d| d.get_temp::<Tab>(id)).unwrap_or(initial) };
         let before = tab;
+        if let Some(target) = ui.data_mut(|d| d.remove_temp::<Option<Tab>>(egui::Id::new("tool palette tab")).flatten()) { tab = target; }
         if let Some(moment) = ui.ctx().data_mut(|d| d.remove_temp::<Option<Moment>>(
             egui::Id::new("lightweight_controls_drawer").with("palette"))).flatten() {
             tab = Tab::Palette(moment);
@@ -156,10 +173,14 @@ impl HookEchoApp {
                     Moment::Velocity => "Toward radar → Away",
                     Moment::CorrelationCoefficient => "Correlation coefficient",
                     Moment::DifferentialReflectivity => "Differential reflectivity",
-                    _ => "Light → Heavy rain",
+                    Moment::Reflectivity => "Light → Heavy rain",
+                    Moment::SpectrumWidth => "Spectrum width",
+                    Moment::DifferentialPhase => "Differential phase",
+                    Moment::SpecificDifferentialPhase => "Specific differential phase",
                 };
                 (short_name(self.color_name(moment)), hint)
             }
+            Tab::Layers => ("WxTools", "Radar layers"),
             Tab::Site => (self.settings.site_marker.label(), "Selected radar site"),
             Tab::Alerts => (alert_description(self.settings.alert_style).0, "Warnings, watches & advisories"),
         };
@@ -180,7 +201,38 @@ impl HookEchoApp {
         } else if tab == Tab::Palette(Moment::Reflectivity) && pin_sliders {
             self.gate_controls(ui, gate_source);
         }
-        let space = (height - (ui.cursor().top() - top)).clamp(52.0, 338.0);
+        let reset = entering || before != tab;
+        let search_id = id.with("palette search");
+        let mut query = if reset { String::new() } else {
+            ui.data(|d| d.get_temp::<String>(search_id)).unwrap_or_default()
+        };
+        let mut changed = false;
+        let remaining = height - (ui.cursor().top() - top);
+        if let Tab::Palette(moment) = tab {
+            if remaining >= 96. {
+                let count = colormap::palette_names(moment, self.settings.theme).count();
+                ui.horizontal(|ui| {
+                    let search = ui.add_sized([ui.available_width() - 44., 34.],
+                        egui::TextEdit::singleline(&mut query).char_limit(80)
+                            .hint_text(format!("Search {count} palettes · WxTools + built-ins")))
+                        .named("Search radar palettes");
+                    changed = search.changed();
+                    if ui.add_enabled(!query.is_empty(), egui::Button::new(ph::X).min_size(vec2(34., 34.)))
+                        .named("Clear palette search").clicked() {
+                        query.clear();
+                        search.request_focus();
+                        changed = true;
+                    }
+                });
+            } else {
+                changed = !query.is_empty();
+                query.clear();
+            }
+        }
+        if reset || changed {
+            ui.data_mut(|d| d.insert_temp(search_id, query.clone()));
+        }
+        let space = (height - (ui.cursor().top() - top)).max(52.0);
         let mut scroll = egui::ScrollArea::vertical()
             .id_salt(tab)
             .auto_shrink([false, false])
@@ -189,7 +241,7 @@ impl HookEchoApp {
         if !pin_sliders {
             scroll = scroll.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible);
         }
-        if entering || before != tab {
+        if reset || changed {
             scroll = scroll.vertical_scroll_offset(0.0);
         }
         let mut identify = false;
@@ -200,6 +252,13 @@ impl HookEchoApp {
                 self.lean_map_choices(ui);
             }
             Tab::Palette(moment) => {
+                // On small screens, return matches directly below the search field.
+                // Clearing the query restores the full set of filter controls.
+                let query = query.trim();
+                if !query.is_empty() {
+                    self.lean_palette_choices(ui, moment, query);
+                    return;
+                }
                 if moment == Moment::Reflectivity && !pin_sliders {
                     self.gate_controls(ui, gate_source);
                 }
@@ -223,8 +282,9 @@ impl HookEchoApp {
                         ui.small("Clips station radar only. Available range varies by product and tilt.");
                     }).header_response.named("Display range");
                 }
-                self.lean_palette_choices(ui, moment);
+                self.lean_palette_choices(ui, moment, query);
             }
+            Tab::Layers => self.layer_palette_choices(ui),
             Tab::Site => self.lean_site_markers(ui),
             Tab::Alerts => {
                 if !pin_sliders { self.alert_fill_controls(ui); }
@@ -474,14 +534,25 @@ impl HookEchoApp {
     }
 
     fn lean_map_choices(&mut self, ui: &mut Ui) {
+        let theme = self.settings.colorway;
+        ui.horizontal(|ui| {
+            ui.label("Theme");
+            egui::ComboBox::from_id_salt("workspace theme")
+                .selected_text(theme.name()).show_ui(ui, |ui| {
+                    for t in crate::workspace_style::Colorway::ALL {
+                        if ui.selectable_label(t == theme, t.name()).clicked() {
+                            self.set_workspace_theme(t);
+                        }
+                    }
+                });
+            if self.views[self.active].basemap != theme.basemap() && ui.button("Match map").clicked() {
+                self.set_lean_basemap(theme.basemap());
+            }
+        });
         let current = self.views[self.active].basemap;
         let mut picked = None;
         let width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
-        use BasemapStyle::{HighwaySpine, Obsidian, Nocturne, Copper, Tidal, Frost, Dark, Light,
-            EsriImagery, OsmStandard, UsgsTopo, OpenTopoMap};
-        // Keep the radar styles together above the fold, with the original maps below.
-        let mut choices = [Obsidian, HighwaySpine, Nocturne, Copper, Tidal, Frost, Dark, Light,
-            EsriImagery, OsmStandard, UsgsTopo, OpenTopoMap, BasemapStyle::None].into_iter();
+        let mut choices = basemaps().into_iter();
         while let Some(first) = choices.next() {
             let second = choices.next();
             let width = if second.is_some() { width } else { ui.available_width() };
@@ -504,7 +575,66 @@ impl HookEchoApp {
         }
     }
 
-    fn lean_palette_choices(&mut self, ui: &mut Ui, moment: Moment) {
+    fn layer_palette_choices(&mut self, ui: &mut Ui) {
+        use crate::app::ToastKind;
+        use crate::dialog::{save_bytes, Saved};
+        let id = ui.make_persistent_id("layer palette group");
+        let mut code = ui.data(|d| d.get_temp::<&'static str>(id)).unwrap_or("MEHS");
+        ui.horizontal_wrapped(|ui| {
+            for key in colormap::LAYER_CODES {
+                ui.selectable_value(&mut code, key, key).named_toggle(key, code == key);
+            }
+        });
+        ui.data_mut(|d| d.insert_temp(id, code));
+        let title = match code {
+            "MEHS" => "Hail size and swaths",
+            "ET" => "Echo tops",
+            "VIL" => "Vertically integrated liquid",
+            "NROT" => "Normalized rotation",
+            _ => "Tornado debris probability",
+        };
+        ui.strong(title);
+        let preview = matches!(code, "NROT" | "PTDS");
+        if preview {
+            ui.small(format!("Preview only. No {code} grid is available. Choose a palette to download its .pal file."));
+        } else {
+            ui.small("Applies when the layer is on.");
+            if ui.selectable_label(colormap::layer_selection(&self.settings, code).is_none(), "Default colors")
+                .named("Default layer colors").clicked() {
+                self.settings.palettes.remove(code);
+                self.request_settings_save();
+            }
+        }
+        for p in colormap::layer_palettes(code) {
+            let selected = colormap::layer_selection(&self.settings, code) == Some(p.name);
+            let (rect, response) = choice(ui, vec2(ui.available_width(), 62.), selected,
+                &format!("{code} palette: {}", p.name));
+            if response.clicked() {
+                if preview {
+                    let filename = format!("{code}-{}.pal", p.name);
+                    match save_bytes(&filename, "pal", p.source.as_bytes()) {
+                        Saved::Where(w) => self.toast(ToastKind::Success, format!("Saved to {w}")),
+                        Saved::Failed(e) => self.toast(ToastKind::Error, e),
+                        Saved::Cancelled => {}
+                    }
+                } else {
+                    self.settings.palettes.insert(code.into(), format!("{BUILTIN_PREFIX}{}", p.name));
+                    self.request_settings_save();
+                }
+            }
+            if ui.is_rect_visible(rect) {
+                choice_label(ui, rect, rect.top() + 18., p.name, selected);
+                if preview {
+                    ui.painter_at(rect).text(pos2(rect.right() - 18., rect.top() + 18.),
+                        Align2::CENTER_CENTER, ph::DOWNLOAD_SIMPLE, FontId::proportional(16.), MUTED);
+                }
+                let bar = Rect::from_min_max(rect.min + vec2(12., 33.), rect.max - vec2(12., 11.));
+                preview_strip(ui, bar, code, p.name, || (p.table.clone(), (0., 1.)));
+            }
+        }
+    }
+
+    fn lean_palette_choices(&mut self, ui: &mut Ui, moment: Moment, query: &str) {
         let current = self.color_name(moment);
         let default = colormap::default_name(moment, self.settings.theme);
         let Some(&(_, _, product, label)) = TABS.iter().find(|t| t.0 == Tab::Palette(moment)) else { return };
@@ -521,16 +651,22 @@ impl HookEchoApp {
             ui.label(RichText::new(format!("{current} in use. Choose a style to replace it.")).color(glacier::ACCENT));
         }
         let mut picked = None;
-        for (index, name) in colormap::palette_names(moment, self.settings.theme).enumerate() {
-            if dual_pol && index == 0 {
-                ui.label(RichText::new("WxTools · Most loved").size(13.0).color(MUTED));
-            } else if (!dual_pol && index == 3) || name == colormap::CLASSIC_ZDR {
-                ui.add_space(3.0);
-                ui.label(RichText::new("More colors").size(14.0).strong().color(MUTED));
+        let query = query.to_lowercase();
+        let mut matched = false;
+        for name in colormap::palette_names(moment, self.settings.theme) {
+            if !query.is_empty() && !name.to_lowercase().contains(&query) {
+                continue;
+            }
+            matched = true;
+            // Keep the full scroll range without creating offscreen widgets or textures.
+            let size = vec2(ui.available_width(), 62.);
+            if !ui.is_rect_visible(Rect::from_min_size(ui.next_widget_position(), size)) {
+                ui.allocate_space(size);
+                continue;
             }
             let selected = name == current;
             let (rect, response) =
-                choice(ui, vec2(ui.available_width(), 62.0), selected, &format!("{label}: {name}"));
+                choice(ui, size, selected, &format!("{label}: {name}"));
             if response.clicked() {
                 picked = Some(name);
             }
@@ -549,6 +685,9 @@ impl HookEchoApp {
             }
             let bar = Rect::from_min_max(rect.min + vec2(12.0, 33.0), rect.max - vec2(12.0, 11.0));
             color_strip(ui, bar, moment, self.preview_palette(moment, name));
+        }
+        if !matched {
+            ui.label("No matching palettes. Try a shorter name or clear the search.");
         }
         if let Some(name) = picked {
             self.set_lean_palette(moment, (name != default).then(|| format!("{BUILTIN_PREFIX}{name}")));
@@ -585,7 +724,7 @@ fn alert_slider(
     slider.changed()
 }
 
-fn alert_description(style: AlertStyle) -> (&'static str, &'static str) {
+pub(super) fn alert_description(style: AlertStyle) -> (&'static str, &'static str) {
     use AlertStyle::*;
     match style {
         Keyline => ("Keyline", "Dark borders separate alerts from radar."),
@@ -614,7 +753,7 @@ fn choice_with_hint(ui: &mut Ui, size: egui::Vec2, selected: bool, name: &str, h
     } else if response.hovered() {
         (Color32::from_rgb(42, 57, 72), Color32::from_rgb(129, 165, 187))
     } else {
-        (Color32::from_rgb(30, 41, 53), Color32::from_rgb(56, 73, 89))
+        (Color32::BLACK, Color32::from_rgb(56, 73, 89))
     };
     let border = if response.has_focus() {
         Stroke::new(2.0, INK)
@@ -650,13 +789,22 @@ pub(in crate::app) fn choice_label(ui: &Ui, rect: Rect, y: f32, text: &str, sele
 // Keep one tiny texture per visible palette in the context. Use the same stops and interpolation
 // as the product legend, without parsing a .pal file on each radar frame.
 pub(super) fn color_strip(ui: &Ui, rect: Rect, moment: Moment, name: &'static str) {
-    let key = egui::Id::new(("lean_color_preview", moment.index(), name));
+    preview_strip(ui, rect, moment.short_name(), name, || {
+        let table = colormap::builtin_alt(moment, name).unwrap_or_else(|| colormap::default_table(moment).clone());
+        (table, moment.value_range())
+    });
+}
+
+fn preview_strip(
+    ui: &Ui, rect: Rect, code: &str, name: &str,
+    load: impl FnOnce() -> (colormap::ColorTable, (f32, f32)),
+) {
+    let key = egui::Id::new(("lean_color_preview", code, name));
     let texture = ui.data(|d| d.get_temp::<egui::TextureHandle>(key)).unwrap_or_else(|| {
-        let alt = colormap::builtin_alt(moment, name);
-        let table = alt.as_ref().unwrap_or_else(|| colormap::default_table(moment));
+        let (table, range) = load();
         let (lo, hi) = match (table.stops.first(), table.stops.last()) {
             (Some(a), Some(b)) if b.value > a.value => (a.value, b.value),
-            _ => moment.value_range(),
+            _ => range,
         };
         let colors = (0..256)
             .map(|i| {
@@ -679,18 +827,17 @@ mod tests {
 
     #[test]
     fn colors_open_on_the_active_analysis_product() {
-        for moment in crate::app::STORM_ANALYSIS_MOMENTS {
+        for moment in Moment::ALL {
+            assert_eq!(TABS.iter().filter(|t| t.0 == Tab::Palette(moment)).count(), 1);
             assert_eq!(initial_tab(false, moment), Tab::Palette(moment));
             assert_eq!(initial_tab(true, moment), Tab::Map);
         }
-        assert_eq!(initial_tab(false, Moment::SpectrumWidth), Tab::Palette(Moment::Reflectivity));
     }
 
     #[test]
     fn palette_tabs_wrap_on_narrow_phones() {
-        assert_eq!(tab_columns(260.0), 4);
-        assert_eq!(tab_columns(331.0), 4);
-        assert_eq!(tab_columns(332.0), TABS.len());
-        assert_eq!(tab_columns(440.0), TABS.len());
+        assert_eq!(tab_columns(260.0), 6);
+        assert_eq!(tab_columns(523.0), 6);
+        assert_eq!(tab_columns(524.0), TABS.len());
     }
 }

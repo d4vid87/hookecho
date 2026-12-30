@@ -146,6 +146,7 @@ pub(crate) enum MarginAction {
     InspectCell,
     InspectStation,
     EstimateArrival(String),
+    UseMotion(f32, f32, Option<DateTime<Utc>>, Option<DateTime<Utc>>, bool),
     AlertControls,
     WarningChanges,
     StormHistory,
@@ -186,14 +187,7 @@ pub(crate) fn show(
     tz: Option<Tz>,
     context: &BulletinContext,
 ) -> (MarginAction, Option<egui::Rect>) {
-    surface(root, |ui| {
-        if ui.visuals().dark_mode && ui.visuals().window_stroke.width <= 1.0 {
-            let paper = Color32::from_rgb(16, 25, 35);
-            ui.painter().rect_filled(ui.max_rect(), 0., paper);
-            ui.visuals_mut().panel_fill = paper;
-        }
-        content(ui, popup, tz, context)
-    })
+    surface(root, |ui| content(ui, popup, tz, context))
 }
 
 pub(crate) struct AlertListEntry {
@@ -242,6 +236,8 @@ impl AlertListEntry {
 
 mod directory;
 mod timeline;
+#[cfg(target_arch = "wasm32")]
+pub(crate) use timeline::reading_text;
 pub(crate) mod watch;
 pub(crate) mod history;
 pub(crate) use directory::{directory, DirectoryContext};
@@ -315,6 +311,23 @@ fn surface(
     let mut body = |ui: &mut Ui| {
         action = contents(ui);
     };
+    #[cfg(target_arch = "wasm32")]
+    if let Some(rect) = crate::app::dock_region("Warnings panel") {
+        egui::Area::new(egui::Id::new("map_margin_docked"))
+            .order(egui::Order::Foreground)
+            .fade_in(false)
+            .constrain(false)
+            .fixed_pos(rect.min)
+            .show(&ctx, |ui| {
+                ui.set_clip_rect(rect);
+                Frame::new().fill(surface).show(ui, |ui| {
+                    ui.set_min_size(rect.size());
+                    ui.set_max_size(rect.size());
+                    body(ui);
+                });
+            });
+        return (action, Some(rect));
+    }
     if ctx.content_rect().width() < 600.0 {
         let height = (field.height() * 0.64).ceil();
         let response = egui::Area::new(egui::Id::new("map_margin_sheet"))
@@ -486,6 +499,13 @@ fn content(ui: &mut Ui, popup: &mut WarningPopup, tz: Option<Tz>, context: &Bull
                             }
                         }
                         if card.kind == FeatureKind::Warning && !card.archive_ended() && !popup.ended {
+                            if let Some(m) = &card.info.motion {
+                                if ui.add(egui::Button::new("Use warning motion").min_size(egui::vec2(0., minimum)))
+                                    .named("Use warning motion").clicked() {
+                                    action = MarginAction::UseMotion((m.deg + 180.).rem_euclid(360.), m.kt,
+                                        m.observed_at, card.info.expires, popup.live);
+                                }
+                            }
                             let picked = warning_impact(ui, context, minimum);
                             if !matches!(picked, MarginAction::None) { action = picked; }
                         }

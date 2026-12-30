@@ -17,6 +17,8 @@ pub(super) enum Product {
     Standard(GlobalField),
     Precipitation { start: u16 },
     Reflectivity,
+    // GEFS provides an interval total, IFS provides instantaneous tprate.
+    EstimatedReflectivity { start: Option<u16> },
 }
 
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
@@ -93,7 +95,12 @@ impl Request {
                             && key == (0, 16, 196)
                             && surface == &FixedSurfaceType::EntireAtmosphere
                     }
-                    Product::Precipitation { start } => {
+                    Product::EstimatedReflectivity { start: None } => {
+                        instant && from_dateline && key == (0, 1, 52)
+                            && surface == &FixedSurfaceType::GroundOrWater
+                    }
+                    Product::Precipitation { start }
+                    | Product::EstimatedReflectivity { start: Some(start) } => {
                         key == (0, 1, if from_dateline { 193 } else { 8 })
                             && surface == &FixedSurfaceType::GroundOrWater
                             && start < self.fh
@@ -167,7 +174,31 @@ impl Request {
                 *value *= 1000.;
             }
         }
+        if let Product::EstimatedReflectivity { start } = self.product {
+            // Convert the complete ensemble mean in the decoder worker, before
+            // rendering, so the texture, map probes and playback all agree.
+            let to_mm_hour = match (self.model, start) {
+                (GlobalModel::GefsMean, Some(h)) => 1. / f32::from(self.fh - h),
+                (GlobalModel::EcmwfHighRes | GlobalModel::EpsMean, None) => 3600.,
+                _ => anyhow::bail!("unsupported reflectivity estimate"),
+            };
+            for value in &mut field.values {
+                *value = rain_equivalent_dbz(*value * to_mm_hour);
+            }
+        }
         Ok(field)
+    }
+}
+
+// Marshall–Palmer Z = 200 R^1.6, R in mm/h. A surface rain equivalent
+// cannot resolve vertical maxima, hail or differences in hydrometeor phase.
+fn rain_equivalent_dbz(rate: f32) -> f32 {
+    if !rate.is_finite() || rate < 0. {
+        f32::NAN
+    } else if rate == 0. {
+        -30. // clear-air floor, distinct from missing data
+    } else {
+        (10. * 200_f32.log10() + 16. * rate.log10()).max(-30.)
     }
 }
 
@@ -267,6 +298,16 @@ pub(crate) fn decode_worker(payload: &[u8]) -> anyhow::Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reflectivity_estimate_distinguishes_dry_cells_from_missing_data() {
+        for missing in [f32::NAN, -1., f32::INFINITY] {
+            assert!(rain_equivalent_dbz(missing).is_nan());
+        }
+        assert!(rain_equivalent_dbz(0.) < 5.);
+        assert!((rain_equivalent_dbz(1.) - 23.0103).abs() < 0.001);
+        assert!((rain_equivalent_dbz(10.) - 39.0103).abs() < 0.001);
+    }
 
     #[test]
     fn native_centres_and_dateline_survive_longitude_wrap() {

@@ -12,7 +12,7 @@ use egui_phosphor::regular as ph;
 use wxdata::probsevere::{self, Snapshot, Storm};
 
 #[derive(Default)]
-enum Page {
+pub(super) enum Page {
     #[default]
     Menu,
     Storms,
@@ -24,7 +24,7 @@ pub(super) struct Tools {
     pub(super) open: bool,
     point: [f64; 2],
     label: String,
-    page: Page,
+    pub(super) page: Page,
     history_tab: Option<usize>,
     storms: Trends,
     hazards: Hazards,

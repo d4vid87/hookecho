@@ -69,7 +69,7 @@ pub const RADIUS_SM: f32 = 9.0;
 pub const RADIUS_LG: f32 = 18.0;
 
 /// Fill shared by every glass card, before the per-call alpha.
-pub const CARD_FILL: (u8, u8, u8) = (12, 14, 18);
+pub const CARD_FILL: (u8, u8, u8) = (0, 0, 0);
 
 // ---------- Anchor lanes ----------
 // Top edge, CENTER_TOP: banners sit above the search pill.
@@ -96,7 +96,7 @@ pub const LANE_BOTTOM_CHASE: f32 = -92.0;
 /// palette there.
 pub fn glass(ui: &egui::Ui, alpha: u8) -> Frame {
     let base = ui.visuals().panel_fill;
-    let fill = Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), alpha);
+    let fill = if base == Color32::BLACK { base } else { Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), alpha) };
     let edge = ui.visuals().window_stroke.color;
     Frame::new()
         .fill(fill)
@@ -111,7 +111,7 @@ pub fn window(ctx: &egui::Context) -> Frame {
     let style = ctx.style_of(ctx.theme());
     let dark = style.visuals.dark_mode;
     let base = style.visuals.window_fill;
-    let alpha = if style.visuals.window_stroke.width > 1.0 {
+    let alpha = if base == Color32::BLACK || style.visuals.window_stroke.width > 1.0 {
         255
     } else {
         228

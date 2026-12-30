@@ -83,6 +83,11 @@ impl Playback {
         }
     }
 
+    #[cfg(target_arch = "wasm32")]
+    pub(super) fn hours(&self) -> &[u16] {
+        &self.hours
+    }
+
     pub fn playing(&self) -> bool {
         self.deadline.is_some()
     }

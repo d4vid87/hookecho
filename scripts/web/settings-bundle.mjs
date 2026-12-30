@@ -88,7 +88,9 @@ try {
   await openBackup();
   const importedPath = path.join(temporary, 'desktop-settings.json');
   await fs.writeFile(importedPath, JSON.stringify({
-    settings: {...initial, overlays_on: ['Metar'], palettes: {REF: '/another-machine/custom.pal'},
+    settings: {...initial,
+      radar_layout: {version: 1, active: null, saved: {Studio: {legend: {scale: 1, at: [0, 0.5]}}}},
+      overlays_on: ['Metar'], palettes: {REF: '/another-machine/custom.pal'},
       web_files: {...initial.web_files, [largeGis]: largeSource},
       placefiles: [...initial.placefiles, {url: largeGis, enabled: true, opacity: 1}],
       plugins: [{name: 'Imported test plugin', command: 'must-not-run-imported-plugin', enabled: true}]},
@@ -103,6 +105,8 @@ try {
   const exported = await page.evaluate(() => globalThis.__settingsDownloads[0]);
   const bundle = JSON.parse(exported);
   assert.equal(bundle.palette_files.REF, palette);
+  assert.deepEqual(bundle.settings.radar_layout.saved.Studio.legend, {scale: 1, at: [0, 0.5]});
+  assert.equal(bundle.settings.radar_layout.active, null);
   assert.equal(bundle.settings.plugins[0].enabled, false);
   assert.equal(bundle.settings.web_files[legacyGis], point);
   assert.ok(bundle.settings.web_files[largeGis] === largeSource, 'backup preserves original GIS bytes');

@@ -39,6 +39,14 @@ const painted = await page.evaluate(() => {
 console.log(`lite: ${painted} painted pixels, toolbar ${await page.$eval("#time", (e) => e.textContent)}`);
 if (painted === 0) errors.push("the radar canvas is empty");
 
+await page.click("#dock");
+await page.waitForSelector(".bottom-dock");
+await page.setViewport({ width: 393, height: 852 });
+await page.waitForSelector(".bottom-dock", { hidden: true });
+await page.setViewport({ width: 900, height: 700 });
+await page.waitForSelector(".bottom-dock");
+await page.click("#dock");
+await page.waitForSelector(".bottom-dock", { hidden: true });
 await browser.close();
 if (errors.length) {
   for (const e of errors) console.error(e);

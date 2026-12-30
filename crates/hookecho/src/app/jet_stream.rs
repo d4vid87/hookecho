@@ -12,7 +12,7 @@ pub(super) const LANE: RequestLane = RequestLane::Feed("Jet stream");
 pub(super) const MAX_AGE: Duration = Duration::from_secs(16 * 3600);
 const CUTOFF_KT: f32 = 70.;
 const STEP: f32 = 6.;
-const INK: Color32 = Color32::from_rgb(5, 20, 34);
+const INK: Color32 = Color32::BLACK;
 
 pub(super) struct JetStream {
     pub(super) run: DateTime<Utc>,
@@ -36,7 +36,7 @@ struct Paths {
 
 pub(super) fn color(kt: f32) -> Color32 {
     let t = ((kt - CUTOFF_KT) / 80.).clamp(0., 1.);
-    Color32::from_rgb((47. + 179. * t) as u8, (182. + 72. * t) as u8, 255)
+    Color32::from_gray((212. + 43. * t) as u8)
 }
 
 impl JetStream {
@@ -83,7 +83,7 @@ impl JetStream {
     // grid keeps neighboring paths apart and bounds the work even on large displays.
     fn project(&self, cam: Camera, rect: Rect) -> Paths {
         let bounds = rect.expand(24.);
-        let spacing: f32 = if rect.width() < 600. { 13. } else { 18. };
+        let spacing: f32 = if rect.width() < 600. { 9. } else { 11. };
         let spacing = spacing.max((bounds.area() / 12_000.).sqrt())
             * (1. + ((cam.zoom as f32 - 5.) * 0.3).clamp(0., 3.));
         let cell = spacing * 0.5;
@@ -178,7 +178,7 @@ impl JetStream {
         };
         for (i, line) in paths.lines.iter().enumerate() {
             let span = (line.len() - 1) as f32;
-            let count = (span * STEP / 165.).round().max(1.);
+            let count = (span * STEP / 74.).round().max(1.);
             let speed = f64::from(line[line.len() / 2].kt) * 0.32;
             let phase = if animate {
                 ((elapsed * speed / f64::from(STEP * span / count) + i as f64 * 0.618).fract())
@@ -192,7 +192,22 @@ impl JetStream {
                 let w = line[j];
                 let at = w.at.lerp(line[j + 1].at, u.fract());
                 let opacity = (u.min(span - u) / 3.).clamp(0., 1.);
-                arrow(p, at, w.dir, color(w.kt), opacity);
+                // Follow the projected samples around bends. Keep occasional
+                // direction cues for still frames and reduced motion.
+                let tint = color(w.kt);
+                let mut head = at;
+                for k in 0..4 {
+                    let t = (u - (k + 1) as f32).max(0.);
+                    let ix = t as usize;
+                    let tail = line[ix].at.lerp(line[ix + 1].at, t.fract());
+                    let alpha = opacity * (0.92 - k as f32 * 0.22);
+                    p.line_segment([tail, head], Stroke::new(1.45, tint.gamma_multiply(alpha)));
+                    head = tail;
+                    if t == 0. { break; }
+                }
+                if !animate || (i + n) % 9 == 0 {
+                    arrow(p, at, w.dir, tint, opacity);
+                }
             }
         }
     }
@@ -249,15 +264,15 @@ fn ribbon(mesh: &mut Mesh, line: &[Wind]) {
     for (i, w) in line.iter().enumerate() {
         let fade = (i.min(line.len() - 1 - i) as f32 / 5.).min(1.);
         let core = ((w.kt - CUTOFF_KT) / 65.).clamp(0., 1.);
-        let width = 0.55 + core * 0.65;
+        let width = 0.35 + core * 0.35;
         let base = mesh.vertices.len() as u32;
         for (d, a) in [
-            (-12., 0.),
-            (-2., 0.16),
-            (-width, 0.40),
-            (width, 0.40),
-            (2., 0.16),
-            (12., 0.),
+            (-3., 0.),
+            (-1., 0.035),
+            (-width, 0.12),
+            (width, 0.12),
+            (1., 0.035),
+            (3., 0.),
         ] {
             let col = color(w.kt).gamma_multiply(fade * a * (0.8 + 0.9 * core));
             mesh.colored_vertex(w.at + w.dir.rot90() * d, col);
@@ -299,6 +314,17 @@ mod tests {
             time: run,
         };
         JetStream::new(run, field(u), field(v))
+    }
+
+    #[test]
+    fn jet_trails_are_neutral_and_brighten_with_speed() {
+        for speed in [70., 100., 150.] {
+            let c = color(speed);
+            assert_eq!(c.r(), c.g());
+            assert_eq!(c.g(), c.b());
+        }
+        assert!(color(70.).r() < color(150.).r());
+        assert_eq!(color(150.), Color32::WHITE);
     }
 
     #[test]

@@ -125,7 +125,7 @@ impl HookEchoApp {
             map.center()
         };
         let size = vec2(48., 48.);
-        let accent = paint(Phone::Tandem, self.settings.colorway).accent;
+        let accent = paint().accent;
         let area = egui::Area::new(Id::new("phone_compare_swap"))
             .movable(false)
             .order(egui::Order::Middle)

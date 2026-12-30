@@ -79,7 +79,7 @@ impl HookEchoApp {
                     let mut on = v.basemap != crate::tiles::BasemapStyle::None;
                     if toggle(ui, &mut on, "Basemap").changed() {
                         v.basemap = if on {
-                            crate::tiles::BasemapStyle::default()
+                            self.settings.colorway.basemap()
                         } else {
                             crate::tiles::BasemapStyle::None
                         };

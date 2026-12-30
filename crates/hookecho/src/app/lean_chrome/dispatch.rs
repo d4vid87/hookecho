@@ -19,6 +19,10 @@ struct Entry {
     id: String,
     event: String,
     area: String,
+    #[cfg(target_arch = "wasm32")]
+    issuer: String,
+    #[cfg(target_arch = "wasm32")]
+    expires: Option<DateTime<Utc>>,
     kind: overlay::FeatureKind,
     color: Color32,
 }
@@ -34,8 +38,8 @@ struct Index {
 }
 
 impl HookEchoApp {
-    fn dispatch_index(&self, ui: &Ui, frame: DisplayedOverlayFrame) -> Arc<Index> {
-        let id = ui.id().with("dispatch index");
+    fn dispatch_index(&self, ui: &egui::Context, id: egui::Id, frame: DisplayedOverlayFrame) -> Arc<Index> {
+        let id = id.with("dispatch index");
         let bounds = self.view_bounds();
         let generation = if frame == DisplayedOverlayFrame::Live {
             self.overlay_gen
@@ -71,6 +75,10 @@ impl HookEchoApp {
                 id: a.id.clone(),
                 event: a.event.clone(),
                 area: a.area.clone(),
+                #[cfg(target_arch = "wasm32")]
+                issuer: a.provenance.as_ref().and_then(|p| p.issuer.clone()).unwrap_or_default(),
+                #[cfg(target_arch = "wasm32")]
+                expires: a.expires,
                 kind: row.kind,
                 color: Color32::from_rgb(r, g, b),
             });
@@ -84,6 +92,19 @@ impl HookEchoApp {
         });
         ui.data_mut(|d| d.insert_temp(id, index.clone()));
         index
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(super) fn dock_bulletins(&self, ctx: &egui::Context) -> (usize, Vec<serde_json::Value>) {
+        let feed = self.dispatch_index(ctx, egui::Id::new("dock alerts"), self.archive_warning_frame());
+        let tz = self.active_tz();
+        // The full directory remains available from Warnings. Only send the
+        // most urgent rows to the dock, keeping the total independent of this cap.
+        let rows = feed.entries.iter().take(12).map(|e| serde_json::json!([
+            e.id, e.event, e.area, [e.color.r(), e.color.g(), e.color.b()],
+            e.issuer, e.expires.map(|at| fmt_date_clock(at, tz)), e.key
+        ])).collect();
+        (feed.entries.len(), rows)
     }
 
     pub(super) fn dispatch_panel(&mut self, ui: &mut Ui, compact: bool) {
@@ -113,7 +134,7 @@ impl HookEchoApp {
         }
         let frame = self.archive_warning_frame();
         let live = frame == DisplayedOverlayFrame::Live;
-        let feed = self.dispatch_index(ui, frame);
+        let feed = self.dispatch_index(ui.ctx(), ui.id(), frame);
         let health = self.request_health(RequestLane::Feed("Weather alerts"));
         let notice = if live {
             ui::alert_panel::feed_notice(

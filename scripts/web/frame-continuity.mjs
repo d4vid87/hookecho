@@ -3,7 +3,7 @@
 import puppeteer from 'puppeteer';
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import {fixtureRadar} from './fixtures/radar.mjs';
+import {installSweepLoop} from './fixtures/sweep-loop.mjs';
 import {installUiTargets, targetPoint} from './fixtures/ui.mjs';
 
 const output = process.env.HOOKECHO_CONTINUITY_OUTPUT ?? 'outputs/frame-continuity';
@@ -17,27 +17,8 @@ try {
   await page.setViewport({width: 1200, height: 900});
   await page.setBypassServiceWorker(true);
   await installUiTargets(page);
-  // The live viewer checks observation age separately from listing times.
-  // Replay one sweep under six neighboring keys to isolate display handoffs.
-  const scan = await fs.readFile(new URL('../../crates/wxdata/tests/data/kdmx-one-sweep.bin', import.meta.url));
-  const slot = (scan.readUInt32BE(12) - 1) * 86400000 + scan.readUInt32BE(16);
-  const times = Array.from({length: 6}, (_, i) =>
-    new Date(slot - (5 - i) * 60000).toISOString().slice(11, 19).replaceAll(':', ''));
-  await page.evaluateOnNewDocument(epoch => {
-    const OriginalDate = Date;
-    const offset = epoch - OriginalDate.now();
-    globalThis.Date = class extends OriginalDate {
-      static now() { return OriginalDate.now() + offset; }
-      constructor(...args) { super(...(args.length ? args : [OriginalDate.now() + offset])); }
-    };
-  }, slot + 360000);
-  const requests = await fixtureRadar(page, {
-    recordedVolumes: Object.fromEntries(times.map(time => [time, scan])),
-    recordedDates: Object.fromEntries(times.map(time => [time, new Date(slot).toISOString().slice(0, 10)])),
-    vector: true, emptyOverlays: true,
-    warningArchiveResponse: () => ({status: 200, contentType: 'application/geo+json',
-      body: JSON.stringify({type: 'FeatureCollection', features: []})}),
-  });
+  const base = process.env.HOOKECHO_BASE_URL ?? 'http://127.0.0.1:8765/';
+  const {times, requests} = await installSweepLoop(page, base);
   page.on('pageerror', error => report.errors.push(error.message));
   await page.evaluateOnNewDocument(() => {
     Object.defineProperty(navigator, 'gpu', {value: undefined});
@@ -59,14 +40,15 @@ try {
       }; },
     });
   });
-  const base = process.env.HOOKECHO_BASE_URL ?? 'http://127.0.0.1:8765/';
   await page.goto(base + '#goto=KDMX,-93.72,41.73,7', {waitUntil: 'domcontentloaded'});
   await page.waitForFunction(() => globalThis.displayJobs > 0, {timeout: 90000});
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   await wait(1500);
   async function radarPixels(name) {
     const png = await page.screenshot({path: `${output}/${name}.png`,
-      clip: {x: 180, y: 170, width: 600, height: 500}});
+      // Stay above the green active-station marker. It moves out of view
+      // when changing sites and must never count as radar coverage.
+      clip: {x: 180, y: 170, width: 600, height: 300}});
     return page.evaluate(async base64 => {
       const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
       const bitmap = await createImageBitmap(new Blob([bytes], {type: 'image/png'}));

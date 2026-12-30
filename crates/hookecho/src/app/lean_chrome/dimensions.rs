@@ -123,31 +123,25 @@ fn guides(p: &Painter, plot: Rect, c: Ink, steps: usize, tick: impl Fn(f32) -> S
 impl HookEchoApp {
     fn dimensions_ink(&self, ascent: bool) -> Ink {
         let mut ink = self.settings.colorway.ink();
-        if self.settings.colorway == Colorway::Signal {
-            ink.bg = Color32::from_rgb(11, 20, 34);
-            ink.surface = if ascent {
-                Color32::from_rgb(37, 33, 59)
-            } else {
-                Color32::from_rgb(21, 43, 68)
-            };
+        if self.settings.colorway == Colorway::Midnight {
             ink.accent = if ascent {
                 Color32::from_rgb(208, 182, 255)
             } else {
-                Color32::from_rgb(108, 232, 236)
+                crate::workspace_style::SIGNAL_YELLOW
             };
         }
         ink
     }
 
-    fn sample_point(&self) -> Point {
+    fn sample_point(&self, pane: usize) -> Point {
         self.analysis_pin.unwrap_or_else(|| {
-            let (x, y) = self.views[self.active].camera.center;
+            let (x, y) = self.views[pane].camera.center;
             world_to_lonlat(x.rem_euclid(1.), y).into()
         })
     }
 
-    fn sample_product(&self) -> Result<Product, &'static str> {
-        let view = &self.views[self.active];
+    fn sample_product(&self, pane: usize) -> Result<Product, &'static str> {
+        let view = &self.views[pane];
         if !view.show_radar || view.site.is_none() || view.timeline.forecast_hour().is_some() {
             return Err("Select a station scan to sample radar.");
         }
@@ -166,12 +160,12 @@ impl HookEchoApp {
         })
     }
 
-    fn matching_scan(&self) -> bool {
-        let v = &self.views[self.active];
+    fn matching_scan(&self, pane: usize) -> bool {
+        let v = &self.views[pane];
         v.displayed_station() == v.site.as_deref()
             && !v.product_unavailable()
-            && !self.lightweight_waiting_for_fresh_radar(self.active)
-            && self.station_measurement_is_painted(self.active)
+            && !self.lightweight_waiting_for_fresh_radar(pane)
+            && self.station_measurement_is_painted(pane)
     }
 }
 
@@ -239,9 +233,9 @@ fn window(t: &Timeline, count: usize) -> std::ops::Range<usize> {
 }
 
 impl HookEchoApp {
-    fn pulse_samples(&self, ui: &Ui, range: std::ops::Range<usize>, angle: f32) -> Vec<Slot> {
-        let view = &self.views[self.active];
-        let point = self.sample_point();
+    fn pulse_samples(&self, pane: usize, ui: &Ui, range: std::ops::Range<usize>, angle: f32) -> Vec<Slot> {
+        let view = &self.views[pane];
+        let point = self.sample_point(pane);
         let id = ui.id().with("pulse_gates");
         let old = ui
             .data_mut(|d| d.remove_temp::<Vec<Reading>>(id))
@@ -308,7 +302,7 @@ impl HookEchoApp {
         slots
     }
 
-    pub(super) fn pulse_panel(&mut self, ui: &mut Ui, compact: bool) {
+    pub(super) fn pulse_panel(&mut self, pane: usize, ui: &mut Ui, compact: bool) {
         let rect = ui.max_rect();
         let c = self.dimensions_ink(false);
         let p = ui.painter_at(rect);
@@ -319,13 +313,13 @@ impl HookEchoApp {
         } else {
             vec2(24., 17.)
         });
-        let view = &self.views[self.active];
+        let view = &self.views[pane];
         let title = if self.analysis_pin.is_some() {
             "AT PIN"
         } else {
             "AT CENTER"
         };
-        let product = match self.sample_product() {
+        let product = match self.sample_product(pane) {
             Ok(product) => product,
             Err(reason) => {
                 label(
@@ -355,7 +349,7 @@ impl HookEchoApp {
             .interact(graph, id, Sense::click_and_drag())
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         let t = &view.timeline;
-        let range = window(t, if compact { 11 } else { 24 });
+        let range = window(t, if self.phone_active && compact { 11 } else { 24 });
         let fixed = ui.data(|d| d.get_temp::<std::ops::Range<usize>>(id));
         let range = if response.dragged() || response.drag_stopped() {
             fixed
@@ -371,7 +365,7 @@ impl HookEchoApp {
             .filter(|_| view.displayed_station() == view.site.as_deref())
             .and_then(|v| v.elevations.get(view.tilt))
             .copied();
-        let slots = self.pulse_samples(ui, range.clone(), angle.unwrap_or(0.5));
+        let slots = self.pulse_samples(pane, ui, range.clone(), angle.unwrap_or(0.5));
         let peak = slots
             .iter()
             .filter_map(|s| Some((value(s.gate)?, s)))
@@ -380,7 +374,7 @@ impl HookEchoApp {
             .iter()
             .enumerate()
             .find(|(i, _)| view.displays_frame(&t.frames[range.start + i]));
-        let painted = self.matching_scan();
+        let painted = self.matching_scan(pane);
         let selected = current
             .filter(|(_, s)| painted && s.loaded)
             .map(|(i, s)| (i, s.gate));
@@ -470,7 +464,7 @@ impl HookEchoApp {
                 x,
                 center,
                 Align2::LEFT_CENTER,
-                readout,
+                &readout,
                 readout_size,
                 c.text,
             );
@@ -556,6 +550,7 @@ impl HookEchoApp {
         let hot = hovered.map(|pos| (((pos.x - plot.left()) / step) as usize).min(slots.len() - 1));
         history_chart(&p, plot, &slots, &product, c, selected.map(|(i, _)| i), hot);
         record_target(&response, "Scrub echo history");
+        record_target(&response, &format!("History pane {} · {name} · {readout} {unit}", pane + 1));
         response.widget_info(|| {
             egui::WidgetInfo::slider(true, t.playhead as f64, "Scrub echo history")
         });
@@ -575,8 +570,9 @@ impl HookEchoApp {
         if let Some(i) = hot.filter(|_| response.clicked() || response.dragged()) {
             let index = range.start + i;
             if index != t.playhead || t.playing {
+                self.active = pane;
                 self.autoplay_pending = false;
-                let timeline = &mut self.views[self.active].timeline;
+                let timeline = &mut self.views[pane].timeline;
                 let replay = timeline.replay;
                 timeline.scrub_to(index, 0.);
                 // A pin scrub stays inside the selected replay. Resuming the loop
@@ -724,12 +720,12 @@ fn height(gate: Gate) -> String {
 }
 
 impl HookEchoApp {
-    fn ascent_column(&self, ui: &Ui) -> Result<Arc<Column>, &'static str> {
-        let view = &self.views[self.active];
+    fn ascent_column(&self, pane: usize, ui: &Ui) -> Result<Arc<Column>, &'static str> {
+        let view = &self.views[pane];
         if !view.site.as_deref().is_some_and(wxdata::sites::is_nexrad) {
             return Err("Select a NEXRAD station to see tilts.");
         }
-        let Some(volume) = view.volume.as_ref().filter(|_| self.matching_scan()) else {
+        let Some(volume) = view.volume.as_ref().filter(|_| self.matching_scan(pane)) else {
             return Err("Waiting for a matching radar scan.");
         };
         if view.painted_nexrad_level() != Some(RadarDataLevel::LevelII) {
@@ -738,7 +734,7 @@ impl HookEchoApp {
         let id = egui::Id::new("ascent_column");
         let key = SampleKey::new(
             &volume.scan,
-            self.sample_point(),
+            self.sample_point(pane),
             view.moment,
             view.selected_cut_ms(),
         );
@@ -756,8 +752,9 @@ impl HookEchoApp {
         Ok(column)
     }
 
-    fn ascent_pick(&mut self, index: usize) {
-        let v = &mut self.views[self.active];
+    fn ascent_pick(&mut self, pane: usize, index: usize) {
+        self.active = pane;
+        let v = &mut self.views[pane];
         v.follow_low_cut = false;
         v.cut_selection = None;
         if v.timeline.cut_playback {
@@ -768,7 +765,7 @@ impl HookEchoApp {
         v.clamp_tilt_to_moment();
     }
 
-    pub(super) fn ascent_panel(&mut self, ui: &mut Ui, compact: bool) {
+    pub(super) fn ascent_panel(&mut self, pane: usize, ui: &mut Ui, compact: bool) {
         let rect = ui.max_rect();
         // A landscape phone with room for a side panel can use the vertical list.
         let compact = compact && rect.height() < 245.;
@@ -782,7 +779,7 @@ impl HookEchoApp {
         });
         let top = r.top();
         let x = r.left();
-        let view = &self.views[self.active];
+        let view = &self.views[pane];
         let tracker = if self.analysis_pin.is_some() {
             "Pin"
         } else {
@@ -798,8 +795,8 @@ impl HookEchoApp {
             c.text,
         );
         let result = self
-            .sample_product()
-            .and_then(|product| self.ascent_column(ui).map(|column| (product, column)));
+            .sample_product(pane)
+            .and_then(|product| self.ascent_column(pane, ui).map(|column| (product, column)));
         let (product, column) = match result {
             Ok(pair) => pair,
             Err(message) => {
@@ -1136,7 +1133,7 @@ impl HookEchoApp {
                 );
             });
         if let Some(index) = pick {
-            self.ascent_pick(index);
+            self.ascent_pick(pane, index);
         }
     }
 }
@@ -1216,7 +1213,7 @@ impl Section {
 }
 
 impl HookEchoApp {
-    pub(super) fn ascent_section(&mut self, ui: &mut Ui, compact: bool) {
+    pub(super) fn ascent_section(&mut self, pane: usize, ui: &mut Ui, compact: bool) {
         let rect = ui.max_rect();
         let p = ui.painter_at(rect);
         let c = self.dimensions_ink(true);
@@ -1234,7 +1231,7 @@ impl HookEchoApp {
         if !plot.is_positive() {
             return;
         }
-        let view = &self.views[self.active];
+        let view = &self.views[pane];
         label(
             &p,
             r.left(),
@@ -1259,8 +1256,8 @@ impl HookEchoApp {
             );
         }
         let result = self
-            .sample_product()
-            .and_then(|product| self.ascent_column(ui).map(|column| (product, column)));
+            .sample_product(pane)
+            .and_then(|product| self.ascent_column(pane, ui).map(|column| (product, column)));
         let (product, column) = match result {
             Ok(pair) => pair,
             Err(_) => {
@@ -1287,7 +1284,8 @@ impl HookEchoApp {
             c.muted(),
         );
         let id = egui::Id::new("ascent_transect");
-        let intervals = if compact { 128 } else { 300 };
+        // Keep the sampling grid independent of the host width.
+        let intervals = if self.phone_active && compact { 128 } else { 300 };
         let mut cache = ui
             .data_mut(|d| d.remove_temp::<Vec<Section>>(id))
             .unwrap_or_default();
@@ -1412,7 +1410,7 @@ impl HookEchoApp {
             );
             if response.clicked() {
                 self.analysis_pin = Some(section.points[index]);
-                self.ascent_pick(tilt);
+                self.ascent_pick(pane, tilt);
             }
             response.on_hover_text_at_pointer(info);
         }

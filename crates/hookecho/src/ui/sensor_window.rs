@@ -4,8 +4,8 @@
 use chrono::{DateTime, Utc};
 use wxdata::obs::{Observation, StationObs};
 
-const BG: egui::Color32 = egui::Color32::from_rgb(16, 40, 61);
-const TILE: egui::Color32 = egui::Color32::from_rgb(27, 58, 82);
+const BG: egui::Color32 = egui::Color32::BLACK;
+const TILE: egui::Color32 = egui::Color32::BLACK;
 const LINE: egui::Color32 = egui::Color32::from_rgb(66, 98, 122);
 const MUTED: egui::Color32 = egui::Color32::from_rgb(168, 193, 210);
 const BLUE: egui::Color32 = egui::Color32::from_rgb(104, 186, 255);
@@ -325,7 +325,7 @@ fn atlas_chart(ui: &mut egui::Ui, width: f32, observations: &[Observation], hist
         .map(|(_, value)| *value).collect();
     let lo = all.iter().copied().reduce(f32::min).unwrap_or(32.0) - 2.0;
     let hi = all.iter().copied().reduce(f32::max).unwrap_or(80.0) + 2.0;
-    egui::Frame::new().fill(egui::Color32::from_rgb(12, 27, 43))
+    egui::Frame::new().fill(egui::Color32::BLACK)
         .stroke(egui::Stroke::new(1.0, LINE)).corner_radius(9.0)
         .inner_margin(egui::Margin::same(10)).show(ui, |ui| {
             ui.set_width(width - 20.0);

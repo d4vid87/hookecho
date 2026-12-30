@@ -1,6 +1,9 @@
 //! Same sparse grid and binary layout for the archive verifier and the live viewer.
 use super::{NativeVolume, Scan};
-use crate::{level2, xsection};
+use crate::{
+    level2::{self, Moment},
+    xsection,
+};
 use anyhow::{ensure, Context, Result};
 use nexrad_model::data::{MomentValue, RadialStatus};
 use serde_json::{json, Value};
@@ -14,6 +17,48 @@ pub fn completed(
     start: i64,
     lon: f64,
     lat: f64,
+) -> Result<(Value, Vec<u8>)> {
+    completed_product(scan, station, start, lon, lat, Moment::Reflectivity)
+}
+
+pub fn completed_product(
+    scan: &Scan,
+    station: &str,
+    start: i64,
+    lon: f64,
+    lat: f64,
+    moment: Moment,
+) -> Result<(Value, Vec<u8>)> {
+    checked(scan, station, start, lon, lat, moment, false)
+}
+
+/// Only a named historical file may use registry coordinates in place of
+/// missing message 1 metadata. Never relabel a modern scan or fill missing cuts.
+pub fn from_archive(
+    mut scan: Scan,
+    station: &str,
+    start: i64,
+    lon: f64,
+    lat: f64,
+    moment: Moment,
+) -> Result<(Value, Vec<u8>)> {
+    let legacy = scan.site().is_none()
+        && start < 1230768000000
+        && scan.coverage_pattern().elevation_cuts().is_empty();
+    if legacy {
+        scan = level2::with_registry_site(scan, station);
+    }
+    checked(&scan, station, start, lon, lat, moment, legacy)
+}
+
+fn checked(
+    scan: &Scan,
+    station: &str,
+    start: i64,
+    lon: f64,
+    lat: f64,
+    moment: Moment,
+    legacy: bool,
 ) -> Result<(Value, Vec<u8>)> {
     ensure!(
         (-180.0..=180.).contains(&lon) && (-90.0..=90.).contains(&lat),
@@ -44,11 +89,12 @@ pub fn completed(
     let (km, bearing) =
         xsection::dist_bearing(site.longitude().into(), site.latitude().into(), lon, lat);
     let (east, north) = bearing.to_radians().sin_cos();
-    let (mut meta, records) = encode(scan, [km * east, km * north])?;
+    let (mut meta, records) = encode_product(scan, [km * east, km * north], moment, legacy)?;
     ensure!(
         meta["cuts"].as_array().is_some_and(|cuts| cuts.len() >= 2),
-        "Need two or more reflectivity elevations"
+        "Need two or more elevations for this product"
     );
+    meta["legacy"] = json!(legacy);
     meta["map"] = json!([lon, lat]);
     meta["completeMs"] = json!(last);
     Ok((meta, records))
@@ -56,6 +102,24 @@ pub fn completed(
 
 /// Keep the original measured gate even when several gates occupy one cell.
 pub fn encode(scan: &Scan, center: [f64; 2]) -> Result<(Value, Vec<u8>)> {
+    encode_product(scan, center, Moment::Reflectivity, false)
+}
+
+fn encode_product(
+    scan: &Scan,
+    center: [f64; 2],
+    moment: Moment,
+    legacy: bool,
+) -> Result<(Value, Vec<u8>)> {
+    let product = match moment {
+        Moment::Reflectivity => "ref",
+        Moment::Velocity => "vel",
+        Moment::SpectrumWidth => "sw",
+        Moment::CorrelationCoefficient => "cc",
+        Moment::DifferentialReflectivity => "zdr",
+        Moment::SpecificDifferentialPhase => "kdp",
+        _ => anyhow::bail!("Unsupported product"),
+    };
     let site = scan.site().context("missing radar site")?;
     let chronology = level2::cut_chronology(scan);
     let start = chronology
@@ -64,12 +128,13 @@ pub fn encode(scan: &Scan, center: [f64; 2]) -> Result<(Value, Vec<u8>)> {
         .min()
         .context("missing rays")?;
     let end = chronology.iter().map(|c| c.ended_at_ms).max().unwrap();
-    let v = NativeVolume::new(scan, start, end).context("unsupported scan plan")?;
+    let v = NativeVolume::for_product(scan, start, end, moment, legacy)
+        .context("No measured elevations for this product")?;
     let cuts = v.acquisition().collect::<Vec<_>>();
     let first = cuts.iter().map(|c| c.1).min().unwrap();
     let last = cuts.iter().map(|c| c.2).max().unwrap();
     let grid = v
-        .peak_window(center, 161, 37, 40., 18.)
+        .product_window(center, 161, 37, 40., 18., moment)
         .context("grid unavailable")?;
     let mut f = Vec::new();
     let mut count = 0;
@@ -79,7 +144,7 @@ pub fn encode(scan: &Scan, center: [f64; 2]) -> Result<(Value, Vec<u8>)> {
         let MomentValue::Value(dbz) = b.reflectivity else {
             anyhow::bail!("unsupported gate")
         };
-        // 32 bytes. Preserve native dBZ and ray coordinates before any color conversion.
+        // 32 bytes. Preserve native value and ray coordinates before any color conversion.
         f.write_all(&u32::try_from(index)?.to_le_bytes())?;
         for n in [
             dbz,
@@ -94,7 +159,9 @@ pub fn encode(scan: &Scan, center: [f64; 2]) -> Result<(Value, Vec<u8>)> {
         f.write_all(&u16::try_from(b.gate)?.to_le_bytes())?;
         f.write_all(&[b.cut, 0])?;
         count += 1;
-        strongest = strongest.max(dbz);
+        if count == 1 || super::stronger(moment, dbz, strongest) {
+            strongest = dbz;
+        }
     }
 
     ensure!(
@@ -102,7 +169,7 @@ pub fn encode(scan: &Scan, center: [f64; 2]) -> Result<(Value, Vec<u8>)> {
         "No measured echoes in this window. Center the map closer to radar returns."
     );
     let meta = json!({
-        "version": 1, "station": site.identifier_string(), "center": center,
+        "version": 1, "product": product, "station": site.identifier_string(), "center": center,
         "lon": site.longitude(), "lat": site.latitude(), "vcp": scan.coverage_pattern_number().number(),
         "first": first, "last": last, "cuts": cuts, "count": count, "n": grid.n,
         "nz": grid.nz, "half": grid.half_km, "top": grid.top_km, "peak": strongest,

@@ -441,7 +441,7 @@ impl HookEchoApp {
                 self.toast(ToastKind::Info, "No nearby native radar. Choose a station from the site selector, or keep worldwide imagery.");
                 return;
             };
-            self.set_basemap(crate::tiles::BasemapStyle::default());
+            self.set_basemap(self.settings.colorway.basemap());
             let view = &mut self.views[self.active];
             view.site = Some(site);
             view.show_radar = true;

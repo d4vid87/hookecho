@@ -89,14 +89,14 @@ impl HookEchoApp {
         index.counts(bounds, Utc::now())
     }
 
-    pub(in crate::app) fn lean_warning_button(
-        &mut self,
-        ui: &mut egui::Ui,
-        compact: bool,
-    ) -> egui::Response {
-        let (count, map, saved) = self.lean_warning_counts();
-        let narrow = self.analysis_grid() && ui.max_rect().width() < 310.;
-        let desktop = !self.phone_active && !self.embed;
+    #[cfg(target_arch = "wasm32")]
+    pub(in crate::app) fn dock_warning(&mut self) -> (Option<usize>, &'static str, String) {
+        let (count,map,saved)=self.lean_warning_counts();
+        let (live,status)=self.warning_feed_status(true);
+        Self::warning_label(live,status,count,map,saved)
+    }
+
+    fn warning_feed_status(&self,desktop:bool) -> (bool, Option<(&'static str,&'static str)>) {
         let live = self.archive_warning_frame() == DisplayedOverlayFrame::Live;
         let status = if live {
             let feed = self.request_health(RequestLane::Feed("Weather alerts"));
@@ -118,28 +118,45 @@ impl HookEchoApp {
         } else {
             None
         };
+        (live,status)
+    }
+
+    fn warning_label(live:bool,status:Option<(&'static str,&'static str)>,count:usize,map:usize,saved:usize) -> (Option<usize>, &'static str, String) {
+        let (label, hint) = if !live {
+            ("Archive", "View alerts for the selected scan")
+        } else {
+            status.unwrap_or((
+                if count == 0 { "None listed" } else { "Active" },
+                "Warnings on the map and at saved places",
+            ))
+        };
+        let detail = match label {
+            "Partial" => "Partial feed",
+            "Backup" => "Backup feed",
+            other => other,
+        };
+        let hint = if count > 0 {
+            format!("{hint} · On map {map} · Saved places {saved}")
+        } else {
+            hint.to_owned()
+        };
+        (displayed_count(live, status.is_some(), count), detail, hint)
+    }
+
+    pub(in crate::app) fn lean_warning_button(
+        &mut self,
+        ui: &mut egui::Ui,
+        compact: bool,
+    ) -> egui::Response {
+        let (count, map, saved) = self.lean_warning_counts();
+        let narrow = self.analysis_grid() && ui.max_rect().width() < 310.;
+        let desktop = !self.phone_active && !self.embed;
+        let (live,status) = self.warning_feed_status(desktop);
         if desktop {
-            let (label, hint) = if !live {
-                ("Archive", "View alerts for the selected scan")
-            } else {
-                status.unwrap_or((
-                    if count == 0 { "None listed" } else { "Active" },
-                    "Warnings on the map and at saved places",
-                ))
-            };
-            let detail = match label {
-                "Partial" => "Partial feed",
-                "Backup" => "Backup feed",
-                other => other,
-            };
-            let hint = if count > 0 {
-                format!("{hint} · On map {map} · Saved places {saved}")
-            } else {
-                hint.to_owned()
-            };
+            let (count,detail,hint) = Self::warning_label(live,status,count,map,saved);
             return super::super::lean_chrome::signal_glass::warnings(
                 ui, self.studio_ink(), compact || narrow, self.map_margin_open(),
-                displayed_count(live, status.is_some(), count), detail, &hint,
+                count, detail, &hint,
             );
         }
         if let Some((status, hint)) = status {

@@ -1,7 +1,7 @@
 //! A small session-only palette. Shapes become ordinary geographic strokes,
 //! so linked views, exports, undo and the existing eraser agree.
 mod identify;
-mod palette;
+pub(super) mod palette;
 use super::*;
 use crate::{
     geo::{destination_point, great_circle},
@@ -179,7 +179,7 @@ impl HookEchoApp {
                     "{:.0} kt  ·  {:.0}°  ·  +{} min",
                     track.speed_kt, track.bearing_deg, track.horizon_min
                 ),
-                fs::MINT,
+                crate::workspace_style::NEON_GREEN,
             )
         } else {
             let (km, bearing) = great_circle(origin, point);
@@ -279,7 +279,11 @@ impl HookEchoApp {
                         .show(ui, |ui| self.map_tool_palette(ui, arrival));
                 });
             });
-        self.mobile_occlusion.push(area.response.rect);
+        #[cfg(target_arch = "wasm32")]
+        let bounds = super::lean_chrome::arrange::panel(ctx, "Map tools panel", &area.response);
+        #[cfg(not(target_arch = "wasm32"))]
+        let bounds = area.response.rect;
+        self.mobile_occlusion.push(bounds);
     }
 }
 

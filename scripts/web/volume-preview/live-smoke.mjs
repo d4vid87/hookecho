@@ -75,6 +75,16 @@ try {
     writeFileSync(dest + '/KRTX.bin', packet.subarray(end));
   }
   const text = (sel) => f.$eval(sel, (e) => e.textContent);
+  assert.match(await text('#hint'), /^Lit volume/);
+  assert.equal(await f.$eval('#mode', (el) => el.value), 'lit');
+  assert.equal(await f.$eval('#product', (el) => el.value), 'ref');
+  assert.equal(await f.$eval('#views [aria-pressed=true]', (el) => el.dataset.view), '3d');
+  assert.equal(await f.$eval('#scales [aria-pressed=true]', (el) => el.dataset.scale), '1');
+  await f.waitForSelector('#trendOpen', {visible: true, timeout: 5000});
+  assert.equal(await f.$eval('#basemap', (el) => el.value), 'radar');
+  assert.equal(await f.$eval('#scene', (el) => el.dataset.basemap), 'obsidian');
+  for (const id of ['footprint', 'grid', 'towns', 'roads', 'warnings', 'radarSite', 'tracks'])
+    assert.equal(await f.$eval('#' + id, (el) => el.checked), true);
   assert.equal(await text('#dbz'), meta.peak.toFixed(1));
   assert.equal(meta.station, 'KRTX');
   const peak = packet.subarray(end);

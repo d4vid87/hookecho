@@ -7,7 +7,7 @@ use crate::task::for_each_row;
 use crate::xsection::{beam_height_from_sin, sample_profile};
 use std::sync::Arc;
 
-#[cfg(any(test, feature = "experimental-volume"))]
+#[cfg(any(test, feature = "storm-volume"))]
 pub mod native;
 
 /// A regular Cartesian reflectivity grid centered on the radar. `data` is the normalized

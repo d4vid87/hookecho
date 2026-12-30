@@ -1,5 +1,120 @@
 use super::*;
 
+/// Only begin navigation on a fresh, unmodified press. A key held across a
+/// dialog, window switch or Ctrl+S must not resume movement afterwards.
+#[derive(Default)]
+pub(super) struct MapKeys {
+    pan: [bool; 4],
+    zoom_hold: Option<(i32, f64)>,
+}
+
+fn map_keys_enabled(i: &egui::InputState, blocked: bool) -> bool {
+    !blocked && i.focused && i.modifiers.is_none() && !i.pointer.any_down()
+}
+
+fn zoom_steps(i: &egui::InputState, blocked: bool) -> i32 {
+    if !map_keys_enabled(i, blocked) { return 0; }
+    // One level per press, even if the release arrived in the same frame.
+    i.events.iter().map(|event| match event {
+        egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } if modifiers.is_none() => match key {
+            egui::Key::Z | egui::Key::PageUp => 1,
+            egui::Key::X | egui::Key::PageDown => -1,
+            _ => 0,
+        },
+        _ => 0,
+    }).sum()
+}
+
+impl MapKeys {
+    /// Tap once immediately, then move continuously without relying on OS key repeat.
+    fn zoom(&mut self, i: &egui::InputState, blocked: bool) -> (i32, f64) {
+        use egui::Key::{PageDown, PageUp, X, Z};
+        let steps = zoom_steps(i, blocked);
+        // Both shortcuts share one continuous zoom, even when held together.
+        let zoom_in = i.key_down(Z) || i.key_down(PageUp);
+        let zoom_out = i.key_down(X) || i.key_down(PageDown);
+        if !map_keys_enabled(i, blocked) || zoom_in == zoom_out {
+            self.zoom_hold = None;
+            return (steps, 0.);
+        }
+        let sign = if zoom_in { 1 } else { -1 };
+        if steps != 0 {
+            self.zoom_hold = (steps.signum() == sign).then_some((sign, i.time + 0.30));
+        }
+        let Some((held, last)) = &mut self.zoom_hold else { return (steps, 0.); };
+        if *held != sign {
+            self.zoom_hold = None;
+            return (steps, 0.);
+        }
+        // Cap the distance after a slow frame or suspended tab.
+        let dt = (i.time - *last).clamp(0., 0.10);
+        if dt > 0. { *last = i.time; }
+        (steps, f64::from(sign) * dt * 3.5)
+    }
+
+    fn delta(&mut self, i: &egui::InputState, blocked: bool) -> egui::Vec2 {
+        use egui::Key::{A, D, S, W};
+        if !map_keys_enabled(i, blocked) {
+            self.pan.fill(false);
+            return egui::Vec2::ZERO;
+        }
+        let mut direction = egui::Vec2::ZERO;
+        let mut fresh = false;
+        for (held, (key, axis)) in self.pan.iter_mut().zip([
+            (W, egui::Vec2::Y), (A, egui::Vec2::X),
+            (S, -egui::Vec2::Y), (D, -egui::Vec2::X),
+        ]) {
+            let start = i.events.iter().any(|event| matches!(event,
+                egui::Event::Key { key: k, pressed: true, repeat: false, modifiers, .. }
+                if *k == key && modifiers.is_none()
+            ));
+            *held = (*held || start) && i.key_down(key);
+            if *held || start { direction += axis; }
+            fresh |= start;
+        }
+        // A tap should still move the map when press and release share a frame.
+        let pixels = if fresh { 18. } else { 480. * i.unstable_dt.min(0.08) };
+        direction.normalized() * pixels
+    }
+}
+
+impl HookEchoApp {
+    /// Buttons, spoken commands and keys all zoom around the active pane's center.
+    /// Queue steps like wheel input so fast repeated taps aren't lost during easing.
+    pub(super) fn zoom_active_map(&mut self, delta: f64) {
+        let v = &mut self.views[self.active];
+        let vp = self.last_viewport;
+        v.camera_motion.wheel(
+            &mut v.camera, delta, (vp.0 * 0.5, vp.1 * 0.5), vp, crate::ui::motion::reduced(),
+        );
+    }
+
+    pub(super) fn navigate_with_keys(&mut self, ctx: &egui::Context, blocked: bool) {
+        if !LIGHTWEIGHT_VIEWER { return; } // Workbench has its own customizable bindings.
+        let blocked = blocked || self.capture_key || self.layout_draft.is_some()
+            || self.setup.is_some() || self.site_dialog.is_some() || self.lean_warnings.location_open
+            || self.monitor.is_some() || self.show_3d || ctx.text_edit_focused();
+        let (d, (steps, continuous)) = ctx.input(|i| (self.map_keys.delta(i, blocked), self.map_keys.zoom(i, blocked)));
+        for _ in 0..steps.unsigned_abs() {
+            self.zoom_active_map(steps.signum().into());
+        }
+        if continuous != 0. {
+            // Direct input keeps the map from coasting past the key release.
+            let v = &mut self.views[self.active];
+            let vp = self.last_viewport;
+            v.camera_motion.wheel(&mut v.camera, continuous, (vp.0 * 0.5, vp.1 * 0.5), vp, true);
+        }
+        if steps != 0 || self.map_keys.zoom_hold.is_some() { ctx.request_repaint(); }
+        if d != egui::Vec2::ZERO {
+            let view = &mut self.views[self.active];
+            view.recenter_on_ready = false;
+            view.camera_motion.pan_input(&mut view.camera, (d.x, d.y), self.last_viewport);
+            self.follow_cell = None;
+            ctx.request_repaint();
+        }
+    }
+}
+
 /// Raw map gestures must not pass through floating controls or their empty space.
 pub(super) fn map_input_at(ctx: &egui::Context, pos: egui::Pos2, occlusion: &[egui::Rect]) -> bool {
     !occlusion.iter().any(|rect| rect.contains(pos))
@@ -111,7 +226,7 @@ impl HookEchoApp {
         radar_only: bool,
     ) -> Option<PaneInput> {
         let vp = (prect.width(), prect.height());
-        let touring = LIGHTWEIGHT_VIEWER && self.tour.open;
+        let touring = LIGHTWEIGHT_VIEWER && (self.tour.open || self.layout_draft.is_some());
         let map_input = !touring && ui.input(|i| i.pointer.interact_pos())
             .is_none_or(|pos| map_input_at(ui.ctx(), pos, &self.mobile_occlusion)
                 && !self.lens_contains(idx, prect, pos));
@@ -158,8 +273,8 @@ impl HookEchoApp {
         let box_claimed = self.handle_box_zoom(ctx, idx, prect, quiet);
         let placing_pin = self.compass.picking() || (idx == self.active && self.velocity_pin_pick_pending())
             || self.storm_inspector.is_picking(idx);
-        let can_turn = LIGHTWEIGHT_VIEWER && self.views[idx].camera.pitch_deg > 0.0
-            && !self.views[idx].camera.globe && self.tool == MapTool::Interrogate
+        let can_turn = LIGHTWEIGHT_VIEWER && !self.views[idx].camera.globe
+            && self.tool == MapTool::Interrogate
             && !self.map_tools.identifying() && !placing_pin && !box_claimed
             && !(analysis && self.analysis_pick);
         if map_input && response.hovered() && (self.tool == MapTool::BoxZoom || box_claimed || (analysis && self.analysis_pick) ||
@@ -262,10 +377,13 @@ impl HookEchoApp {
             let d = response.drag_delta();
             let view = &mut self.views[idx];
             view.camera_motion.cancel();
-            view.camera.set_orientation(
-                (view.camera.pitch_deg - f64::from(d.y) * 0.25).max(2.0),
-                view.camera.bearing_deg + f64::from(d.x) * 0.4,
-            );
+            // Turn about the map center. Vertical movement only tilts an already
+            // raised map, so an uneven right-drag never switches 2D into 3D.
+            let mut pitch = view.camera.pitch_deg;
+            if pitch > 0.0 {
+                pitch = (pitch - f64::from(d.y) * 0.25).max(2.0);
+            }
+            view.camera.set_orientation(pitch, view.camera.bearing_deg + f64::from(d.x) * 0.4);
             ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
         } else if response.dragged() && quiet && !box_claimed && self.tool != MapTool::BoxZoom {
             if response.drag_started() { self.views[idx].camera_motion.begin_drag(); }
@@ -362,7 +480,7 @@ impl HookEchoApp {
                     && (mt.zoom_delta - 1.).abs() > f32::EPSILON {
                     f64::from(mt.zoom_delta).log2()
                 } else { 0. };
-                if can_turn && mt.num_touches == 2 {
+                if can_turn && self.views[idx].camera.pitch_deg > 0.0 && mt.num_touches == 2 {
                     // Touch angles increase clockwise in screen space. A clockwise
                     // twist moves north to the right, decreasing camera bearing.
                     let turn = ctx.data_mut(|data| {
@@ -1000,5 +1118,125 @@ mod tests {
         assert_eq!(twist.turn(1., -2.), -2.);
         assert_eq!(twist.turn(2., -1.), 0.);
         assert_eq!(twist.turn(2., -6.), -2.);
+    }
+}
+
+#[cfg(test)]
+mod pan_key_tests {
+    use super::MapKeys;
+    use egui::{Event, Key, Modifiers, Vec2};
+
+    fn key(key: Key, pressed: bool) -> Event {
+        Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE }
+    }
+
+    #[test]
+    fn wasd_taps_and_holds_are_screen_relative_and_stop_on_release() {
+        let ctx = egui::Context::default();
+        let mut pan = MapKeys::default();
+        let mut frame = |events, blocked| {
+            let _ = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |_| {});
+            ctx.input(|i| pan.delta(i, blocked))
+        };
+        for (k, axis) in [(Key::W, Vec2::Y), (Key::A, Vec2::X), (Key::S, -Vec2::Y), (Key::D, -Vec2::X)] {
+            assert_eq!(frame(vec![key(k, true), key(k, false)], false), axis * 18.);
+            assert_eq!(frame(vec![], false), Vec2::ZERO);
+        }
+        let diagonal = frame(vec![key(Key::W, true), key(Key::D, true)], false);
+        assert!(diagonal.x < 0. && diagonal.y > 0. && (diagonal.length() - 18.).abs() < 0.01);
+        assert!(frame(vec![], false).y > 0.);
+        assert_eq!(frame(vec![], true), Vec2::ZERO);
+        assert_eq!(frame(vec![], false), Vec2::ZERO);
+        assert_eq!(frame(vec![key(Key::S, true)], true), Vec2::ZERO);
+        assert_eq!(frame(vec![], false), Vec2::ZERO);
+    }
+
+    #[test]
+    fn zoom_keys_only_accept_fresh_unmodified_map_presses() {
+        let mut i = egui::InputState::default();
+        i.focused = true;
+        for (k, step) in [(Key::Z, 1), (Key::PageUp, 1), (Key::X, -1), (Key::PageDown, -1)] {
+            i.events = vec![key(k, true), key(k, false)];
+            assert_eq!(super::zoom_steps(&i, false), step);
+            assert_eq!(super::zoom_steps(&i, true), 0);
+            i.focused = false;
+            assert_eq!(super::zoom_steps(&i, false), 0);
+            i.focused = true;
+            if let Event::Key { repeat, .. } = &mut i.events[0] { *repeat = true; }
+            assert_eq!(super::zoom_steps(&i, false), 0);
+            i.events[0] = key(k, true);
+            if let Event::Key { modifiers, .. } = &mut i.events[0] { *modifiers = Modifiers::CTRL; }
+            assert_eq!(super::zoom_steps(&i, false), 0);
+        }
+        i.events = vec![key(Key::Z, true), key(Key::X, true)];
+        assert_eq!(super::zoom_steps(&i, false), 0);
+    }
+
+    #[test]
+    fn zoom_holds_use_elapsed_time_and_stop_without_a_fresh_press() {
+        for (k, step) in [(Key::Z, 1), (Key::PageUp, 1), (Key::X, -1), (Key::PageDown, -1)] {
+            let mut keys = MapKeys::default();
+            let mut i = egui::InputState::default();
+            i.focused = true;
+            i.time = 1.;
+            i.keys_down.insert(k);
+            i.events = vec![key(k, true)];
+            assert_eq!(keys.zoom(&i, false), (step, 0.));
+            i.events.clear();
+            i.time = 1.2;
+            assert_eq!(keys.zoom(&i, false), (0, 0.));
+            i.time = 1.35;
+            let (taps, delta) = keys.zoom(&i, false);
+            assert_eq!(taps, 0);
+            assert!((delta - 0.175 * f64::from(step)).abs() < 1e-6);
+            i.time = 3.;
+            assert!(keys.zoom(&i, false).1.abs() <= 0.351);
+            i.keys_down.clear();
+            i.events = vec![key(k, false)];
+            i.time = 3.1;
+            assert_eq!(keys.zoom(&i, false), (0, 0.));
+            assert!(keys.zoom_hold.is_none());
+
+            for cause in ["dialog", "blur", "modifier", "opposite"] {
+                i.keys_down.insert(k);
+                i.events = vec![key(k, true)];
+                assert_eq!(keys.zoom(&i, false), (step, 0.));
+                i.events.clear();
+                i.time += 0.5;
+                i.focused = cause != "blur";
+                if cause == "modifier" { i.modifiers = Modifiers::CTRL; }
+                if cause == "opposite" {
+                    i.keys_down.insert(if step > 0 { Key::PageDown } else { Key::Z });
+                }
+                assert_eq!(keys.zoom(&i, cause == "dialog"), (0, 0.));
+                i.keys_down.retain(|key| *key == k);
+                i.focused = true;
+                i.modifiers = Modifiers::NONE;
+                i.time += 0.5;
+                assert_eq!(keys.zoom(&i, false), (0, 0.), "{cause}");
+            }
+        }
+    }
+
+    #[test]
+    fn wasd_ignores_shortcuts_blur_and_opposing_keys() {
+        let mut pan = MapKeys::default();
+        let mut i = egui::InputState::default();
+        i.events = vec![key(Key::S, true)];
+        i.keys_down.insert(Key::S);
+        i.modifiers = Modifiers::CTRL;
+        assert_eq!(pan.delta(&i, false), Vec2::ZERO);
+        i.modifiers = Modifiers::NONE;
+        i.events.clear();
+        assert_eq!(pan.delta(&i, false), Vec2::ZERO);
+        i.events = vec![key(Key::S, true), key(Key::W, true)];
+        i.keys_down.insert(Key::W);
+        assert_eq!(pan.delta(&i, false), Vec2::ZERO);
+        i.focused = false;
+        i.events.clear();
+        i.keys_down.remove(&Key::W);
+        assert_eq!(pan.delta(&i, false), Vec2::ZERO);
+        i.focused = true;
+        assert_eq!(pan.delta(&i, false), Vec2::ZERO);
     }
 }

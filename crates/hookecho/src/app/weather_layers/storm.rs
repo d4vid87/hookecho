@@ -195,6 +195,13 @@ impl HookEchoApp {
         }
         if let Some(scan) = state.scan(target) {
             let selected = state.selected(scan);
+            // Advance only an explicitly chosen, unambiguous SCIT track. Never infer
+            // a replacement from the nearest echo when a cell disappears or splits.
+            for pane in &mut self.views {
+                if pane.displayed_station() == Some(site.as_str()) {
+                    pane.advance_cell_motion(scan);
+                }
+            }
             if let Some((_, last, _)) = self.follow_cell.as_ref() {
                 match selected {
                     Some(cell) if cell.id == last.id && cell.time == last.time => {}
@@ -385,6 +392,11 @@ impl HookEchoApp {
                     _ => "Motion unavailable".into(),
                 };
                 ui.label(RichText::new(motion).size(18.).strong());
+                if c.mvt_deg.is_some() && c.mvt_kt.is_some()
+                    && ui.button("Use cell motion").named("Use cell motion").clicked() {
+                    self.use_cell_motion(c.clone());
+                    return;
+                }
                 let following = self.follow_cell.is_some();
                 let label = if following {
                     "Stop following"
@@ -795,6 +807,32 @@ impl HookEchoApp {
         self.cell_popup = None;
         self.warning_popup = None;
         self.inspect_weather_layer(Layer::Storm);
+    }
+}
+
+impl crate::view::MapView {
+    pub(crate) fn advance_cell_motion(&mut self, scan: &StormScan) {
+        let Some(origin) = self.motion_origin.as_ref() else { return };
+        let Some(last) = origin.cell.as_deref() else { return };
+        if scan.time <= origin.observed || !origin.matches(self)
+            || self.presented_time().is_none_or(|t| t < scan.time || t >= origin.until) {
+            return;
+        }
+        let next = matched(scan, last).filter(|cell| cell.time == Some(scan.time));
+        let vector = next.and_then(|cell| Some((cell, cell.mvt_deg?, cell.mvt_kt?)))
+            .filter(|(_, d, k)| (0.0..360.0).contains(d) && *k > 1. && *k <= 200.);
+        if let Some((cell, direction, speed)) = vector {
+            let origin = self.motion_origin.as_mut().unwrap();
+            origin.observed = scan.time;
+            origin.until = scan.time + chrono::Duration::minutes(15);
+            origin.cell = Some(Box::new(cell.clone()));
+            origin.direction = direction;
+            origin.speed = speed;
+            self.storm_dir_deg = direction;
+            self.storm_speed_kt = speed;
+        } else {
+            self.clear_storm_motion();
+        }
     }
 }
 

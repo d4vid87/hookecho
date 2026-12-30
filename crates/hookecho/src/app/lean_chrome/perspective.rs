@@ -185,7 +185,7 @@ impl HookEchoApp {
             && crate::app::lean_modes::analysis_field(view).is_none()
     }
 
-    #[cfg(all(feature = "experimental-volume", target_arch = "wasm32"))]
+    #[cfg(all(feature = "storm-volume", target_arch = "wasm32"))]
     pub(super) fn volume_focus(&self) -> Option<(&str, f64, f64)> {
         let pane = &self.views[self.active];
         let site = pane.site.as_deref()?;
@@ -196,6 +196,20 @@ impl HookEchoApp {
         let (x, y) = pane.camera.center;
         let (lon, lat) = crate::render::mercator::world_to_lonlat(x.rem_euclid(1.), y);
         (lon.is_finite() && lat.is_finite()).then_some((site, lon, lat))
+    }
+
+    /// Only enter replay when the currently painted frame has a named
+    /// complete archive source. Partial chunks must never fall back to live.
+    #[cfg(all(feature = "storm-volume", target_arch = "wasm32"))]
+    pub(in crate::app) fn volume_object(&self) -> Option<&str> {
+        let view = &self.views[self.active];
+        if view.timeline.following { return Some(""); }
+        let frame = view.painted_frame_details()?;
+        let site = view.site.as_deref()?;
+        let name = frame["object"].as_str()?;
+        (frame["site"].as_str() == Some(site) && name.starts_with(site)
+            && frame["selected_cut_end_ms"].is_null()
+            && !name.contains('/')).then_some(name)
     }
 
     pub(super) fn lean_perspective(&mut self, ctx: &Context, map: Rect, bar: Rect) {
@@ -218,11 +232,11 @@ impl HookEchoApp {
             next = Panel::Dock;
         }
 
-        #[cfg(all(feature = "experimental-volume", target_arch = "wasm32"))]
-        let volume = self.views[self.active].timeline.following && self.volume_focus().is_some();
-        #[cfg(not(all(feature = "experimental-volume", target_arch = "wasm32")))]
+        #[cfg(all(feature = "storm-volume", target_arch = "wasm32"))]
+        let volume = self.volume_focus().is_some() && self.volume_object().is_some();
+        #[cfg(not(all(feature = "storm-volume", target_arch = "wasm32")))]
         let volume = false;
-        // Keep the live-only action out of archive scans. Reclaim its space
+        // Keep the volume action out of unsupported scans. Reclaim its space
         // for the map rather than leaving a disabled button in the dock.
         let width = if compact {
             let desired = if volume {
@@ -254,12 +268,13 @@ impl HookEchoApp {
         };
         // In the four-pane layout the active pane can be in the lower left.
         // Keep the crosshair clear by placing the profile above that pane.
+        let right = self.touch_prefs(ctx).camera_right;
         if current == Panel::Profile {
             let center = self
                 .pane_bounds
                 .get(self.active)
                 .map_or(map.center(), Rect::center);
-            if center.x < map.left() + width + 54. {
+            if (if right { map.right() - center.x } else { center.x - map.left() }) < width + 54. {
                 if center.y - top > bottom - center.y && self.analysis_grid() {
                     bottom = center.y - 16.;
                 } else {
@@ -276,7 +291,7 @@ impl HookEchoApp {
         let area = egui::Area::new(Id::new(("3d_camera", current, rain, volume)))
             .order(egui::Order::Foreground)
             .constrain_to(map)
-            .anchor(Align2::LEFT_BOTTOM, vec2(12., bottom - map.bottom()))
+            .anchor(if right { Align2::RIGHT_BOTTOM } else { Align2::LEFT_BOTTOM }, vec2(if right { -12. } else { 12. }, bottom - map.bottom()))
             .show(ctx, |ui| {
                 frame.show(ui, |ui| {
                     fs::apply(ui);
@@ -313,7 +328,11 @@ impl HookEchoApp {
                         .show(ui, |ui| self.camera_body(ui, rain));
                 });
             });
-        self.mobile_occlusion.push(area.response.rect);
+        #[cfg(target_arch = "wasm32")]
+        let bounds = super::arrange::panel(ctx, "3D controls", &area.response);
+        #[cfg(not(target_arch = "wasm32"))]
+        let bounds = area.response.rect;
+        self.mobile_occlusion.push(bounds);
         if next != current {
             show(ctx, next);
         }
@@ -332,7 +351,7 @@ impl HookEchoApp {
                 .frame_when_inactive(false)
                 .corner_radius(10)
             };
-            #[cfg(all(feature = "experimental-volume", target_arch = "wasm32"))]
+            #[cfg(all(feature = "storm-volume", target_arch = "wasm32"))]
             if volume {
                 let action = button(ph::CUBE, "Volume", super::glacier::ON_ACCENT)
                     .frame_when_inactive(true)
@@ -340,12 +359,14 @@ impl HookEchoApp {
                     .stroke(Stroke::NONE);
                 if ui
                     .add_sized([width * 0.35, 44.], action)
-                    .named("Live storm volume")
-                    .on_hover_text("Latest Level II volume at map center")
+                    .named(if self.views[self.active].timeline.following { "Live storm volume" } else { "Archive storm volume" })
+                    .on_hover_text("Open the Level II volume at map center")
                     .clicked()
                 {
                     if let Some((station, lon, lat)) = self.volume_focus() {
-                        crate::storm_volume::open(station, lon, lat);
+                        if let Some(object) = self.volume_object() {
+                            crate::storm_volume::open(&self.views[self.active], station, lon, lat, object, false, 0.);
+                        }
                     }
                 }
             }

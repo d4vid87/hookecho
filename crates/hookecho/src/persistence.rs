@@ -26,6 +26,11 @@ pub(crate) struct Writer {
 }
 
 impl Writer {
+    #[cfg(test)]
+    pub(crate) fn in_memory() -> Self {
+        Self::start(|_| Ok(()), || {})
+    }
+
     pub(crate) fn new(ctx: egui::Context) -> Self {
         Self::start(|snapshot| match snapshot {
             Snapshot::Settings(settings) => settings.save_checked(),

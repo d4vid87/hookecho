@@ -1,0 +1,840 @@
+{
+  "units": "milliseconds except vectorUploads and labels95, which are counts",
+  "order": [
+    "original",
+    "shipping candidate"
+  ],
+  "viewport": [
+    1468,
+    1150
+  ],
+  "renderer": "SwiftShader",
+  "wasm": [
+    "hookecho_bg-7f4dfa17.wasm",
+    "hookecho_bg-f09df8cb.wasm"
+  ],
+  "Dallas under load": {
+    "browser": "Chrome/159.0.8154.112",
+    "medians": [
+      {
+        "engine": 383.5,
+        "graphics": 403.4,
+        "firstMap": 1503.75,
+        "firstWeather": 6005,
+        "toolbar": 1671.05,
+        "timeline": 2401.1,
+        "pane95": 16,
+        "prepare95": 6.65
+      },
+      {
+        "engine": 426.4,
+        "graphics": 428.45,
+        "firstMap": 1511.15,
+        "firstWeather": 5931.6,
+        "toolbar": 1695.3,
+        "timeline": 2460,
+        "pane95": 25.7,
+        "prepare95": 8.5
+      }
+    ],
+    "samples": [
+      [
+        {
+          "engine": 518.4,
+          "graphics": 425.5,
+          "firstMap": 1662.6,
+          "firstWeather": 6878.9,
+          "toolbar": 1841.6,
+          "timeline": 2760.8,
+          "pane95": 20,
+          "prepare95": 8
+        },
+        {
+          "engine": 392,
+          "graphics": 389.3,
+          "firstMap": 1501.5,
+          "firstWeather": 5091.2,
+          "toolbar": 1631.6,
+          "timeline": 2391.3,
+          "pane95": 18,
+          "prepare95": 7.3
+        },
+        {
+          "engine": 339.2,
+          "graphics": 417.5,
+          "firstMap": 1506,
+          "firstWeather": 6000.9,
+          "toolbar": 1710.5,
+          "timeline": 2499.7,
+          "pane95": 12.6,
+          "prepare95": 5.8
+        },
+        {
+          "engine": 375,
+          "graphics": 353.5,
+          "firstMap": 1500,
+          "firstWeather": 7822.8,
+          "toolbar": 1724.4,
+          "timeline": 2410.9,
+          "pane95": 14,
+          "prepare95": 6
+        },
+        {
+          "engine": 338.2,
+          "graphics": 445,
+          "firstMap": 1531.7,
+          "firstWeather": 5639.4,
+          "toolbar": 1628.1,
+          "timeline": 2379.9,
+          "pane95": 24.2,
+          "prepare95": 7.6
+        },
+        {
+          "engine": 435.3,
+          "graphics": 323.9,
+          "firstMap": 1424.3,
+          "firstWeather": 6009.1,
+          "toolbar": 1535.9,
+          "timeline": 2122.9,
+          "pane95": 13.8,
+          "prepare95": 5.2
+        }
+      ],
+      [
+        {
+          "engine": 424.6,
+          "graphics": 325.1,
+          "firstMap": 1468.3,
+          "firstWeather": 5953.1,
+          "toolbar": 1620.3,
+          "timeline": 2607.8,
+          "pane95": 23.5,
+          "prepare95": 8.5
+        },
+        {
+          "engine": 428.2,
+          "graphics": 435.8,
+          "firstMap": 1554,
+          "firstWeather": 7614.2,
+          "toolbar": 1748.9,
+          "timeline": 2655.6,
+          "pane95": 31.9,
+          "prepare95": 9.1
+        },
+        {
+          "engine": 453.6,
+          "graphics": 401,
+          "firstMap": 1654.9,
+          "firstWeather": 7709,
+          "toolbar": 1806.6,
+          "timeline": 2422.2,
+          "pane95": 39.1,
+          "prepare95": 16.9
+        },
+        {
+          "engine": 374.1,
+          "graphics": 436.4,
+          "firstMap": 1447.5,
+          "firstWeather": 5509.2,
+          "toolbar": 1641.7,
+          "timeline": 2271.8,
+          "pane95": 11.9,
+          "prepare95": 1.5
+        },
+        {
+          "engine": 495.7,
+          "graphics": 451.4,
+          "firstMap": 1564.9,
+          "firstWeather": 5910.1,
+          "toolbar": 1762.7,
+          "timeline": 2487.5,
+          "pane95": 27.9,
+          "prepare95": 8.5
+        },
+        {
+          "engine": 358.7,
+          "graphics": 421.1,
+          "firstMap": 1466.2,
+          "firstWeather": 5722,
+          "toolbar": 1617.5,
+          "timeline": 2432.5,
+          "pane95": 22.7,
+          "prepare95": 5.2
+        }
+      ]
+    ],
+    "scene": "#goto=KFWS,-96.85,32.85,9,2019-10-21T02:17:28Z",
+    "excludedWarmup": [
+      {
+        "engine": 382.6,
+        "graphics": 514.6,
+        "firstMap": 1604.7,
+        "firstWeather": 7064.6,
+        "toolbar": 1703.6,
+        "timeline": 2382.4,
+        "pane95": 15.1,
+        "prepare95": 5.0
+      },
+      {
+        "engine": 436.5,
+        "graphics": 343.5,
+        "firstMap": 1319.8,
+        "firstWeather": 19057.8,
+        "toolbar": 1480.6,
+        "timeline": 2182.0,
+        "pane95": 14.7,
+        "prepare95": 7.9
+      }
+    ]
+  },
+  "KDMX fixture": {
+    "browser": "Chrome/159.0.8154.112",
+    "scene": "#goto=KDMX,-93.72,41.73,9,2022-03-05T23:25:00Z",
+    "medians": [
+      {
+        "engine": 471.2,
+        "graphics": 355.7,
+        "firstMap": 1554.1,
+        "firstWeather": 3329.8,
+        "toolbar": 1732.95,
+        "timeline": 2166.05,
+        "pane95": 11.8,
+        "prepare95": 5.7
+      },
+      {
+        "engine": 373.6,
+        "graphics": 369.1,
+        "firstMap": 1376.75,
+        "firstWeather": 3093.1,
+        "toolbar": 1513.25,
+        "timeline": 1926.75,
+        "pane95": 7.7,
+        "prepare95": 4
+      }
+    ],
+    "samples": [
+      [
+        {
+          "engine": 463.1,
+          "graphics": 372.7,
+          "firstMap": 1515.3,
+          "firstWeather": 3218.6,
+          "toolbar": 1746.7,
+          "timeline": 2165.9,
+          "pane95": 20.9,
+          "prepare95": 4.7
+        },
+        {
+          "engine": 479.3,
+          "graphics": 391.4,
+          "firstMap": 1715.4,
+          "firstWeather": 3445.8,
+          "toolbar": 1884.5,
+          "timeline": 2282,
+          "pane95": 11.1,
+          "prepare95": 2.1
+        },
+        {
+          "engine": 583,
+          "graphics": 341.4,
+          "firstMap": 1592.9,
+          "firstWeather": 3145.3,
+          "toolbar": 1719.2,
+          "timeline": 2146.7,
+          "pane95": 12.5,
+          "prepare95": 6.7
+        },
+        {
+          "engine": 665.6,
+          "graphics": 274.4,
+          "firstMap": 1678.8,
+          "firstWeather": 3515.9,
+          "toolbar": 1783.7,
+          "timeline": 2272.1,
+          "pane95": 17.8,
+          "prepare95": 7.4
+        },
+        {
+          "engine": 345.4,
+          "graphics": 316.1,
+          "firstMap": 1245,
+          "firstWeather": 2788.9,
+          "toolbar": 1432,
+          "timeline": 1890.4,
+          "pane95": 10.5,
+          "prepare95": 8.5
+        },
+        {
+          "engine": 302.4,
+          "graphics": 370,
+          "firstMap": 1416.8,
+          "firstWeather": 3441,
+          "toolbar": 1543.9,
+          "timeline": 2166.2,
+          "pane95": 9.6,
+          "prepare95": 3.1
+        }
+      ],
+      [
+        {
+          "engine": 303.8,
+          "graphics": 374.2,
+          "firstMap": 1236.4,
+          "firstWeather": 3185,
+          "toolbar": 1434.7,
+          "timeline": 1823.3,
+          "pane95": 8,
+          "prepare95": 3.6
+        },
+        {
+          "engine": 295.3,
+          "graphics": 435.6,
+          "firstMap": 1415.8,
+          "firstWeather": 3110.7,
+          "toolbar": 1566.3,
+          "timeline": 1982.8,
+          "pane95": 6.1,
+          "prepare95": 1.7
+        },
+        {
+          "engine": 404.2,
+          "graphics": 364,
+          "firstMap": 1507.6,
+          "firstWeather": 3075.5,
+          "toolbar": 1653.2,
+          "timeline": 2069.3,
+          "pane95": 7.4,
+          "prepare95": 4
+        },
+        {
+          "engine": 467.8,
+          "graphics": 408.8,
+          "firstMap": 1506.3,
+          "firstWeather": 3202.8,
+          "toolbar": 1736.4,
+          "timeline": 2127.9,
+          "pane95": 9.4,
+          "prepare95": 7.2
+        },
+        {
+          "engine": 384.9,
+          "graphics": 334.7,
+          "firstMap": 1279.3,
+          "firstWeather": 2822.9,
+          "toolbar": 1449.4,
+          "timeline": 1785.8,
+          "pane95": 6,
+          "prepare95": 4
+        },
+        {
+          "engine": 362.3,
+          "graphics": 345.1,
+          "firstMap": 1337.7,
+          "firstWeather": 2917.5,
+          "toolbar": 1460.2,
+          "timeline": 1870.7,
+          "pane95": 12.1,
+          "prepare95": 5.8
+        }
+      ]
+    ],
+    "excludedWarmup": [
+      {
+        "engine": 392.1,
+        "graphics": 515.9,
+        "firstMap": 1716.3,
+        "firstWeather": 3381.9,
+        "toolbar": 1880.4,
+        "timeline": 2188.2,
+        "pane95": 23.1,
+        "prepare95": 13.1
+      },
+      {
+        "engine": 324.6,
+        "graphics": 294.6,
+        "firstMap": 1073.0,
+        "firstWeather": 2960.9,
+        "toolbar": 1247.1,
+        "timeline": 1743.9,
+        "pane95": 7.0,
+        "prepare95": 4.9
+      }
+    ]
+  },
+  "Dallas standalone": {
+    "browser": "Chrome/159.0.8154.112",
+    "scene": "#goto=KFWS,-96.85,32.85,9,2019-10-21T02:17:28Z",
+    "medians": [
+      {
+        "engine": 330.7,
+        "graphics": 340.05,
+        "firstMap": 1242.8,
+        "firstWeather": 4623.6,
+        "toolbar": 1346.85,
+        "timeline": 1946.8,
+        "fetch": 446.9,
+        "downloadToDraw": 2123.2,
+        "vectorUploads": 6.5,
+        "labels95": 64.5,
+        "pane95": 12.55,
+        "prepare95": 4.25
+      },
+      {
+        "engine": 376.1,
+        "graphics": 322.5,
+        "firstMap": 1212.4,
+        "firstWeather": 5234.4,
+        "toolbar": 1351.55,
+        "timeline": 1928.3,
+        "fetch": 705.85,
+        "downloadToDraw": 2513.9,
+        "vectorUploads": 9,
+        "labels95": 101,
+        "pane95": 12.5,
+        "prepare95": 4.55
+      }
+    ],
+    "samples": [
+      [
+        {
+          "engine": 405.1,
+          "graphics": 339.1,
+          "firstMap": 1277.6,
+          "firstWeather": 4366.9,
+          "toolbar": 1381.2,
+          "timeline": 2018.6,
+          "fetch": 233,
+          "downloadToDraw": 2101.4,
+          "vectorUploads": 4,
+          "labels95": 47,
+          "pane95": 5.6,
+          "prepare95": 1.2
+        },
+        {
+          "engine": 313.8,
+          "graphics": 350.5,
+          "firstMap": 1252.4,
+          "firstWeather": 4334.2,
+          "toolbar": 1350.1,
+          "timeline": 1850.1,
+          "fetch": 280.6,
+          "downloadToDraw": 2145.0,
+          "vectorUploads": 6,
+          "labels95": 46,
+          "pane95": 10,
+          "prepare95": 3.7
+        },
+        {
+          "engine": 335.2,
+          "graphics": 341,
+          "firstMap": 1250,
+          "firstWeather": 4620.7,
+          "toolbar": 1371.7,
+          "timeline": 2113.6,
+          "fetch": 644.5,
+          "downloadToDraw": 1853.9,
+          "vectorUploads": 6,
+          "labels95": 48,
+          "pane95": 12.7,
+          "prepare95": 4.8
+        },
+        {
+          "engine": 326.2,
+          "graphics": 329.7,
+          "firstMap": 1174.7,
+          "firstWeather": 4626.5,
+          "toolbar": 1285.1,
+          "timeline": 1666.3,
+          "fetch": 281.5,
+          "downloadToDraw": 2432.5,
+          "vectorUploads": 11,
+          "labels95": 128,
+          "pane95": 26,
+          "prepare95": 5.5
+        },
+        {
+          "engine": 339.7,
+          "graphics": 325.4,
+          "firstMap": 1210.1,
+          "firstWeather": 4662,
+          "toolbar": 1300.1,
+          "timeline": 1984.9,
+          "fetch": 612.3,
+          "downloadToDraw": 2056.5,
+          "vectorUploads": 7,
+          "labels95": 81,
+          "pane95": 19.5,
+          "prepare95": 8.2
+        },
+        {
+          "engine": 285.6,
+          "graphics": 365,
+          "firstMap": 1235.6,
+          "firstWeather": 5508.8,
+          "toolbar": 1343.6,
+          "timeline": 1908.7,
+          "fetch": 813.4,
+          "downloadToDraw": 2752.2,
+          "vectorUploads": 9,
+          "labels95": 99,
+          "pane95": 12.4,
+          "prepare95": 2.6
+        }
+      ],
+      [
+        {
+          "engine": 407.2,
+          "graphics": 320.6,
+          "firstMap": 1272.1,
+          "firstWeather": 4963.8,
+          "toolbar": 1384,
+          "timeline": 2156.2,
+          "fetch": 368.2,
+          "downloadToDraw": 2334.3,
+          "vectorUploads": 12,
+          "labels95": 129,
+          "pane95": 19.5,
+          "prepare95": 3.2
+        },
+        {
+          "engine": 385,
+          "graphics": 293.1,
+          "firstMap": 1212.5,
+          "firstWeather": 4783.2,
+          "toolbar": 1372.4,
+          "timeline": 1964.2,
+          "fetch": 535.8,
+          "downloadToDraw": 2270,
+          "vectorUploads": 7,
+          "labels95": 47,
+          "pane95": 11.1,
+          "prepare95": 1.8
+        },
+        {
+          "engine": 284.2,
+          "graphics": 327.9,
+          "firstMap": 1197.1,
+          "firstWeather": 5244.2,
+          "toolbar": 1297.5,
+          "timeline": 1864.5,
+          "fetch": 637.8,
+          "downloadToDraw": 2693.5,
+          "vectorUploads": 10,
+          "labels95": 121,
+          "pane95": 13.4,
+          "prepare95": 6.2
+        },
+        {
+          "engine": 385.5,
+          "graphics": 300.3,
+          "firstMap": 1212.3,
+          "firstWeather": 6075.1,
+          "toolbar": 1320.8,
+          "timeline": 1892.4,
+          "fetch": 773.9,
+          "downloadToDraw": 3325.2,
+          "vectorUploads": 7,
+          "labels95": 49,
+          "pane95": 11.6,
+          "prepare95": 5.9
+        },
+        {
+          "engine": 367.2,
+          "graphics": 324.4,
+          "firstMap": 1359.5,
+          "firstWeather": 5224.6,
+          "toolbar": 1508.7,
+          "timeline": 1824.3,
+          "fetch": 1039.9,
+          "downloadToDraw": 2304.6,
+          "vectorUploads": 8,
+          "labels95": 81,
+          "pane95": 18.3,
+          "prepare95": 7.2
+        },
+        {
+          "engine": 321,
+          "graphics": 355.8,
+          "firstMap": 1197.8,
+          "firstWeather": 6039.1,
+          "toolbar": 1330.7,
+          "timeline": 2055,
+          "fetch": 876.3,
+          "downloadToDraw": 3098.1,
+          "vectorUploads": 10,
+          "labels95": 129,
+          "pane95": 10.2,
+          "prepare95": 2.6
+        }
+      ]
+    ],
+    "excludedWarmup": [
+      {
+        "engine": 360.2,
+        "graphics": 497.3,
+        "firstMap": 1372.4,
+        "firstWeather": 4858.6,
+        "toolbar": 1489.8,
+        "timeline": 1986.7,
+        "fetch": 446.3,
+        "downloadToDraw": 2348.8,
+        "vectorUploads": 6.0,
+        "labels95": 46.0,
+        "pane95": 13.9,
+        "prepare95": 3.0
+      },
+      {
+        "engine": 350.0,
+        "graphics": 361.0,
+        "firstMap": 1260.1,
+        "firstWeather": 17326.9,
+        "toolbar": 1354.2,
+        "timeline": 3014.4,
+        "fetch": 13001.9,
+        "downloadToDraw": 1276.4,
+        "vectorUploads": 7.0,
+        "labels95": 47.0,
+        "pane95": 10.9,
+        "prepare95": 3.0
+      }
+    ]
+  },
+  "Dallas shared server": {
+    "browser": "Chrome/159.0.8154.112",
+    "scene": "#goto=KFWS,-96.85,32.85,9,2019-10-21T02:17:28Z",
+    "medians": [
+      {
+        "engine": 371,
+        "graphics": 321.45,
+        "firstMap": 1260.45,
+        "firstWeather": 5402.05,
+        "toolbar": 1392,
+        "timeline": 1900.8,
+        "fetch": 656.8,
+        "downloadToDraw": 2740.15,
+        "vectorUploads": 8.5,
+        "labels95": 83,
+        "pane95": 13.0,
+        "prepare95": 3.25
+      },
+      {
+        "engine": 330.55,
+        "graphics": 333.7,
+        "firstMap": 1244.3,
+        "firstWeather": 4976.25,
+        "toolbar": 1382.35,
+        "timeline": 1951.1,
+        "fetch": 680.4,
+        "downloadToDraw": 2276.5,
+        "vectorUploads": 8,
+        "labels95": 69.5,
+        "pane95": 18.55,
+        "prepare95": 4.55
+      }
+    ],
+    "samples": [
+      [
+        {
+          "engine": 411.7,
+          "graphics": 319.4,
+          "firstMap": 1252.8,
+          "firstWeather": 5608,
+          "toolbar": 1408.9,
+          "timeline": 1913.2,
+          "fetch": 631.8,
+          "downloadToDraw": 2997.1,
+          "vectorUploads": 9,
+          "labels95": 101,
+          "pane95": 13.6,
+          "prepare95": 7
+        },
+        {
+          "engine": 370.4,
+          "graphics": 339,
+          "firstMap": 1318.7,
+          "firstWeather": 6300.4,
+          "toolbar": 1464.3,
+          "timeline": 2138.8,
+          "fetch": 811.8,
+          "downloadToDraw": 3303.8,
+          "vectorUploads": 7,
+          "labels95": 65,
+          "pane95": 10.6,
+          "prepare95": 3
+        },
+        {
+          "engine": 282.9,
+          "graphics": 352.6,
+          "firstMap": 1167.5,
+          "firstWeather": 4353.8,
+          "toolbar": 1294.4,
+          "timeline": 1817.7,
+          "fetch": 221.7,
+          "downloadToDraw": 2292.7,
+          "vectorUploads": 6,
+          "labels95": 47,
+          "pane95": 10.8,
+          "prepare95": 3.2
+        },
+        {
+          "engine": 397.9,
+          "graphics": 323.5,
+          "firstMap": 1268.1,
+          "firstWeather": 5512.6,
+          "toolbar": 1376.2,
+          "timeline": 1888.4,
+          "fetch": 703.9,
+          "downloadToDraw": 2686.4,
+          "vectorUploads": 8,
+          "labels95": 47,
+          "pane95": 12.4,
+          "prepare95": 3.2
+        },
+        {
+          "engine": 371.6,
+          "graphics": 298.5,
+          "firstMap": 1272,
+          "firstWeather": 5291.5,
+          "toolbar": 1407.8,
+          "timeline": 1994.5,
+          "fetch": 457.8,
+          "downloadToDraw": 2793.9,
+          "vectorUploads": 10,
+          "labels95": 129,
+          "pane95": 20.5,
+          "prepare95": 8.7
+        },
+        {
+          "engine": 300.1,
+          "graphics": 308.7,
+          "firstMap": 1175.7,
+          "firstWeather": 4903,
+          "toolbar": 1297,
+          "timeline": 1798.8,
+          "fetch": 681.8,
+          "downloadToDraw": 2351,
+          "vectorUploads": 11,
+          "labels95": 129,
+          "pane95": 15.1,
+          "prepare95": 3.3
+        }
+      ],
+      [
+        {
+          "engine": 386.3,
+          "graphics": 336.1,
+          "firstMap": 1261.8,
+          "firstWeather": 4703.7,
+          "toolbar": 1378,
+          "timeline": 1907.7,
+          "fetch": 652.3,
+          "downloadToDraw": 1945.4,
+          "vectorUploads": 7,
+          "labels95": 49,
+          "pane95": 14.1,
+          "prepare95": 5.3
+        },
+        {
+          "engine": 315.6,
+          "graphics": 331.3,
+          "firstMap": 1110.3,
+          "firstWeather": 4500.6,
+          "toolbar": 1263.7,
+          "timeline": 1831.3,
+          "fetch": 584.1,
+          "downloadToDraw": 2038.2,
+          "vectorUploads": 11,
+          "labels95": 134,
+          "pane95": 17.7,
+          "prepare95": 6.6
+        },
+        {
+          "engine": 347.9,
+          "graphics": 307.5,
+          "firstMap": 1294.4,
+          "firstWeather": 4822.4,
+          "toolbar": 1438.2,
+          "timeline": 1996.3,
+          "fetch": 497,
+          "downloadToDraw": 2301.2,
+          "vectorUploads": 8,
+          "labels95": 81,
+          "pane95": 19.4,
+          "prepare95": 2.8
+        },
+        {
+          "engine": 329.4,
+          "graphics": 336.8,
+          "firstMap": 1226.8,
+          "firstWeather": 5130.1,
+          "toolbar": 1386.7,
+          "timeline": 1979.1,
+          "fetch": 892,
+          "downloadToDraw": 2251.8,
+          "vectorUploads": 8,
+          "labels95": 58,
+          "pane95": 20.5,
+          "prepare95": 9.8
+        },
+        {
+          "engine": 292.4,
+          "graphics": 253.9,
+          "firstMap": 1130.8,
+          "firstWeather": 5420.6,
+          "toolbar": 1272.6,
+          "timeline": 1923.1,
+          "fetch": 708.5,
+          "downloadToDraw": 2768.7,
+          "vectorUploads": 8,
+          "labels95": 56,
+          "pane95": 14.8,
+          "prepare95": 2.5
+        },
+        {
+          "engine": 331.7,
+          "graphics": 346.9,
+          "firstMap": 1326.2,
+          "firstWeather": 6029.5,
+          "toolbar": 1487.5,
+          "timeline": 2059,
+          "fetch": 708.6,
+          "downloadToDraw": 3200.2,
+          "vectorUploads": 9,
+          "labels95": 87,
+          "pane95": 21.2,
+          "prepare95": 3.8
+        }
+      ]
+    ],
+    "excludedWarmup": [
+      {
+        "engine": 317.1,
+        "graphics": 420.2,
+        "firstMap": 1273.6,
+        "firstWeather": 5294.2,
+        "toolbar": 1406.5,
+        "timeline": 2166.2,
+        "fetch": 674.5,
+        "downloadToDraw": 2420.6,
+        "vectorUploads": 9.0,
+        "labels95": 81.0,
+        "pane95": 12.6,
+        "prepare95": 5.5
+      },
+      {
+        "engine": 360.9,
+        "graphics": 337.6,
+        "firstMap": 1271.6,
+        "firstWeather": 4386.4,
+        "toolbar": 1405.3,
+        "timeline": 2006.8,
+        "fetch": 254.7,
+        "downloadToDraw": 2118.0,
+        "vectorUploads": 8.0,
+        "labels95": 65.0,
+        "pane95": 14.3,
+        "prepare95": 7.7
+      }
+    ]
+  }
+}

@@ -158,9 +158,9 @@ impl HookEchoApp {
 
         let mut pick = None;
         let width = 160.0;
-        let accent = Color32::from_rgb(120, 219, 237);
+        let accent = crate::workspace_style::NEON_GREEN;
         let rail = egui::Frame::new()
-            .fill(Color32::from_rgb(17, 37, 52))
+            .fill(Color32::BLACK)
             .stroke(egui::Stroke::new(1.0, Color32::from_rgb(79, 109, 126)))
             .corner_radius(7)
             .inner_margin(3)
@@ -482,78 +482,76 @@ impl HookEchoApp {
         point: [f64; 2],
     ) -> Option<NeighborAction> {
         let view = self.views.get(pane)?;
-        type Candidate = (
-            String,
-            [f64; 2],
-            Option<(&'static str, crate::elevation::BeamCoverage)>,
-        );
+        use wxdata::radar_status::Availability::*;
         let selected = view.site.as_deref()?;
+        let ready = view.painted_frame_details().and_then(|frame| frame["site"].as_str()) == Some(selected)
+            && view.presented_time().is_some();
+        let now = Utc::now();
+        let live = view.timeline.following;
+        let report = self.radar_site_status.as_ref().filter(|_| live);
+        // Cache just the geometry. Feed health can change while the drawer stays open.
+        type Geometry = ([f64; 2], Vec<(&'static str, f64, f64)>);
         let lookup = ui.id().with(("neighbor_radar", pane));
-        let (_, _, candidate) = ui.data_mut(|data| {
-            if let Some(cached) = data
-                .get_temp::<Candidate>(lookup)
-                .filter(|(site, target, _)| site == selected && *target == point)
-            {
+        let (_, sites) = ui.data_mut(|data| {
+            if let Some(cached) = data.get_temp::<Geometry>(lookup).filter(|g| g.0 == point) {
                 return cached;
             }
-            let candidate = (
-                selected.to_owned(),
-                point,
-                self.best_neighbor_coverage(pane, point),
-            );
-            data.insert_temp(lookup, candidate.clone());
-            candidate
+            let sites = wxdata::sites::all().filter(|s| wxdata::sites::is_nexrad(s.id)).filter_map(|site| {
+                let radar = crate::elevation::BeamSite {
+                    lon: site.longitude as f64, lat: site.latitude as f64,
+                    ground_m: site.elevation_meters as f64, tower_m: wxdata::towers::tower_m(site.id),
+                    tilt_deg: 0.5,
+                };
+                let beam = crate::elevation::coverage_at(radar, point, f64::NEG_INFINITY)?;
+                Some((site.id, beam.ground_km, beam.center_km_agl * 1000.0 + radar.ground_m + radar.tower_m))
+            }).collect();
+            let entry: Geometry = (point, sites);
+            data.insert_temp(lookup, entry.clone());
+            entry
         });
-        let (site, beam) = candidate?;
-        let ready = view
-            .painted_frame_details()
-            .and_then(|frame| frame["site"].as_str())
-            == Some(selected)
-            && view.presented_time().is_some();
-        let estimated_tilt = beam.tilt_deg;
-        let distance = crate::geo::fmt_distance(beam.ground_km, self.metric_in(pane), 0);
-        let beam_height = if self.metric_in(pane) {
-            format!("{:.0} m", beam.center_km_agl * 1000.0)
-        } else {
-            format!("{:.0} ft", beam.center_km_agl * 3280.84)
-        };
-        let timing = self
-            .views
-            .iter()
-            .filter(|candidate| {
-                candidate
-                    .painted_frame_details()
-                    .and_then(|frame| frame["site"].as_str())
-                    == Some(site)
-            })
-            .filter_map(MapView::presented_time)
-            .max()
-            .map_or_else(
-                || "Scan age unavailable".to_owned(),
-                |time| {
-                    format!(
-                        "Last displayed scan {}m ago",
-                        (Utc::now() - time).num_minutes().max(0)
-                    )
-                },
-            );
-        ui.weak(format!(
-            "{site} · {distance} · estimated {estimated_tilt:.1}° beam {beam_height} above radar"
-        ));
-        ui.weak(timing);
-        ui.add_enabled(
-            ready,
-            egui::Button::new(format!("Compare {site}")).min_size(egui::vec2(
-                0.0,
-                if super::chrome::compact(ui.ctx()) {
-                    44.0
-                } else {
-                    26.0
-                },
-            )),
-        )
-        .clicked()
-        .then_some(NeighborAction::Visit(pane, site))
+        let mut ranked: Vec<_> = sites.into_iter().map(|(id, km, height)| {
+            let status = report.map_or(Unknown, |r| r.availability(id, now));
+            let rank = match status { Recent => 0, Unknown => 1, Delayed => 2, Stale => 3, NotOperating => 4 };
+            (id, km, height, status, rank)
+        }).collect();
+        ranked.sort_by(|a,b| (a.0 != selected, a.4).cmp(&(b.0 != selected, b.4))
+            .then_with(|| a.2.total_cmp(&b.2)));
+        ui.weak(if live { "Feed status, then lowest beam · 0.5° estimate above sea level" }
+            else { "Lowest beam · 0.5° estimate above sea level · archive availability unknown" });
+        let mut action = None;
+        let mut alternatives = 0;
+        for (id, km, meters, status, _) in ranked {
+            let distance = crate::geo::fmt_distance(km, self.metric_in(pane), 0);
+            let height = if self.metric_in(pane) { format!("{meters:.0} m") }
+                else { format!("{:.0} ft", meters * 3.28084) };
+            let mut label = format!("{id} · {distance} · {height}");
+            if live {
+                let state = match status {
+                    Recent => "Recent", Delayed => "Delayed", Stale => "Stale",
+                    NotOperating => "Offline", Unknown => "Unknown",
+                };
+                label.push_str(&format!(" · {state}"));
+                if let Some(at) = report.filter(|_| matches!(status, Recent | Delayed | Stale))
+                    .and_then(|r| r.stations.get(id)).and_then(|s| s.level_two_received) {
+                    label.push_str(&format!(" {}m", (now - at).num_minutes().max(0)));
+                }
+            }
+            if id == selected {
+                ui.strong(format!("Here · {label}"));
+                continue;
+            }
+            if ui.add_enabled(ready, egui::Button::new(label).min_size(egui::vec2(0.0, 42.0)))
+                .named(&format!("Compare {id}")).clicked() {
+                action = Some(NeighborAction::Visit(pane, id));
+            }
+            alternatives += 1;
+            if alternatives == 3 { break; }
+        }
+        if alternatives == 0 { ui.weak("No other radar in range."); }
+        if !ready { ui.weak("Waiting for a displayed scan to compare."); }
+        ui.weak(if live { "Times show feed receipt age. Terrain blockage unknown." }
+            else { "Terrain blockage unknown." });
+        action
     }
 
     pub(super) fn apply_storm_neighbor(&mut self, action: NeighborAction, ctx: &egui::Context) {

@@ -45,7 +45,7 @@ impl HookEchoApp {
         if site_changed {
             if self.views[idx].site.is_some() && !self.views[idx].show_radar
                 && self.views[idx].basemap.weather_product_kind().is_some() {
-                self.views[idx].basemap = crate::tiles::BasemapStyle::default();
+                self.views[idx].basemap = self.settings.colorway.basemap();
                 self.views[idx].show_radar = true;
                 if idx == self.active { self.settings.basemap = self.views[idx].basemap.slug().into(); }
             }
@@ -145,13 +145,19 @@ impl HookEchoApp {
         if self.autoplay_pending {
             let tl = &self.views[idx].timeline;
             if tl.following && !tl.playing {
-                let ready = cached_loop_tail(&tl.frames, wanted_window, |name| {
-                    self.views[idx].has_decoded_frame(name) || self.scan_cache.contains(name)
-                });
+                let station_window = LIGHTWEIGHT_VIEWER && station_playback;
+                let ready = if station_window {
+                    self.ready_station_scans(idx, tl.live_start_frames())
+                } else {
+                    cached_loop_tail(&tl.frames, wanted_window, |name| {
+                        self.views[idx].has_decoded_frame(name) || self.scan_cache.contains(name)
+                    })
+                };
                 let can_start = if LIGHTWEIGHT_VIEWER {
                     let head_painted = tl.frames.last().is_some_and(|frame|
                         self.views[idx].painted_frame_details().and_then(|painted| painted["object"].as_str()) == Some(frame.name()));
-                    lightweight_autoplay_ready(ready, wanted_window, tl.frames.len(), head_painted)
+                    if station_window { head_painted && ready >= 2 }
+                    else { lightweight_autoplay_ready(ready, wanted_window, tl.frames.len(), head_painted) }
                 } else { ready >= 2 };
                 if can_start {
                     log::info!("loop: playing {ready}/{wanted_window} frames");
@@ -257,7 +263,7 @@ impl HookEchoApp {
         let allow_wrap = starting || first < pane.timeline.playhead || wrap_wait.is_zero();
         let candidate = pane.timeline.live_start_frames();
         let window_ready = pane.timeline.following && (starting || first <= pane.timeline.playhead)
-            && self.live_window_cached(idx, candidate.clone());
+            && self.ready_station_scans(idx, candidate.clone()) > 0;
         let candidate_end = if window_ready {
             candidate.clone().last().and_then(|last| pane.timeline.frames[last].date_time())
         } else { None };
@@ -351,7 +357,10 @@ impl HookEchoApp {
         if !gap_due.is_zero() && !self.linked_frames_painted(ctx) { return Some(gap_due); }
         if !ready || (drawn.is_none() && !current_unavailable) {
             self.views[idx].buffering = true;
-            return Some(Duration::from_millis(500));
+            // Wake when a failed successor can be skipped, even on an idle map.
+            // Once that deadline passes, retain the normal background poll.
+            let poll = Duration::from_millis(500);
+            return Some(if gap_due.is_zero() { poll } else { gap_due.min(poll) });
         }
         let pane = &mut self.views[idx];
         pane.buffering = false;
@@ -371,14 +380,21 @@ impl HookEchoApp {
         Some(Duration::ZERO)
     }
 
-    fn live_window_cached(&self, idx: usize, window: std::ops::Range<usize>) -> bool {
+    // Wait for pending downloads, but never let a failed object block
+    // an entire lap. Only real cached scans count toward autoplay.
+    fn ready_station_scans(&self, idx: usize, window: std::ops::Range<usize>) -> usize {
         let pane = &self.views[idx];
         let jobs = book(&self.prefetching);
-        !window.is_empty() && pane.timeline.frames[window].iter().all(|id| {
+        let mut ready = 0;
+        for id in &pane.timeline.frames[window] {
             let name = id.name();
-            pane.has_decoded_frame(name) || self.scan_cache.contains(name)
-                || !LIGHTWEIGHT_VIEWER && jobs.get(name).is_some_and(|job| job.retry_after.is_some())
-        })
+            if pane.has_decoded_frame(name) || self.scan_cache.contains(name) {
+                ready += 1;
+            } else if !jobs.get(name).is_some_and(|job| job.retry_after.is_some()) {
+                return 0;
+            }
+        }
+        ready
     }
 
     fn prepare_station_display(&mut self, idx: usize, next: usize, ctx: &egui::Context) -> Option<bool> {
@@ -591,6 +607,14 @@ impl HookEchoApp {
             }
         }
         if !following || self.views[idx].timeline.playing {
+            // Setup can start playback before the first download. Let the head
+            // request supply that scan once, ahead of the history downloads.
+            let pane = &self.views[idx];
+            if pane.timeline.starting_live_loop && pane.timeline.at_head()
+                && pane.head_request.pending_name().is_some()
+                && pane.timeline.current().is_some_and(|id| !pane.displays_frame(id)) {
+                return;
+            }
             // Archive / loop: display the volume at the playhead (cache hit is synchronous).
             let target = self.views[idx].timeline.current().and_then(|id| {
                 Some((id.name().to_string(), id.date_time()?, id.clone()))

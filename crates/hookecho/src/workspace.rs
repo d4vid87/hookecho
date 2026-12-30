@@ -206,7 +206,8 @@ impl SharedScene {
         anyhow::ensure!(!token.is_empty() && token.len() <= MAX_SCENE_TOKEN_BYTES,
             "Scene link is empty or too large");
         let json = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(token)?;
-        let scene: Self = serde_json::from_slice(&json)?;
+        // Share the string deserializer for nested panes with stored workspaces.
+        let scene: Self = serde_json::from_str(std::str::from_utf8(&json)?)?;
         scene.validate()?;
         Ok(scene)
     }

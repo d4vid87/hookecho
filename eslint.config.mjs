@@ -19,7 +19,7 @@ const pageHelpers = {
 export default defineConfig([
   globalIgnores([
     "**/target/", "**/dist/", "**/.astro/", "android/**/build/", "android/.gradle/",
-    "web/voice/", "web/vendor/", "web/sw.js",
+    "scripts/broadcast/vendor/", "web/voice/", "web/vendor/", "web/sw.js",
   ]),
   js.configs.recommended,
   {
@@ -40,7 +40,7 @@ export default defineConfig([
   {
     // Browser automation scripts also run callbacks in the page context.
     files: [
-      "scripts/web/**/*.mjs", "scripts/shots/*.cjs", "site/scripts/*.mjs",
+      "scripts/web/**/*.mjs", "scripts/broadcast/*.mjs", "scripts/shots/*.cjs", "site/scripts/*.mjs",
       "scripts/announce/check-replay.cjs", "scripts/checks/site-media.cjs",
       "services/incidents/*.js", "site/public/replay-card.js", "site/src/**/*.js",
       "web/*.js", "web/lite/**/*.js",

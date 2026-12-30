@@ -67,7 +67,7 @@ pub(super) fn navigation(
     action
 }
 
-fn reading_text(info: &AlertInfo) -> String {
+pub(crate) fn reading_text(info: &AlertInfo) -> String {
     if info.event.eq_ignore_ascii_case("Special Weather Statement") {
         // Read the weather before a potentially long list of forecast zones.
         let mut text = format!("{}. ", info.event);

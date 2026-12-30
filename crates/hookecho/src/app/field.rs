@@ -1,6 +1,6 @@
 use super::*;
 use crate::ui::a11y::Named as _;
-mod compass;
+pub(super) mod compass;
 mod desk;
 pub(super) use compass::Compass;
 

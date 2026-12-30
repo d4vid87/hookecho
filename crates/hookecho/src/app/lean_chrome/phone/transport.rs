@@ -118,7 +118,7 @@ impl HookEchoApp {
         }
     }
 
-    fn phone_play(&mut self, ui: &mut Ui, rect: Rect, accent: Color32) {
+    fn phone_play(&mut self, ui: &mut Ui, rect: Rect) {
         let forecast = self.phone_model_active();
         let playing = if forecast {
             self.model_playing()
@@ -134,6 +134,7 @@ impl HookEchoApp {
         };
         let center = rect.center();
         let radius = rect.height().min(rect.width()) * 0.46;
+        let accent = crate::workspace_style::playback_action_color(playing);
         let mut color = accent;
         if ready {
             let response = hit(ui, rect, name);
@@ -153,11 +154,7 @@ impl HookEchoApp {
             color = accent.gamma_multiply(0.42);
         }
         ui.painter().circle_filled(center, radius, color);
-        let ink = if accent.intensity() < 0.5 {
-            TEXT
-        } else {
-            NIGHT
-        };
+        let ink = Color32::BLACK;
         if playing {
             for dx in [-4., 4.] {
                 ui.painter().rect_filled(
@@ -187,7 +184,7 @@ impl HookEchoApp {
         show_time: bool,
     ) {
         let play = rect.with_max_x(rect.left() + rect.height());
-        self.phone_play(ui, play, accent);
+        self.phone_play(ui, play);
         let light = accent.intensity() < 0.5;
         let mut track = rect.with_min_x(play.right() + 2.);
         if show_time {
@@ -505,7 +502,7 @@ impl HookEchoApp {
                 ui.ctx().request_repaint();
             }
         }
-        self.phone_play(ui, key(2), accent);
+        self.phone_play(ui, key(2));
         let source = AnimationSource::Radar;
         let fps = self.settings.source_animation_speeds.get(source);
         let speed = if forecast {

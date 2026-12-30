@@ -1,11 +1,21 @@
 //! Workspace choices affect chrome and initial instruments, never the radar transfer function.
 use egui::Color32;
 use serde::{Deserialize, Serialize};
+
+pub(crate) const NEON_GREEN: Color32 = Color32::from_rgb(57, 255, 20);
+pub(crate) const SIGNAL_YELLOW: Color32 = Color32::from_rgb(248, 234, 112);
+
+/// Match the glyph and accessible action, including while paused on a live feed.
+pub(crate) fn playback_action_color(playing: bool) -> Color32 {
+    if playing { Color32::from_rgb(255, 67, 67) } else { NEON_GREEN }
+}
+
 /// Phone workspaces are independent of the desktop interface.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Hash)]
 pub enum PhoneLayout {
     #[default]
-    Cove,
+    #[serde(alias = "Cove")]
+    Midnight,
     Arc,
     Beacon,
     Reel,
@@ -13,11 +23,11 @@ pub enum PhoneLayout {
 }
 
 impl PhoneLayout {
-    pub const ALL: [Self; 5] = [Self::Cove, Self::Arc, Self::Beacon, Self::Reel, Self::Tandem];
+    pub const ALL: [Self; 5] = [Self::Midnight, Self::Arc, Self::Beacon, Self::Reel, Self::Tandem];
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Cove => "Cove",
+            Self::Midnight => "Midnight",
             Self::Arc => "Arc",
             Self::Beacon => "Beacon",
             Self::Reel => "Reel",
@@ -27,7 +37,7 @@ impl PhoneLayout {
 
     pub fn description(self) -> &'static str {
         match self {
-            Self::Cove => "Everyday radar with a thumb dock",
+            Self::Midnight => "Everyday radar with a thumb dock",
             Self::Arc => "Full map with a one-hand fan",
             Self::Beacon => "Places and nearby alerts first",
             Self::Reel => "Scrub radar and model forecasts",
@@ -38,7 +48,7 @@ impl PhoneLayout {
     pub fn icon(self) -> &'static str {
         use egui_phosphor::regular as ph;
         match self {
-            Self::Cove => ph::WAVES,
+            Self::Midnight => ph::WAVES,
             Self::Arc => ph::BROADCAST,
             Self::Beacon => ph::MAP_PIN,
             Self::Reel => ph::MONITOR_PLAY,
@@ -46,15 +56,6 @@ impl PhoneLayout {
         }
     }
 
-    pub fn accent(self) -> Color32 {
-        match self {
-            Self::Cove => Color32::from_rgb(113, 239, 205),
-            Self::Arc => Color32::from_rgb(255, 229, 102),
-            Self::Beacon => Color32::from_rgb(6, 94, 120),
-            Self::Reel => Color32::from_rgb(180, 173, 255),
-            Self::Tandem => Color32::from_rgb(126, 224, 255),
-        }
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -68,6 +69,10 @@ pub struct Ink {
     pub warning: Color32,
 }
 impl Ink {
+    pub(crate) fn selection_green(self) -> Color32 {
+        if self.bg == Color32::BLACK { NEON_GREEN } else { self.accent }
+    }
+
     pub fn muted(self) -> Color32 {
         self.text.lerp_to_gamma(self.surface, 0.28)
     }
@@ -75,7 +80,7 @@ impl Ink {
         self.surface.lerp_to_gamma(self.accent, 0.15)
     }
 }
-thread_local! {static ACTIVE:std::cell::Cell<Colorway>=const{std::cell::Cell::new(Colorway::Signal)};}
+thread_local! {static ACTIVE:std::cell::Cell<Colorway>=const{std::cell::Cell::new(Colorway::Midnight)};}
 pub fn active() -> Ink {
     ACTIVE.get().ink()
 }
@@ -304,9 +309,10 @@ impl Layout {
 }
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Hash)]
 pub enum Colorway {
-    Midnight,
+    BlueHour,
     #[default]
-    Signal,
+    #[serde(alias = "Signal")]
+    Midnight,
     Dusk,
     Porcelain,
     Graphite,
@@ -315,11 +321,13 @@ pub enum Colorway {
     Electric,
     Mist,
     FrontPage,
+    Ridge,
+    Orbit,
 }
 impl Colorway {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::Midnight,
-        Self::Signal,
+        Self::BlueHour,
         Self::Dusk,
         Self::Porcelain,
         Self::Graphite,
@@ -328,11 +336,13 @@ impl Colorway {
         Self::Electric,
         Self::Mist,
         Self::FrontPage,
+        Self::Ridge,
+        Self::Orbit,
     ];
     pub fn name(self) -> &'static str {
         match self {
             Self::Midnight => "Midnight",
-            Self::Signal => "Signal",
+            Self::BlueHour => "Blue Hour",
             Self::Dusk => "Dusk",
             Self::Porcelain => "Porcelain",
             Self::Graphite => "Graphite",
@@ -341,41 +351,63 @@ impl Colorway {
             Self::Electric => "Electric",
             Self::Mist => "Mist",
             Self::FrontPage => "Front Page",
+            Self::Ridge => "Ridge",
+            Self::Orbit => "Orbit",
         }
     }
     pub fn mood(self) -> &'static str {
         match self {
-            Self::Midnight => "Deep navy with clear, cool blue instruments.",
-            Self::Signal => "Black and sulfur yellow for instant focus.",
+            Self::BlueHour => "Deep navy with clear, cool blue instruments.",
+            Self::Midnight => "OLED black with yellow text and neon green selections.",
             Self::Dusk => "Soft plum with a quiet lavender focus.",
             Self::Porcelain => "Crisp ivory surfaces with ocean ink.",
             Self::Graphite => "Restrained grayscale with sharp white focus.",
             Self::Tungsten => "Warm near-black with burnished amber controls.",
-            Self::Glacier => "Cold marine panels with lucid cyan detail.",
+            Self::Glacier => "Deep marine water with ice blue highlights.",
             Self::Electric => "Saturated indigo with a bright green active state.",
             Self::Mist => "Smoked glass with a soft silver-blue outline.",
-            Self::FrontPage => "Bold paper and ink with cobalt and a strong editorial scale.",
+            Self::FrontPage => "Warm ivory streets with navy controls.",
+            Self::Ridge => "USGS shaded relief with sage roads and moss green controls.",
+            Self::Orbit => "USGS aerial imagery with pale roads and gold controls.",
         }
     }
     pub fn activate(self) {
         ACTIVE.set(self);
     }
+    pub fn basemap(self) -> crate::tiles::BasemapStyle {
+        use crate::tiles::BasemapStyle;
+        match self {
+            Self::Midnight => BasemapStyle::Obsidian,
+            Self::BlueHour => BasemapStyle::Nocturne,
+            Self::Dusk => BasemapStyle::Dusk,
+            Self::Porcelain => BasemapStyle::Frost,
+            Self::Graphite => BasemapStyle::Graphite,
+            Self::Tungsten => BasemapStyle::Copper,
+            Self::Glacier => BasemapStyle::Tidal,
+            Self::Electric => BasemapStyle::Electric,
+            Self::Mist => BasemapStyle::Mist,
+            Self::FrontPage => BasemapStyle::Newsprint,
+            Self::Ridge => BasemapStyle::Ridge,
+            Self::Orbit => BasemapStyle::Orbit,
+        }
+    }
+
     pub fn ink(self) -> Ink {
         let [bg, surface, accent, secondary, text, border, warning] = match self {
-            Self::Midnight => [
+            Self::BlueHour => [
                 0x08111E_u32,
                 0x111F31_u32,
                 0x8AC5FF_u32,
-                0x63E5D3_u32,
+                0xAFCAFA_u32,
                 0xF1F7FF_u32,
                 0x354A62_u32,
                 0xFF9085_u32,
             ],
-            Self::Signal => [
+            Self::Midnight => [
                 0x000000_u32,
                 0x000000_u32,
                 0xF8EA70_u32,
-                0x72ECFF_u32,
+                0xFFDF65_u32,
                 0xFFFFFF_u32,
                 0x58636A_u32,
                 0xFF968C_u32,
@@ -384,7 +416,7 @@ impl Colorway {
                 0x18152A_u32,
                 0x28223D_u32,
                 0xD2B6FF_u32,
-                0x85DED8_u32,
+                0xEAC6FF_u32,
                 0xF7F2FF_u32,
                 0x514663_u32,
                 0xFFACA0_u32,
@@ -393,7 +425,7 @@ impl Colorway {
                 0xEAF0F6_u32,
                 0xFFFFFF_u32,
                 0x005CAC_u32,
-                0x00685E_u32,
+                0x345486_u32,
                 0x122338_u32,
                 0xAFBDCD_u32,
                 0xA31C33_u32,
@@ -419,7 +451,7 @@ impl Colorway {
             Self::Glacier => [
                 0x061820_u32,
                 0x0B2733_u32,
-                0x70E6FF_u32,
+                0x91DEFF_u32,
                 0x9AB6FF_u32,
                 0xE7FBFF_u32,
                 0x2E5667_u32,
@@ -428,7 +460,7 @@ impl Colorway {
             Self::Electric => [
                 0x100E24_u32,
                 0x211D40_u32,
-                0x76F3B6_u32,
+                0xB2FA55_u32,
                 0xB9AAFF_u32,
                 0xF7F5FF_u32,
                 0x4A426B_u32,
@@ -438,16 +470,22 @@ impl Colorway {
                 0x0C171C_u32,
                 0x192A32_u32,
                 0xB6E4F5_u32,
-                0x9EE2CC_u32,
+                0xCCD8EA_u32,
                 0xF1FAFD_u32,
                 0x49616C_u32,
                 0xFFA79C_u32,
             ],
+            Self::Ridge => [
+                0x111b13, 0x19281c, 0xc0e89c, 0xe8d799, 0xf5f9ea, 0x3d513f, 0xff9480,
+            ],
+            Self::Orbit => [
+                0x10110c, 0x1c1e15, 0xf6d67a, 0xebe1ba, 0xfffef4, 0x494734, 0xff9480,
+            ],
             Self::FrontPage => [
                 0xF5F1E8_u32,
                 0xFFFDF8_u32,
-                0x193BC4_u32,
-                0x00645A_u32,
+                0x193477_u32,
+                0x3B4579_u32,
                 0x171921_u32,
                 0xB7B2A9_u32,
                 0xA51B30_u32,
@@ -472,10 +510,10 @@ mod tests {
     use crate::settings::Settings;
     use std::collections::HashSet;
     #[test]
-    fn old_settings_keep_their_completion_and_get_sweep_signal() {
+    fn old_settings_keep_their_completion_and_get_inset_midnight() {
         let s: Settings =
             serde_json::from_str(r#"{"setup_done":true,"default_site":"KRTX"}"#).unwrap();
-        assert_eq!((s.layout, s.colorway), (Layout::Sweep, Colorway::Signal));
+        assert_eq!((s.layout, s.colorway), (Layout::Sweep, Colorway::Midnight));
         assert!(s.setup_done);
         assert_eq!(s.default_site, "KRTX");
         assert!(!Settings::default().setup_done);
@@ -494,6 +532,26 @@ mod tests {
         }
     }
     #[test]
+    fn midnight_loads_saved_phone_and_theme_names_without_resetting_preferences() {
+        let saved: Settings = serde_json::from_str(
+            r#"{"phone_layout":"Cove","colorway":"Signal","default_site":"KDGX","setup_done":true}"#,
+        ).unwrap();
+        assert_eq!(saved.phone_layout, PhoneLayout::Midnight);
+        assert_eq!(saved.colorway, Colorway::Midnight);
+        assert_eq!(saved.default_site, "KDGX");
+        assert!(saved.setup_done);
+        let json = serde_json::to_value(saved).unwrap();
+        assert_eq!(json["phone_layout"], "Midnight");
+        assert_eq!(json["colorway"], "Midnight");
+        assert_eq!(json["theme"], "Midnight");
+        assert_eq!(Settings::default().theme, crate::settings::Theme::Midnight);
+        assert_eq!(crate::settings::Theme::default(), crate::settings::Theme::Midnight);
+        let ink = Colorway::default().ink();
+        assert_eq!((ink.bg, ink.surface), (Color32::BLACK, Color32::BLACK));
+        assert_eq!(ink.selection_green(), NEON_GREEN);
+    }
+
+    #[test]
     fn legacy_desktop_layouts_keep_their_theme() {
         let mut pairs = HashSet::new();
         for layout in Layout::ALL {
@@ -509,6 +567,6 @@ mod tests {
                 assert_eq!((s.layout, s.colorway), (loaded_layout(layout), colorway));
             }
         }
-        assert_eq!(pairs.len(), 270);
+        assert_eq!(pairs.len(), 27 * 12);
     }
 }

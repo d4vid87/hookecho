@@ -1,4 +1,5 @@
-use super::compass::{Pick, Point, SKY};
+use super::compass::{Pick, Point};
+use crate::workspace_style::NEON_GREEN;
 use crate::app::{warning_tones, DisplayedOverlayFrame, HookEchoApp, RequestLane, ToastKind};
 use crate::{
     geo,
@@ -246,7 +247,7 @@ impl HookEchoApp {
                 format!("Road route · ~{:.0} min", r.duration_s / 60.)
             });
             ui.colored_label(
-                SKY,
+                NEON_GREEN,
                 format!("{} · {desc}", geo::fmt_distance(km, self.metric(), 1)),
             );
             ui.small(self.field_health(None));
@@ -370,7 +371,7 @@ impl HookEchoApp {
             for n in self.compass.notes.iter().rev().take(5) {
                 ui.label(
                     RichText::new(format!("{} UTC · {}", n.at.format("%H:%M:%S"), n.label))
-                        .color(SKY),
+                        .color(NEON_GREEN),
                 );
                 ui.small(format!("{:.4}°   {:.4}°", n.point[1], n.point[0]));
             }

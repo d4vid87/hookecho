@@ -137,6 +137,7 @@ test('software adapters prefer WebGL without blocking startup on unavailable dev
   for (const [requestAdapter, expected] of [
     [async () => ({info: {isFallbackAdapter: true}}), true],
     [async () => ({info: {architecture: 'swiftshader'}}), true],
+    [() => new Promise(resolve => setTimeout(() => resolve({info: {architecture: 'swiftshader'}}), 30)), true],
     [async () => ({info: {description: 'hardware'}}), false],
     [async () => { throw Error('denied'); }, false],
     [() => new Promise(() => {}), false],

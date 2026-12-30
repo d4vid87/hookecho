@@ -1,0 +1,7038 @@
+@@ REF	12NewsNow
+Product: BR
+Units: dBz
+Step: 5
+Scale: 1
+Offset: 0
+Color: 0 215 250 248 43 175 227
+SolidColor: 4 14 235 16
+SolidColor: 8 16 204 15
+SolidColor: 12 15 173 16
+SolidColor: 16 14 142 15
+SolidColor: 20 15 110 15
+SolidColor: 24 18 79 16
+SolidColor: 28 8 51 7
+SolidColor: 32 235 235 14
+SolidColor: 37 235 170 14
+SolidColor: 42 236 15 15
+SolidColor: 47 174 15 17
+SolidColor: 52 80 14 15
+SolidColor: 57 49 19 149
+SolidColor: 62 15 14 219
+SolidColor: 69 78 0 83
+SolidColor: 73 141 0 127
+SolidColor: 80 255 0 254
+SolidColor: 85 235 235 235
+Color: 90 235 235 235
+@@ REF	2004 LaCrosse BR
+units: dBZ
+step: 10
+product: BR
+color: -30 0 0 0
+color: 0 105 126 108
+solidcolor: 5 94 94 94
+solidcolor: 10 131 131 131
+solidcolor: 15 171 171 171
+color: 20 0 225 255 0 200 255
+color: 25 0 150 255 0 15 255
+color: 30 0 255 0 0 200 0
+color: 35 0 180 0 0 100 0
+color: 40 255 250 0 255 200 0
+color: 45 255 170 0 255 100 0
+color: 50 255 0 0 150 0 0
+color: 60 254 222 255 254 158 255
+color: 65 255 99 255 223 11 226
+color: 70 173 0 176 132 0 134
+Solidcolor: 75 255 255 255
+@@ REF	Aaron Fryxell
+product:BR
+units: dBZ
+step: 5
+SolidColor4: 05.0 064 064 064 000
+Color4: 09.0 064 064 064 170
+SolidColor4: 17.9 064 064 064 170
+Color4: 18.0 100 255 100 255
+Color4: 19.5 094 243 094 255
+Color4: 20.5 088 231 088 255
+Color4: 21.5 081 219 081 255
+Color4: 22.5 075 207 075 255
+Color4: 23.5 069 195 069 255
+Color4: 24.5 063 183 063 255
+Color4: 25.5 056 171 056 255
+Color4: 26.5 050 160 050 255
+Color4: 27.5 044 148 044 255
+Color4: 28.5 038 136 038 255
+Color4: 29.5 031 124 031 255
+Color4: 30.5 025 112 025 255
+Color4: 31.5 019 100 019 255
+Color4: 32.5 012 088 012 255
+Color4: 33.5 006 076 006 255
+SolidColor4: 34.9 000 064 000 255
+Color4: 35.0 255 255 000 255
+Color4: 36.5 241 241 000 255
+Color4: 37.5 227 227 000 255
+Color4: 38.5 213 213 000 255
+Color4: 39.5 199 199 000 255
+Color4: 40.5 184 184 000 255
+Color4: 41.5 170 170 000 255
+Color4: 42.5 156 156 000 255
+Color4: 43.5 142 142 000 255
+SolidColor4: 44.9 128 128 000 255
+Color4: 45.0 255 000 000 255
+Color4: 46.5 238 000 000 255
+Color4: 47.5 220 000 000 255
+Color4: 48.5 203 000 000 255
+Color4: 49.5 186 000 000 255
+Color4: 50.5 168 000 000 255
+Color4: 51.5 151 000 000 255
+Color4: 52.5 133 000 000 255
+Color4: 53.5 116 000 000 255
+Color4: 54.5 099 000 000 255
+Color4: 55.5 081 000 000 255
+SolidColor4: 56.9 064 000 000 255
+Color4: 57.0 255 050 255 255
+Color4: 58.5 229 044 229 255
+Color4: 59.5 204 038 204 255
+Color4: 60.5 178 031 178 255
+Color4: 61.5 153 025 153 255
+Color4: 62.5 127 019 127 255
+Color4: 63.5 101 012 101 255
+Color4: 64.5 076 006 076 255
+SolidColor4: 65.9 050 000 050 255
+Color4: 66.0 000 240 255 255
+Color4: 67.5 000 216 236 255
+Color4: 68.5 000 193 216 255
+Color4: 69.5 000 169 197 255
+Color4: 70.5 000 145 178 255
+Color4: 71.5 000 121 158 255
+Color4: 72.5 000 098 139 255
+Color4: 73.5 000 074 119 255
+SolidColor4: 74.9 000 050 100 255
+Color4: 75.0 245 245 245 255
+Color4: 76.5 224 224 224 255
+Color4: 77.5 202 202 202 255
+Color4: 78.5 181 181 181 255
+Color4: 79.5 160 160 160 255
+Color4: 80.5 139 139 139 255
+Color4: 81.5 117 117 117 255
+Color4: 82.5 096 096 096 255
+Color4: 83.5 075 075 075 255
+Color4: 84.5 053 053 053 255
+SolidColor4: 85.0 032 032 032 255
+@@ REF	ABC 57 First Warn
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: 0 0 75 0
+Color: 20 0 219 0
+Color: 25 203 241 50
+Color: 30 245 245 0
+Color: 35 255 152 0
+Color: 45 255 76 0
+Color: 50 228 0 0
+Color: 55 168 18 155
+Color: 60 109 36 230
+Color: 65 173 18 230
+Color: 70 238 0 230
+Color: 75 0 0 105
+@@ REF	ABC Columbia
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -5 0 0 0
+Color: 10 236 240 235
+Color: 15 137 250 136
+Color: 20 75 170 74
+Color: 25 42 121 41
+Color: 30 25 98 29 9 50 1
+Color: 40 255 226 19
+Color: 50 205 32 3
+Color: 57 110 9 24
+Color: 59 90 1 20
+Color: 62 190 64 170
+Color: 70 235 145 235
+@@ REF	ABC3340 Max Storm
+Product:br
+units: dBZ
+step: 5
+solidcolor: 10 69 183 66
+solidcolor: 15 56 155 62
+solidcolor: 20 31 111 36
+solidcolor: 25 15 86 12
+solidcolor: 30 1 54 0
+solidcolor: 35 255 248 2
+solidcolor: 40 255 138 2
+solidcolor: 45 255 29 3
+solidcolor: 50 124 3 3
+solidcolor: 55 164 4 156
+solidcolor: 60 255 90 255
+solidcolor: 65 255 82 255
+solidcolor: 70 255 122 255
+solidcolor: 75 255 189 255
+solidcolor: 80 255 236 255
+solidcolor: 85 255 236 255
+@@ REF	Adam Lucio
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: 0 10 14 6
+Color: 5 220 224 239
+Color: 10 66 70 211
+Color: 15 8 17 66
+Color: 20 150 208 159
+Color: 40 8 35 10
+Color: 45 224 230 67
+Color: 50 250 136 12
+Color: 55 197 15 8
+Color: 60 10 0 6
+Color: 65 148 50 151
+Color: 75 241 231 223
+Color: 80 2 4 0
+@@ REF	AF
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color4: 0 0 0 0 0
+Color: 10 21 67 54
+Color: 17 61 112 88
+Color: 18 36 117 53
+Color: 20 31 171 60
+Color: 22 1 200 4
+Color: 30 8 127 6 10 75 1
+Color: 35 253 255 2
+Color: 40 255 206 0
+Color: 46 255 142 6
+Color: 50 232 3 3 125 10 1
+Color: 55 98 3 152
+Color: 60 141 0 182 253 6 253
+Color: 65 253 8 253 247 45 143
+Color: 75 255 244 255
+Color: 85 128 128 128
+Color: 90 0 0 0
+@@ REF	AllisonHouse WeatherWall
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color: -5 105 79 105
+Color: 2 109 70 42
+Color: 5 67 204 75
+Color: 10 38 153 39
+Color: 30 30 51 22
+Color: 35 237 196 6
+Color: 45 252 31 0
+Color: 50 169 14 3
+Color: 55 84 12 6
+Color: 60 240 44 152
+Color: 65 154 58 219
+Color: 75 169 50 154
+Color: 80 249 239 252
+@@ REF	AndyHB
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: 15 39 221 118 3 81 3
+Color: 35 248 250 45 251 81 10
+Color: 45 200 21 0 103 12 6
+Color: 55 180 7 173 212 56 195
+Color: 58 226 122 237 109 49 107
+Color: 65 10 10 10 10 10 10
+Color: 70 245 245 245 253 253 253
+Color: 75 116 117 177 219 239 219
+Color: 90 219 239 219
+@@ REF	Angus BR
+Product: BR
+Units: DBZ
+Step: 5
+Color: -40 255 255 255
+Color: -35 255 255 255
+Color: -30 122 122 122
+Color: -25 122 122 122
+Color: -20 122 122 122
+Color: -15 122 122 122
+Color: -10 0 0 0
+Color: -5 0 0 0
+Color: 0 29 37 60 71 178 255
+Color: 20 0 202 7 0 139 5
+Color: 30 255 244 0 255 182 0
+Color: 40 255 158 0 255 120 4
+Color: 50 255 0 0 106 0 0
+Color: 60 255 168 253 187 5 193
+Color: 65 145 249 255 0 154 156
+Color: 70 46 0 255 24 0 132
+Color: 75 94 244 137 4 125 0
+Color: 80 104 0 4
+Color: 95 0 0 0
+Color: 100 0 0 0
+@@ REF	Apocilipse
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color4: -30 0 0 0 20
+Color4: -20 20 20 20 30
+Color4: -10 40 40 40 40
+Color4: 10 90 90 90 130
+Color: 15 100 100 100
+Color: 16 102 102 102
+Color: 18 200 200 200
+Color: 21 52 207 235
+Color: 35 35 89 184
+Color: 39.4 16 67 156
+Color: 40 255 204 36
+Color: 48.9 232 82 12
+Color: 50 240 0 0
+Color: 56 150 0 0
+Color: 59 100 0 0
+Color: 60.3 255 255 255
+Color: 63.9 255 196 253
+Color: 65 255 128 251
+Color: 70 212 28 166
+Color: 71 0 14 77
+Color: 80 17 64 194
+@@ REF	Apocilipse II
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color4: -30 0 0 0 20
+Color4: -20 20 20 20 30
+Color4: -10 40 40 40 40
+Color4: 10 90 90 90 130
+Color: 15 100 100 100
+Color: 16 102 102 102
+Color: 18 200 200 200
+Color: 21 87 227 79
+Color: 35 17 100 12
+Color: 39.4 26 80 17
+Color: 40 255 204 36
+Color: 48.9 232 82 12
+Color: 50 240 0 0
+Color: 56 150 0 0
+Color: 59 100 0 0
+Color: 60.3 255 255 255
+Color: 63.9 255 196 253
+Color: 65 255 128 251
+Color: 70 212 28 166
+Color: 71 0 14 77
+Color: 80 17 64 194
+@@ REF	ApocsBR
+;
+; Made by Apoc
+;
+Product: BR
+Units: DBZ
+Step: 5
+Color: 0 7 81 99
+Color: 5 8 102 124
+Color: 10 10 111 135
+Color: 20 49 171 18
+Color: 30 25 100 9
+Color: 35 240 236 0 240 145 0
+Color: 45 240 145 0
+Color: 50 255 0 0
+Color: 57 158 0 0 244 110 255
+Color: 60 244 110 255 161 67 168
+Color: 75 14 196 177
+Color: 80 0 15 255
+@@ REF	Apple
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color4: 5 0 183 255 100
+Color4: 15 15 117 243 200
+Color4: 20 63 109 238 250
+Color4: 30 166 83 225 250
+Color4: 50 255 255 53 250
+Color4: 60 254 253 251 255
+@@ REF	AWIPS
+product: BR
+units: dBZ
+step: 5
+color4: -30 116 78 173 0 147 141 117 255
+color: -20 150 145 83 210 212 180
+color: -10 204 207 180 65 91 158
+color: 10 67 97 162 106 208 228
+color: 18 111 214 232 53 213 91
+color: 22 17 213 24 9 94 9
+color: 35 29 104 9 234 210 4
+color: 40 255 226 0 255 128 0
+color: 50 255 0 0 113 0 0
+color: 60 255 255 255 255 146 255
+color: 65 255 117 255 225 11 227
+color: 70 178 0 255 99 0 214
+color: 75 5 236 240 1 32 32
+color: 85 1 32 32
+color: 95 1 32 32
+@@ REF	AWIPS II Experimental
+; 8 bit Refl [AWIPS II Experimental1]
+;Designed by Robert MacDonald 20160630
+Product: BR
+Units: DBZ
+Step: 5
+Color4: -30 0 0 0 255
+Color4: 0 255 255 255 233
+Color4: 10 0 36 255 97
+Color4: 34.9999 0 255 255 255
+Color4: 35 255 237 0 255
+Color4: 35.001 255 230 0 255 255 108 0 255
+Color4 49.9999 255 108 0 255
+Color4: 50 255 0 0 255
+Color4: 64.9999 119 0 0 210
+Color: 65 255 255 255
+Color4: 74.999 209 7 236 255
+Color4: 75 5 211 214 255
+Color4: 92 1 56 56 255
+@@ REF	AWIPS II Official Mod
+; WFO EAX Base Reflectivity Color Table Modified
+Product: BR
+Units: DBZ
+Step: 5
+Color: -30 116 78 173
+Color: -20 150 150 82
+Color: -10 204 208 175
+Color: 0 67 94 160
+Color: 15 106 208 228
+Color: 20 20 230 20
+Color: 34 10 80 0
+Color: 40 255 225 0 255 128 0
+Color: 50 255 0 0 0 0 0
+color: 60 255 255 255 255 146 255
+color: 65 255 117 255 225 11 227
+color: 70 178 0 255 99 0 214
+color: 75 5 236 240 1 32 32
+Color: 80 0 0 0
+@@ REF	AWIPS Neon 2015
+product: BR
+units: dBZ
+step: 5
+solidcolor: 90 58 103 181
+solidcolor: 89 58 103 181
+Color: 75 5 236 240 1 32 32
+Color: 70 178 0 255 105 0 219
+Color: 65 255 117 255 225 11 227
+Color: 60 255 255 255 255 157 255
+Color: 50 255 0 0 75 0 0
+Color: 40 255 226 0 255 128 0
+color: 35 255 255 0 255 226 0
+Color: 32 17 100 17 17 100 17
+Color: 25 17 214 24
+Color: 22 140 230 255
+color: 19 30 148 242
+Color: 15 22 65 175
+Color: 10 19 33 62
+Color4: -5 40 48 66 100
+color4: -20 162 66 213 0
+Color4: -30 56 18 78 0
+@@ REF	Baron 256
+Product: BR
+Units: DBZ
+Step: 5
+Color: 5 16 96 144 31 191 255
+Color: 15 31 223 112 0 80 0
+Color: 35 255 255 31 255 175 0
+Color: 45 255 0 0 192 0 0
+Color: 55 223 0 223 175 0 175
+Color: 65 0 0 0 255 255 255
+Color: 80 255 255 255
+@@ REF	Baron Classic 12-Bit
+; Baron 12-Bit
+Product: BR
+Units: dBZ
+Step: 1
+SolidColor: -4.0 30 145 255
+SolidColor: 4.0 65 105 225
+SolidColor: 12.0 50 205 50
+SolidColor: 19.0 0 128 0
+SolidColor: 27.0 225 225 0
+SolidColor: 35.0 255 128 0
+SolidColor: 43.0 220 20 60
+SolidColor: 51.0 255 0 0
+SolidColor: 59.0 255 0 255
+SolidColor: 67.0 230 230 250
+SolidColor: 75.0 128 128 128
+@@ REF	Baron Classic 18-Bit
+; Baron 18-Bit
+Product: BR
+Units: dBZ
+Step: 1
+SolidColor: 0.0 102 217 255
+SolidColor: 5.0 51 109 217
+SolidColor: 10.0 28 71 151
+SolidColor: 15.0 0 194 204
+SolidColor: 20.0 0 179 60
+SolidColor: 25.0 0 141 47
+SolidColor: 30.0 0 102 34
+SolidColor: 35.0 225 225 0
+SolidColor: 40.0 255 155 25
+SolidColor: 45.0 255 71 26
+SolidColor: 50.0 204 41 0
+SolidColor: 55.0 153 31 0
+SolidColor: 60.0 219 77 255
+SolidColor: 65.0 217 140 179
+SolidColor: 70.0 255 255 255
+@@ REF	BaronLynx
+Product: BR
+Units: DBZ
+Step: 10
+Color4: 0 000 255 255 0
+Color: 10 000 100 150 000 160 230
+Color: 15 000 215 130 000 75 000
+Color: 35 255 255 33
+Color: 42 255 115 000
+Color: 45 255 000 000 150 000 000
+Color: 55 175 000 150
+Color: 60 230 100 230
+Color: 70 000 000 000
+Color: 90 255 255 255
+@@ REF	BBL
+Product: BR
+Units: dBZ
+Step: 5
+Offset: 0
+Scale: 1
+Color4: -5 24 24 24 0
+Color4: 4 143 137 173 42
+Color4: 8 134 136 200 67
+Color: 20 121 184 116
+Color: 28 4 105 35
+Color: 36 232 130 0
+Color: 45 255 230 21
+Color: 47 252 23 1
+Color: 58 122 0 0
+Color: 62 255 175 255
+Color: 70 252 245 213
+Color: 80 0 0 0
+@@ REF	BlueNews ID
+product: BR
+units: dBZ
+step: 5
+color: 10 107 107 107 179 179 179
+color: 20 154 217 254 7 51 84
+color: 35 255 245 2 255 80 0
+color: 50 250 4 9 151 0 0
+color: 60 147 0 196 254 0 254
+color: 70 255 255 255 110 110 110
+color: 80 110 110 110
+@@ REF	Brandon Black
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -15 0 0 0
+Color: 0 44 39 40
+Color: 15 86 96 90
+Color: 20 30 128 25
+Color: 35 5 32 5
+Color: 40 230 227 5
+Color: 45 232 153 0
+Color: 50 250 17 0
+Color: 55 104 1 0
+Color: 58 63 0 0
+Color: 60 249 250 250
+Color: 65 211 170 254
+Color: 70 75 64 255
+Color: 75 52 8 248
+Color: 80 21 21 23
+;bink
+@@ REF	Brian Bright BR
+Product: BR
+Units: DBZ
+Step: 5
+Scale: 1
+Color: -20 75 0 160
+Color: -10 0 50 255
+Color: -5 0 100 255
+Color: 0 0 150 255
+Color: 5 100 175 255
+Color: 10 0 125 75
+Color: 15 0 175 0
+Color: 20 75 255 0
+Color: 25 204 255 0
+Color: 30 255 255 0
+Color: 35 255 175 0
+Color: 40 255 125 0
+Color: 45 255 75 0
+Color: 50 175 0 0
+Color: 55 200 0 125
+Color: 60 255 0 255
+Color: 65 255 255 255
+Color: 85 0 0 0
+@@ REF	Caleb
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BR
+Units: dBZ
+Scale: 1
+Offset: 0
+Step: 5
+RF: 167 167 167
+Color: -8 55 0 69 184 184 184
+Color: 0 184 184 184 36 73 140
+Color: 10 36 73 140 101 145 225
+Color: 15 101 145 225 8 186 95
+Color: 18 8 186 95 0 84 3
+Color: 25 0 107 3 0 84 3
+Color: 35 0 84 3 255 209 49
+Color: 40 255 209 49 255 183 0
+Color: 45 255 183 0 255 0 0
+Color: 50 255 0 0 159 1 1
+Color: 60 187 0 146 96 0 75
+Color: 70 0 180 154 0 125 109
+Color: 80 255 255 255 0 0 0
+SolidColor: 90 0 0 0
+@@ REF	Caleb II
+; Follow OMGMAX160 on tiktok! (and use Wxtools when downloading color pallets)
+Product: BR
+Units: dBZ
+Scale: 1
+Offset: 0
+Step: 5
+RF: 167 167 167
+Color: -8 68 68 68 184 184 184
+Color: 0 184 184 184 114 134 172
+Color: 9 114 134 172 41 171 203
+Color: 15 41 171 203 8 186 95
+Color: 18 8 186 95 0 136 5
+Color: 25 0 136 5 1 103 4
+Color: 35 1 103 4 255 209 49
+Color: 40 255 209 49 226 141 0
+Color: 45 226 141 0 149 95 0
+Color: 50 255 0 0 128 0 0
+Color: 60 187 0 146 96 0 75
+Color: 70 0 180 154 0 125 109
+Color: 80 255 255 255 0 0 0
+SolidColor: 90 0 0 0
+@@ REF	Chase Wilson
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -20 0 0 2
+Color: -5 45 39 74
+Color: 0 61 52 96
+Color: 10 93 117 180
+Color: 15 122 156 165
+Color: 20 150 195 154
+Color: 30 245 242 180
+Color: 40 254 169 106
+Color: 45 211 105 90
+Color: 50 167 44 73
+Color: 55 210 103 145
+Color: 60 253 169 221
+Color: 70 44 16 50
+@@ REF	Classic RadarScope
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BR
+Units: dBZ
+Scale: 1
+Offset: 0
+Step: 10
+RF: 64 64 64
+SolidColor4: 4.9 0 0 0 0
+SolidColor: 5 1 65 2
+SolidColor: 10 0 94 5
+SolidColor: 15 0 128 2
+SolidColor: 20 3 187 4
+SolidColor: 25 2 255 0
+SolidColor: 30 253 254 2
+SolidColor: 35 236 201 0
+SolidColor: 40 251 170 0
+SolidColor: 45 247 134 2
+SolidColor: 50 218 0 2
+SolidColor: 55 253 0 3
+SolidColor: 60 252 95 97
+SolidColor: 65 255 143 205
+SolidColor: 70 253 1 252
+SolidColor: 75 254 252 254
+@@ REF	CLT Firstwarn
+product: BR
+units: dBZ
+step: 5
+color4:-30 020 020 020 0 100 100 100 255
+color: 0 100 100 100 002 214 251
+color: 5 002 214 251 003 034 250
+color: 13 080 255 080
+color: 20 000 180 000
+color: 25 000 160 000
+color: 30 000 100 000 000 075 000
+color: 35 255 255 000
+color: 40 255 220 000 255 040 000
+color: 50 255 000 000 160 000 000
+color: 60 250 000 250 070 000 070
+color: 70 255 255 255
+color: 85 000 000 000
+@@ REF	CM1
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color: -40 3 3 3
+Color: -30 2 2 2
+Color: 0 197 197 197
+Color: 5 7 42 236
+Color: 28 3 238 236
+Color: 30 4 234 29 16 58 0
+Color: 40 250 204 30 253 107 19
+Color: 50 232 7 4 114 1 12
+Color: 60 250 145 193 144 37 107
+Color: 70 119 4 110 31 6 51
+Color: 80 44 189 225
+Color: 90 0 0 0
+@@ REF	College of DuPage
+units: dBZ
+step: 5
+product:BR
+color: 5 16 78 139 0 238 238
+color: 25 0 139 0 127 255 0
+color: 38 255 255 0 255 127 0
+color: 50 255 0 0 139 0 0
+color: 65 255 0 255 145 44 238
+color: 75 255 228 220 255 255 255
+color: 80 255 255 255
+@@ REF	Collin Myers
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -10 162 215 229 0 4 134
+Color: 5 1 0 244 182 253 231
+Color: 20 5 248 8 7 154 1
+Color: 25 0 110 0 17 28 3
+Color: 30 250 250 21 251 137 0
+Color: 40 255 121 0 254 81 0
+Color: 50 244 31 7
+Color: 55 98 0 6
+Color: 60 126 0 252 224 138 255
+Color: 65 246 8 237 254 132 254
+Color: 70 255 245 255
+Color: 80 31 32 32
+Color: 85 54 253 253
+@@ REF	Combination Reflectivity
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color4: 0.0 4 4 6 33 96 97 120 124
+Color4: 10.0 99 100 130 128 139 140 172 200
+Color4: 14.0 104 126 161 180 52 106 145 160
+Color4: 15.0 0 85 128 140 24 183 255 250
+Color: 22.0 22 188 243
+Color: 25.0 0 255 120
+Color: 29.0 0 145 60
+Color: 32.0 0 35 0 255 243 46
+Color: 40.0 255 246 51 252 148 3
+Color: 43.5 252 140 3 205 25 8
+Color: 48.0 200 11 4 105 6 0
+Color: 52.0 96 5 0 53 1 49
+Color: 55.0 67 1 60 204 0 166
+Color: 57.5 244 0 208 26 0 26
+Color: 63.0 24 19 43 5 204 209
+Color: 65.5 0 255 255 0 26 26
+Color: 71.0 19 43 43 204 209 209
+Color: 73.5 255 255 255 13 13 13
+Color: 80.0 0 0 0
+@@ REF	CSF-Z
+Product: BR
+Units: dBZ
+Scale: 1
+Offset: 0
+Step: 5
+RF: 0 0 0
+Color: 0 0 170 255
+Color: 5 0 95 143
+Color: 10 0 54 82
+Color: 15 71 255 84
+Color: 20 0 163 11
+Color: 25 0 92 6
+Color: 30 211 255 92
+Color: 35 126 168 11
+Color: 40 168 134 11
+Color: 45 116 91 1
+Color: 50 194 123 0
+Color: 55 194 39 0
+Color: 60 235 47 0
+Color: 65 179 0 146
+Color: 70 234 77 205
+Color: 75 254 190 242
+Color: 80 255 255 255
+Color: 85 128 128 128
+Color: 90 56 56 56
+@@ REF	Custom I
+units: dBZ
+step: 5
+product:BR
+color: 5 9 67 155 89 218 255
+color: 20 13 229 78 7 112 38
+color: 35 255 255 0 255 100 0
+color: 50 251 0 0 123 0 0
+color: 60 255 0 255 180 0 180
+color: 70 189 189 189 255 255 255
+color: 75 0 0 255 0 255 255
+color: 95 0 255 255
+@@ REF	Custom Z
+product: BR
+units: dBZ
+step: 5
+color4: 5 50 50 50 0
+color: 10 9 51 111
+color: 17.5 131 209 245
+color: 20 14 231 79
+color: 32.5 7 112 38
+color: 37.5 255 255 0
+color: 41.5 255 205 0
+color: 46.5 255 135 0
+color: 50 255 0 0
+color: 58.5 120 0 0
+color: 61.5 255 0 255
+color: 66.5 180 0 180
+color: 69.5 180 180 180
+color: 74.5 255 255 255
+color: 77.5 0 0 255
+color: 85 0 255 255
+color: 95 0 255 255
+@@ REF	Custom Z II
+product: BR
+units: dBZ
+step: 5
+color4: -30 200 200 200 0
+color: 0 60 60 60
+color: 5 0 72 100
+color: 17.5 137 207 240
+color: 20 0 255 69
+color: 35 17 92 0
+color: 40 255 240 0 255 128 0
+color: 50 255 0 0 150 0 0
+color: 60 255 255 255 255 186 255
+color: 65 255 125 255 222 13 225
+color: 70 187 0 224 116 12 163
+color: 75 92 255 160 0 0 0
+color: 85 0 0 0
+color: 95 0 0 0
+@@ REF	Dark Z
+product: BR
+units: dBZ
+step: 5
+color4: -10 20 20 20 0
+color: 10 27 45 68
+color: 17.5 95 152 173
+color: 22.5 44 173 70
+color: 35 14 60 4
+color: 40 255 240 40
+color: 47.5 247 138 36
+color: 52.5 228 22 16
+color: 55 208 22 15
+color: 65 117 41 129
+color: 72.5 30 153 153
+color: 85 220 220 220
+@@ REF	Dark Z II
+product: BR
+units: dBZ
+step: 5
+color4: -20 0 0 0 0
+color: 5 29 37 60
+color: 15 86 166 209
+color: 20 85 255 92 5 33 0
+color: 38 84 102 29
+color: 40 255 255 0 255 133 5
+color: 50 255 0 0 105 0 0
+color: 60 255 255 255 255 186 255
+color: 65 255 125 255 222 13 225
+color: 70 187 0 224 116 12 163
+color: 75 92 255 160 0 0 0
+color: 85 0 0 0
+color: 95 0 0 0
+@@ REF	Data MAX
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -20 130 123 132
+Color: -10 24 24 24
+Color: 5 0 0 128
+Color: 10 0 105 255
+Color: 14 0 233 255
+Color: 20 0 183 23
+Color: 24 0 97 39
+Color: 32 232 255 20
+Color: 37 255 151 0
+Color: 40 255 43 0
+Color: 45 200 0 0
+Color: 55 70 4 81
+Color: 65 235 221 236
+@@ REF	Dkenh
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color4: -30 128 128 128 0
+Color4: 5 128 128 128 50
+Color: 10 85 85 85
+Color: 17 117 108 93
+Color: 18 133 129 92
+Color: 20 94 182 72
+Color: 23 0 248 246
+Color: 26 0 110 254
+Color: 29 2 209 207
+Color: 30 0 191 114
+Color: 31 0 168 0
+Color: 35 0 105 0 8 57 0
+Color: 42 254 254 0
+Color: 45 254 135 31
+Color: 50 254 36 11
+Color: 60 132 0 0 70 0 0
+Color: 65 240 1 237 177 0 176
+Color: 70 160 0 161
+Color: 80 223 196 241
+Color: 100 255 255 255
+@@ REF	DYReflectivity
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BR
+Units: dBZ
+Offset: 0
+Step: 5
+RF: 0 0 0
+SolidColor: 10 85 164 64
+SolidColor: 12.5 69 195 37
+SolidColor: 15 59 216 26
+SolidColor: 20 230 238 118
+SolidColor: 25 228 224 78
+SolidColor: 30 236 192 36
+SolidColor: 32.5 255 146 43
+SolidColor: 40 255 100 43
+SolidColor: 45 255 43 43
+SolidColor: 50 182 54 54
+SolidColor: 55 244 142 246
+SolidColor: 65 0 0 0
+SolidColor: 85 0 0 0
+@@ REF	EAX Z
+product: BR
+units: dBZ
+step: 5
+color4: -15 40 40 40 0 100 100 100 255
+color: 0 169 245 252 26 29 166
+color: 20 14 255 14 7 71 0
+color: 35 255 218 0 255 121 0
+color: 50 251 0 0 167 0 0
+color: 60 255 255 255 255 90 255
+color: 70 128 0 255 0 0 0
+color: 80 0 0 0
+@@ REF	ENCWX
+; Base Reflectivity
+; Made by EastNorCarWX (ENCWX)
+Product: BR
+Units: DBZ
+Step: 5
+Color: 5 97 97 97 166 249 249
+Color: 15 113 233 233 0 141 196
+Color: 20 112 238 112 7 50 7
+Color: 30 240 240 29 255 106 21
+Color: 45 244 47 47 140 29 29
+Color: 57 255 0 255 199 0 199
+Color: 65 199 0 199 255 204 255
+Color: 70 255 204 255 173 173 173
+Color: 75 173 173 173 40 40 40
+Color: 80 40 40 40
+@@ REF	FishaCatLIVE.com
+; FishaCatLIVE.com
+; Reflectivity — current FishaCat Colors
+; Exported 2026-12-05 from the website renderer
+Product: BR
+Units: DBZ
+Scale: 1
+Step: 5
+RF: 134 0 134
+Color4: -32 8 28 42 0
+Color4: 0 14 40 62 0
+Color4: 5 25 76 96 255
+Color4: 5.5 26 81 100 255
+Color4: 6 28 86 104 255
+Color4: 6.5 30 90 108 255
+Color4: 7 32 96 112 255
+Color4: 7.5 34 100 116 255
+Color4: 8 35 105 118 255
+Color4: 8.5 37 110 122 255
+Color4: 9 38 115 126 255
+Color4: 9.5 40 120 130 255
+Color4: 10 42 126 133 255
+Color4: 10.5 44 129 134 255
+Color4: 11 44 132 134 255
+Color4: 11.5 46 135 135 255
+Color4: 12 46 138 135 255
+Color4: 12.5 48 142 136 255
+Color4: 13 48 144 136 255
+Color4: 13.5 50 148 136 255
+Color4: 14 50 150 136 255
+Color4: 14.5 51 154 136 255
+Color4: 14.999 52 156 136 255
+Color4: 15 86 171 92 255
+Color4: 15.5 83 168 89 255
+Color4: 16 80 166 86 255
+Color4: 16.5 78 163 84 255
+Color4: 17 74 160 81 255
+Color4: 17.5 72 158 78 255
+Color4: 18 70 156 76 255
+Color4: 18.5 67 154 73 255
+Color4: 19 64 150 70 255
+Color4: 19.5 61 148 68 255
+Color4: 20 58 146 64 255
+Color4: 20.5 56 142 63 255
+Color4: 21 54 138 62 255
+Color4: 21.5 52 135 59 255
+Color4: 22 50 132 58 255
+Color4: 22.5 48 129 56 255
+Color4: 23 46 125 54 255
+Color4: 23.5 44 122 52 255
+Color4: 24 42 118 50 255
+Color4: 24.5 40 115 48 255
+Color4: 25 38 112 46 255
+Color4: 25.5 36 109 45 255
+Color4: 26 36 108 44 255
+Color4: 26.5 34 105 42 255
+Color4: 27 32 102 40 255
+Color4: 27.5 32 101 39 255
+Color4: 28 30 98 38 255
+Color4: 28.5 29 96 36 255
+Color4: 29 28 94 34 255
+Color4: 29.5 26 92 33 255
+Color4: 30 25 90 31 255
+Color4: 30.5 30 92 30 255
+Color4: 31 34 93 30 255
+Color4: 31.5 94 134 42 255
+Color4: 31.999 154 174 54 255
+Color4: 32 154 174 54 255
+Color4: 32.5 162 172 52 255
+Color4: 33 169 171 52 255
+Color4: 33.5 176 170 51 255
+Color4: 34 184 168 50 255
+Color4: 34.5 191 166 50 255
+Color4: 35 198 166 48 255
+Color4: 35.5 204 162 48 255
+Color4: 36 209 160 47 255
+Color4: 36.5 215 156 46 255
+Color4: 37 220 154 46 255
+Color4: 37.5 224 150 45 255
+Color4: 38 228 146 44 255
+Color4: 38.5 232 142 45 255
+Color4: 39 235 138 44 255
+Color4: 39.5 238 135 44 255
+Color4: 40 242 131 44 255
+Color4: 40.5 242 123 42 255
+Color4: 41 242 116 40 255
+Color4: 41.5 240 112 40 255
+Color4: 42 236 106 38 255
+Color4: 42.5 234 102 37 255
+Color4: 43 231 98 36 255
+Color4: 43.5 228 94 35 255
+Color4: 44 225 89 34 255
+Color4: 44.5 222 84 34 255
+Color4: 45 219 80 32 255
+Color4: 45.5 216 75 32 255
+Color4: 46 212 70 32 255
+Color4: 46.5 208 65 32 255
+Color4: 47 204 60 32 255
+Color4: 47.5 200 58 33 255
+Color4: 48 196 54 34 255
+Color4: 48.5 191 52 34 255
+Color4: 49 186 48 34 255
+Color4: 49.5 182 46 34 255
+Color4: 50 178 42 35 255
+Color4: 50.5 172 41 36 255
+Color4: 51 168 40 35 255
+Color4: 51.5 164 38 36 255
+Color4: 52 158 36 36 255
+Color4: 52.5 154 35 36 255
+Color4: 53 149 33 36 255
+Color4: 53.5 144 32 36 255
+Color4: 54 140 30 36 255
+Color4: 54.5 135 29 36 255
+Color4: 55 130 28 36 255
+Color4: 55.5 131 28 44 255
+Color4: 56 132 30 50 255
+Color4: 56.5 134 32 56 255
+Color4: 57 135 33 63 255
+Color4: 57.5 136 34 70 255
+Color4: 58 138 36 76 255
+Color4: 58.5 139 36 83 255
+Color4: 59 140 38 90 255
+Color4: 59.5 141 40 96 255
+Color4: 60 142 40 103 255
+Color4: 60.5 146 44 112 255
+Color4: 61 150 47 121 255
+Color4: 61.5 152 53 126 255
+Color4: 62 155 58 131 255
+Color4: 62.5 157 64 136 255
+Color4: 63 160 70 140 255
+Color4: 63.5 162 76 146 255
+Color4: 64 164 82 151 255
+Color4: 64.5 167 88 156 255
+Color4: 65 170 94 160 255
+Color4: 65.5 174 100 164 255
+Color4: 66 178 106 169 255
+Color4: 66.5 182 112 173 255
+Color4: 67 186 119 178 255
+Color4: 67.5 190 125 182 255
+Color4: 68 194 132 186 255
+Color4: 68.5 198 138 190 255
+Color4: 69 203 144 194 255
+Color4: 69.5 208 150 199 255
+Color4: 70 212 156 203 255
+Color4: 70.5 210 158 202 255
+Color4: 71 208 159 200 255
+Color4: 71.5 207 160 199 255
+Color4: 72 206 162 197 255
+Color4: 72.5 204 162 196 255
+Color4: 73 202 164 194 255
+Color4: 73.5 201 166 192 255
+Color4: 74 200 166 192 255
+Color4: 74.5 198 168 190 255
+Color4: 75 196 169 188 255
+Color4: 75.5 188 162 180 255
+Color4: 76 181 156 174 255
+Color4: 76.5 173 150 166 255
+Color4: 77 166 144 159 255
+Color4: 77.5 158 137 152 255
+Color4: 78 150 130 144 255
+Color4: 78.5 143 124 137 255
+Color4: 79 135 118 130 255
+Color4: 79.5 128 111 122 255
+Color4: 80 120 105 115 255
+Color4: 95 128 125 128 255
+@@ REF	Fluorescent
+;
+; Reflectivity Palette
+;
+;
+Product: BR
+Units: DBZ
+Step: 5
+Color: 0 60 60 60 180 180 180
+Color: 10 180 180 180 128 128 255
+Color: 15 128 128 255 0 0 255
+Color: 20 0 0 255 0 128 0
+Color: 25 0 128 0 0 255 0
+Color: 35 0 255 0 255 255 0
+Color: 40 255 255 0 255 128 0
+Color: 50 255 64 64 128 0 0
+Color: 60 128 0 0 128 0 128
+Color: 65 128 0 128 255 0 255
+Color: 75 255 0 255 255 255 255
+Color: 80 255 255 255 255 255 255
+Color: 95 255 255 255
+@@ REF	Fluorescent II
+product:BR
+units: dBZ
+step: 5
+color4: -10 18 18 18 0
+color: 0 199 199 199
+color: 10 4 0 255 4 239 255
+color: 20 3 251 3 2 104 2
+color: 40 236 228 0 237 111 0
+color: 50 238 0 0 126 5 5
+color: 60 255 255 255 255 146 255
+color: 65 255 117 255 255 11 227
+color: 70 178 0 255 99 0 214
+color: 75 5 236 240 0 0 0
+color: 85 0 0 0
+color: 95 0 0 0
+@@ REF	Fox 4
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: 15 174 173 166
+Color: 20 0 101 0
+Color: 30 20 214 3
+Color: 35 137 247 1
+Color: 40 255 219 0
+Color: 45 254 110 0
+Color: 50 254 15 5
+Color: 55 188 0 0
+Color: 60 109 2 36
+Color: 65 125 27 124
+Color: 70 208 158 217
+Color: 75 130 128 131
+Color: 80 0 0 0
+@@ REF	FOX Weather
+product: BR
+units: dBZ
+step: 5
+color: 10 50 230 165 0 80 20
+solidcolor: 35 255 255 0
+solidcolor: 40 225 175 0
+solidcolor: 45 255 0 0
+solidcolor: 50 200 0 0
+solidcolor: 55 180 0 180
+solidcolor: 60 240 100 240
+solidcolor: 65 255 255 255
+solidcolor: 70 175 175 175
+@@ REF	FrostByte
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color4: -25 104 45 104 0
+Color4: 0 24 52 55 80
+Color4: 5 46 46 56 200
+Color: 8 200 200 200
+Color: 15 0 155 100
+Color: 30 0 45 0
+Color: 31 255 213 0
+Color: 36 255 180 0
+Color: 45 250 0 0
+Color: 58 35 0 4
+Color: 62 255 255 255
+Color: 70 0 13 255
+Color: 75 0 0 0
+RF: 0 0 0 0
+@@ REF	Fulbright VR
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -30 17 17 17
+Color: -5 17 17 17
+Color: 0 190 190 188
+Color: 5 52 54 235
+Color: 10 1 118 249 3 218 246
+Color: 20 0 241 38 1 100 1
+Color: 30 238 238 28 250 136 3
+Color: 50 239 8 1 142 1 0
+Color: 60 254 254 255 117 69 147
+Color: 70 186 1 188
+Color: 80 178 87 180
+Color: 95 10 5 10
+@@ REF	GareBear's Reflectivity
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: br
+Units: dbz
+Step: 5
+RF: 31 39 46
+SolidColor4: -20 0 0 0 150
+SolidColor4: 1 111 122 155 190
+Color: 10 9 41 129
+Color: 20 0 102 17
+Color: 30 255 227 46
+Color: 40 199 96 0
+Color: 50 112 0 0
+Color: 60 249 126 251
+Color: 70 252 252 252
+SolidColor: 100 0 0 0
+@@ REF	German Gragg
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color4: 5 192 228 226 0
+Color: 15 0 151 206
+Color: 17 0 210 250
+Color: 21 21 144 63
+Color: 30 225 227 64
+Color: 40 224 140 45 224 100 23
+Color: 45 235 39 43
+Color: 55 147 3 56
+Color: 60 255 255 255
+Color: 65 144 151 203
+Color: 70 85 103 175
+@@ REF	Gibbs BR
+============
+;
+; Experimental Reflectivity Palette 2
+;
+;
+Product: BR
+Units: DBZ
+Step: 10
+Color: -30 0 0 0 130 130 130
+Color: 15 95 189 207 57 201 105
+Color: 20 57 201 105 0 40 0
+Color: 35 9 94 9 255 207 0
+Color: 40 255 207 0 255 133 0
+Color: 50 255 0 0 89 0 0
+Color: 60 255 245 255 225 11 227
+Color: 70 164 0 247 99 0 214
+Color: 75 5 221 224 58 103 181
+Color: 80 255 255 255
+ND: 0 0 0
+RF: 64 64 64
+@@ REF	GMED
+;
+; GMED Reflectivity
+;
+Product: BR
+Units: DBZ
+Step: 5
+;Color: -40 204 204 204
+;Color: -30 183 183 183 183 183 183
+;Color: -20 164 164 164 164 164 164
+;Color: -10 140 125 140 140 125 140
+;Color: -5 127 127 127 127 127 127
+Color: 0 115 115 115 102 102 102
+Color: 5 41 99 132 49 197 243
+Color: 20 8 247 8 8 87 0
+Color: 35 255 247 10 255 109 4
+color: 50 255 0 0 127 0 0
+color: 60 255 204 255 252 19 255
+color: 65 200 100 200 100 0 100
+Color: 70 255 255 255
+Color: 80 0 0 0
+color: 95 0 0 0
+@@ REF	Gradient Only
+;
+; Full range reflectivity palette
+;
+;
+; Note the gap between -35 and 0. You don't have to manually interpolate
+; colors. The 'Step:' statement will fill in the axis labels for the
+; intermediate values
+;
+Product: BR
+Units: DBZ
+Step: 5
+color: -30 0 0 5
+color: -25 0 0 10
+color: -20 0 0 20
+color: -15 0 0 30
+color: -10 0 0 40
+color: -5 0 0 50
+Color: 0 0 0 100
+Color: 15 0 0 300
+Color: 20 0 255 0
+Color: 25 0 200 0
+Color: 30 0 144 0
+Color: 35 255 255 0
+Color: 40 231 192 0
+Color: 45 255 144 0
+Color: 50 255 0 0
+Color: 58 192 0 0
+Color: 65 255 0 255
+Color: 70 153 85 201
+Color: 75 255 255 255
+Color: 95 0 25 25
+ND: 0 0 0
+RF: 64 64 64
+@@ REF	Gragg
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color4: -20 0 0 0 50
+Color4: 10 190 190 190 90 200 200 200 120
+Color: 15 6 57 112
+Color: 20 21 76 121
+Color: 30 30 129 176
+Color: 35 118 181 197 142 218 237
+Color: 40 255 239 20
+Color: 50 225 0 0
+Color: 55 170 0 0 150 0 0
+Color: 60 255 255 255 210 100 210
+Color: 65 210 0 210
+Color: 70 255 0 255
+@@ REF	Gragg II
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color4: -30 0 0 0 0
+Color: 0 103 3 148
+Color: 5 67 2 196
+Color: 9 103 96 254
+Color: 10 110 144 255
+Color: 11 110 144 255
+Color: 12 68 200 156
+Color: 25 10 132 58
+Color: 33 9 92 43
+Color: 35 219 204 61
+Color: 40 219 135 61
+Color: 45 230 79 79
+Color: 50 210 0 0
+Color: 58 160 0 0
+Color: 61 245 66 206
+Color: 65 232 149 214
+Color: 70 238 0 255
+Color: 75 0 0 0
+Color: 95 255 255 255
+@@ REF	Gragg III
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color4: -10 0 0 0 0
+Color4: -5 16 16 16 30
+Color4: 0 82 103 130 130
+Color: 5 77 95 179
+Color: 10 84 180 222
+Color: 19 12 198 12
+Color: 25 12 130 21
+Color: 30 14 85 12
+Color: 35 230 220 0
+Color: 45 200 0 0
+Color: 50 162 0 0
+Color: 53 99 0 0
+Color: 59 221 12 212
+Color: 65 255 255 255
+Color: 80 135 62 35
+Color: 90 0 0 0
+@@ REF	Gragg IV
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color: 0 87 191 188
+Color: 15 91 191 84 16 76 2
+Color: 30 255 252 1
+Color: 45 255 137 0
+Color: 50 200 0 0
+Color: 55 136 11 9
+SolidColor: 60 189 11 184
+Color: 65 230 15 231
+Color: 90 245 248 249
+@@ REF	Gragg V
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+; Created by Apoc
+; For WXtools
+Color4: -20 13 21 23 253
+Color4: -10 96 0 27 13
+Color: 12 28 92 83
+Color: 16 69 107 101
+Color: 18 0 163 20
+Color: 20 0 124 23
+Color: 33 255 245 134
+Color: 46 200 126 9
+Color: 50 200 30 30
+Color: 58 133 0 0
+Color: 60 184 97 169
+Color: 75 12 3 12
+@@ REF	Gragg VI
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color4: -5 0 0 0 0
+Color: 10 0 62 230
+Color: 20 18 184 100
+Color: 25 0 99 4
+Color: 35 241 213 122
+Color: 50 99 0 0
+Color: 60 240 240 230
+Color: 65 79 169 195
+Color: 75 34 255 255
+@@ REF	Gragg VII
+Product: BR
+Units: dBZ
+Step: 10
+Offset: 0
+Scale: 1
+Color4: -10 0 0 0 100
+Color: 15 164 160 161
+Color: 17 70 78 79
+Color: 20 58 178 253
+Color: 35 36 20 160
+Color: 39 27 24 71
+Color: 42 232 222 16
+Color: 51 232 0 0
+Color: 57 160 0 0
+Color: 62 255 60 255
+Color: 70 100 0 200
+@@ REF	Gragg VIII
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color4: -5 0 0 0 0
+Color4: 0 263 225 235 24
+Color4: 7 24 144 242 184
+Color: 10 24 244 141
+Color: 15 2 171 130
+Color: 32 0 51 5
+Color: 35 253 240 0
+Color: 47 255 78 0
+Color: 50 255 0 0
+Color: 60 0 0 0
+Color: 65 151 153 153
+Color: 70 255 255 255
+Color: 73 214 24 244
+Color: 80 0 0 0
+Color: 90 0 0 221
+@@ REF	GreyScale
+Product: BR
+Units: DBZ
+Step: 5
+Color: -5 0 0 0
+Color: 0 57 57 57
+Color: 5 113 113 113
+Color: 10 170 170 170
+Color: 12.5 92 235 212
+Color: 15 90 204 210
+Color: 20 85 142 205
+Color: 25 80 80 200 40 40 240
+Color: 30 251 252 0
+Color: 35 228 203 0
+Color: 40 255 60 0
+Color: 45 213 40 0
+Color: 50 172 20 0 150 10 0
+Color: 55 209 24 165
+Color: 60 179 116 199
+Color: 65 150 209 235
+Color: 67.5 135 255 253
+Color: 70 138 213 248
+Color: 75 144 128 239
+Color: 80 150 44 230
+@@ REF	GRL3V2
+;=========================================
+; BR Color Table for GR3v2
+; Base and Composite Reflectivity
+Product: BR
+units: DBZ
+step: 5
+Color: 0 032 032 032 ; gray
+Color: 5 064 064 064
+Color: 10 128 128 128
+Color: 20 096 192 255 ; cyan
+Color: 25 000 136 139
+Color: 30 002 185 020 ; green
+Color: 35 010 100 010
+Color: 40 250 235 000 ; yellow
+Color: 50 150 000 000 ; med dark red
+Color: 55 075 000 000
+Color: 60 225 000 225 ; med dark pink
+Color: 62 135 000 147 ; purple
+Color: 67 061 000 097
+Color: 70 000 000 200 ; med blue
+Color: 75 140 170 220 ; slate blue
+Color: 80 170 190 240
+@@ REF	HawkEye
+Ben Mitchell (colortables.com)
+product:BR
+units: dBZ
+step: 5
+Color: -30 0 108 0
+Color: -20 86 106 51
+Color: -10 34 141 29
+Color: -5 0 206 97
+Color: 0 62 178 115
+Color: 3 105 200 184
+Color: 6 122 105 237
+Color: 9 3 0 254
+Color: 12 2 0 139
+Color: 15 102 35 140
+Color: 18 136 61 91
+Color: 21 171 50 103
+Color: 24 138 35 82
+Color: 27 164 79 47
+Color: 31 213 109 29
+Color: 35 215 166 25
+Color: 40 203 207 0
+Color: 45 235 150 121
+Color: 50 251 128 110
+Color: 55 239 43 43
+Color: 60 255 20 146
+Color: 65 211 211 211
+Color: 70 255 255 255
+Color: 100 0 0 0
+@@ REF	HD
+Product: BR
+Units: DBZ
+Step: 5
+Color: 0 50 50 50 200 200 200
+Color: 15 50 255 110 0 15 0
+Color: 30 255 255 0 255 95 0
+Color: 40 255 0 0 15 0 0
+Color: 55 40 0 90 145 0 255
+Color: 60 5 5 5 55 55 55
+Color: 65 0 255 255 0 60 60
+Color: 70 255 255 255
+Color: 80 150 150 150
+@@ REF	HD 4K POOP
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color4: 5 0 0 0 0
+Color: 33 200 200 200
+Color: 35 255 224 173
+Color: 38 255 211 138
+Color: 50 255 0 0
+Color: 58 60 0 0
+Color: 60 0 0 0
+Color: 66 100 0 103
+Color: 70 160 0 160
+Color: 72 11 70 77
+Color: 75 17 120 133
+Color: 80 255 255 255
+@@ REF	HD II
+Ben Mitchell (colortables.com)
+product:BR
+units: dBZ
+step: 5
+Color4: -10 0 0 0 0
+Color: 5 33 150 243
+Color: 10 3 96 244
+Color: 15 0 150 136
+Color: 20 76 175 80
+Color: 25 139 195 74
+Color: 30 205 220 57
+Color: 35 255 235 59
+Color: 40 255 193 7
+Color: 45 244 152 0
+Color: 50 244 67 54
+Color: 55 233 30 99
+Color: 60 156 39 176
+Color: 65 103 58 183
+Color: 70 0 0 0
+Color: 90 255 255 255
+@@ REF	HD Remake
+Product: br
+Units: dbz
+Offset: 0
+Step: 5
+color: 0 0 0 160 200 200 200
+color: 15 50 255 110 0 15 0
+color: 30 255 255 0 255 95 0
+color: 40 245 63 10 0 0 0
+color: 55 5 5 5 55 55 55
+color: 60 40 0 90 145 0 255
+color: 65 0 255 255 0 60 60
+color: 70 255 255 255
+color: 80 150 150 150
+@@ REF	Henry Luker
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: 0 57 151 242
+Color: 10 0 0 247
+Color: 15 0 1 50
+Color: 20 50 254 49
+Color: 30 21 70 0
+Color: 35 239 247 0
+Color: 45 252 2 0
+Color: 55 96 5 0 53 1 49
+Color: 60 107 0 103
+Color: 70 255 12 252
+Color: 75 255 253 255
+Color: 80 0 0 0
+@@ REF	Interweather
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: 0 21 21 21
+Color: 5 42 40 40 64 60 59
+Color: 10 38 94 131 41 166 217
+Color: 13 4 120 189
+Color: 15 0 251 1
+Color: 35 1 100 0
+Color: 40 255 251 0
+Color: 45 255 171 0
+Color: 48 248 68 0
+Color: 50 240 0 0
+Color: 55 153 0 0
+Color: 57 133 7 7
+Color: 60 254 253 254
+Color: 65 255 72 255
+Color: 75 137 0 137
+Color: 95 0 0 0
+@@ REF	IsaacK
+Product: BR
+Units: DBZ
+Step: 5
+Scale: 1
+Color: -10 0 0 50
+Color: 15 47 146 148
+Color: 20 22 195 145
+Color: 21 10 207 30
+Color: 25 16 127 27
+Color: 30 56 105 26
+Color: 35 179 181 21
+Color: 39 255 250 0
+Color: 42 213 209 0
+Color: 43 239 189 0
+Color: 47 255 128 0
+Color: 50 200 100 0
+Color: 51 255 0 0
+Color: 61 150 0 10
+Color: 62 255 0 210
+Color: 69 124 92 189
+Color: 70 45 136 152
+Color: 75 0 255 221
+Color: 76 112 152 200
+Color: 80 43 0 255
+Color: 85 105 60 20
+@@ REF	Ivan
+product:BR
+units: dBZ
+step: 5
+solidcolor: 10 2 233 228
+solidcolor: 15 2 178 189
+solidcolor: 20 1 131 256
+solidcolor: 25 0 72 114
+solidcolor: 30 0 22 79
+solidcolor: 35 225 192 0
+solidcolor: 40 229 135 3
+solidcolor: 45 240 2 7
+solidcolor: 50 196 0 0
+solidcolor: 55 158 1 3
+solidcolor: 60 214 50 154
+solidcolor: 65 162 20 145
+solidcolor: 70 255 255 255
+solidcolor: 75 0 0 0
+solidcolor: 80 0 0 0
+@@ REF	Jesse Radar
+Product: BR
+Units: DBZ
+SolidColor: 5 173 211 255
+SolidColor: 10 69 204 69
+SolidColor: 15 46 184 0
+SolidColor: 20 75 173 0
+SolidColor: 25 234 255 5
+SolidColor: 30 250 225 0
+SolidColor: 35 250 196 0
+SolidColor: 40 250 150 0
+SolidColor: 45 250 117 0
+SolidColor: 50 250 58 0
+SolidColor: 55 250 29 0
+SolidColor: 60 150 0 0
+SolidColor: 65 255 0 179
+SolidColor: 70 255 0 128
+SolidColor: 75 255 196 226
+SolidColor: 80 255 255 255
+@@ REF	Justin's Custom BR
+Product: BR
+Units: DBZ
+Step: 5
+; color: startvalue start_rgb end_rgb
+Color: 0 0 128 255
+Color: 5 0 64 128
+Color: 10 0 32 64
+Color: 15 0 255 0
+Color: 20 0 128 0
+Color: 25 0 64 0
+Color: 30 128 160 0
+Color: 35 255 255 0
+Color: 40 255 128 0
+Color: 45 255 0 0
+Color: 50 128 0 0
+Color: 55 64 0 0
+Color: 60 64 0 64
+Color: 65 128 0 128
+Color: 70 255 0 255
+Color: 75 255 128 255
+Color: 80 255 255 255
+Color: 85 128 128 128
+Color: 90 0 0 0
+;ND: 0 0 0
+;RF: 64 64 64
+@@ REF	Kake 10 Edge
+WSIreflectivity Table
+product:br
+Units: DBZ
+Step: 5
+Color: 15 0 0 247
+Color: 20 0 255 0
+Color: 25 0 199 0
+Color: 30 0 143 0
+Color: 35 0 79 0
+Color: 40 255 255 0
+Color: 45 255 143 0
+Color: 50 255 0 0
+Color: 55 215 0 0
+Color: 60 191 0 0
+Color: 65 255 0 255
+Color: 70 155 87 203
+Color: 75 255 255 255
+Color: 80 192 192 192
+Color: 85 0 0 0
+color: 90 0 0 0
+ND: 0 0 0
+RF: 64 64 64
+@@ REF	KARE Doppler 11 (1980s)
+; KARE Doppler 11 (1980s):
+Product: BR
+Units: dBZ
+Step: 5
+Color4: -10.0 0 0 0 0
+Color4: 10.0 0 0 128 50 0 0 230 200
+Color4: 22.0 40 189 40 225 70 210 70 250
+Color4: 33.5 225 225 0 250 255 255 0 250
+Color4: 45.0 170 0 0 250 255 0 0 250
+Color4: 70.0 255 0 0 250 0 0 0 0
+Color4: 85.0 0 0 0 0
+@@ REF	KBReflectivity
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BR
+Units: dBZ
+Scale: 1
+Offset: 0
+Step: 1
+RF: 129 129 129
+Color: -10 0 0 0 21 40 42
+Color: 0 21 40 42 0 105 113
+Color: 10 0 105 113 48 187 139
+Color: 20 48 187 139 133 242 18
+Color: 30 133 242 18 255 216 27
+Color: 40 255 216 27 255 0 0
+Color: 50 255 0 0 231 167 167
+Color: 60 231 167 167 150 38 150
+Color: 75 150 38 150 89 50 120
+Color: 80 89 50 120 150 232 255
+SolidColor: 85 255 255 255
+@@ REF	KFOR 4Warn Doppler (1990s)
+; KFOR 4Warn Doppler (1992–96):
+Product: BR
+Units: dBZ
+Step: 1
+SolidColor: 10.0 30 65 160
+SolidColor: 30.0 81 141 35
+SolidColor: 39.0 251 251 4
+SolidColor: 48.0 255 136 67
+SolidColor: 56.0 221 50 38
+SolidColor: 65.0 185 52 170
+ND: 0 0 0
+@@ REF	KFOR Edge
+; KFOR Edge
+Product: BR
+Units: dBZ
+Step: 1
+Color4: -10.0 0 0 0 10 0 0 0 10
+Color4: 2.0 0 0 51 10 0 0 153 200
+Color: 25.0 0 51 0 0 255 0
+Color: 35.0 51 51 0 255 255 0
+Color: 45.0 51 14 0 255 69 0
+Color: 50.0 51 0 0 153 0 0
+Color: 60.0 51 0 51 153 0 153
+Color: 70.0 10 10 10 255 255 255
+@@ REF	KNWA Fox
+Product: BR
+Units: dBz
+Step: 5
+Offset: 0
+Scale: 1
+Color: 20 20 181 80 0 79 0
+Color: 35 251 254 28 254 166 1
+Color: 45 253 0 0
+Color: 50 195 4 0 245 10 139
+Solidcolor: 55 182 0 179
+Solidcolor: 60 223 1 222
+Solidcolor: 65 10 10 10
+Solidcolor: 70 255 255 255
+Solidcolor: 75 110 110 110
+Solidcolor: 80 110 110 110
+@@ REF	KWCH 12
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color4: -10 90 91 85 100
+Color4: 4 154 154 152 200
+Color: 10 106 220 109
+Color: 15 91 189 86
+Color: 20 52 140 53
+Color: 25 30 95 31
+Color: 31 3 63 0
+Color: 32 221 213 44
+Color: 37 255 124 14
+Color: 41 255 42 0
+Color: 47 191 1 1
+Color: 55 84 3 12
+Color: 61 162 44 164
+Color: 70 233 201 238
+@@ REF	KWTV Doppler 9000 XL
+; KWTV Doppler 9000 XL:
+Product: BR
+Units: dBZ
+Step: 1
+SolidColor: -12.0 0 0 0
+SolidColor: -6.0 0 26 0
+SolidColor: 0.0 0 43 0
+SolidColor: 6.0 0 60 0
+SolidColor: 12.0 0 77 0
+SolidColor: 18.0 0 0 153
+SolidColor: 23.0 0 0 204
+SolidColor: 28.0 0 128 0
+SolidColor: 33.0 50 205 50
+SolidColor: 38.0 225 225 0
+SolidColor: 44.0 240 177 0
+SolidColor: 49.0 255 128 0
+SolidColor: 55.0 220 20 60
+SolidColor: 61.0 178 34 34
+SolidColor: 66.0 255 0 255
+SolidColor: 72.0 230 230 250
+SolidColor: 77.0 128 128 128
+SolidColor: 82.0 10 10 10
+@@ REF	KY3 First Alert Doppler
+; KY3 First Alert Doppler
+Product: BR
+Units: dBZ
+Step: 1
+Color4: 5.0 153 255 162 30
+Color4: 10.0 151 242 155 150
+Color: 15.0 112 203 113
+Color: 20.0 102 174 97
+Color: 25.0 70 135 70
+Color: 30.0 58 107 66
+Color: 35.0 250 250 47
+Color: 40.0 246 196 48
+Color: 45.0 246 151 51
+Color: 50.0 223 33 47
+Color: 55.0 191 39 48
+Color: 60.0 147 34 37
+Color: 65.0 96 35 35
+Color: 70.0 181 32 186
+Color: 75.0 234 30 233
+ND: 0 0 0
+@@ REF	LaCrosse (Remastered)
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BR
+Units: dBZ
+Step: 5
+RF: 64 64 64
+Color4: 0 8 20 24 0 23 32 47 255
+Color: 5 31 41 63 8 39 77
+Color: 10 6 73 160 8 132 222
+Color: 15 39 163 250 86 212 254
+Color: 20 128 251 127 109 220 108
+Color: 25 86 192 85 68 163 69
+Color: 30 42 123 43 25 86 16
+Color: 35 252 251 10 255 158 1
+Color: 45 254 124 1 255 87 15
+Color: 50 248 1 0 186 2 2
+Color: 55 147 0 0 101 0 18
+Color: 60 166 10 224 231 0 227
+Color: 65 254 44 248 254 132 250
+Color: 70 201 201 201 253 254 254
+SolidColor: 80 255 255 255
+Color: 95 75 75 75
+@@ REF	Leigh Orf CM1
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -40 0 0 0
+Color: -25 233 241 254
+Color: 0 114 131 249
+Color: 5 86 117 232
+Color: 7 37 189 185
+Color: 10 4 136 32
+Color: 15 43 184 54
+Color: 20 173 212 110
+Color: 30 246 250 26
+Color: 40 241 59 5
+Color: 45 214 0 1
+Color: 50 190 3 0
+Color: 55 97 19 22
+Color: 57 43 23 25
+Color: 60 0 0 0
+Color: 65 0 0 0
+@@ REF	LGRIP
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: 15 0 96 32 0 201 0
+Color: 32 239 220 3 255 128 1
+Color: 41 255 0 0
+Color: 50 139 0 29
+Color: 60 191 63 144 255 127 255
+SolidColor: 68 5 255 151
+SolidColor: 79 255 255 255
+SolidColor: 80 255 255 255
+@@ REF	Light
+Ben Mitchell (colortables.com)
+product:BR
+units: dBZ
+step: 5
+Color4: -10 255 255 255 0
+Color: 10 131 139 241
+Color: 20 131 241 200
+Color: 30 240 241 131
+Color: 40 241 194 131
+Color: 50 241 132 131
+Color: 60 241 131 221
+Color: 70 184 131 241
+Color: 100 0 0 0
+@@ REF	Lighter BR
+product: BR
+units: dBZ
+step: 5
+color: -30 0 0 0
+color: -10 0 0 0
+color: 0 192 192 192
+color: 10 2 4 251 3 230 251
+color: 20 1 249 0 0 96 1
+color: 35 249 237 4 251 131 2
+color: 50 251 0 0 139 0 0
+color: 60 255 255 255 111 59 147
+color: 70 185 0 188 187 92 188
+color: 85 187 92 188 0 0 0
+color: 95 0 0 0
+@@ REF	Logan Burress
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color4: -5 1 2 3 0 1 163 239 255
+Color: 20 0 201 98 6 46 6
+Color: 30 255 237 18 255 136 0
+Color: 40 242 21 17 103 9 1
+Color: 55 179 34 171
+Color: 65 193 190 191
+@@ REF	MacDonald Emmerson
+; AWIPS III
+Product: BR
+Units: DBZ
+Step: 5
+Color: -30 255 255 255
+Color: -5 201 225 238
+Color: 13.5 23 42 171
+Color: 17.5 72 184 133
+;Color: 20 62 173 116
+Color: 23.9 44 227 92
+;Color: 20 16 104 55 16 104 55
+Color: 20 16 166 55 16 104 55
+Color: 30 16 88 55
+;40.1 255 198 0
+;40.6 255 0 0
+;55.3 125 3 3
+;55.4 197 18 201
+Color: 30.1 255 225 0
+Color: 37.6 255 285 0
+Color: 38.3 255 0 0
+Color: 49.5 121 4 4
+color: 49.6 197 14 200
+color: 60 251 243 252
+;color: 70
+;color: 75
+Color: 80 150 44 230
+@@ REF	MacDonald Emmerson Revised
+; AWIPS III
+Product: BR
+Units: DBZ
+Step: 5
+;Color: -5 201 225 238
+;Color: 13.5 23 42 171
+;Color: 17.5 72 184 133
+Color: -5 0 0 0
+Color: 19.9 170 170 170
+Color: 20 16 166 55 16 104 55
+Color: 29.9 16 88 55
+Color: 30 255 225 0
+Color: 40 255 195 0
+Color: 40.1 255 0 0
+Color: 45 255 0 0
+Color: 51.5 121 4 4
+Color: 53.5 197 14 200
+Color: 65 251 243 252
+Color: 80 150 44 230
+@@ REF	MADWeather
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color4: -30 58 20 81 1
+Color4: -20 160 65 211 25
+Color4: -10 79 53 114 50
+Color4: -5 40 47 65 95
+Color: 5 25 37 63
+Color: 10 18 33 65
+Color: 15 23 67 176
+Color: 20 52 164 244
+Color: 24 135 226 254
+Color: 25 72 227 132
+Color: 30 1 198 0 1 25 1
+Color: 40 254 253 0
+Color: 45 252 126 0
+Color: 47 226 93 1
+Color: 50 251 0 0
+Color: 57 79 0 1
+Color: 61 101 10 58
+Color: 65 173 128 195
+Color: 70 250 250 250
+Color: 75 136 136 136
+Color: 80 5 240 237 16 50 69
+Color: 88 58 102 181
+Color: 90 58 102 181
+@@ REF	MarBR
+$$Marion Wx
+product: BR
+units: dBZ
+step: 5
+color: 5 79 79 79
+color: 10 131 131 131 131 131 131
+color: 15 171 171 171 171 171 171
+color: 20 3 255 3 2 104 2
+color: 35 255 247 10 255 109 4
+color: 50 255 0 0 127 0 0
+color: 60 255 204 255 252 19 255
+color: 65 120 255 250 14 24 171
+color: 70 255 255 255 0 0 0
+color: 75 0 0 0
+color: 95 0 0 0
+@@ REF	Marsh
+Product: BR
+Units: DBZ
+Step: 5
+Color: -35 200 200 200
+Color: -5 60 60 60
+Color: 5 0 0 100 11 232 217
+Color: 20 11 232 217 0 100 0
+Color: 30 0 100 0 255 255 0
+Color: 40 255 255 0
+color: 48.5 255 128 0
+Color: 50 255 0 0 115 0 0
+color: 60 255 255 255 255 146 255
+color: 65 255 117 255 225 11 227
+color: 70 178 0 255 99 0 214
+color: 75 5 236 240
+color: 85 1 32 32
+color: 95 1 32 32
+@@ REF	MAX FUSION
+product: BR
+units: dBZ
+step: 5
+color4: 5 0 244 0 255 0 55 0 255
+color: 35 255 255 0
+color: 46 225 0 0
+color: 54 158 0 0
+color: 56 181 3 181
+color: 95 255 255 255
+@@ REF	MAX Green HD
+Product: BR
+Units: DBZ
+Step: 5
+Color: -30 0 0 0
+Color: 5 128 255 128
+Color: 10 102 217 102
+Color: 15 76 179 76
+Color: 20 51 141 51
+Color: 25 25 103 25
+Color: 30 0 65 0
+Color: 35 255 255 0
+Color: 35.5 255 225 0
+Color: 40 255 177 0
+Color: 45 255 127 0
+Color: 50 225 0 0
+Color: 50.5 175 0 0
+Color: 55 125 0 0
+Color: 60 75 0 0
+Color: 65 180 0 180
+Color: 70 255 0 255
+Color: 75 10 10 10
+Color: 80 235 235 235
+@@ REF	Max Storm
+product: BR
+units: dBZ
+step: 5
+color4: 5 128 255 128 255 0 65 0 255
+color: 35 255 255 0 255 128 0
+color: 50 255 0 0
+color: 60 75 0 0
+color: 65 255 0 255
+color:80 10 0 10
+color: 95 255 255 255
+@@ REF	Max Velocity
+product:BR
+units: dBZ
+step: 5
+Color: 5 16 96 144 31 191 255
+Color: 15 31 223 112 0 80 0
+Color: 34 255 255 31 255 175 0
+Color: 43 255 0 0 192 0 0
+Color: 53 223 0 223 175 0 175
+Color: 61 0 0 0 255 255 255
+Color: 71 255 255 255
+@@ REF	MesoView
+Product: BR
+units: dBZ
+step: 5
+color: 10 0 0 125
+color: 14 0 0 125
+color: 15 0 0 225
+color: 19 0 0 225
+color: 20 0 209 0
+color: 24 0 209 0
+color: 25 1 161 1
+color: 29 1 161 1
+color: 30 2 111 2
+color: 34 2 111 2
+color: 35 255 233 46
+color: 39 255 233 46
+color: 40 252 162 24
+color: 44 252 164 24
+color: 45 244 86 0
+color: 49 244 86 0
+color: 50 254 0 0
+color: 54 254 0 0
+color: 55 152 0 0
+color: 59 152 0 0
+color: 60 255 0 255
+color: 64 255 0 255
+color: 65 155 0 255
+color: 69 155 0 255
+color: 70 255 255 255
+color: 74 255 255 255
+color: 75 0 0 0
+color: 80 0 0 0
+zstudios
+@@ REF	MetDesk
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color: -25 175 175 175
+Color: -5 171 227 228
+Color: 0 32 145 251
+Color: 5 33 73 252
+Color: 10 32 32 249
+Color: 15 2 99 4
+Color: 25 123 251 5
+Color: 30 253 254 8
+Color: 50 242 36 36
+Color: 65 76 5 3
+Color: 70 163 132 109
+Color: 80 61 47 51
+Color: 90 0 0 0
+@@ REF	Meteored
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -35 245 5 245
+Color4: -0 4 24 24 0
+Color: 5 1 69 233
+Color: 18 0 141 112
+Color: 20 0 251 4
+Color: 28 16 75 6
+Color: 35 252 230 5
+Color: 48 229 61 14
+Color: 53 161 7 14
+Color: 58 76 12 23
+Color: 60 256 78 184
+Color: 65 255 41 255
+Color: 67 255 82 233
+Color: 70 199 80 196
+Color: 90 0 0 0
+@@ REF	MewolBR
+Product: BR
+Units: DBZ
+Step: 5
+Scale: 1
+Color: 10 0 0 0
+Color: 15 45 190 0
+Color: 20 66 200 0
+Color: 25 99 215 0
+Color: 30 133 255 0
+Color: 35 254 251 0
+Color: 40 254 188 0
+Color: 45 254 125 0
+Color: 50 253 1 0
+Color: 55 210 0 0
+Color: 65 255 27 255
+Color: 70 90 27 90
+Color: 75 35 11 66
+zstudios
+@@ REF	MMWA
+Product: BR
+Units: DBZ
+Step: 5
+Color: 0 0 255 0
+Color: 10 0 204 0
+Color: 20 0 128 0
+Color: 30 0 26 0
+Color: 35 255 255 0
+Color: 40 255 128 0
+Color: 45 255 64 0
+Color: 50 255 0 0
+Color: 60 51 0 0
+Color: 65 128 0 255
+Color: 75 255 255 255
+Color: 80 255 255 255
+@@ REF	MSFS 2024
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BR
+Units: dBZ
+Scale: 1
+Offset: 0
+Step: 5
+RF: 0 0 0
+SolidColor4: 10 255 255 255 0
+Color: 15 31 222 32 11 133 15
+Color: 35 221 216 19 216 133 11
+Color: 50 233 23 23 176 4 5
+Color: 60 255 102 201 210 0 170
+Color: 70 209 0 169 210 0 170
+@@ REF	MyRadar
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BR
+Units: dBZ
+Scale: 1
+Offset: 0
+Step: 5
+RF: 255 255 255
+Color: 5 22 27 30 34 37 178
+Color: 20 20 183 21 11 133 15
+Color: 35 193 188 13 216 133 11
+Color: 52 213 10 10 176 4 5
+Color: 65 227 11 231 163 4 164
+SolidColor: 67 163 4 164
+@@ REF	NathanBR
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BR
+Units: dBZ
+Step: 1
+RF: 64 64 64
+Color4: 0 38 25 43 0 122 164 253 255
+Color: 10 122 164 253 63 161 121
+Color: 20 63 161 121 85 170 0
+Color: 30 85 170 0 255 234 73
+Color: 40 255 234 73 211 88 25
+Color: 45 211 88 25 170 0 0
+Color: 50 170 0 0 50 0 0
+Color: 60 50 0 0 167 82 255
+Color: 60 167 82 255 254 255 255
+Color: 65 255 255 255 0 255 255
+Color: 70 0 255 255 0 0 127
+Color: 80 0 0 127
+@@ REF	National Centers for Environmental Information
+Product: BR
+Units: DBZ
+Step: 5
+SolidColor4: 0 0 236 236 0
+SolidColor: 5 0 236 236
+SolidColor: 10 1 160 246
+SolidColor: 15 0 0 246
+SolidColor: 20 0 255 0
+SolidColor: 25 0 200 0
+SolidColor: 30 0 144 0
+SolidColor: 35 255 255 0
+SolidColor: 40 231 192 0
+SolidColor: 45 255 144 0
+SolidColor: 50 255 0 0
+SolidColor: 55 214 0 0
+SolidColor: 60 192 0 0
+SolidColor: 65 255 0 255
+SolidColor: 70 153 85 201
+SolidColor: 75 235 235 235
+SolidColor: 79 235 235 235
+@@ REF	NCEI
+Product: BR
+Units: DBZ
+Step: 5
+Color4: -25 0 0 0 255
+Color4: -20 50 79 79 255
+Color4: -15 102 139 139 255
+Color4: -10 150 205 205 255
+Color4: -5 174 238 238 255
+Color4: 0 187 255 255 255
+Color4: 5 0 236 236 255
+Color4: 10 1 160 246 255
+Color4: 15 0 0 246 255
+Color4: 20 0 255 0 255
+Color4: 25 0 200 0 255
+Color4: 30 0 144 0 255
+Color4: 35 255 255 0 255
+Color4: 40 231 192 0 255
+Color4: 45 255 144 0 255
+Color4: 50 255 0 0 255
+Color4: 55 214 0 0 255
+Color4: 60 192 0 0 255
+Color4: 65 255 0 255 255
+Color4: 70 153 85 201 255
+Color4: 75 235 235 235 255
+Color4: 80 255 255 255 255
+@@ REF	NOAA Jetstream
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -35 254 254 254
+Color: -5 24 24 24 24 24 24
+Color: 0 5 5 66
+Color: 15 97 97 206 130 130 249
+Color: 20 108 252 108
+Color: 35 24 113 24 0 60 0
+Color: 40 255 249 106
+Color: 45 255 181 51 255 112 2
+Color: 50 252 0 1
+Color: 60 143 0 0 93 0 0
+Color: 65 241 184 233
+Color: 70 173 99 174 95 6 95
+Color: 75 252 252 252
+Color: 80 144 144 144
+Color: 85 1 23 21
+@@ REF	NOAA Jetstream II
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -35 249 248 250
+Color: 0 51 24 68
+Color: 5 60 53 139
+Color: 20 66 143 254
+Color: 30 137 254 77
+Color: 35 189 241 55
+Color: 40 243 186 54
+Color: 45 248 143 39
+Color: 50 215 55 6
+Color: 55 195 37 1
+Color: 65 125 4 4
+Color: 70 104 6 104
+Color: 85 249 244 248
+@@ REF	Norm 1999
+Product: BR
+Units: DBZ
+Step: 5
+SolidColor: 8 0 0 0
+SolidColor: 13 0 0 253
+SolidColor: 18 0 251 0
+SolidColor: 24 0 206 0
+SolidColor: 29 0 148 0
+SolidColor: 34 254 251 0
+SolidColor: 40 254 213 0
+SolidColor: 45 254 140 0
+SolidColor: 50 253 1 0
+SolidColor: 55 210 0 0
+SolidColor: 61 186 0 0
+SolidColor: 65 249 249 249
+@@ REF	Norm 2003
+product: BR
+units: DBZ
+step: 5
+solidcolor: 05 92 58 110
+solidcolor: 10 96 96 96
+solidcolor: 15 126 126 126
+solidcolor: 20 1 163 1
+solidcolor: 25 0 129 2
+solidcolor: 30 2 90 4
+solidcolor: 35 157 163 4
+solidcolor: 40 147 117 5
+solidcolor: 45 156 89 3
+solidcolor: 50 157 1 0
+solidcolor: 55 136 1 1
+solidcolor: 60 119 0 2
+solidcolor: 65 154 0 158
+solidcolor: 70 98 50 128
+solidcolor: 75 160 160 160
+@@ REF	Norm 2010
+Product: BR
+units: dBZ
+step: 5
+color: 19.9 1 32 0
+color: 20 73 176 67
+color: 30 9 112 5
+color: 40 198 180 8
+color: 50 208 63 6
+color: 60 163 5 2
+color: 70 157 30 182
+color: 75 133 79 165
+color: 85 239 239 239
+@@ REF	Norm 2015
+Product: BR
+units: dBZ
+step: 5
+color: 0 30 30 30
+color: 9.9 97 97 97
+color: 10 123 123 123
+color: 19.9 160 160 160
+color: 20 51 204 255
+color: 29.9 3 68 246
+color: 30 0 127 0
+color: 39.9 10 249 10
+color: 40 255 255 0
+color: 49.9 198 85 9
+color: 50 252 0 0
+color: 59.9 132 0 0
+color: 60 140 1 139
+color: 69.9 252 50 202
+color: 70 255 103 216
+color: 74.9 255 153 230
+color: 75 254 254 254
+@@ REF	NSSL
+Product: BR
+units: dBZ
+step: 5
+color4: -15 0 0 0 0
+color: -5 61 3 78
+color: 5 65 65 65
+color: 17.5 170 170 170
+color: 22.5 11 238 22
+color: 32.5 6 149 14
+color: 37.5 255 255 0
+color: 42.5 255 204 0
+color: 48.5 255 128 0
+color: 51.5 255 0 0
+color: 58.5 115 0 0
+color: 61.5 111 0 73
+color: 66.5 179 87 241
+color: 75 255 255 255
+color: 85 0 0 0
+color: 95 0 0 0
+@@ REF	NSSL 1999
+Product: BR
+Units: dBZ
+Step: 8
+Scale: 1
+Offset: 0
+Color: 0 0 0 0
+Color: 13 0 0 0
+Color: 18 0 255 0
+Color: 24 0 200 0
+Color: 29 0 144 0
+Color: 34 255 255 0
+Color: 40 255 215 0
+Color: 45 255 140 0
+Color: 50 255 0 0
+Color: 55 216 0 0
+Color: 61 192 0 0
+Color: 65 255 255 255
+@@ REF	NSSL II
+product:BR
+units: dBZ
+step: 5
+color: 5 65 65 65
+color: 17.5 170 170 170
+color: 22.5 6 149 14
+color: 32.5 11 238 22
+color: 37.5 255 255 0
+color: 42.5 255 204 0
+color: 48.5 255 128 0
+color: 51.5 255 0 0
+color: 58.5 115 0 0
+color: 61.5 111 0 73
+color: 66.5 179 87 241
+color: 75 255 255 255
+color: 85 0 0 0
+color: 95 0 0 0
+@@ REF	NSSL III
+product:BR
+units: dBZ
+step: 5
+color4: -15 0 0 0 0
+color: -5 61 3 78
+color: 5 55 55 55
+color: 15 150 150 150
+color: 20 104 243 97
+color: 25 36 191 41
+color: 32.5 0 110 0
+color: 37.5 255 255 0
+color: 48.5 255 145 0
+color: 51.5 255 0 0
+color: 57.5 150 0 0
+color: 62.5 136 0 130
+color: 72.5 4 201 201
+color: 77.5 255 255 255
+color: 85 0 0 0
+color: 95 0 0 0
+@@ REF	NWS Boston 2011
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color: -30 83 42 112 52 22 85
+Color: -5 104 104 104 208 209 209
+Color: 10 86 194 194 22 83 85
+Color: 20 127 255 127 21 84 26
+Color: 35 255 255 0
+Color: 55 202 0 0
+Color: 60 165 0 0
+Color: 70 235 0 230
+Color: 80 255 255 255
+@@ REF	NWS Brownsville 2015
+Product: BR
+Units: dBZ
+Step: 5
+Offset: 0
+Scale: 1
+Color: 15 8 2 100 7 34 150
+Color: 25 32 155 37 17 41 0
+Color: 40 220 210 39 254 93 25
+Color: 50 225 22 0 115 3 28
+Color: 65 234 61 220 241 97 249
+Color: 70 169 14 234 123 28 214
+Color: 75 198 180 241
+Color: 80 245 244 250
+@@ REF	NWS Chicago
+product: BR
+units: dBZ
+step: 5
+color4: -10 0 0 0 0
+color: 0 192 192 192
+color: 10 2 4 251 3 230 251
+color: 20 1 249 0 0 96 1
+color: 35 249 237 4 251 131 2
+color: 50 251 0 0 139 0 0
+color: 60 255 255 255 111 59 147
+color: 70 185 0 188 187 92 188
+color: 85 187 92 188 0 0 0
+color: 95 0 0 0
+@@ REF	NWS Chicago 2015
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -30 6 7 5 6 7 5
+Color: -15 54 55 54 57 57 57
+Color: 3 71 71 71 71 71 71
+Color: 10 43 103 222
+Color: 15 73 174 231
+Color: 17 96 227 237
+Color: 20 93 231 127
+Color: 30 46 142 44 33 100 20
+Color: 40 254 220 82 252 103 13
+Color: 50 240 6 0
+Color: 55 175 3 0
+Color: 60 117 5 5 79 3 0
+Color: 65 219 159 216 64 0 64
+Color: 75 44 200 217
+Color: 80 13 86 89
+Color: 85 17 36 81
+@@ REF	NWS Chicago II
+product: BR
+units: dBZ
+step: 5
+color4: -30 2 2 2 0 66 77 79 255
+color: 0 69 80 81 154 158 158
+color: 20 168 204 163 22 79 23
+color: 40 230 230 135 224 134 60
+color: 50 224 119 53 219 52 26
+color: 55 196 43 19 163 32 9
+color: 58 137 25 5 114 19 2
+color: 60 229 190 219 112 40 79
+color: 70 140 142 226 25 40 158
+color: 80 220 220 220 0 0 0
+color: 85 0 0 0
+color: 95 0 0 0
+@@ REF	NWS Corpus Christi
+Product: BR
+Units: dBZ
+Step: 10
+Offset: 0
+Scale: 1
+Color: -35 199 200 198 169 166 163
+Color: -20 158 160 102
+Color: -5 179 181 174
+Color: 0 135 146 185
+Color: 10 54 80 189 100 197 230
+Color: 20 73 190 78
+Color: 35 6 75 0
+Color: 40 255 232 0 255 77 0
+Color: 50 255 25 0
+Color: 60 112 8 2
+Color: 65 56 10 6
+Color: 70 183 187 191 254 130 217
+Color: 75 0 233 149
+Color: 80 0 233 149
+@@ REF	NWS Corpus Christi II
+Product: BR
+Units: dBZ
+Step: 5
+Offset: 0
+Scale: 1
+Color: -20 1 1 1
+Color: 0 23 30 48
+Color: 5 29 37 60
+Color: 10 60 107 141
+Color: 15 84 162 205
+Color: 20 85 254 92
+Color: 30 41 131 41
+Color: 35 17 66 14 6 34 1
+Color: 38 126 140 21
+Color: 40 255 248 0
+Color: 45 255 195 2 255 134 5
+Color: 50 252 0 0 106 0 0
+Color: 60 255 252 255 255 187 255
+Color: 65 254 120 254 223 15 226
+Color: 70 184 0 221 117 12 164
+Color: 75 90 250 156
+Color: 80 46 127 79
+Color: 85 0 0 0
+Color: 95 0 0 0
+@@ REF	NWS CRH
+product:BR
+units: dBZ
+step: 5
+color4: -20 33 33 33 0
+color: 0 79 79 79
+color: 10 131 131 131 131 131 131
+color: 15 171 171 171 171 171 171
+color: 20 3 226 255 3 199 255
+color: 25 3 150 255 3 14 255
+color: 30 3 255 3 3 196 3
+color: 35 2 176 2 2 106 2
+color: 40 255 251 3 255 201 1
+color: 45 255 170 0 255 106 2
+color: 50 255 0 0 150 0 0
+color: 60 254 222 255 254 158 255
+color: 65 255 99 255 223 11 226
+color: 70 173 0 176 132 0 134
+color: 75 255 255 255
+color: 95 255 255 255
+@@ REF	NWS Default
+product: BR
+units: dBZ
+step: 5
+color4: -30 165 165 165 0 8 230 230 255
+color: 10 0 165 255 0 8 197
+color: 20 16 255 8 10 126 3
+color: 35 251 238 0 210 112 2
+color: 50 255 0 0 171 0 1
+color: 65 247 1 249 136 63 174
+color: 75 255 255 255 184 184 184
+color: 85 184 184 184
+color: 95 184 184 184
+@@ REF	NWS Deluth
+product: BR
+units: dBZ
+step: 5
+color: -10 61 3 79
+color: 5 69 56 74
+color: 10 105 105 105
+color: 17.5 173 173 173
+color: 22.5 25 241 25
+color: 32.5 2 90 0
+color: 37.5 251 252 3
+color: 40 251 214 0
+color: 49.99 244 110 0
+color: 50 247 23 0
+color: 59.99 87 5 5
+color: 60 255 255 255 255 146 255
+color: 65 255 117 255 255 11 227
+color: 70 178 0 255 99 0 214
+color: 75 5 236 240 0 0 0
+color: 85 0 0 0
+color: 95 0 0 0
+@@ REF	NWS Des Moines 2008
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color: -10 173 226 232
+Color: 10 69 109 157 20 54 121
+Color: 20 141 191 116
+Color: 30 81 121 64 53 88 40
+Color: 34.5 255 239 76
+Color: 40 255 214 92 255 136 9
+Color: 50 252 0 0
+Color: 60 162 0 0 121 0 0
+Color: 65 231 157 250 132 29 134
+Color: 75 255 255 255
+Color: 85 255 255 255
+@@ REF	NWS Detroit 2013
+Product: BR
+Units: dBZ
+Step: 5
+Offset: 0
+Scale: 1
+Color: -15 21 24 21
+Color: 0 114 114 114
+Color: 10 188 183 210
+Color: 20 112 112 253
+Color: 30 1 0 122 0 11 66
+Color: 35 23 187 144 3 108 50
+Color: 40 246 247 140
+Color: 45 254 180 42 253 133 7
+Color: 50 255 26 3
+Color: 55 165 0 0 100 0 0
+Color: 60 255 241 249
+Color: 65 252 138 255 253 131 255
+Color: 68 67 248 254
+Color: 70 24 178 250
+Color: 75 6 128 253
+@@ REF	NWS Detroit 2014
+Product: BR
+Units: dBZ
+Step: 10
+Offset: 0
+Scale: 1
+Color: -30 0 0 0
+Color: -20 0 0 0
+Color: 0 201 201 201
+Color: 10 110 202 199
+Color: 20 55 129 178
+Color: 25 34 87 168 14 46 157
+Color: 30 3 253 3
+Color: 35 4 133 3 7 32 3
+Color: 40 255 250 5
+Color: 45 255 176 5 255 99 4
+Color: 50 255 33 1
+Color: 55 166 0 0 98 8 8
+Color: 60 254 253 253
+Color: 65 241 143 242 222 25 227
+Color: 70 5 230 255
+Color: 75 71 56 255 12 7 28
+@@ REF	NWS Detroit 2016
+Product: BR
+Units: dBZ
+Step: 5
+Offset: 0
+Scale: 1
+Color: 0 132 130 173
+Color: 5 69 67 149
+Color: 10 13 31 131
+Color: 15 6 116 192 40 186 217
+Color: 20 37 176 84
+Color: 25 16 137 31 2 108 12
+Color: 30 245 247 83 200 183 3
+Color: 40 248 144 10 179 93 10
+Color: 50 246 37 3 149 40 12
+Color: 60 192 136 179 179 33 123
+Color: 70 148 2 201 69 1 141
+Color: 75 147 235 238 64 131 158
+Color: 80 159 95 65
+Color: 85 99 3 9
+Color: 95 10 9 8
+@@ REF	NWS Detroit 2018
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -30 98 49 168
+Color: -20 192 161 240
+Color: 0 193 198 230
+Color: 5 98 102 201
+Color: 10 31 65 199
+Color: 15 112 217 235 140 246 247
+Color: 20 84 240 109
+Color: 25 43 203 47 66 136 16
+Color: 30 255 251 0
+Color: 50 253 38 0 135 43 22
+Color: 60 193 148 179 200 23 119
+Color: 70 165 2 215 64 0 146
+Color: 75 135 255 253 54 120 142
+Color: 80 173 99 64
+Color: 85 105 0 4
+Color: 95 0 0 0
+@@ REF	NWS Detroit 2022
+Product: BR
+Units: dBZ
+Step: 5
+Offset: 0
+Scale: 1
+Color: -30 0 0 0
+Color: -15 7 7 7
+Color: 15 209 209 209 248 248 248
+Color: 20 0 5 125
+Color: 30 0 170 142 62 250 112
+Color: 35 248 248 0
+Color: 45 196 128 2 173 93 2
+Color: 50 249 19 1
+Color: 55 189 31 12 137 42 21
+Color: 60 193 144 177
+Color: 65 197 77 145 200 25 120
+Color: 70 159 2 211 68 0 148
+Color: 75 130 247 246 57 124 146
+Color: 80 169 93 60
+Color: 85 104 0 4
+Color: 90 51 0 2
+Color: 95 21 14 0
+@@ REF	NWS DFW 2012
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color4: -30 0 0 0 0
+Color: 0 70 70 70
+Color: 10 100 100 100
+Color: 18 193 196 193 200 200 200
+Color: 20 132 240 132 2 55 0
+Color: 40 247 250 100 255 43 0
+Color: 50 250 0 0 81 0 0
+Color: 60 255 135 215 105 5 105
+Color: 75 255 255 255
+Color: 90 0 0 0
+Color: 95 0 0 0
+@@ REF	NWS Duluth 2008
+Product: BR
+Units: dBZ
+Step: 5
+Offset: 0
+Scale: 1
+Color: -30 0 0 2
+Color: -25 15 1 21
+Color: -10 60 2 79
+Color: -5 64 25 78
+Color: 15 183 183 183
+Color: 20 77 244 77
+Color: 35 3 90 1
+Color: 40 254 249 0
+Color: 50 251 16 1
+Color: 60 44 0 1
+Color: 65 182 181 179
+Color: 70 200 200 200
+Color: 75 255 255 8
+Color: 80 255 255 8
+@@ REF	NWS Fort Worth
+Product: BR
+Units: dBZ
+Step: 5
+Offset: 0
+Scale: 1
+Color: -30 203 204 200 137 137 137
+Color: -20 132 132 132
+Color: -10 79 79 79 40 46 45
+Color: 0 17 65 95
+Color: 10 12 140 173 23 200 206
+Color: 20 3 214 151 1 167 83
+Color: 30 25 148 87 8 99 0
+Color: 40 250 248 106 250 218 52
+Color: 45 247 207 46 255 102 33
+Color: 50 254 10 1 171 1 9
+Color: 55 164 0 6 93 7 0
+Color: 60 264 0 122 243 13 168
+Color: 65 247 24 249 255 23 249
+Color: 68 218 43 234
+Solidcolor: 70 253 253 253
+Color: 74 0 0 235
+Color: 80 21 22 64
+@@ REF	NWS Goodland
+Product: BR
+Units: dBZ
+Step: 5
+Offset: 0
+Scale: 1
+Color: -35 0 0 0
+Color: -10 94 94 94
+Color: -5 113 113 113
+Color: 5 1 229 239
+Color: 15 3 22 249
+Color: 20 5 248 1
+Color: 30 26 100 13
+Color: 35 253 250 23
+Color: 45 255 92 0
+Color: 50 247 0 0
+Color: 60 143 0 0
+Color: 65 239 13 248
+Color: 75 253 254 255
+Color: 85 128 249 252
+Color: 95 15 249 240
+@@ REF	NWS Grand Forks
+Product: BR
+Units: dBZ
+Step: 5
+Offset: 0
+Scale: 1
+Color: 15 37 43 35
+Color: 20 63 64 65
+Color: 23 82 79 171
+Color: 25 65 73 138
+Color: 30 7 212 4
+Color: 35 15 133 0
+Color: 40 226 206 8
+Color: 45 231 137 3 224 55 10
+Color: 50 239 10 1
+Color: 60 188 0 11
+Color: 65 205 0 201
+Color: 70 227 7 218
+Color: 75 255 245 255
+Color: 80 158 255 252
+Color: 90 81 188 208
+@@ REF	NWS Green Bay
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -30 8 9 6
+Color: -20 8 9 6 8 9 6
+Color: -15 13 14 11
+Color: -10 29 33 33 29 35 35
+Color: -5 60 67 67
+Color: 5 60 67 67
+Color: 10 86 99 99
+Color: 15 113 141 141 132 170 170
+Color: 20 0 188 0
+Color: 30 0 124 0 0 103 0
+Color: 35 191 189 0
+Color: 45 191 106 0 191 76 0
+Color: 50 188 0 0
+Color: 60 130 0 0 110 8 36
+Color: 65 187 3 187
+Color: 70 140 37 140 101 64 101
+Color: 75 192 192 192
+Color: 80 190 190 190
+@@ REF	NWS Honolulu
+Product: BR
+Units: dBZ
+Step: 10
+Offset: 0
+Scale: 1
+Color: -30 0 0 11
+Color: -10 17 17 47
+Color: 0 46 52 52
+Color: 10 74 118 79 101 181 104
+Color: 20 0 243 0 6 144 3
+Color: 30 255 251 3 243 71 0
+Color: 50 179 12 2 228 17 50
+Color: 60 12 0 242 209 14 238
+Color: 70 238 232 236
+Color: 80 127 6 69
+@@ REF	NWS Huntsville
+Product: BR
+Units: dBZ
+Step: 5
+Offset: 0
+Scale: 1
+Color: -30 24 24 99
+Color: -20 55 55 96
+Color: -10 115 115 155 117 117 117
+Color: -5 98 108 107
+Color: -3 48 179 174
+Color: 0 0 227 220
+Color: 5 3 181 213
+Color: 10 4 115 201
+Color: 13 3 151 144
+Color: 15 22 250 22
+Color: 25 0 168 0
+Color: 30 0 122 0
+Color: 35 5 99 0
+Color: 40 255 241 0
+Color: 45 255 151 0
+Color: 50 225 0 0
+Color: 55 151 0 0
+Color: 60 250 0 247
+Color: 65 103 1 103
+Color: 70 248 248 248
+Color: 80 154 154 154
+Color: 95 0 0 0
+@@ REF	NWS ILX
+units: dBZ
+step: 10
+product: BR
+color4: -30 0 0 0 0 127 127 127 255
+color: 15 95 189 207
+color: 20 83 213 152
+color: 35 0 40 0
+color: 40 255 255 0 255 140 0
+color: 50 255 0 0 93 0 0
+color: 60 255 255 255 70 0 170
+color: 70 0 255 255 0 40 40
+color: 80 0 0 0
+@@ REF	NWS Jackson
+Product: BR
+Units: dBZ
+Step: 5
+Offset: 0
+Scale: 1
+Color: 10 131 132 131
+Color: 15 141 151 141
+Color: 25 3 199 3
+Color: 30 1 142 1
+Color: 35 0 111 0 0 101 0
+Color: 38 254 254 0
+Color: 40 231 231 0 201 201 0
+Color: 44 255 160 0
+Color: 45 255 146 0 255 101 0
+Color: 50 254 0 0
+Color: 55 226 0 0 201 0 0
+Color: 60 148 0 0 101 0 0
+Color: 65 239 0 239 197 0 200
+Color: 70 122 67 164 125 1 253
+Color: 75 0 0 251 0 0 127
+Color: 80 200 200 200 249 249 249
+Color: 85 255 179 238 255 179 180
+@@ REF	NWS Jackson II
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: 0 71 103 169
+Color: 5 88 139 155
+Color: 10 110 181 145
+Color: 15 128 215 135
+Color: 20 42 151 77
+Color: 30 30 76 10
+Color: 34 97 130 88
+Color: 35 241 231 52
+Color: 45 239 115 3
+Color: 50 246 18 24
+Color: 59 144 8 8
+Color: 60 0 0 0
+Color: 64 0 0 0
+Color: 65 252 252 252
+Color: 80 17 17 17
+@@ REF	NWS Kansas City
+Product: BR
+Units: dBZ
+Step: 5
+Offset: 0
+Scale: 1
+Color: 0 173 264 252
+Color: 10 93 131 209
+Color: 15 44 62 184 6 9 163
+Color: 20 19 225 19
+Color: 30 3 119 1
+Color: 35 7 83 0
+Color: 40 255 217 0
+Color: 45 255 171 0 255 128 0
+Color: 50 252 29 31
+Color: 55 167 0 0 102 0 0
+Color: 60 255 248 255
+Color: 65 253 112 253 227 11 227
+Color: 70 171 0 151 92 0 212
+Color: 75 76 246 239
+Color: 80 0 15 15
+@@ REF	NWS LaCrosse
+product: BR
+units: dBZ
+step: 5
+color4: 0 17 23 36 0 23 32 47 255
+color: 5 31 41 63 51 81 101
+color: 10 72 115 142 102 148 179
+color: 15 125 164 189 158 186 205
+color: 20 84 252 90 64 196 67
+color: 25 49 157 51 25 117 35
+color: 30 16 64 13 6 35 2
+color: 35 255 255 0 255 140 0
+color: 45 254 118 27 255 49 26
+color: 50 255 0 0 180 0 0
+color: 55 140 0 0 90 0 0
+color: 60 255 0 255 242 134 216
+color: 65 255 255 255 225 225 225
+color: 70 200 200 200 175 175 175
+color: 75 150 150 150 125 125 125
+color: 80 100 100 100 75 75 75
+color: 85 75 75 75
+color: 95 75 75 75
+@@ REF	NWS Las Vegas
+Product: BR
+Units: dBZ
+Step: 4
+Offset: 0
+Scale: 1
+Color: -12 75 75 21
+Color: -4 7 7 7
+Color: 4 60 60 60 68 67 71
+Color: 5 4 1 76
+Color: 12 3 97 139
+Color: 16 3 136 162 4 173 177
+Color: 20 11 190 16
+Color: 32 9 107 7 7 92 1
+Color: 36 253 238 2
+Color: 48 207 126 14 219 110 11
+Color: 50 247 0 0
+Color: 60 150 0 0
+Color: 64 112 4 2 120 1 13
+Color: 65 219 1 235
+Color: 68 159 8 199 146 1 200
+Solidcolor: 70 255 255 255
+Color: 75 5 34 254
+Color: 80 34 208 239
+@@ REF	NWS Little Rock
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color: 0 0 0 0
+Color: 5 30 91 120
+Color: 10 19 124 173
+Color: 15 19 246 139
+Color: 35 12 49 0 12 43 0
+Color: 40 249 226 0
+Color: 45 249 99 0
+Color: 50 250 0 0
+Color: 55 160 9 0
+Color: 60 69 7 0
+Color: 65 0 0 0
+Color: 70 255 255 255
+Color: 80 247 0 255
+Color: 95 0 0 0
+@@ REF	NWS Louisville
+product: BR
+units: dBZ
+step: 5
+color4: -30 0 0 0 0 128 128 128 255
+color: 0 205 250 254 54 252 255
+color: 5 53 245 253 5 8 164
+color: 20 3 255 3 2 104 2
+color: 35 255 247 10 255 109 4
+color: 50 255 0 0 127 0 0
+color: 60 255 204 255 252 19 255
+color: 65 120 255 250 14 24 171
+color: 70 255 255 255 0 0 0
+color: 75 0 0 0
+color: 95 0 0 0
+@@ REF	NWS Louisville II
+Product: BR
+Units: dBZ
+Step: 10
+Offset: 0
+Scale: 1
+Color: 0 187 240 251
+Color: 10 87 128 203 14 26 170
+Color: 21 6 211 8 29 97 0
+Color: 36 333 212 28 255 99 5
+Color: 49 255 43 11 141 13 3
+Color: 61 255 184 236 255 83 255
+Color: 66 121 226 255 12 36 169
+Color: 71 241 243 235 3 2 3
+Color: 80 3 2 3
+@@ REF	NWS Lubbock
+Product: BR
+Units: dBZ
+Step: 5
+Offset: 0
+Scale: 1
+Color: 0 244 241 254
+Color: 10 100 96 133
+Color: 15 110 105 182 123 124 241
+Color: 20 108 113 253
+Color: 25 16 25 255
+Color: 30 7 108 7
+Color: 35 25 176 94
+Color: 40 0 211 0
+Color: 45 241 219 27
+Color: 50 255 165 5
+Color: 55 254 88 64
+Color: 60 162 30 16
+Color: 65 113 24 81
+Color: 70 138 30 170
+Color: 75 243 33 234
+Color: 80 251 96 255
+Color: 85 225 224 222
+Color: 90 71 49 83
+@@ REF	NWS Miami BR
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -30 0 0 0
+Color: -10 7 4 78
+Color: 10 28 82 218
+Color: 19 34 219 209
+Color: 20 27 231 59
+Color: 34 58 129 4
+Color: 35 250 243 0
+Color: 49 250 100 0
+Color: 50 217 20 0
+Color: 59 150 0 0
+Color: 60 255 238 255
+Color: 64 255 238 255
+Color: 65 198 47 188
+Color: 69 198 37 217
+Color: 70 158 82 194
+Color: 74 144 101 144
+Color: 75 248 243 174
+Color: 80 248 243 174
+@@ REF	NWS Mobile
+Product: BR
+Units: dBZ
+Step: 5
+Offset: 0
+Scale: 1
+Color: -30 241 241 241
+Color: -10 65 65 65
+Color: -5 37 57 60
+Color: 5 49 105 122
+Color: 10 82 144 168
+Color: 20 129 208 221
+Color: 25 37 163 50
+Color: 35 25 107 15
+Color: 40 235 206 27
+Color: 45 246 174 17 242 113 2
+Color: 50 231 0 34
+Color: 55 167 7 6
+Color: 58 135 0 0
+Color: 60 239 239 239
+Color: 65 229 34 214 179 13 188
+Color: 70 70 2 174
+Color: 75 70 2 174 70 2 174
+Color: 78 26 9 106
+Color: 80 26 9 106
+@@ REF	NWS Mount Holly
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color: -30 2 1 2
+Color: -10 2 1 2
+Color: 0 63 62 63
+Color: 5 110 111 114
+Color: 10 122 182 245
+Color: 15 59 85 188
+Color: 20 6 15 109
+Color: 25 7 214 5
+Color: 35 26 79 7
+Color: 40 244 254 0
+Color: 45 255 155 4
+Color: 50 240 7 0
+Color: 58 84 4 9
+Color: 60 245 238 236
+Color: 64 255 251 255
+Color: 65 240 49 247
+Color: 70 209 10 99
+Color: 80 110 38 106
+@@ REF	NWS Mount Holly 2009
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color: -30 128 128 128 34 34 34
+Color: 20 97 96 191 35 35 70
+Color: 30 2 161 2 2 70 2
+Color: 40 255 251 5 73 72 5
+Color: 50 255 0 0 74 0 0
+Color: 60 251 0 255 74 0 75
+Color: 70 10 251 255 5 76 77
+Color: 76 139 139 139
+Color: 80 27 27 27
+@@ REF	NWS New York
+Product: BR
+Units: dBZ
+Step: 2
+Offset: 0
+Scale: 1
+Color: 0 0 99 143
+Color: 10 0 170 233 0 186 246
+Color: 12 0 253 116
+Color: 20 2 178 64
+Color: 28 3 106 15 7 82 1
+Color: 30 255 253 0
+Color: 44 255 143 0
+Color: 48 255 109 0 255 97 0
+Color: 50 254 22 0
+Color: 56 185 1 6 158 0 12
+Color: 58 208 1 243
+Color: 64 255 85 255
+Color: 68 235 140 255 245 172 255
+Color: 70 1 1 1
+Color: 74 60 60 60
+Color: 80 149 149 151
+@@ REF	NWS Newport
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: 5 8 99 150
+Color: 20 0 197 102
+Color: 35 0 121 93 5 116 97
+Solidcolor: 40 255 255 149
+Solidcolor: 45 255 150 120
+Solidcolor: 50 225 0 0
+Solidcolor: 55 149 0 0
+Solidcolor: 60 152 255 255
+Solidcolor: 65 149 0 255
+Solidcolor: 70 255 255 255
+Solidcolor: 80 255 255 255
+@@ REF	NWS Norman
+;
+; Reflectivity Palette (smooth-friendly)
+;
+;
+Product: BR
+Units: DBZ
+Step: 5
+Color4: -33 0 0 0 0 115 98 130 255
+Color: 10 115 98 130 120 120 120
+Color: 13 120 120 120 161 161 161
+Color: 18 148 164 148 2 199 2
+Color: 23 2 199 2 1 115 1
+Color: 33 17 121 1 198 192 2
+Color: 38 199 196 2 181 148 0
+Color: 43 184 143 0 199 113 0
+Color: 48 199 113 0 199 0 0
+Color: 53 199 0 0 150 0 0
+Color: 63 153 0 16 188 0 165
+Color: 68 196 0 199 135 57 168
+Color: 73 122 69 161 179 166 189
+Color: 77 199 199 199 250 250 250
+Color: 93 250 250 250
+@@ REF	NWS Omaha
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -30 250 245 253
+Color: -19 153 66 204
+Color: -5 49 48 67
+Color: 10 209 221 239
+Color: 15 0 186 251 1 13 107
+Color: 23 9 94 0
+Color: 30 2 163 7
+Color: 35 255 250 0
+Color: 45 197 99 0 101 51 1
+Color: 50 252 0 0 6 0 0
+Color: 60 255 252 255
+Color: 70 250 3 253 94 36 224
+Color: 74 47 121 185
+Color: 75 47 121 185
+@@ REF	NWS Paducah
+Product: BR
+Units: dBZ
+Step: 10
+Offset: 0
+Scale: 1
+Color: -30 63 54 68
+Color: 0 98 100 90
+Color: 5 83 87 102
+Color: 10 34 46 73
+Color: 15 82 153 174
+Color: 20 15 196 22
+Color: 30 12 135 14
+Color: 35 9 95 9
+Color: 40 255 216 0 255 134 0
+Color: 50 242 0 0 113 0 0
+Color: 60 241 85 242
+Color: 65 238 249 239
+Color: 70 14 155 159
+Color: 80 5 86 89
+Color: 90 1 46 47
+@@ REF	NWS Raleigh
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: 5 182 249 255
+Color: 10 114 178 255
+Color: 15 75 65 255
+Color: 20 106 198 102
+Color: 25 79 177 94
+Color: 30 68 159 98
+Color: 35 255 247 128
+Color: 40 255 212 129
+Color: 45 255 166 108
+Color: 50 255 88 70
+Color: 55 192 98 89
+Color: 60 254 79 245
+Color: 65 162 140 219
+Color: 70 253 243 236
+Color: 75 253 243 236
+@@ REF	NWS Raleigh II
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: 5 198 232 191
+Color: 20 77 244 77
+Color: 35 3 90 1
+Color: 40 254 249 0
+Color: 50 251 16 1
+Color: 60 112 0 38
+Color: 65 59 0 48
+Color: 70 76 0 115
+Color: 75 254 218 254
+Color: 80 254 218 254
+@@ REF	NWS Rapid City
+Product: BR
+Units: dBZ
+Step: 5
+Offset: 0
+Scale: 1
+Color: -20 176 160 146
+Color: -5 120 109 95 105 95 78
+Color: 0 1 78 109
+Color: 15 0 148 219 0 170 255
+Color: 20 0 200 11
+Color: 30 0 144 0 0 113 0
+Color: 35 253 232 0
+Color: 45 255 151 0 255 106 0
+Color: 50 240 24 0
+Color: 55 197 16 3 144 7 3
+Color: 60 255 43 255
+Color: 65 200 68 186 131 93 119
+Solidcolor: 70 255 252 252
+Solidcolor: 80 255 252 252
+@@ REF	NWS San Angelo
+Product: BR
+Units: dBZ
+Step: 5
+Offset: 0
+Scale: 1
+Color: 0 67 98 162
+Color: 5 75 118 174
+Color: 10 84 145 191
+Color: 15 82 211 162
+Color: 20 9 219 13
+Color: 35 12 71 12
+Color: 40 238 207 8
+Color: 45 255 200 1
+Color: 50 242 25 0
+Color: 55 174 15 15
+Color: 60 160 0 112
+Color: 65 120 74 159
+Color: 70 245 244 244
+Color: 80 245 244 244
+@@ REF	NWS Springfield
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -30 3 0 3
+Color: -25 19 2 23
+Color: -20 42 5 52
+Color: -15 53 8 72
+Color: -10 59 33 64
+Color: -5 64 63 66
+Color: 0 118 117 118
+Color: 5 188 187 187
+Color: 10 63 94 161
+Color: 15 92 171 216
+Color: 20 35 187 83
+Color: 25 2 154 11
+Color: 30 0 115 5
+Color: 35 0 77 0
+Color: 40 255 214 0
+Color: 45 255 173 0
+Color: 50 255 23 0
+Color: 55 213 18 3 168 15 0
+Color: 60 96 8 0 51 4 4
+Color: 65 255 191 253
+Color: 70 200 117 199 148 56 149
+Color: 75 255 252 255
+Color: 80 255 252 255
+@@ REF	NWS SR
+product: BR
+units: dBZ
+step: 5
+color4: -10 216 214 180 0
+color: 0 134 149 180
+color: 10 49 80 181 105 212 224
+color: 20 112 238 230 6 105 10
+color: 30 6 105 10 255 244 3
+color: 40 255 244 3 245 140 0
+color: 50 255 0 0 106 0 0
+color: 60 255 168 168 255 239 239
+solidcolor: 65 255 255 255
+solidcolor: 70 255 128 255
+solidcolor: 75 123 0 125
+solidcolor: 80 5 255 155
+color: 95 5 255 155
+@@ REF	NWS Sterling
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color: -30 31 31 31 224 224 224
+Color: 10 153 252 244 7 150 254
+Color: 20 156 255 174 38 214 12
+Color: 30 248 255 153 206 210 63
+Color: 40 251 204 136 212 97 7
+Color: 50 189 104 117
+Color: 53 247 10 10
+Color: 55 227 8 8 123 0 0
+Color: 60 253 10 216 90 0 158
+Color: 65 161 0 255 96 0 158
+Color: 70 255 255 255
+Color: 80 148 148 148
+@@ REF	NWS Tampa Bay
+Product: BR
+Units: dBZ
+Step: 10
+Offset: 0
+Scale: 1
+Color4: 10 0 0 0 0
+Color: 12 58 51 54 236 246 250
+Color: 15 99 182 222
+Color: 20 18 184 37
+Color: 30 4 99 11
+Color: 40 255 198 2
+Color: 45 255 100 15
+Color: 48 255 0 1 80 39 37
+Color: 58 255 210 210 255 20 80
+Color: 67 195 31 252 58 51 54
+Color: 72 33 199 255
+Color: 80 0 26 40
+@@ REF	NWS Twin Cities
+Product: BR
+Units: dBZ
+Step: 10
+Offset: 0
+Scale: 1
+Color: -10 17 27 55 90 186 201
+Color: 20 61 211 108
+Color: 35 10 99 1
+Color: 45 253 237 4 253 113 34
+Color: 50 222 22 0 186 6 18
+Color: 60 254 235 226 222 35 240
+Color: 70 138 84 191 135 96 164
+Color: 74 255 237 255
+Color: 80 194 194 194
+@@ REF	NWS Wichita
+product: BR
+units: dBZ
+step: 5
+color4: -30 204 204 204 0 99 99 99 255
+color: 5 34 96 128 50 203 251
+color: 20 3 255 3 2 86 2
+color: 40 255 221 3 255 128 1
+color: 50 255 0 0 105 0 0
+solidcolor: 60 255 255 255
+solidcolor: 65 255 31 255
+solidcolor: 70 147 33 204
+solidcolor: 75 255 0 132
+solidcolor: 80 5 255 151
+color: 95 5 255 151
+@@ REF	NWS Wichita MOD
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -30 3 0 3
+Color: -25 19 2 23
+Color: -20 42 5 52
+Color: -15 53 8 72
+Color: -10 59 33 64
+Color: -5 24 23 26
+Color: 0 18 18 18
+Color: 10 63 94 161
+Color: 15 92 171 216
+Color: 20 35 187 83
+Color: 25 2 154 11
+Color: 30 0 115 5
+Color: 35 0 77 0
+Color: 40 255 214 0
+Color: 45 255 173 0
+Color: 50 255 23 0
+Color: 55 189 0 0 154 0 0
+Color: 60 245 165 255 255 17 255
+Color: 65 244 244 245
+Color: 70 137 97 232 97 31 255
+Solidcolor: 75 15 5 255
+Solidcolor: 80 15 5 255
+@@ REF	Opalescent
+; BR version of Bismuth.pal
+Product: BR
+Units: dBZ
+Scale: 1
+Step: 5
+RF: 128 127 127
+Color4: 0 0 0 0 0 215 40 215 255
+Color: 9 215 40 215
+Color: 15 9 16 215
+Color: 21 101 173 251
+Color: 23 76 192 194
+Color: 28 100 180 100
+Color: 32 230 240 240
+Color: 35 255 255 255
+Color: 38 250 250 220
+Color: 42 215 215 40
+Color: 50 215 40 40
+Color: 56 200 20 250
+Color: 61.25 35 73 169
+Color: 70 0 0 0
+@@ REF	OTUS
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BR
+Units: DBZ
+Step: 5
+RF: 64 64 64
+SolidColor4: 9.9 102 171 234 0
+Color: 10 105 172 231
+Color: 20 79 107 189
+Color: 25 56 154 107
+Color: 30 115 211 103
+Color: 35 245 241 128
+Color: 40 232 171 37
+Color: 45 255 100 18
+Color: 50 241 66 52
+Color: 55 183 35 45
+Color: 60 114 67 116
+Color: 65 145 103 178
+Color: 70 161 122 229
+@@ REF	OUTBRK
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BR
+Units: dBZ
+Scale: 1
+Offset: 0
+Step: 5
+RF: 64 64 64
+SolidColor4: 9.9 0 166 169 0
+Color: 10 0 166 169
+Color: 22 9 104 4
+Color: 27 235 245 9
+Color: 35 219 163 1
+Color: 45 179 93 5
+Color: 50 246 43 1
+Color: 55 125 0 0
+Color: 60 193 145 177
+Color: 65 198 49 133
+Color: 70 165 0 211
+Color: 75 66 1 150
+Color: 80 86 77 178
+Color: 90 60 148 255
+Color: 100 255 255 255
+@@ REF	P Marsh Z
+Product: BR
+Units: DBZ
+Step: 5
+Color4: -35 0 0 0 0
+Color: 5 60 60 60
+Color: 20 11 232 217 0 100 0
+Color: 30 0 100 0 255 255 0
+Color: 40 255 255 0
+color: 48.5 255 128 0
+Color: 50 255 0 0 115 0 0
+color: 60 255 255 255 255 146 255
+color: 65 255 117 255 225 11 227
+color: 70 178 0 255 99 0 214
+color: 75 5 236 240
+color: 85 1 32 32
+color: 95 1 32 32
+@@ REF	Peach
+Ben Mitchell (colortables.com)
+product:BR
+units: dBZ
+step: 5
+Color4: 0 0 0 0 0
+Color: 10 161 182 255
+Color: 20 218 247 166
+Color: 30 255 194 0
+Color: 40 255 87 51
+Color: 50 199 0 57
+Color: 60 144 12 63
+Color: 70 88 24 69
+Color: 80 0 0 0
+Color: 90 255 255 255
+@@ REF	Peach II
+Product: BR
+Units: dBZ
+Step: 10
+Offset: 0
+Scale: 1
+Color4: 0 4 3 25 100
+Color: 30 0 180 189
+Color: 40 100 235 132
+Color: 45 250 237 4
+Color: 50 251 123 2
+Color: 55 178 29 5
+Color: 60 160 0 0
+Color: 65 100 0 100
+Color: 70 40 0 40
+Color: 75 0 0 0
+Color: 80 255 255 255
+@@ REF	Peach III
+Product: BR
+Units: dBZ
+Step: 10
+Offset: 0
+Scale: 1
+Color4: -20 15 15 15 80
+Color4: -10 51 51 51 100
+Color4: 0 0 0 0 30
+Color: 5 32 24 61
+Color: 20 53 45 140
+Color: 30 87 73 235
+Color: 40 73 235 216
+Color: 45 232 182 30
+Color: 50 232 91 30
+Color: 55 200 0 0
+Color: 58 140 0 0
+Color: 60 100 0 50
+Color: 65 10 0 150
+Color: 70 0 217 255
+Color: 75 255 255 255
+Color: 80 255 255 255
+@@ REF	Peter Corman
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: br
+Units: dbz
+Scale: 1
+Step: 10
+RF: 64 64 64
+SolidColor4: 4.9 255 255 255 0
+Color: 5 28 82 181 86 215 240
+Color: 20 15 230 72 29 128 25
+Color: 35 255 242 0 255 102 0
+Color: 50 255 0 0 179 0 9
+Color: 60 240 0 236 158 2 151
+Color: 70 204 204 204 232 232 232
+Color: 75 2 7 211 0 225 255
+Color: 95 0 225 255
+@@ REF	Pivotal Weather
+Product: BR
+Units: DBZ
+Step: 5
+SolidColor: 10 216 226 243
+SolidColor: 12.5 177 197 230
+SolidColor: 15 138 168 218
+SolidColor: 17.5 98 138 205
+SolidColor: 20 59 109 193
+SolidColor: 22.5 20 80 180
+SolidColor: 25 15 80 95
+SolidColor: 27.5 66 117 109
+SolidColor: 30 118 155 124
+SolidColor: 32.5 169 192 138
+SolidColor: 35 255 243 113
+SolidColor: 37.5 246 211 90
+SolidColor: 40 237 179 68
+SolidColor: 42.5 228 148 45
+SolidColor: 45 219 116 23
+SolidColor: 47.5 210 84 0
+SolidColor: 50 204 0 0
+SolidColor: 52.5 161 2 5
+SolidColor: 55 118 3 10
+SolidColor: 57.5 160 55 175
+SolidColor: 60 129 37 161
+SolidColor: 62.5 97 18 147
+SolidColor: 65 130 130 130
+SolidColor: 67.5 180 180 180
+SolidColor: 70 230 230 230
+@@ REF	Plymouth
+Product: BR
+Units: dBZ
+Step: 10
+RF: 64 64 64
+Color: -32 0 0 0
+Color: -20 0 0 0
+Color: -10 0 0 0
+Color: 0 0 0 0
+Color: 10 46 40 68
+Color: 20 41 182 74
+Color: 30 69 141 0
+Color: 40 227 213 0
+Color: 50 222 120 4
+Color: 60 212 39 23
+Color: 70 204 114 160
+Color: 80 108 24 191
+Color: 92 115 8 0
+@@ REF	Purple Love
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color4: -30 0 0 0 0
+Color: 0 61 9 83
+Color: 15 80 153 199
+Color: 20 94 216 202
+Color: 20.5 0 210 32
+Color: 38 0 50 0
+Color: 40 255 210 0
+Color: 44 248 160 0
+Color: 50 255 0 0
+Color: 60 99 0 0
+Color: 61 146 0 0
+Color: 64 255 145 240
+Color: 70 255 255 255
+Color: 76 132 6 135
+Color: 90 0 0 0
+@@ REF	Purple Passion
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: 0 32 0 1
+Color: 35 165 145 255
+Color: 40 255 255 85
+solidColor: 45 255 150 0
+Color: 50 255 000 000
+solidColor: 55 255 0 120
+Color: 60 255 0 255
+solidColor: 65 255 255 255
+Color: 70 120 120 120
+Color: 75 35 35 35
+Color: 80 35 35 35
+@@ REF	Quad Weather
+; Created using CTC for GRX + WSV3 v2
+; Mods for GRX - www.mods-for-grx.com/color-table-creator.html
+Product: BR
+Units: dBZ
+Offset: 0
+Step: 10
+Color: 0 34 40 45
+Color: 5 27 54 74
+Color: 10 21 68 104
+Color: 15 16 141 186
+Color: 20 15 200 252
+Color: 25 27 161 18
+Color: 30 144 240 72
+Color: 35 252 247 2
+Color: 40 254 157 14
+Color: 45 238 126 2
+Color: 50 250 56 23
+Color: 55 216 24 16
+Color: 60 182 19 4
+Color: 65 254 182 243
+Color: 70 201 86 254
+Color: 75 154 54 219
+Color: 80 82 6 164
+@@ REF	RadarOmega II
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BR
+Units: dBZ
+Step: 5
+RF: 64 64 64
+SolidColor4: 9.9 193 193 193 0
+SolidColor: 25 128 252 131
+SolidColor: 30 1 63 0
+SolidColor: 35 251 249 10
+SolidColor: 40 247 128 1
+SolidColor: 45 249 6 0
+SolidColor: 50 128 0 4
+SolidColor: 55 248 8 245
+SolidColor: 60 255 81 248
+SolidColor: 65 255 255 255
+SolidColor: 70 255 255 255
+@@ REF	RadarOmega III
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BR
+Units: dBZ
+Scale: 1
+Offset: 0
+Step: 5
+RF: 64 64 64
+Color4: -15 0 0 0 0
+Color: 5 70 70 70
+Color: 14.3 65 169 72
+Color: 19 3 142 14
+Color: 23 17 64 10
+Color: 25 255 213 0
+Color: 42 250 43 21
+Color: 50 125 0 0
+Color: 53 105 11 86
+Color: 60 255 125 255
+Color: 75 255 255 255
+@@ REF	RadarOmega IV
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BR
+Units: dBZ
+Step: 10
+RF: 64 64 64
+Color4: -15 1 1 46 0
+Color4: 0 0 0 0 0
+Color: 5 33 61 29 24 176 6
+Color: 20 23 172 6
+Color: 25 255 253 2
+Color: 30 252 184 11
+Color: 35 255 108 1
+Color: 40 239 54 0
+Color: 50 150 0 19
+Color: 55 157 0 117
+Color: 60 231 0 231
+Color: 65 129 53 180
+Color: 70 67 190 254 19 144 242
+Color: 75 166 176 150 255 231 188
+Color: 78 255 231 188
+@@ REF	RadarScope Rainbow
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BR
+Units: dBZ
+Offset: 1
+Step: 10
+RF: 64 64 64
+Color: -30 0 0 0
+Color: 0 200 200 200
+Color: 10 0 24 180 0 255 255
+Color: 30 240 240 0
+Color: 40 210 185 0
+Color: 50 190 50 0 110 0 0
+Color: 60 150 0 200
+Color: 75 255 255 255
+Color: 90 0 25 25
+@@ REF	Radiant Reflectivity
+product: BR
+units: dBZ
+step: 5
+scale: 1
+Color: -20 10, 10, 10
+Color: -10 20, 20, 20
+Color: -5 35, 35, 36
+Color: 0 35, 35, 36
+Color: 5 92, 92, 92
+Color: 10 134, 137, 138
+Color: 15 106, 138, 148
+Color: 20 57, 109, 125
+Color: 25 22, 161, 156
+Color: 30 36, 181, 99
+Color: 35 149, 204, 31
+Color: 40 230, 211, 5
+Color: 45 242, 163, 17
+Color: 50 245, 85, 5
+Color: 55 227, 40, 2
+Color: 60 240, 17, 125
+Color: 65 140, 29, 101
+Color: 70 105, 35, 101
+Color: 75 31, 25, 89
+Color: 80 40, 28, 163
+Color: 85 35, 16, 222
+Color: 90 27, 5, 245
+@@ REF	Rain Reflectivity 2
+Los Capital Ben
+Product: BR
+Units: DBZ
+Step: 5
+Color4: -10 0 0 0 0
+SolidColor: 5 245 245 255
+SolidColor: 10 180 180 255
+SolidColor: 15 120 120 255
+SolidColor: 20 20 20 255
+SolidColor: 25 0 216 195
+SolidColor: 30 0 130 144
+SolidColor: 35 0 150 144
+SolidColor: 40 255 255 0
+SolidColor: 45 255 200 0
+SolidColor: 50 255 0 0
+SolidColor: 55 200 0 0
+SolidColor: 60 120 0 0
+SolidColor: 65 40 0 0
+SolidColor: 70 0 0 0
+@@ REF	Rainborne
+Product: BR
+Units: dBz
+Step: 10
+Scale: 1
+Offset: 0
+; V R G B
+Color4: -30 56 18 78 0
+Color4: -20 162 26 213 0
+Color4: -5 40 48 66 100
+Color: 10 19 33 162
+Color: 15 0 124 255
+Color: 30 237 228 176
+Color: 40 222 159 29
+Color: 50 170 30 30 242 69 90
+Color: 58 252 69 90
+Color: 60 205 0 205
+Color: 80 255 255 255
+@@ REF	Reed Timmer (StormChasers)
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+SolidColor: 5 110 233 231
+SolidColor: 10 27 209 240
+SolidColor: 15 10 113 239
+SolidColor: 20 115 237 91
+SolidColor: 25 70 198 70
+SolidColor: 30 46 125 52
+SolidColor: 35 251 220 0
+SolidColor: 40 251 195 0
+SolidColor: 45 254 157 0
+SolidColor: 50 254 0 0
+SolidColor: 55 235 13 16
+SolidColor: 60 214 19 0
+SolidColor: 65 250 118 253
+SolidColor: 70 138 99 244
+SolidColor: 75 243 220 226
+SolidColor: 80 243 220 226
+@@ REF	RetroBR
+Product: BR
+Units: DBZ
+Step: 5
+Color4: -30 0 0 0 60
+Color4: -15 32 32 54 75
+Color4: 0 29 29 92 85
+Color4: 5 21 21 84 90
+Color: 10 22 22 145
+SolidColor: 17.5 64 112 255
+Color: 20 0 251 0
+Color: 25 0 206 0
+SolidColor: 32.5 0 84 0
+Color: 35 254 229 0
+Color: 40 254 213 0
+SolidColor: 47.5 255 115 0
+Color: 50 253 1 0
+SolidColor: 57.5 186 0 0
+Color: 62.5 249 249 249
+SolidColor: 65 214 154 213
+Color: 67.5 222 2 218
+SolidColor: 70 156 0 153
+Color: 72.5 109 1 145
+SolidColor: 80 0 0 0
+@@ REF	RhysWx
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BR
+Units: DBZ
+Step: 5
+RF: 64 64 64
+Color: 3 219 219 219 16 96 144
+Color: 10 16 96 144 31 191 255
+Color: 19 31 191 255 31 223 112
+Color: 20 31 223 112 0 80 0
+Color: 39 0 80 0 255 255 31
+Color: 40 255 255 31 255 210 0
+Color: 45 255 210 0 255 17 0
+Color: 52 255 17 0 219 0 3
+Color: 60 255 57 241 178 0 214
+Color: 69 178 0 214 0 0 0
+Color: 70 0 0 0 50 50 50
+Color: 100 50 50 50
+@@ REF	Russian Gragg
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -30 217 217 217
+Color: -10 165 165 165
+Color: -5 170 207 234
+Color: 0 205 254 151
+Color: 5 83 254 56
+Color: 10 0 168 254
+Color: 15 0 76 254
+Color: 20 0 0 205
+Color: 25 0 0 125
+Color: 30 254 254 0
+Color: 35 254 125 0
+Color: 40 254 58 54
+Color: 50 73 219 0
+Color: 55 0 168 0
+Color: 60 244 0 244
+Color: 65 168 0 254
+Color: 70 113 0 0
+@@ REF	SimuAWIPS RC
+product: BR
+units: dBZ
+step: 5
+color4: 0 0 0 0 0
+color: 10 0 0 0 124 125 162
+color: 20 16 193 15 5 63 5
+color: 40 255 240 0 255 128 0
+color: 50 255 0 0 113 0 0
+color: 60 197 0 244 67 0 84
+color: 70 255 255 255 150 150 150
+color: 85 150 150 150
+color: 95 150 150 150
+@@ REF	SimuAWIPS WDTB
+product: BR
+units: dBZ
+step: 5
+color4: -10 158 160 137 0 105 114 121 255
+color: 0 104 114 121 35 53 99
+color: 12 35 53 99
+color: 12.1 43 66 118 93 172 209
+color: 25 93 172 209
+color: 25.1 15 191 23
+color: 38 5 75 5 253 238 1
+color: 38.1 253 238 1 252 129 0
+color: 49.9 253 130 1
+color: 50 249 0 0 113 0 0
+color: 59.9 113 0 0 252 252 252
+color: 60 252 252 252 222 10 225
+color: 70 252 10 225 175 0 253
+color: 80 175 0 253
+color: 80.1 149 149 149 0 0 0
+color: 95 0 0 0
+@@ REF	SkyWarn
+Product: BR
+Units: dBZ
+Step: 5
+Offset: 0
+Scale: 1
+Color: 5 44 195 238
+Color: 10 45 95 170 56 82 159
+Color: 13 118 180 82
+Color: 15 75 184 72
+Color: 25 10 155 74
+Color: 30 12 92 49 22 74 37
+Color: 35 242 234 14
+Color: 45 217 31 39
+Color: 50 164 30 2
+Color: 55 128 23 23 96 10 9
+Color: 60 199 75 156
+Color: 65 149 36 129 64 17 49
+Color: 70 230 226 228
+Color: 80 29 29 29
+@@ REF	SmithBR
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -10 2 2 2
+Color: 10 157 156 156
+Color: 15 163 250 184 0 51 3
+Color: 35 251 250 116
+Color: 45 255 131 30
+Color: 50 255 33 0
+Color: 55 165 16 0 77 3 0
+Color: 60 95 237 255
+Color: 65 14 124 255 0 50 255
+Color: 70 247 55 235
+Color: 75 129 25 131 14 2 31
+Color: 80 255 255 255
+Color: 95 131 131 131
+@@ REF	SMNscaledef
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BR
+Units: dBZ
+Step: 5
+RF: 0 244 255
+SolidColor: -15 60 66 109
+SolidColor: -10 61 78 123
+SolidColor: -5 61 89 136
+SolidColor: 0 60 101 150
+SolidColor: 5 56 117 167
+SolidColor: 10 47 137 187
+SolidColor: 15 38 163 209
+SolidColor: 17 43 176 218
+SolidColor: 18 75 220 50
+SolidColor: 20 75 220 50
+SolidColor: 25 54 166 36
+SolidColor: 30 36 114 23
+SolidColor: 31 237 239 61
+SolidColor: 35 200 206 46
+SolidColor: 40 217 136 22
+SolidColor: 43 235 11 46
+SolidColor: 45 193 0 21
+SolidColor: 49 155 0 0
+SolidColor: 50 201 0 117
+SolidColor: 53 234 0 234
+SolidColor: 55 186 0 189
+SolidColor: 58 154 0 160
+SolidColor: 58 255 255 255
+SolidColor: 60 255 255 255
+SolidColor: 65 162 233 204
+SolidColor: 70 135 223 190
+SolidColor: 75 107 174 149
+SolidColor: 80 15 153 143
+SolidColor: 85 12 118 110
+SolidColor: 90 8 77 71
+@@ REF	Stu Ostro
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: 0 41 41 41
+Color: 10 92 94 92
+Color: 15 91 174 82
+Color: 17 40 251 33
+Color: 20 33 208 37
+Color: 25 20 152 18
+Color: 30 14 106 13
+Color: 35 0 61 0
+Color: 36.2 143 159 43
+Color: 37 253 240 21
+Color: 45 245 143 27
+Color: 48 226 94 12
+Color: 50 242 38 8
+Color: 55 132 19 7
+Color: 58 83 8 28
+Color: 59 238 3 200
+Color: 68 79 23 107
+Color: 70 253 247 253
+Color: 95 49 28 117
+@@ REF	Tropical Tidbits
+Product: BR
+Units: DBZ
+Step: 4
+SolidColor: 8 10 233 8
+SolidColor: 12 3 202 6
+SolidColor: 16 0 186 0
+SolidColor: 20 0 159 0
+SolidColor: 24 6 133 4
+SolidColor: 28 0 98 0
+SolidColor: 32 236 250 4
+SolidColor: 36 242 200 0
+SolidColor: 40 250 165 0
+SolidColor: 44 255 85 0
+SolidColor: 48 255 0 0
+SolidColor: 52 209 1 25
+SolidColor: 56 152 7 80
+SolidColor: 60 107 3 79
+SolidColor: 64 57 6 100
+SolidColor: 68 179 17 191
+SolidColor: 72 245 87 255
+SolidColor: 76 252 203 255
+SolidColor: 80 255 240 255
+@@ REF	TrueGrayscale
+product: BR
+Units: DBZ
+Step: 5
+Color: 0 0 0 0 3 3 3
+Color: 5 3 3 3 7 7 7
+Color: 10 7 7 7 26 26 26
+Color: 30 26 26 26 102 102 102
+Color: 40 102 102 102 179 179 179
+Color: 50 179 179 179 255 255 255
+Color: 75 255 255 255
+@@ REF	TWC 1998-2006
+Product: BR
+Step: 5
+Units: DBZ
+Color: 5 152 253 140 49 204 45
+Color: 10 49 204 45 30 145 30
+Color: 15 30 145 30 15 113 15
+Color: 20 15 113 15 3 75 5
+Color: 25 3 75 5 4 52 3
+SolidColor: 30 4 52 3 220 220 56
+Color: 35 220 220 56 226 148 16
+Color: 40 226 148 16 250 1 1
+Color: 45 250 1 1 182 10 10
+SolidColor: 50 182 10 10 116 9 5
+Color: 55 116 9 5 89 6 4
+Color: 60 89 6 4 71 5 3
+Color: 65 71 5 3 51 3 2
+SolidColor: 70 51 3 2 35 2 1
+Color: 75 35 2 1 31 2 1
+Color: 80 31 2 1 24 2 1
+Color: 85 24 2 1 16 1 1
+Color: 90 16 1 1 14 1 1
+Color: 95 14 1 1 10 1 1
+@@ REF	TWWT
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BR
+Units: dBZ
+Step: 5
+RF: 64 64 64
+SolidColor4: 4.9 255 255 255 0
+Color: 5 2 214 251 3 34 250
+Color: 15 57 209 65
+Color: 30 4 73 12 15 60 0
+Color: 35 255 255 0
+Color: 40 254 128 8 180 13 4
+Color: 50 183 17 4 111 4 14
+Color: 60 236 82 191 73 13 47
+Color: 75 230 217 227
+Color: 85 0 0 0
+@@ REF	University of Colorado Boulder
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -30 0 0 0
+Color: -5 129 139 139
+Color: 5 31 33 253
+Color: 15 3 135 197
+Color: 10 61 106 223
+Color: 20 49 191 245
+Color: 25 128 253 128
+Color: 30 21 215 8
+Color: 35 253 237 88
+Color: 40 245 199 79
+Color: 45 249 24 45
+Color: 55 153 28 36
+Color: 65 242 31 241
+Color: 70 76 21 76
+Color: 75 225 223 225
+@@ REF	University of Manitoba
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -20 56 52 50
+Color: 0 164 164 164
+Color: 10 35 191 254
+Color: 15 1 46 172
+Color: 20 2 48 160
+Color: 25 185 232 130
+Color: 30 58 156 73
+Color: 35 6 88 35
+Color: 40 249 250 4
+Color: 45 254 90 4
+Color: 50 231 0 1
+SolidColor: 55 108 4 5
+SolidColor: 60 188 64 196
+SolidColor: 65 255 168 174
+SolidColor: 75 235 251 247
+@@ REF	Vortex BR
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color: -30 84 70 67
+Color: -20 17 13 46
+Color: -10 20 20 20
+Color: 0 50 50 50
+Color: 10 70 70 70
+Color: 17 120 140 140
+Color: 20 70 225 54
+Color: 30 8 90 0
+Color: 40 249 236 39
+Color: 50 252 0 26
+Color: 65 1 0 0
+Color: 80 214 209 212
+Color: 90 255 255 255
+Color: 100 255 255 255
+@@ REF	Vortix Tulsa
+product: BR
+units: dBZ
+step: 5
+color: -15 0 0 0 80 80 80
+color: 0 107 107 107 179 179 179
+color: 20.5 154 217 254 7 51 84
+color: 35 255 245 2 255 80 0
+color: 50.5 250 4 9 151 0 0
+color: 60 147 0 196 254 0 254
+color: 70 255 255 255 110 110 110
+color: 80 0 227 212 0 255 238
+color: 90 145 76 87 87 45 0
+color: 94.5 87 45 0
+@@ REF	WCPO Weather Tracker
+; WCPO Weather Tracker Radar:
+Product: BR
+Units: dBZ
+Step: 1
+SolidColor: -12.0 0 0 0
+SolidColor: 0.0 102 217 255
+SolidColor: 5.0 51 109 217
+SolidColor: 10.0 0 0 179
+SolidColor: 15.0 0 110 115
+SolidColor: 20.0 0 153 51
+SolidColor: 25.0 0 102 34
+SolidColor: 30.0 225 225 0
+SolidColor: 35.0 235 200 0
+SolidColor: 40.0 245 175 0
+SolidColor: 45.0 255 150 0
+SolidColor: 50.0 255 71 26
+SolidColor: 55.0 204 41 0
+SolidColor: 60.0 153 31 0
+SolidColor: 65.0 219 77 255
+SolidColor: 70.0 128 0 128
+SolidColor: 75.0 10 10 10
+@@ REF	WDTD Z
+product: BR
+units: dBZ
+step: 5
+color4: -10 204 207 180 0 65 91 158 255
+color: 10 67 97 162 106 208 228
+color: 18 111 214 232
+color: 22 92 214 182 10 94 10
+color: 35 10 94 10 234 210 4
+color: 40 255 225 0 255 126 0
+color: 50 255 0 0 120 0 0
+color: 60 255 255 255 225 24 228
+color: 70 178 0 255 105 0 217
+color: 75 5 236 240 1 32 32
+color: 85 1 32 32
+color: 95 1 32 32
+@@ REF	WeatherUnderground New
+Product: BR
+Units: DBZ
+Step: 5
+Color: 10 000 225 130
+Color: 15 000 200 085
+Color: 20 000 110 045
+SolidColor: 25 000 095 040
+Color: 30 255 235 000
+Color: 35 250 185 000
+Color: 40 255 140 040
+Color: 45 245 100 000
+Color: 50 230 000 000
+Color: 55 180 000 000
+Color: 60 130 000 000
+Color: 65 080 000 000
+Color: 70 191 042 127
+Color: 75 255 085 255
+Color: 80 255 122 255
+Color: 85 255 179 255
+Color: 90 255 217 255
+@@ REF	WFIE Live Doppler 14 (1990s)
+; WFIE Live Doppler 14 (1990s):
+Product: BR
+Units: dBZ
+Step: .5
+Scale: 1
+RF: 64 64 64
+Color4: 0 55 211 74 6 55 211 74 250
+Color: 10 55 211 74
+Color: 20 38 10 231
+Color: 30 0 122 30
+Color: 40 225 17 17
+Color: 50 175 1 191
+Color: 65 255 250 97
+@@ REF	WFO OUN
+Product: BR
+Units: DBZ
+Step: 10
+Color: -33 0 0 0 115 98 130
+Color: 10 115 98 130 120 120 120
+Color: 13 120 120 120 161 161 161
+Color: 18 148 164 148 2 199 2
+Color: 23 2 199 2 1 115 1
+Color: 33 17 121 1 198 192 2
+Color: 38 199 196 2 181 148 0
+Color: 43 184 143 0 199 113 0
+Color: 48 199 113 0 199 0 0
+Color: 53 199 0 0 150 0 0
+Color: 63 153 0 16 188 0 165
+Color: 68 196 0 199 135 57 168
+Color: 73 122 69 161 179 166 189
+Color: 77 199 199 199 250 250 250
+Color: 93 250 250 250
+ND: 0 0 0
+RF: 64 64 64
+@@ REF	WHAS 11 ABC
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color: -5 42 42 66
+Color: 5 0 204 204
+Color: 10 48 239 0
+Color: 15 0 205 0
+Color: 20 0 128 0
+Color: 25 0 100 0
+Color: 30 255 255 0
+Color: 35 255 215 0
+Color: 40 255 140 0
+Color: 45 255 0 0
+Color: 50 204 0 0
+Color: 55 95 15 15
+Color: 60 153 0 153
+Color: 65 204 0 204
+Color: 70 255 0 255
+Color: 75 204 0 102
+Color: 80 255 51 153
+Color: 85 192 192 192
+Color: 90 192 192 192
+@@ REF	WSB Channel 2
+WSB-TV Severe Weather Team 2
+Product: BR
+units: dBZ
+step: 5
+Color: 15 37 225 125
+Color: 34 1 96 5
+Color: 35 255 255 33 255 128 0
+Color: 45 255 0 0 205 0 0
+Color: 55 180 0 180
+Color: 60 253 117 243
+Color: 65 29 29 29
+Color: 80 255 255 255
+@@ REF	WSV3
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: br
+Units: dbz
+Scale: 1
+Step: 10
+RF: 64 64 64
+Color4: 7 8 45 0 0 0 0 0 0
+Color4: 7.5 8 45 0 0 44 255 0 255
+Color: 12 0 255 6 0 63 4
+Color: 30 255 255 0 255 0 0
+Color: 40 249 0 0 126 0 0
+Color: 56 255 0 209 149 19 143
+Color: 60 0 230 255 2 66 76
+Color: 65 255 255 255 20 20 22
+SolidColor: 75 19 19 21
+@@ REF	WSV3 2
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BR
+Units: dBZ
+Scale: 1
+Offset: 0
+Step: 10
+RF: 64 64 64
+SolidColor4: 8 255 255 255 0
+Color: 15 66 184 114 25 103 63
+Color: 25 0 210 0 35 111 0
+Color: 40 250 223 0 255 110 10
+Color: 50 252 32 0 193 18 17
+Color: 60 250 67 251 139 38 137
+Color: 70 210 211 212 124 125 124
+@@ REF	WTOL 11
+Product: BR
+Units: dBZ
+Step: 10
+Scale: 1
+Offset: 0
+Color4: 0 255 255 255 0
+Color4: 4.7 255 255 255 0
+Color: 5 140 254 141
+Color: 9.7 140 254 141
+Color: 10 113 231 116
+Color: 11.7 113 231 116
+Color: 12 90 190 91
+Color: 18.7 90 190 91
+Color: 19 65 154 67
+Color: 22.7 65 154 67
+Color: 23 36 117 37
+Color: 26.7 36 117 37
+Color: 27 13 78 11
+Color: 33.7 13 78 11
+Color: 34 252 255 4
+Color: 35.7 252 255 3
+Color: 36 254 226 12
+Color: 39.5 254 226 12
+Color: 40 255 191 12
+Color: 45.5 255 191 12
+Color: 46 255 139 13
+Color: 49.5 255 139 13
+Color: 50 236 12 13
+Color: 53.7 236 12 13
+Color: 54 184 13 14
+Color: 55.7 184 13 14
+Color: 56 135 12 13
+Color: 57.5 135 12 13
+Color: 58 85 9 15
+Color: 59 85 9 15
+Color: 60 189 11 190
+Color: 64.7 189 11 190
+Color: 65 251 11 254
+Color: 70 251 11 254
+@@ REF	WTUS
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: -2
+Color: 0 17 55 85
+Color: 10 12 130 163 23 160 176
+Color: 15 91 189 86
+Color: 20 52 140 53
+Color: 25 30 95 31
+Color: 31 3 63 0
+Color: 32 221 213 44
+Color: 37 255 124 14
+Color: 41 255 42 0
+Color: 47 191 1 1
+Color: 55 84 3 12
+Color: 61 162 44 164
+Color: 70 233 201 238
+Color: 75 180 180 180
+Color: 80 5 5 5
+@@ REF	WU Storm
+Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+Color4: -25 0 0 0 0
+Color: -15 165 168 165
+Color: 6 114 120 114
+Color: 7 0 145 78
+Color: 10 3 144 78
+Color: 32 8 66 27
+Color: 35 246 230 1
+Color: 43 242 79 0
+Color: 45 237 97 2
+Color: 50 224 2 5
+Color: 58 134 2 5
+Color: 60 174 2 145
+Color: 67 106 3 112
+Color: 70 198 184 217
+@@ REF	WxTap RadarLab HD
+;====================================================================
+;
+; WeatherTap RadarLab HD+ High Resolution Base Reflectivity color table
+;
+;
+Product: BR
+Units: DBZ
+Step: 10
+Color: 80 255 255 255
+Color: 75 225 128 224
+Color: 60 176 032 128
+Color: 55 144 000 000
+Color: 50 240 030 032
+Color: 45 240 114 032
+Color: 40 240 192 016
+Color: 35 016 064 016
+Color: 15 128 224 080
+Color: 10 000 240 240
+Color4: 0 000 000 000 0
+@@ REF	X-Ray
+product:BR
+units: dBZ
+step: 5
+color: 0 0 0 0
+color: 5.0 9 9 9
+color: 10.0 26 28 25
+color: 15.0 48 67 37
+color: 20.0 69 128 75
+color: 23.8 93 69 171
+color: 27.6 103 115 156
+color: 31.4 52 61 86
+color: 38.8 132 122 239
+color: 42.6 200 233 247
+color: 46.4 137 224 193
+color: 53.8 170 166 148
+color: 57.6 161 100 100
+color: 61.4 174 168 159
+color: 67.5 24 55 157
+color: 70.0 16 136 233
+color: 72.5 32 92 150
+color: 75.0 34 20 107
+color: 80.0 17 10 2
+color: 85.0 86 22 11
+color: 90.0 58 10 22
+color: 95.0 141 40 142
+@@ VEL	Aaron Fryxell BV
+Product: BV
+Units: MPH
+Scale: 2.237
+Step: 10
+RF: 000 000 000
+Color4: -140 064 000 064 255
+Color4: -138 074 000 074 255
+Color4: -136 083 000 083 255
+Color4: -134 093 000 093 255
+Color4: -132 102 000 102 255
+Color4: -130 112 000 112 255
+Color4: -128 121 000 121 255
+Color4: -126 131 000 131 255
+Color4: -124 140 000 140 255
+Color4: -122 150 000 150 255
+Color4: -120 160 000 160 255
+Color4: -118 169 000 169 255
+Color4: -116 179 000 179 255
+Color4: -114 188 000 188 255
+Color4: -112 198 000 198 255
+Color4: -110 207 000 207 255
+Color4: -108 217 000 217 255
+Color4: -106 226 000 226 255
+Color4: -104 236 000 236 255
+Color4: -102 245 000 245 255
+SolidColor4: -100 255 000 255 255
+Color4: -99.9 000 000 064 255
+Color4: -98 000 000 073 255
+Color4: -96 000 000 082 255
+Color4: -94 000 000 091 255
+Color4: -92 000 000 100 255
+Color4: -90 000 000 109 255
+Color4: -88 000 000 119 255
+Color4: -86 000 000 128 255
+Color4: -84 000 000 137 255
+Color4: -82 000 000 146 255
+Color4: -80 000 000 155 255
+Color4: -78 000 000 164 255
+Color4: -76 000 000 173 255
+Color4: -74 000 000 182 255
+Color4: -72 000 000 191 255
+Color4: -70 000 000 200 255
+Color4: -68 000 000 210 255
+Color4: -66 000 000 219 255
+Color4: -64 000 000 228 255
+Color4: -62 000 000 237 255
+Color4: -60 000 000 246 255
+SolidColor4: -58 000 000 255 255
+Color4: -57.9 015 050 240 255
+Color4: -55 017 056 238 255
+Color4: -53 019 061 236 255
+Color4: -51 021 067 234 255
+Color4: -49 024 073 231 255
+Color4: -47 026 079 229 255
+Color4: -45 028 084 227 255
+Color4: -43 030 090 225 255
+Color4: -41 050 160 230 255
+Color4: -38 049 155 230 255
+Color4: -36 047 151 229 255
+Color4: -34 046 146 229 255
+Color4: -32 044 142 228 255
+Color4: -30 043 137 228 255
+Color4: -28 046 144 230 255
+Color4: -26 049 150 231 255
+Color4: -24 053 157 233 255
+Color4: -22 056 163 234 255
+Color4: -20 059 170 236 255
+Color4: -17 062 176 237 255
+Color4: -15 080 215 245 255
+Color4: -13 087 221 246 255
+Color4: -11 094 226 248 255
+Color4: -09 101 232 249 255
+Color4: -07 107 238 251 255
+Color4: -05 114 244 252 255
+Color4: -03 121 249 254 255
+SolidColor4: -01 128 255 255 255
+SolidColor4: -00 255 255 255 255
+Color4: 01 064 000 000 255
+Color4: 03 075 000 000 255
+Color4: 05 086 000 000 255
+Color4: 07 097 000 000 255
+Color4: 09 107 000 000 255
+Color4: 11 118 000 000 255
+Color4: 13 129 000 000 255
+Color4: 15 140 000 000 255
+Color4: 17 160 000 000 255
+Color4: 20 168 000 000 255
+Color4: 22 177 000 000 255
+Color4: 24 185 000 000 255
+Color4: 26 193 000 000 255
+Color4: 28 202 000 000 255
+Color4: 30 210 000 000 255
+Color4: 32 219 000 000 255
+Color4: 34 228 000 000 255
+Color4: 36 237 000 000 255
+Color4: 38 246 000 000 255
+Color4: 41 255 000 000 255
+Color4: 43 250 050 060 255
+Color4: 45 249 057 068 255
+Color4: 47 248 064 076 255
+Color4: 49 247 071 084 255
+Color4: 51 247 079 091 255
+Color4: 53 246 086 099 255
+Color4: 55 245 093 107 255
+SolidColor4: 57.9 244 100 115 255
+Color4: 58 240 145 160 255
+Color4: 60 241 149 163 255
+Color4: 62 241 152 166 255
+Color4: 64 241 156 169 255
+Color4: 66 243 159 172 255
+Color4: 68 244 163 175 255
+Color4: 70 244 166 179 255
+Color4: 72 245 170 182 255
+Color4: 74 246 174 185 255
+Color4: 76 246 177 188 255
+Color4: 78 247 181 191 255
+Color4: 80 248 184 194 255
+Color4: 82 249 188 197 255
+Color4: 84 249 191 200 255
+Color4: 86 250 195 203 255
+Color4: 88 251 199 206 255
+Color4: 90 251 202 210 255
+Color4: 92 252 206 213 255
+Color4: 94 253 209 216 255
+Color4: 96 254 213 219 255
+Color4: 98 254 216 222 255
+SolidColor4: 99.9 255 220 225 255
+Color4: 100 255 255 000 255
+Color4: 102 245 245 000 255
+Color4: 104 236 236 000 255
+Color4: 106 226 226 000 255
+Color4: 108 217 217 000 255
+Color4: 110 207 207 000 255
+Color4: 112 198 198 000 255
+Color4: 114 188 188 000 255
+Color4: 116 179 179 000 255
+Color4: 118 169 169 000 255
+Color4: 120 160 160 000 255
+Color4: 122 150 150 000 255
+Color4: 124 140 140 000 255
+Color4: 126 131 131 000 255
+Color4: 128 121 121 000 255
+Color4: 130 112 112 000 255
+Color4: 132 102 102 000 255
+Color4: 134 093 093 000 255
+Color4: 136 083 083 000 255
+Color4: 138 074 074 000 255
+SolidColor4: 140 064 064 000 255
+@@ VEL	Alpha
+;
+; Almany Designs velocity color table
+;
+product: BV
+units: KTS
+step: 10
+scale: 1.9426
+color: -120 0 0 155
+color: -50 0 255 255
+color: -10 0 102 0
+color: 0 128 128 128
+color: 10 96 13 23
+color: 30 200 0 0
+color: 60 255 255 0
+color: 120 120 60 0
+@@ VEL	AndyHB BV
+Units: KTS
+Step: 20
+Product: BV
+Scale: 1.942
+Color: 80 248 247 39
+Color: 60 248 154 14
+Color: 40 249 21 224
+Color: 25 254 188 188
+Color: 20 213 71 77
+Color: 10 167 1 0
+Color: 0 27 1 1
+Color: -10 2 150 2
+Color: -20 83 229 83
+Color: -30 197 254 252
+Color: -40 36 253 255
+Color: -60 20 3 231
+Color: -80 112 9 226
+; do u think ben will notice this?
+@@ VEL	AWIPS BV
+;
+; Default base velocity palette
+;
+Product: BV
+Units: KTS
+Step: 10
+Scale: 1.9426 ; converts internal units (M/S) to KTS
+ND: 64 64 64
+RF: 64 0 64
+; The Color statements above produce a palette equivalent to the
+; statements below. The axis labels start at the minimum value
+; from the Color: statements and progress in Step: increments
+; to the maximum value from the Color: statements.
+;
+;
+Color: 140 0 255 255
+Color: 130 0 255 224
+Color: 120 0 255 192
+Color: 110 0 255 160
+Color: 100 0 255 128
+Color: 90 0 255 96
+Color: 80 0 255 64
+Color: 70 0 255 0
+Color: 60 0 224 0
+Color: 50 0 192 0
+Color: 40 0 160 0
+Color: 30 0 128 0
+Color: 20 0 96 0
+Color: 10 0 64 0
+Color: 0 210 210 210
+Color: -10 64 0 0
+Color: -20 96 0 0
+Color: -30 128 0 0
+Color: -40 160 0 0
+Color: -50 192 0 0
+Color: -60 224 0 0
+Color: -70 255 0 0
+Color: -80 255 64 0
+Color: -90 255 96 0
+Color: -100 255 128 0
+Color: -110 255 160 0
+Color: -120 255 192 0
+Color: -130 255 224 0
+Color: -140 255 255 0
+@@ VEL	AWIPS Evans
+units: kts
+step: 10
+product: BV
+scale: 1.9426
+color: -120 255 0 128
+color: -90.5 0 0 160
+color: -70 0 224 255
+color: -69.99 0 255 224
+color: -60 0 255 225
+color: -59.99 160 255 208
+color: -50 160 255 208
+color: -49.99 160 255 208
+color: -40 0 255 0
+color: -10 16 96 16
+color: -9.99 16 96 16
+color: -.01 112 128 112
+color: 0 144 128 144
+color: 10 112 0 0
+color: 40 255 0 0
+color: 48.6 255 0 128
+color: 49.5 255 0 144
+color: 69.99 255 196 255
+color: 70 255 96 0
+color: 120 255 255 0
+RF: 128 0 208
+@@ VEL	Bismuth
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BV
+Units: MPH
+Scale: 2.237
+Step: 10
+RF: 128 127 127
+Color: -120 0 0 0
+Color: -90 215 40 215
+Color: -70 9 16 215
+Color: -50 101 173 251
+Color: -40 76 192 194
+Color: -25 100 180 100
+Color: -10 230 240 240
+Color: 0 255 255 255
+Color: 10 250 250 220
+Color: 25 215 215 40
+Color: 50 215 40 40
+Color: 70 200 20 250
+Color: 90 35 73 169
+Color: 120 0 0 0
+@@ VEL	CadensBV
+product: BV
+step: 10
+units: KTS
+scale: 2.237
+color: 0 128 128 128
+color: 10 124 0 32
+color: 20 138 0 0
+color: 30 157 3 3
+color: 40 173 1 46
+color: 50 255 0 66
+color: 60 255 66 114
+color: 70 255 158 110
+color: 80 255 127 65
+color: 90 255 112 42
+color: 100 255 101 23
+color: 110 199 67 0
+color: 120 178 61 0
+color: 130 152 52 0
+color: 140 136 46 0
+color: 150 124 42 0
+color: 160 114 39 0
+color: 180 102 31 0
+color: 190 61 15 0
+color: 200 49 21 0
+color: 210 35 15 0
+color: 220 24 21 0
+color: 230 3 3 0
+color: -10 0 92 58
+color: -20 0 109 68
+color: -30 0 120 75
+color: -40 0 133 83
+color: -50 0 144 83
+color: -60 3 208 129
+color: -70 0 255 156
+color: -80 46 255 174
+color: -90 110 255 198
+color: -100 166 255 220
+color: -110 131 253 255
+color: -120 114 253 255
+color: -130 76 252 255
+color: -140 33 251 255
+color: -150 0 214 217
+color: -160 0 196 200
+color: -170 1 169 172
+color: -180 0 81 83
+color: -190 0 65 66
+color: -200 91 1 87
+color: -210 197 0 187
+color: -220 255 171 251
+color: -230 255 255 255
+@@ VEL	CSF-BV
+Product: BV
+Units: m/s
+Scale: 1
+Offset: 0
+Step: 5
+RF: 0 0 0
+Color: -50 105 143 0
+Color: -45 197 240 76
+Color: -40 50 92 0
+Color: -35 90 163 0
+Color: -30 141 218 47
+Color: -25 169 223 104
+Color: -20 0 153 66
+Color: -15 88 254 160
+Color: -10 122 245 175
+Color: -5 189 239 211
+Color: 0 51 51 51
+Color: 5 219 237 255
+Color: 10 117 181 245
+Color: 15 38 145 253
+Color: 20 0 94 189
+Color: 25 197 126 236
+Color: 30 177 61 240
+Color: 35 103 1 157
+Color: 40 53 0 82
+Color: 45 255 82 241
+Color: 50 168 0 154
+@@ VEL	Custom BV I
+product: BV
+units: MPH
+step: 10
+scale: 2.237
+color: -120 255 0 128
+color: -90.5 0 0 160
+color: -70 0 224 255
+color: -60 0 255 225
+color: -50 160 255 208
+color: -40 0 255 0
+color: -10 16 96 16
+color: -9.99 16 96 16
+color: -.01 112 128 112
+color: 0 144 128 144
+color: 10 135 69 88
+color: 20 119 0 0
+color: 45 255 0 0
+color: 55 255 128 0
+color: 65 255 255 0
+color: 100 190 190 0
+color: 120 0 0 0
+RF: 128 0 208
+@@ VEL	Custom BV II
+;NWS 8 bit velocity curve (derived from ppt)
+Product: BV
+Units: KTS
+Step: 20
+Scale: 1.9426 ; converts internal units (M/S) to KTS
+RF: 2 2 2
+ND: 0 0 0
+color: -150 240 0 240
+color:-100 64 0 84
+color: -50 10 250 255
+color: -25 0 120 240
+color: -20 0 50 220
+color: -10 0 24 100 80 80 120
+color: -5 87 87 140
+color: 0 140 140 140 140 87 87
+color: 5 120 80 80 100 24 0
+color: 10 100 24 0
+color: 20 220 50 0
+color: 25 240 120 0
+color: 50 255 250 10
+color: 100 8 8 8
+color: 150 88 8 8
+@@ VEL	Dow7low
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BV
+Units: m/s
+Scale: 1
+Step: 10
+RF: 65 10 182
+SolidColor: -84 120 5 163
+SolidColor: -80 103 58 143
+SolidColor: -76 41 14 148
+SolidColor: -72 58 14 172
+SolidColor: -68 73 14 196
+SolidColor: -64 90 36 229
+SolidColor: -60 105 95 254
+SolidColor: -56 113 143 254
+SolidColor: -52 71 151 154
+SolidColor: -48 48 133 94
+SolidColor: -44 1 113 0
+SolidColor: -40 0 125 0
+SolidColor: -36 0 137 0
+SolidColor: -32 15 150 15
+SolidColor: -28 45 162 45
+SolidColor: -24 73 174 73
+SolidColor: -20 102 185 102
+SolidColor: -16 133 197 133
+SolidColor: -12 162 208 162
+SolidColor: -8 191 220 191
+SolidColor: -4 208 228 208
+SolidColor: 0 237 228 176
+SolidColor: 4 240 219 90
+SolidColor: 8 240 207 0
+SolidColor: 12 240 196 5
+SolidColor: 16 240 184 14
+SolidColor: 20 237 172 22
+SolidColor: 24 222 159 29
+SolidColor: 28 208 147 37
+SolidColor: 32 194 135 46
+SolidColor: 36 179 123 54
+SolidColor: 40 165 112 61
+SolidColor: 44 151 100 63
+SolidColor: 48 136 88 63
+SolidColor: 52 124 83 76
+SolidColor: 56 161 79 95
+SolidColor: 60 163 5 11
+SolidColor: 64 183 22 48
+SolidColor: 68 208 37 69
+SolidColor: 72 225 54 90
+SolidColor: 76 242 69 90
+SolidColor: 80 255 3 0
+@@ VEL	Falls
+Units: KTS
+Step: 10
+Product: BV
+Scale: 1.942
+Color: 120 250 183 247
+Color: 100 251 29 253
+Color: 90 139 0 124
+Color: 75 205 75 50
+Color: 65 255 149 0
+Color: 60 255 248 23
+Color: 45 255 27 11
+Color: 5 66 0 0
+Color: 0 120 120 120
+Color: -5 0 66 0
+Color: -45 27 255 71
+Color: -65 0 255 255
+Color: -85 0 0 255
+Color: -100 190 252 253
+Color: -120 56 71 82
+RF: 120 0 120
+@@ VEL	Force
+product: BV
+units: KTS
+step: 10
+color: 0 128 128 128
+color: -10 0 81 0
+color: -30 0 169 0
+color: -50 105 253 103
+color: -60 220 215 252
+color: -120 120 120 253
+color: 10 99 0 0
+color: 40 239 7 0
+color: 45 255 88 1
+color: 55 255 181 1
+color: 100 255 255 0
+color: 120 255 255 255
+Scale: 1.9426
+@@ VEL	Force Velo
+Product: BV
+Units: MPH
+Scale: 2.237
+Step: 10
+RF: 064 000 064
+color: 0 128 128 128
+color: -10 0 81 0
+color: -30 0 169 0
+color: -50 105 253 103
+color: -60 220 215 252
+color: -120 120 120 253
+color: 10 99 0 0
+color: 40 239 7 0
+color: 45 255 88 1
+color: 55 255 181 1
+color: 100 255 255 0
+color: 120 255 255 255
+@@ VEL	Gibbs BV
+;
+; Experimental SRM/Velocity Scale
+;
+;
+;
+Product: BV
+Units: KTS
+Step: 10
+Scale: 1.9426 ; converts internal units (M/S) to KTS
+RF: 128 0 128
+Color: 120 63 18 13
+Color: 90 248 246 245 63 18 13
+Color: 60 238 143 56 248 246 245
+Color: 45 255 255 0 238 143 56
+Color: 35 253 155 156 252 202 137
+Color: 10 93 2 3 253 30 46
+Color: 0 138 110 124 132 62 71
+Color: -10 87 124 85 109 131 107
+Color: -35 3 239 0 0 48 0
+Color: -45 119 244 154 146 240 199
+Color: -60 14 22 255 158 238 220
+Color: -90 238 186 248 5 8 255
+Color: -120 12 250 250 221 181 243
+@@ VEL	GR2Analyst
+;====================================================================
+;
+; Default GRS Base Velocity color table
+;
+; Internal units are in meters/second (M/S) so we use
+; the Scale: statement to let GR3 know that the values
+; in this table are in knots (KTS)
+;
+;
+Product: BV
+Units: KTS
+Step: 10
+Scale: 1.9426 ; converts internal units (M/S) to KTS
+RF: 64 0 64
+Color: 70 255 0 0
+Color: 0 96 0 0
+Color: -70 0 255 0 0 96 0
+@@ VEL	Grawg
+Units: KTS
+Step: 10
+Product: BV
+Scale: 1.942
+Color: 120 255 230 170
+Color: 100 255 255 255
+Color: 90 250 191 238
+Color: 65 254 39 201
+Color: 45 100 0 0
+Color: 20 234 41 55
+Color: 10 255 111 96
+Color: 5 245 154 154
+Color: 0 253 245 219
+Color: -5 99 255 141
+Color: -20 0 170 0
+Color: -45 0 70 0
+Color: -60 18 235 255
+Color: -70 8 140 255
+Color: -130 98 27 191
+RF: 96 2 97
+@@ VEL	Grayscale BV
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BV
+Units: mph
+Scale: 10.0
+Offset: 0
+Step: 10
+RF: 0 0 0
+SolidColor: -180 0 0 0
+SolidColor: -170 24 24 24
+SolidColor: -150 33 33 33
+SolidColor: -130 64 64 64
+SolidColor: -110 84 84 84
+SolidColor: -90 125 125 125
+SolidColor: -70 161 159 159
+SolidColor: -50 191 191 191
+SolidColor: -30 215 215 215
+SolidColor: -10 225 223 223
+SolidColor: 0 255 255 255
+SolidColor: 10 225 223 223
+SolidColor: 30 215 215 215
+SolidColor: 50 191 191 191
+SolidColor: 70 161 159 159
+SolidColor: 90 125 125 125
+SolidColor: 110 84 84 84
+SolidColor: 130 64 64 64
+SolidColor: 150 33 33 33
+SolidColor: 170 24 24 24
+SolidColor: 180 0 0 0
+@@ VEL	Green Yellow
+Product: BV
+Units: KTS
+Step: 5
+Scale: 1.9426
+RF: 255 40 255
+ND: 200 200 200
+color: 90 0 0 255
+color: 70 190 190 255
+color: 50 0 255 255
+color: 30 50 200 150
+color: 10 15 150 0
+color: 0 133 128 134
+color: -10 150 150 0
+color: -30 160 60 0
+color: -50 210 110 40
+color: -70 200 200 0
+color: -90 255 255 0
+@@ VEL	GRL3V2 BV
+;=========================================
+; BV Color Table for GR3v2
+; Base Velocity
+Product: BV
+units: MPH
+scale: 2.237
+step: 10
+color: 120 164 089 068
+color: 70 255 255 000
+color: 58 254 154 039
+color: 50 255 055 026
+color: -40 000 255 000
+color: -10 016 096 016
+color: -.01 112 128 112
+color: 0 144 128 144
+color: 10 112 000 000
+color: 40 255 000 000
+color: -50 082 247 089
+color: -58 071 240 240
+color: -120 000 000 255
+RF: 128 0 208
+@@ VEL	LightBlue Gray
+Product: BV
+Units: KTS
+Step: 5
+Scale: 1.9426
+RF: 255 40 255
+ND: 200 200 200
+color: 90 0 255 255
+color: 60 175 200 255
+color: 30 0 0 160
+color: 10 131 132 213
+color: 0 133 128 134
+color: -10 160 120 0
+color: -30 160 60 30
+color: -60 255 100 90
+color: -90 255 0 0
+@@ VEL	LOT
+product: BV
+units: MPH
+step: 10
+scale: 2.237
+color: 0 128 128 128
+color: .1 89 17 17 193 128 118
+color: 55 201 138 128 224 173 163
+color: 60 229 218 162 193 126 9
+color: 120 191 112 0 0 0 0
+color: 160 0 0 0
+color: -.1 55 84 43
+color: -5 63 104 57 60 96 51
+color: -60 166 237 225 66 109 60
+color: -120 111 94 186 155 191 242
+color: -160 0 0 0 99 75 204
+@@ VEL	MacDonald Emmerson BV
+;NWS 8 bit velocity curve (derived from ppt)
+Product: BV
+Units: KTS
+Step: 10
+Scale: 1.9426 ; converts internal units (M/S) to KTS
+RF: 128 0 208
+ND: 0 0 0
+color: -60 188 229 165
+color: -50 114 195 173
+color: -40 59 167 187
+color: -30 26 127 190
+color: -20 28 72 157
+color: -10 11 26 119
+color: 0 153 153 153
+color: 10 162 0 29
+color: 20 211 0 26
+color: 30 234 66 25
+color: 40 254 120 44
+color: 50 242 168 55
+color: 60 249 217 90
+@@ VEL	MSBV
+product: BV
+units: M/S
+step: 1
+color: 4 223 192 128 223 192 128
+color: 8 216 148 49 216 148 49
+color: 12 232 184 24 232 184 24
+color: 16 248 216 19 248 216 19
+color: 20 248 216 33 248 216 33
+color: 24 248 175 86 248 175 86
+color: 28 248 144 143 248 144 143
+color: 32 248 128 129 248 128 129
+color: 36 248 108 55 248 108 55
+color: 40 247 92 0 247 92 0
+color: 44 248 84 0 248 84 0
+color: 48 248 52 0 248 52 0
+color: 52 248 12 0 248 12 0
+color: 56 248 12 0 248 12 0
+color: 60 0 0 0 0 0 0
+color: 0 119 124 120 119 124 120
+color: -4 0 115 72 0 115 72
+color: -8 1 232 152 1 232 152
+color: -12 0 180 223 0 180 223
+color: -16 1 108 224 1 108 224
+color: -20 16 52 224 16 52 224
+color: -24 63 16 232 63 16 232
+color: -28 111 1 240 111 1 240
+color: -32 136 0 248 136 0 248
+color: -36 160 0 248 160 0 248
+color: -40 169 0 249 169 0 249
+color: -44 184 0 248 184 0 248
+color: -48 216 0 249 216 0 249
+color: -52 248 0 247 248 0 247
+color: -59.99 248 0 247 248 0 247
+color: -60 0 0 0 0 0 0
+@@ VEL	NOAA Jetstream X
+Units: KTS
+Step: 10
+Product: BV
+Scale: 1.942
+Color: 120 121 29 17
+Color: 100 211 103 23
+Color: 90 255 138 15
+Color: 80 255 220 15
+Color: 70 254 227 62
+Color: 60 255 175 173
+Color: 50 255 59 58
+Color: 40 226 15 21
+Color: 30 165 19 15
+Color: 20 107 12 6
+Color: 10 49 0 0
+Color: 5 122 101 100
+Color: 0 173 172 173
+Color: -5 89 113 89
+Color: -10 17 50 60
+Color: -20 15 107 19
+Color: -30 15 167 12
+Color: -40 17 227 17
+Color: -50 58 255 58
+Color: -60 173 255 175
+Color: -70 61 255 228
+Color: -80 9 167 255
+Color: -90 0 0 255
+Color: -100 58 3 229
+Color: -110 115 12 203
+Color: -120 172 21 176
+Color: -130 158 19 133
+Color: -150 109 17 47
+RF: 82 21 86
+@@ VEL	NWS Grand Rapids 2024
+Units: KTS
+Step: 10
+Product: BV
+Scale: 1.942
+Color: 100 172 169 171
+Color: 70 15 0 7
+Color: 50 246 0 13
+Color: 40 193 3 253 154 0 156
+Color: 30 252 151 252
+Color: 27 151 82 30
+Color: 20 200 119 25
+Color: 10 249 239 96
+Color: 5 148 113 125
+Color: 0 120 122 120
+Color: -5 136 146 129
+Color: -10 127 185 113
+Color: -30 3 65 5
+Color: -40 3 133 136
+Color: -60 32 9 228 1 245 253
+Color: -63 0 3 46
+Color: -90 48 49 90
+Color: -100 68 68 100
+@@ VEL	NWS Miami
+product: BV
+units: KTS
+step: 10
+color: 0 99 99 99
+color: -20 33 31 206
+color: -39.99 4 0 255
+color: -40 1 56 255
+color: -50 5 238 255 1 56 255
+color: -80 33 255 33 3 255 160
+color: -120 255 255 255 33 255 33
+color: 20 183 46 46 250 3 3
+color: 40 255 47 0 255 139 12
+color: 50 255 167 15 255 251 23
+color: 80 255 251 23 255 255 255
+color: 120 255 255 255
+Scale: 1.9426
+@@ VEL	OUTBRK BV
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BV
+Units: m/s
+Scale: 1
+Step: 10
+RF: 172 0 255
+Color: -60 17 8 210
+Color: -25 216 217 255
+Color: -20 7 248 8
+Color: -15 2 202 0
+Color: -10 3 177 2
+Color: -5 2 134 2
+Color: 0 128 128 128
+Color: 5 148 2 3
+Color: 10 184 2 3
+Color: 15 210 2 4
+Color: 20 245 2 3
+Color: 25 251 14 239
+Color: 60 255 206 194
+@@ VEL	SOLOVEL
+Product: BV
+Units: m/s
+Step: 8
+Scale: 1
+; V R G B
+;Color: -72 120 5 165
+;Color: -60 41 14 148
+;Color: -49 113 143 254
+;Color: -36 1 113 0 208 228 208
+;Color: 0 237 228 176
+;Color: 18 222 159 29
+;Color: 37 136 88 63 161 79 95
+;Color: 54 159 0 0 242 69 90
+;Color: 72 255 3 0
+; V R G B
+Color: -48 120 5 165
+Color: -40 41 14 148
+Color: -32 113 143 254
+Color: -24 1 113 0 208 228 208
+Color: 0 237 228 176
+Color: 12 222 159 29
+Color: 25 136 88 63 161 79 95
+Color: 36 159 0 0 242 69 90
+Color: 48 242 69 90
+;255 3 0
+@@ VEL	Storm Chaser
+product: BV
+Units: KTS
+Step: 10
+RF: 255 40 255
+ND: 200 200 200
+color: 140 255 255 235
+color: 120 255 255 150
+color: 110 255 255 5
+color: 100 245 245 0
+color: 90 230 230 0
+color: 80 255 110 90
+color: 70 255 90 70
+color: 60 255 70 0
+color: 50 240 0 0
+color: 40 170 0 0
+color: 30 110 0 0
+color: 20 70 0 0
+color: 10 30 0 0
+color: 0 100 100 100
+color: -10 0 0 60
+color: -20 0 0 110
+color: -30 0 0 170
+color: -40 0 60 0
+color: -50 0 80 0
+color: -60 0 100 0
+color: -70 0 120 0
+color: -80 0 140 0
+color: -90 0 160 0
+color: -100 0 180 0
+color: -110 0 200 0
+color: -120 0 220 0
+color: -140 0 240 0
+Scale: 1.9426
+@@ VEL	THV11
+Units: KTS
+Step: 10
+Product: BV
+Scale: 1.942
+Color: 100 174 127 97
+Color: 90 254 238 213
+Color: 80 255 249 12
+Color: 60 255 182 0 253 228 18
+Color: 40 174 57 4 246 134 1
+Color: 10 110 15 16
+Color: 1 143 120 132 163 58 69
+Color: -10 77 120 158 107 130 136
+Color: -60 4 233 236 3 102 163
+Color: -80 11 34 216 19 86 240
+Color: -90 79 209 49 175 226 170
+Color: -100 254 208 253 235 37 254
+RF: 120 4 120
+@@ VEL	Tim BV
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BV
+Units: MPH
+Step: 10
+RF: 64 64 64
+SolidColor: -140 255 0 255
+SolidColor: -130 200 0 255
+SolidColor: -120 150 0 255
+SolidColor: -110 100 0 255
+SolidColor: -100 0 0 255
+SolidColor: -90 0 125 255
+SolidColor: -80 0 200 255
+SolidColor: -70 0 255 255
+SolidColor: -60 0 255 150
+SolidColor: -50 0 255 0
+SolidColor: -40 0 170 0
+SolidColor: -30 0 100 0
+SolidColor: -20 60 100 60
+SolidColor: -10 88 100 88
+SolidColor: 0 100 88 88
+SolidColor: 10 100 70 70
+SolidColor: 20 100 0 0
+SolidColor: 30 170 0 0
+SolidColor: 40 255 0 0
+SolidColor: 50 255 50 0
+SolidColor: 60 255 100 0
+SolidColor: 70 255 150 0
+SolidColor: 80 255 200 0
+SolidColor: 90 255 255 0
+SolidColor: 100 255 255 50
+SolidColor: 110 255 255 100
+SolidColor: 120 255 255 150
+SolidColor: 130 255 255 200
+SolidColor: 140 255 255 255
+Scale: 2.23694
+@@ VEL	TOKC
+Units: KTS
+Step: 10
+Product: BV
+Scale: 1.942
+Color: 140 0 0 0
+Color: 95 255 10 140
+Color: 60 255 200 240
+Color: 35 250 250 0
+Color: 15 250 155 0
+Color: 7 89 63 32
+Color: 0 109 109 124
+Color: -7 20 45 70
+Color: -15 22 93 115
+Color: -35 54 253 255
+Color: -60 0 255 210
+Color: -64 0 250 130
+Color: -100 0 0 0
+Color: -140 255 0 255
+RF: 255 0 250
+@@ VEL	TWWT BV
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BV
+Units: KTS
+Scale: 1.9426
+Step: 10
+RF: 100 13 94
+Color: -120 0 12 18
+Color: -60 0 255 255
+Color: -50 29 216 36
+Color: -10 0 102 0
+Color: 0 172 166 164
+Color: 10 96 13 23
+Color: 30 200 0 0
+Color: 70 255 255 0
+Color: 120 8 10 6
+@@ VEL	UCAR
+product: BV
+Units: KTS
+Step: 8
+Color: 70 255 0 204 255 0 204
+Color: 64 204 0 51 204 0 51
+Color: 50 255 0 0 255 0 0
+Color: 36 255 102 0 255 102 0
+Color: 26 255 153 51 255 153 51
+Color: 20 255 204 0 255 204 0
+Color: 15 255 255 0 255 255 0
+Color: 10 204 204 0 204 204 0
+Color: 5 153 153 0 153 153 0
+Color: 1 153 153 0 153 153 0
+Color: 0 0 0 0 0 0 0
+Color: -1 51 102 102 51 102 102
+Color: -5 51 153 153 51 153 153
+Color: -10 51 204 204 51 204 204
+Color: -15 153 204 255 153 204 255
+Color: -20 102 153 204 102 153 204
+Color: -26 102 102 255 102 102 255
+Color: -36 51 51 204 51 51 204
+Color: -50 0 51 153 0 51 153
+Color: -64 0 51 153 0 51 153
+ND: 0 0 0
+RF: 120 0 120
+Scale: 1.9426
+@@ VEL	Vortex Velo
+units: MPH
+step: 20
+scale: 2.237
+product: BV
+color: 0 115 115 115
+color: .1 134 113 116 136 57 62
+color: 5 130 3 3
+color: 30 238 0 0
+color: 40 255 87 1
+color: 55 255 143 1
+color: 70 255 239 2
+color: 90 255 252 81
+color: 120 255 255 255
+color: 130 128 128 128
+color: -4.99 70 129 68 99 131 99
+color: -5 2 139 2
+color: -30 4 239 16
+color: -40 4 169 86
+color: -55 4 92 162
+color: -70 4 5 254
+color: -90 4 87 254
+color: -110 5 177 255
+color: -130 0 255 255
+@@ VEL	Wilmington
+product: BV
+units: KTS
+step: 20
+Scale: 1.9426
+color: 10 150 10 0
+color: 20 255 0 0
+color: 40 240 160 210
+color: 55 60 30 50
+color: 70 240 80 30
+color: 90 90 30 0
+color: 110 180 90 140
+color: 160 230 210 230
+color: 0 255 255 255
+color: -10 40 150 80
+color: -25 0 85 20
+color: -40 70 230 70
+color: -50 180 210 240
+color: -80 40 40 100
+color: -160 150 10 30
+@@ VEL	WSV3 BR
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: BV
+Units: mph
+Step: 10
+RF: 105 50 97
+SolidColor: -120 51 98 130
+Color: -90 49 95 125 75 146 125
+Color: -50 73 145 122 135 253 199
+Color: -30.5 2 245 10 133 250 197
+Color: -30 2 251 10
+Color: -1 13 90 15
+Color: 1 93 8 5
+Color: 30 255 0 0
+Color: 50 255 0 255 255 255 255
+Color: 90 255 255 255 253 255 70
+SolidColor: 120 244 246 68
+Scale: 2.23694
+@@ SW	Ben's SW
+; COLOR TABLE BY Los Capital Ben#9800
+Product: SW
+Units: KTS
+Step: 2
+Scale: 1.9426 ; converts internal units (M/S) to KTS
+RF: 117 0 117
+color: 0 20 5 72
+color: 2 50 20 140
+color: 4 124 38 190
+color: 7 218 55 120
+color: 15 251 126 33
+color: 18 255 255 0
+color: 22 153 255 51
+color: 30 0 153 230
+color: 35 0 17 26
+color: 40 255 255 255
+@@ SW	Custom
+Product: SW
+Units: KTS
+Step: 2
+Scale: 1.9426
+Color4: 1 80 0 0 0
+Color: 11 255 0 0 149 0 0
+Color: 17 240 0 240
+Color: 31 255 255 255
+@@ SW	Hybrid SW Estimator
+Product: SW
+Units: KTS
+Step: 1
+Scale: 1.9426
+Color: 0 0 0 143
+Color: 5 0 239 255
+Color: 15 127 255 127
+Color: 20 255 255 0
+Color: 25 255 31 0
+Color: 30 127 0 0
+@@ SW	NSSL Snyder
+Product: SW
+Units: KTS
+Step: 1
+Color: 16 255 255 255
+SolidColor: 15 255 255 255
+Color: 14 244 166 204 244 166 204
+Color: 13 168 32 106
+Color: 12 158 0 35
+Color: 10 248 30 0
+Color: 8 254 186 0
+Color: 7 255 243 1
+Color: 6 161 215 2
+Color: 5 96 252 83
+Color: 4 127 158 189
+Color: 3.8 130 127 215
+Color: 2 18 16 157
+Color: 1.3 145 145 155
+Color: 1 81 80 85
+Color: 0 0 0 0
+RF: 130 0 130
+Scale: 1.9426
+@@ SW	NWS Chicago SW
+Product: SW
+Units: KTS
+Step: 2
+Scale: 1.9426
+Color: 0 5 5 6
+Color: 2 42 42 49
+Color: 4 78 77 91
+Color: 6 115 114 133
+Color: 8 152 148 173
+Color: 10 200 109 105
+Color: 12 246 75 42
+Color: 14 248 116 52
+Color: 16 250 161 63
+Color: 18 252 203 73
+Color: 20 255 244 83
+Color: 22 255 248 111
+Color: 24 255 250 140
+Color: 26 255 251 170
+Color: 28 255 252 199
+Color: 30 255 254 226
+Color: 32 246 246 246
+@@ SW	NWS Louisville
+Product: SW
+Units: KTS
+Step: 1
+Scale: 1.9426
+Color: 0 5 5 5
+Color: 5 46 47 46
+Color: 9 65 180 0
+Color: 12 4 176 200
+Color: 18 37 38 154
+Color: 20 254 253 254
+Color: 24 155 88 200
+Color: 26 255 223 175
+Color: 30 255 254 253
+RF: 0 0 0
+@@ SW	UMass
+Product: SW
+Units: KTS
+Step: 1
+Scale: 1.9426
+Color: 32 0 0 0
+Color: 18 79 0 81
+Color: 5 154 177 216
+Color: 4 249 250 252
+Color: 0 24 24 24
+RF: 130 0 130
+@@ SW	UMass FMVW
+Product: SW
+Units: KTS
+Step: 1
+Scale: 1.9426
+Color: 0 0 0 8
+Color: 2 0 0 56
+Color: 7 0 0 132
+Color: 9 80 0 216
+Color: 11 104 0 56
+Color: 14 216 0 0
+Color: 16 248 0 0
+Color: 18 248 136 56
+Color: 23 248 70 40
+Color: 24 168 160 0
+Color: 25 248 252 56
+Color: 32 248 252 248
+@@ SW	Zach Wx
+Product: SW
+Units: KTS
+Step: 2
+Scale: 1.9426
+Color: 1 7 8 13
+Color: 5 159 160 164
+Color: 9 243 216 11
+Color: 12 240 81 0
+Color: 17 192 3 0 93 10 6
+Color: 20 241 241 241
+Color: 37 51 247 245
+@@ ZDR	CASA WDSSII
+Product: ZDR
+Units: DB
+Decimals: 1
+Step: 1
+Color: -5.0 0 0 0
+Color: -2.1 60 60 60
+Color: -2.0 100 100 100
+Color: -1.5 182 182 182
+Color: -1.3 202 202 202
+Color: -1.0 250 181 14
+Color: -0.5 224 194 67
+Color: 0.0 15 15 149
+Color: 1.3 70 215 223
+Color: 1.7 85 221 97
+Color: 2.3 250 254 95
+Color: 2.5 255 190 96
+Color: 2.7 255 133 96
+Color: 3.5 229 27 27
+Color: 4.0 213 0 0
+Color: 4.5 187 0 0
+Color: 5.0 163 0 55 145 21 164
+Color: 6.0 255 255 255
+Color: 8.0 255 255 255
+@@ PHI	CMRmap
+Product: PHI
+Units: DEG
+Step: 21
+Scale: 1
+Offset: 0
+Color: 0 29 29 29
+Color: 12 252 252 251
+Color: 74 19 28 101
+Color: 105 94 41 174
+Color: 180 253 65 36
+Color: 200 229 130 1
+Color: 254 229 198 46
+Color: 357 253 253 246
+RF: 103 0 158
+@@ PHI	Custom
+Product: PHI
+Units: DEG
+Step: 21
+Scale: 1
+Offset: 0
+SolidColor: 0 135 0 135
+SolidColor: 1 0 0 0
+SolidColor: 2 5 5 5
+SolidColor: 4 11 11 11
+SolidColor: 5 16 16 16
+SolidColor: 7 22 22 22
+SolidColor: 8 28 28 28
+SolidColor: 9 33 33 33
+SolidColor: 11 39 39 39
+SolidColor: 12 44 44 44
+SolidColor: 14 50 50 50
+SolidColor: 15 56 56 56
+SolidColor: 17 61 61 61
+SolidColor: 18 67 67 67
+SolidColor: 19 73 73 73
+SolidColor: 21 78 78 78
+SolidColor: 22 84 84 84
+SolidColor: 24 89 89 89
+SolidColor: 25 95 95 95
+SolidColor: 26 101 101 101
+SolidColor: 28 106 106 106
+SolidColor: 29 112 112 112
+SolidColor: 31 118 118 118
+SolidColor: 32 113 106 106
+SolidColor: 34 109 94 94
+SolidColor: 35 105 82 82
+SolidColor: 36 100 70 70
+SolidColor: 38 96 59 59
+SolidColor: 39 92 47 47
+SolidColor: 41 87 35 35
+SolidColor: 42 83 23 23
+SolidColor: 43 79 11 11
+SolidColor: 45 75 0 0
+SolidColor: 46 79 0 2
+SolidColor: 48 83 0 5
+SolidColor: 49 87 0 7
+SolidColor: 51 91 0 10
+SolidColor: 52 95 0 12
+SolidColor: 53 99 0 15
+SolidColor: 55 103 0 17
+SolidColor: 56 107 0 20
+SolidColor: 58 111 0 22
+SolidColor: 59 115 0 25
+SolidColor: 60 120 0 26
+SolidColor: 62 125 1 28
+SolidColor: 63 130 2 30
+SolidColor: 65 135 3 32
+SolidColor: 66 140 4 34
+SolidColor: 68 145 4 36
+SolidColor: 69 150 5 38
+SolidColor: 70 155 6 40
+SolidColor: 72 160 7 42
+SolidColor: 73 165 8 44
+SolidColor: 75 169 14 48
+SolidColor: 76 174 20 53
+SolidColor: 77 179 26 58
+SolidColor: 79 184 33 63
+SolidColor: 80 188 39 68
+SolidColor: 82 193 45 72
+SolidColor: 83 198 52 77
+SolidColor: 85 203 58 82
+SolidColor: 86 208 64 87
+SolidColor: 87 213 71 92
+SolidColor: 89 215 75 101
+SolidColor: 90 217 80 110
+SolidColor: 92 219 85 119
+SolidColor: 93 221 90 129
+SolidColor: 94 224 95 138
+SolidColor: 96 226 100 147
+SolidColor: 97 228 105 157
+SolidColor: 99 230 110 166
+SolidColor: 100 232 115 175
+SolidColor: 102 235 120 185
+SolidColor: 103 226 120 184
+SolidColor: 104 218 121 184
+SolidColor: 106 209 122 184
+SolidColor: 107 201 123 184
+SolidColor: 109 192 124 184
+SolidColor: 110 184 125 183
+SolidColor: 111 175 126 183
+SolidColor: 113 167 127 183
+SolidColor: 114 158 128 183
+SolidColor: 116 150 129 183
+SolidColor: 117 145 118 184
+SolidColor: 119 141 107 185
+SolidColor: 120 137 96 186
+SolidColor: 121 132 85 187
+SolidColor: 123 128 74 188
+SolidColor: 124 124 63 190
+SolidColor: 126 119 52 191
+SolidColor: 127 115 41 192
+SolidColor: 128 111 30 193
+SolidColor: 130 107 20 195
+SolidColor: 131 106 43 200
+SolidColor: 133 105 67 206
+SolidColor: 134 104 90 211
+SolidColor: 136 103 114 217
+SolidColor: 137 102 137 222
+SolidColor: 138 101 161 228
+SolidColor: 140 100 184 233
+SolidColor: 141 99 208 239
+SolidColor: 143 98 231 244
+SolidColor: 144 98 255 250
+SolidColor: 145 90 248 229
+SolidColor: 147 82 241 210
+SolidColor: 148 74 234 190
+SolidColor: 150 66 227 170
+SolidColor: 151 59 219 150
+SolidColor: 153 51 212 130
+SolidColor: 154 43 205 110
+SolidColor: 155 35 198 90
+SolidColor: 157 27 191 70
+SolidColor: 158 20 185 50
+SolidColor: 160 19 192 46
+SolidColor: 161 18 199 42
+SolidColor: 162 17 206 38
+SolidColor: 164 16 213 34
+SolidColor: 165 15 220 30
+SolidColor: 167 14 227 26
+SolidColor: 168 13 234 22
+SolidColor: 170 12 241 18
+SolidColor: 171 11 248 14
+SolidColor: 172 10 255 10
+SolidColor: 174 22 255 9
+SolidColor: 175 34 255 9
+SolidColor: 177 46 255 8
+SolidColor: 178 58 255 8
+SolidColor: 180 71 255 7
+SolidColor: 181 83 255 7
+SolidColor: 182 95 255 6
+SolidColor: 184 108 255 6
+SolidColor: 185 120 255 5
+SolidColor: 187 132 255 5
+SolidColor: 188 144 255 4
+SolidColor: 189 157 255 4
+SolidColor: 191 169 255 3
+SolidColor: 192 181 255 3
+SolidColor: 194 193 255 2
+SolidColor: 195 206 255 2
+SolidColor: 197 218 255 1
+SolidColor: 198 230 255 1
+SolidColor: 199 242 255 0
+SolidColor: 201 255 255 0
+SolidColor: 202 255 248 1
+SolidColor: 204 255 241 2
+SolidColor: 205 255 234 3
+SolidColor: 206 255 227 4
+SolidColor: 208 255 221 5
+SolidColor: 209 255 214 6
+SolidColor: 211 255 207 7
+SolidColor: 212 255 200 8
+SolidColor: 214 255 194 9
+SolidColor: 215 255 187 10
+SolidColor: 216 255 180 11
+SolidColor: 218 255 173 12
+SolidColor: 219 255 167 13
+SolidColor: 221 255 160 14
+SolidColor: 222 255 153 15
+SolidColor: 223 255 146 16
+SolidColor: 225 255 140 17
+SolidColor: 226 255 133 18
+SolidColor: 228 255 126 19
+SolidColor: 229 255 120 20
+SolidColor: 231 255 122 22
+SolidColor: 232 255 124 25
+SolidColor: 233 255 126 28
+SolidColor: 235 255 128 31
+SolidColor: 236 255 130 33
+SolidColor: 238 255 132 36
+SolidColor: 239 255 134 39
+SolidColor: 240 255 137 41
+SolidColor: 242 255 139 44
+SolidColor: 243 255 141 47
+SolidColor: 245 255 143 50
+SolidColor: 246 255 145 52
+SolidColor: 248 255 147 55
+SolidColor: 249 255 149 58
+SolidColor: 250 255 151 61
+SolidColor: 252 255 153 63
+SolidColor: 253 255 156 66
+SolidColor: 255 255 158 69
+SolidColor: 256 255 160 72
+SolidColor: 257 255 162 74
+SolidColor: 259 255 164 77
+SolidColor: 260 255 166 80
+SolidColor: 262 255 168 83
+SolidColor: 263 255 170 86
+SolidColor: 265 255 173 88
+SolidColor: 266 255 175 91
+SolidColor: 267 255 177 94
+SolidColor: 269 255 179 97
+SolidColor: 270 255 181 99
+SolidColor: 272 255 183 102
+SolidColor: 273 255 185 105
+SolidColor: 274 255 187 108
+SolidColor: 276 255 190 110
+SolidColor: 277 255 192 113
+SolidColor: 279 255 194 116
+SolidColor: 280 255 196 119
+SolidColor: 282 255 198 121
+SolidColor: 283 255 200 124
+SolidColor: 284 255 202 127
+SolidColor: 286 255 205 130
+SolidColor: 287 255 205 132
+SolidColor: 289 255 206 134
+SolidColor: 290 255 207 137
+SolidColor: 291 255 208 139
+SolidColor: 293 255 209 142
+SolidColor: 294 255 210 144
+SolidColor: 296 255 211 147
+SolidColor: 297 255 212 149
+SolidColor: 299 255 213 152
+SolidColor: 300 255 214 154
+SolidColor: 301 255 215 156
+SolidColor: 303 255 216 159
+SolidColor: 304 255 217 161
+SolidColor: 306 255 218 164
+SolidColor: 307 255 219 166
+SolidColor: 308 255 220 169
+SolidColor: 310 255 221 171
+SolidColor: 311 255 222 174
+SolidColor: 313 255 223 176
+SolidColor: 314 255 224 179
+SolidColor: 316 255 225 181
+SolidColor: 317 255 226 183
+SolidColor: 318 255 227 186
+SolidColor: 320 255 228 188
+SolidColor: 321 255 229 191
+SolidColor: 323 255 230 193
+SolidColor: 324 255 231 196
+SolidColor: 325 255 232 198
+SolidColor: 327 255 233 201
+SolidColor: 328 255 234 203
+SolidColor: 330 255 235 205
+SolidColor: 331 255 236 208
+SolidColor: 333 255 237 210
+SolidColor: 334 255 238 213
+SolidColor: 335 255 239 215
+SolidColor: 337 255 240 218
+SolidColor: 338 255 241 220
+SolidColor: 340 255 242 223
+SolidColor: 341 255 243 225
+SolidColor: 342 255 244 228
+SolidColor: 344 255 245 230
+SolidColor: 345 255 246 232
+SolidColor: 347 255 247 235
+SolidColor: 348 255 248 237
+SolidColor: 350 255 249 240
+SolidColor: 351 255 250 242
+SolidColor: 352 255 251 245
+SolidColor: 354 255 252 247
+SolidColor: 355 255 253 250
+SolidColor: 357 255 254 252
+SolidColor: 358 255 255 255
+SolidColor: 360 255 255 255
+@@ PHI	Multi Doppler
+Product: PHI
+Units: DEG
+Step: 21
+Scale: 1
+Offset: 0
+Color: 0 192 253 249
+Color: 42 98 135 185
+Color: 63 36 61 143
+Color: 80 169 217 144
+Color: 105 108 165 36
+Color: 120 60 101 17
+Color: 130 242 215 46
+Color: 168 231 151 26
+Color: 189 208 87 28
+Color: 210 213 15 0
+Color: 231 107 1 32
+Color: 252 186 1 188
+Color: 273 228 135 251
+Color: 294 247 214 255
+Color: 315 154 154 156
+Color: 357 38 38 38
+@@ PHI	ROC
+Product: PHI
+Units: DEG
+Step: 21
+Scale: 1
+Offset: 0
+Color: 0 20 0 20
+Color: 66 96 0 69
+Color: 80 255 255 255
+Color: 100 90 90 90
+Color: 130 204 204 204
+Color: 140 222 159 29
+Color: 170 136 88 63
+Color: 200 159 0 0
+Color: 235 242 69 90
+@@ PHI	Terrain Edit
+Product: PHI
+Units: DEG
+Step: 21
+Scale: 1
+Offset: 0
+Color4: 0 0 0 0 0
+Color: 10 90 5 93
+Color: 45 255 255 255
+Color: 65 6 8 61
+Color: 82 64 86 184
+Color: 94 49 160 245
+Color: 100 64 184 68
+Color: 120 122 255 71
+Color: 154 2 95 1
+Color: 160 5 27 5
+Color: 170 255 250 117
+Color: 185 255 192 92
+Color: 200 255 118 25
+Color: 270 41 10 0
+Color: 280 156 156 156
+Color: 357 255 255 255
+RF: 103 0 158
+@@ KDP	AWIPS PHI
+Product: KDP
+Units: Deg/km
+Step: 1
+Scale: 1
+Offset: 0
+Color: -2 29 29 29
+Color: -0.9 252 252 251
+Color: 0 19 28 101
+Color: 1 0 253 0
+Color: 2 28 51 0
+Color: 2.5 252 251 0
+Color: 4 252 125 0
+Color: 6 95 2 0
+Color: 10 250 140 250
+RF: 103 0 158
+@@ KDP	CMRmap
+Product: KDP
+Units: Deg/km
+Step: 1
+Scale: 1
+Offset: 0
+Color: -2 29 29 29
+Color: -0.9 252 252 251
+Color: 0 19 28 101
+Color: 1 94 41 174
+Color: 2 253 65 36
+Color: 3 229 130 1
+Color: 6 229 198 46
+Color: 10 253 253 246
+RF: 103 0 158
+@@ KDP	Terrain Edit
+Product: KDP
+Units: Deg/km
+Step: 1
+Scale: 1
+Offset: 0
+Color4: -2 0 0 0 0
+Color: -1.5 90 5 93
+Color: -1 255 255 255
+Color: 0 6 8 61
+Color: 1 64 86 184
+Color: 1.2 49 160 245
+Color: 2 64 184 68
+Color: 2.4 122 255 71
+Color: 3 2 95 1
+Color: 3.4 5 27 5
+Color: 4 255 250 117
+Color: 4.5 255 192 92
+Color: 6 255 118 25
+Color: 7 41 10 0
+Color: 8 156 156 156
+Color: 10 255 255 255
+RF: 103 0 158
+@@ CC	ABC 3340
+Product: CC
+Units: %
+Scale: 100
+Step: 4
+Color: 104 197 46 157
+Color: 100.5 229 95 154
+Color: 100 149 28 63
+Color: 98 203 15 1
+Color: 93 223 138 2
+Color: 88 231 230 0
+Color: 87 127 194 4
+Color: 80 82 204 44
+Color: 78 95 202 212
+Color: 76 94 93 220
+Color: 65 17 17 241
+Color: 24 36 18 104
+Color: 17 111 50 115
+Color: 0 92 78 77
+@@ CC	ameliaurq
+Product: CC
+Units: %
+Scale: 100
+Step: 4
+Color: 105 235 131 252
+Color: 100 73 3 18
+Color: 97 135 6 2
+Color: 95 151 25 0
+Color: 92 194 77 1
+Color: 80 255 211 104
+Color: 70 2 2 127
+Color: 65 3 2 65
+Color: 45 125 126 147
+Color: 0 54 54 64
+@@ CC	ameliaurq edit
+Product: CC
+Units: %
+Scale: 100
+Step: 5
+Color: 105 235 131 252
+Color: 100 100 3 1
+Color: 97 175 6 2
+Color: 95 151 25 0
+Color: 92 194 77 1
+Color: 80 255 211 104
+Color: 65 2 22 227
+Color: 45 3 2 65
+Color: 0 0 0 0
+@@ CC	AWIPS RHO Altered
+benjamin was here
+Product: CC
+Units: RHO
+Scale: 1
+Step: 0.1
+Color: 1.05 164 54 150
+Color: 1.00 255 180 215
+Color: 0.99 139 30 77 139 30 77
+Color: 0.97 225 3 0
+Color: 0.95 255 140 0
+Color: 0.90 255 255 0
+Color: 0.85 135 215 10
+Color: 0.80 95 245 100
+Color: 0.75 120 120 255
+Color: 0.60 10 10 190
+Color: 0.45 0 0 0
+color: 0.00 255 255 255
+@@ CC	Ben's CC
+TABLE BY Los Capital Ben#9800
+Product: CC
+Units: %
+Scale: 100
+Step: 5
+SolidColor4: 105 250 250 250 50
+SolidColor: 104 240 200 240
+Color: 103 77 0 77
+Color: 95 128 0 0
+Color: 85 204 153 0
+Color: 75 0 153 0
+Color: 65 51 102 204
+Color: 55 0 0 102
+Color: 45 41 61 61
+Color: 35 38 38 38
+Color: 25 0 0 0
+Color: 15 153 153 153
+Color: 0 255 255 255
+RF: 200 50 200
+@@ CC	Black CC
+; Black/red (and pink) colortable made by Flappity
+; Discord flappity#4258
+; This table started as a joke but I actually liked it so here we are.
+; This needs some tuning, but is decent so far!
+Product: CC
+Units: %
+Scale: 100
+Step: 5
+Color: 100 0 0 5
+Color: 95 0 65 80
+Color: 90 100 40 40
+Color: 85 200 80 80
+Color: 78 200 0 0
+Color: 74 100 0 0
+Color: 65 0 0 0
+Color: 45 100 0 100
+Color: 20 150 0 150
+Color: 0 200 0 200
+RF: 0 0 0
+@@ CC	Blues CC
+Product: CC
+Units: %
+Scale: 100
+Step: 5
+Color: 100 43 34 34
+Color: 80 65 65 65
+Color: 0 255 255 255
+@@ CC	CASA WDSSII
+Product: CC
+Units: %
+Scale: 100
+Step: 5
+Color: 104 0 0 0
+Color: 101 152 152 152
+Color: 100 8 8 226
+Color: 98.2 134 135 251
+Color: 95 87 252 81
+Color: 92.5 255 251 0
+Color: 87 255 53 0
+Color: 85 226 2 0
+Color: 84.9 162 6 12
+Color: 70 252 151 252
+Color: 60 165 155 165
+Color: 30 96 96 96
+Color: 20 50 50 50
+RF: 117 10 117
+@@ CC	Gag
+Product: CC
+Units: %
+Scale: 100
+Step: 5
+Color: 101.1 254 254 254
+Color: 100 23 23 23
+Color: 90 43 34 34
+Color: 88 50 40 40
+Color: 85 75 65 65
+Color: 20 255 255 255
+@@ CC	GR2Analyst
+;====================================================================
+;
+; Default GRS CC/RHO color table
+;
+;
+Product: CC
+Units: %
+Scale: 100
+Step: 5
+Color: 100 250 172 209
+Color: 99 151 5 86 151 5 86
+Color: 96 255 43 0 161 0 0
+Color: 90 255 251 0 255 137 0
+Color: 80 92 255 89 139 207 2
+Color: 65 9 2 217 137 135 214
+Color: 45 22 20 140
+@@ CC	Grayscale CC
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: CC
+Units: RHO
+Scale: 1
+Step: 0.1
+RF: 64 64 64
+Color: 0 0 0 0
+Color: 1.05 255 255 255
+@@ CC	KFVS
+Product: CC
+Units: %
+Scale: 100
+Step: 5
+Color: 105 140 110 140
+Color: 101 140 110 140
+Color: 100 70 70 70
+Color: 94 89 89 89
+Color: 88 212 243 29
+Color: 80 126 234 104
+Color: 76 219 232 224
+Color: 25 64 65 100
+Color: 0 18 17 26
+@@ CC	Kyle Noel
+Product: CC
+Units: %
+Scale: 100
+Step: 5
+Color: 100 75 1 139
+Color: 99 82 0 149
+Color: 97.7 219 0 30
+Color: 95 255 71 0
+Color: 90 255 255 0
+Color: 85 102 255 103
+Color: 80 51 255 255
+Color: 75 25 135 255
+Color: 70 0 7 255
+Color: 30 2 0 67
+@@ CC	Kyle Noël
+Product: CC
+Units: %
+Scale: 100
+Step: 5
+Color: 100 75 1 139
+Color: 99 82 0 149
+Color: 97.7 219 0 30
+Color: 95 255 71 0
+Color: 90 255 255 0
+Color: 85 102 255 103
+Color: 80 51 255 255
+Color: 75 25 135 255
+Color: 70 0 7 255
+Color: 30 2 0 67
+@@ CC	NSSL WDSSII
+Product: CC
+Units: %
+Scale: 1
+Step: 0.1
+Color: 1.20 255 142 173
+Color: 1.08 255 142 173
+Color: 0.995 182 39 122
+Color: 0.985 156 0 74
+Color: 0.98 155 0 24
+Color: 0.975 173 0 0
+Color: 0.97 231 4 0
+Color: 0.96 247 30 0
+Color: 0.95 253 160 0
+Color: 0.93 254 240 0
+Color: 0.90 172 222 0
+Color: 0.87 123 216 11
+Color: 0.85 98 240 56
+Color: 0.80 115 174 201
+Color: 0.77 108 109 255
+Color: 0.75 39 39 237
+Color: 0.65 8 11 164
+Color: 0.50 41 44 140
+Color: 0.45 108 106 138
+Color: 0.40 154 152 156
+Color: 0.20 40 41 40
+Color4: 0.00 0 0 0 0
+@@ CC	NWS Chicago
+Product: CC
+Units: %
+Scale: 100
+Step: 5
+Color: 100 105 26 56
+Color: 95 159 67 39
+Color: 90 209 128 46
+Color: 85 196 196 70
+Color: 80 182 251 100
+Color: 75 25 78 240 50 123 244
+Color: 70 0 34 235
+Color: 65 3 34 227
+Color: 60 9 36 203
+Color: 55 14 37 188
+Color: 50 18 39 172
+Color: 45 23 40 156
+Color: 40 30 43 130
+Color: 35 36 46 104
+Color: 30 43 47 77
+Color: 25 50 51 53
+@@ CC	NWS Grand Rapids 2021
+Product: CC
+Units: %
+Scale: 100
+Step: 4
+Color: 104 255 172 255
+Color: 101.5 253 162 254
+Color: 101 154 19 140
+Color: 98 93 0 29
+Color: 96 230 2 0
+Color: 92 254 202 0
+Color: 88 116 242 28
+Color: 84 95 229 125
+Color: 80 123 132 249
+Color: 76 38 39 254
+Color: 20 22 0 44
+@@ CC	NWS Grand Rapids 2025
+Product: CC
+Units: %
+Scale: 100
+Step: 5
+Color: 100 126 26 66
+Color: 98.2 33 0 23
+Color: 95.6 255 0 10
+Color: 91 253 174 0
+Color: 85 89 249 76
+Color: 80 160 163 191
+Color: 77 23 16 251
+Color: 40 27 1 74
+Color: 30 117 108 112
+Color: 0 91 91 92
+@@ CC	RadarOmega CC
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: CC
+Units: RHO
+Scale: 1
+Step: 0.1
+RF: 64 64 64
+Color: 0.45 0 0 0
+Color: 0.49 110 110 110
+Color: 0.61 170 170 170
+Color: 0.72 10 10 190
+Color: 0.83 149 149 249
+Color: 0.87 95 245 100
+Color: 0.92 255 255 0
+Color: 0.93 255 140 0
+Color: 0.97 225 3 0
+Color: 0.98 139 30 77
+Color: 1 152 124 93
+Color: 1.04 255 255 255
+@@ CC	WTVA CC
+; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: CC
+Units: %
+Scale: 100
+Step: 10
+RF: 64 64 64
+Color: 5 7 18 46
+Color: 35 6 11 139
+Color: 45 1 40 201
+Color: 60 45 114 207
+Color: 70 51 211 209
+Color: 85 255 255 255
+Color: 90 255 255 255
+Color: 100 255 255 255
+Color: 100.5 255 255 255
+Color: 105 255 255 255
+@@ MEHS	AWIPS
+Product: MEHS
+Units: INCH
+Step: 0.25
+Decimals: 2
+Scale: 0.03937
+Color4: 0.00 95 94 97 90
+Color4: 0.50 135 72 220 190
+Color: 1.50 42 85 240
+Color: 2.00 208 236 242
+Color: 4.00 251 51 244
+@@ MEHS	Custom
+Product: MEHS
+Units: INCH
+Step: 0.25
+Decimals: 2
+Scale: 0.03937
+Color4: -0.50 254 250 257 13
+Color: 0.12 255 255 255
+Color: 0.25 0 172 255
+Color: 0.50 0 2 95
+Color: 0.85 100 0 100
+Color: 1.00 255 200 0
+Color: 1.90 200 150 0
+Color: 2.00 255 24 0
+Color: 2.90 67 0 0
+Color: 4.00 255 255 255
+@@ MEHS	KXLY First Alert
+Product: MEHS
+Units: INCH
+Step: 0.25
+Decimals: 2
+Scale: 0.03937
+Color: 0.00 248 193 248
+Color: 1.25 197 17 197
+Color: 2.50 7 9 7
+Color: 4.00 243 243 243
+@@ MEHS	RadarScope
+Product: MEHS
+Units: INCH
+Step: 0.25
+Decimals: 2
+Scale: 0.03937
+Color4: 0.00 0 0 0 0
+Color: 0.35 4 200 252
+Color: 0.45 53 253 156
+Color: 0.50 255 248 2
+Color: 0.55 255 117 21
+Color: 1.00 255 44 165
+Color: 2.00 211 127 212
+Color: 3.50 104 98 98
+Color: 4.00 56 44 44
+Color: 5.00 99 90 91
+@@ MEHS	The Weather Channel 2014
+Product: MEHS
+Units: INCH
+Step: 0.25
+Decimals: 2
+Scale: 0.03937
+Color: 4.00 242 84 0
+Color: 3.50 245 117 0
+Color: 2.75 243 187 16
+Color: 2.00 202 179 38
+Color: 1.75 186 125 233
+Color: 1.50 139 90 194
+Color: 1.25 107 8 176
+Color: 1.00 158 13 244
+Color: 0.75 55 188 223
+Color: 0.50 43 147 185
+Color: 0.25 0 172 145
+Color: 0.00 4 250 227
+@@ ET	Enhanced
+Product: ET
+Units: KFT
+Step: 5
+Scale: 3.281
+Color: 5 81 176 106
+Color: 6 81 176 106
+Color: 9 62 240 240
+Color: 10 43 160 203
+Color: 15 14 52 155
+Color: 18 1 0 128
+Color: 19 8 87 144
+Color: 20 18 160 136
+Color: 21 31 177 68
+Color: 25 32 131 22
+Color: 30 163 206 28
+Color: 32 254 224 30
+Color: 40 248 140 16
+Color: 45 227 98 6
+Color: 50 254 0 0
+Color: 54 128 0 0
+Color: 55 153 0 153
+Color: 60 254 48 253
+Color: 64 212 240 254
+Color: 65 255 255 255
+Color: 70 255 255 255
+@@ ET	SATview
+Product: ET
+Units: KFT
+Step: 5
+Scale: 3.281
+Color: 70 255 255 255
+Color: 60 135 0 255
+Color: 50 230 0 0
+Color: 40 255 130 0
+Color: 3 255 255 0
+Color: 30 0 255 0
+Color: 20 0 224 224
+Color: 10 255 255 255
+@@ ET	TrinBago
+Product: ET
+Units: KFT
+Step: 10
+Scale: 3.281
+Color: 70 100 0 0
+Color: 60 199 0 0
+Color: 40 255 188 0
+Color: 35 255 299 0
+Color: 30 255 255 255
+Color: 20 83 208 255
+Color: 10 58 0 159
+@@ ET	VGO
+; MeteoLab — МЕТЕОРАД (ВГО)
+Product: ET
+Units: KM
+Step: 5
+SolidColor: 0.1 115 255 166
+SolidColor: 0.2 0 250 129
+SolidColor: 0.5 56 198 146
+SolidColor: 1 73 154 109
+SolidColor: 2 110 157 130
+SolidColor: 3 43 69 54
+SolidColor: 4 134 255 243
+SolidColor: 5 41 169 199
+SolidColor: 6 8 75 255
+SolidColor: 7 0 58 112
+SolidColor: 8 228 217 0
+SolidColor: 9 255 161 0
+SolidColor: 10 255 0 0
+SolidColor: 11 140 13 0
+SolidColor: 12 48 195 0
+SolidColor: 13 21 66 0
+SolidColor: 14 195 0 115
+SolidColor: 15 255 0 168
+SolidColor: 16 255 103 203
+@@ ET	WSI
+Product: ET
+Units: KFT
+Step: 10
+Scale: 3.281
+Color: 0 112 124 124
+Color: 10 173 213 230 76 117 249
+Color: 20 71 102 244
+Color: 25 15 31 103
+Color: 35 60 200 143 34 77 0
+Color: 45 226 243 41 131 143 3
+Color: 55 238 156 150
+Color: 100 84 6 1
+@@ VIL	College of DuPage
+Product: VIL
+Units: kg/m2
+; Exported from GWCFC Radar
+; Inspired by College of DuPage NEXLAB
+Color: 2.135 0 128 0
+Color: 5.006 49 151 0
+Color: 7.026 94 174 0
+Color: 9.047 137 196 0
+Color: 10.961 183 219 0
+Color: 12.981 229 242 0
+Color: 15.001 255 248 0
+Color: 17.022 255 232 0
+Color: 19.042 255 216 0
+Color: 20.956 255 200 0
+Color: 22.976 255 183 0
+Color: 24.997 255 167 0
+Color: 27.017 255 140 0
+Color: 29.037 255 110 0
+Color: 30.951 254 79 0
+Color: 32.971 255 51 0
+Color: 34.992 255 21 0
+Color: 37.012 248 0 0
+Color: 39.032 226 0 0
+Color: 41 203 0 0
+Color: 42.967 180 0 0
+Color: 44.987 158 0 0
+Color: 47.007 134 0 0
+Color: 49.028 144 0 35
+Color: 50.942 166 0 77
+Color: 52.962 190 0 124
+Color: 54.982 211 0 170
+Color: 57.002 235 0 216
+Color: 59.023 253 6 254
+Color: 60.99 236 45 247
+Color: 62.957 225 86 245
+Color: 64.977 210 126 241
+Color: 66.998 196 167 236
+Color: 69.018 182 207 232
+Color: 70.985 158 227 233
+Color: 72.952 126 233 237
+Color: 74.973 95 238 242
+Color: 76.993 62 244 246
+Color: 79.864 26 251 252
+@@ VIL	Enhanced
+;=========================================
+; VIL Color Table for GR3v2
+; Vertical Integrated Liquid
+Product: VIL
+Units: kg/m2
+Step: 5
+Color: 0 032 032 032 ; gray
+Color: 5 064 064 064
+Color: 10 128 128 128
+Color: 20 096 192 255 ; cyan
+Color: 25 000 136 139
+Color: 30 002 185 020 ; green
+Color: 35 010 100 010
+Color: 40 250 235 000 ; yellow
+Color: 50 150 000 000 ; med dark red
+Color: 55 075 000 000
+Color: 60 225 000 225 ; med dark pink
+Color: 62 135 000 147 ; purple
+Color: 67 061 000 097
+Color: 70 000 000 200 ; med blue
+Color: 75 140 170 220 ; slate blue
+Color: 80 170 190 240
+@@ VIL	RWhite
+Product: VIL
+Units: kg/m2
+Step: 5
+SolidColor: 5 16 71 101
+SolidColor: 10 0 99 132
+SolidColor: 15 46 132 181
+SolidColor: 20 74 166 218
+SolidColor: 25 122 207 255
+SolidColor: 30 179 0 179
+SolidColor: 35 222 83 222
+SolidColor: 40 266 136 255
+SolidColor: 45 253 191 253
+SolidColor: 50 255 96 0
+SolidColor: 55 255 128 32
+SolidColor: 60 255 208 0
+SolidColor: 65 180 0 0
+SolidColor: 70 224 0 0
+SolidColor: 75 255 255 255
+@@ NROT	Baron Lynx
+Baron Lynx Shear Rate NROT
+Product: NROT
+Units: S^-1
+Step: 0.5
+Decimals: 2
+Color4: 0.34 44 95 17 0
+Color: 0.35 44 95 17
+Color: 0.92 97 167 67
+Color: 1.34 165 245 111
+Color: 1.35 86 8 6
+Color: 2.20 154 18 16
+Color: 2.69 192 36 34
+Color: 2.70 234 232 24
+Color: 3.35 212 178 16
+Color: 4.00 174 116 10
+@@ NROT	Bryan Wilson
+Product: NROT
+Units: NROT
+Step: 0.5
+Decimals: 2
+Color: 0.25 15 60 9 144 224 93
+Color: 1.50 70 27 2 166 45 54
+Color: 2.00 255 222 60 164 112 30
+Color: 2.50 254 254 241
+Color: 5.00 1 2 0
+@@ NROT	Kyle Noël
+Product: NROT
+Units: NROT
+Step: 0.5
+Decimals: 2
+Color: 4.50 254 255 249
+Color: 4.00 255 255 255
+Color: 3.50 255 255 254
+Color: 3.00 255 0 255
+Color: 2.50 255 0 2
+Color: 2.00 255 253 0
+Color: 1.50 0 172 0
+Color: 1.20 0 255 4
+Color: 1.00 0 213 241
+Color: 0.50 12 48 198
+Color4: 0.00 0 0 0 40
+@@ NROT	Kyle Noël 2024
+Product: NROT
+Units: NROT
+Step: 0.5
+Decimals: 2
+Color: 4 255 255 255
+Color: 2 147 213 240
+Color: 1 85 65 255
+Color: 0.6 55 0 74
+Color4: 0 55 0 74 0
+Color: -0.6 55 0 74
+Color: -1 255 9 65
+Color: -1.5 255 96 33
+Color: -2 255 182 128
+Color: -4 255 255 255
+@@ NROT	Noah's NROT
+Product: NROT
+Units: NROT
+Step: 1
+Decimals: 2
+Color: -4.00 254 254 254
+Color: -3.00 255 255 255
+Color: -2.80 128 255 255
+Color: -2.00 0 26 255
+Color: -1.00 0 0 99
+Color4: 0.00 0 0 0 0
+Color: 1.00 99 0 0
+Color: 2.00 254 1 0
+Color: 2.80 255 142 29
+Color: 3.00 255 255 255
+Color: 4.00 254 254 254
+@@ NROT	NWS Albany
+Product: NROT
+Units: NROT
+Step: 0.5
+Decimals: 2
+Color: 3.00 253 253 255
+Color: 2.50 0 9 255
+Color: 2.00 6 249 255
+Color: 1.50 244 11 255
+Color: 1.00 255 0 12
+Color: 0.50 255 247 0
+Color: 0.20 60 60 120
+Color: 0.00 30 30 62
+Color: -0.50 31 64 42
+Color: -1.00 96 192 128
+Color: -1.50 47 224 63
+Color: -2.00 2 253 3
+@@ NROT	WDT CU
+Product: NROT
+Units: NROT
+Step: 0.5
+Decimals: 2
+Color4: 7 117 0 117 0
+Color: 6 250 172 209 255 255 255
+Color: 0 185 184 214
+Color: 0.6 24 22 140 154 164 227
+Color: 1.4 118 209 102
+Color: 1.6 42 255 49
+Color: 1.8 247 243 0
+Color: 2.1 255 176 1
+Color: 2.3 255 0 0
+Color: 3.5 125 0 0
+Color: 4 165 26 103
+Color4: 0 0 0 0 0
+Color4: -6 0 0 0 0
+@@ PTDS	Apoc
+Product: PTDS
+Units: %
+Step: 10
+Scale: 1
+Offset: 0
+Color: 10 0 0 255
+Color: 70 20 150 200
+Color: 98 255 255 255
+Color: 100 155 150 255
+@@ PTDS	NSSL
+Product: PTDS
+Units: %
+Step: 10
+Scale: 1
+Offset: 0
+Color: 100 255 255 255
+Color: 90 255 142 29
+Solidcolor: 80 0 153 0
+Solidcolor: 70 0 58 0
+Solidcolor: 60 255 0 0
+Solidcolor: 50 255 255 0
+Solidcolor: 40 127 127 127
+Solidcolor: 30 172 172 172
+Solidcolor: 20 136 85 136
+Solidcolor: 10 0 0 0
+@@ PTDS	Standford
+Product: PTDS
+Units: %
+Step: 10
+Scale: 1
+Offset: 0
+Solidcolor: 70 128 130 129
+Solidcolor: 80 88 91 93
+Solidcolor: 90 116 50 165
+color4: 95 213 167 254 167
+Color4: 100 213 210 214 160

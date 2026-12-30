@@ -20,7 +20,7 @@ function showLoopDownload(blob, ext, count) {
   const panel = document.createElement("div");
   panel.id = "hookecho-video-save";
   panel.videoUrl = URL.createObjectURL(blob);
-  panel.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:9999;padding:12px 14px;max-width:300px;background:#102840;color:#f2f7ff;border:1px solid #6ba7d8;border-radius:10px;box-shadow:0 8px 28px #0009;font:14px system-ui,sans-serif";
+  panel.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:9999;padding:12px 14px;max-width:300px;background:#000;color:#f2f7ff;border:1px solid #6ba7d8;border-radius:10px;box-shadow:0 8px 28px #0009;font:14px system-ui,sans-serif";
   const title = document.createElement("div");
   title.textContent = `${ext.toUpperCase()} ready · ${count} frames`;
   title.style.cssText = "font-weight:700;margin-bottom:8px";
@@ -28,7 +28,7 @@ function showLoopDownload(blob, ext, count) {
   save.textContent = `Save ${ext.toUpperCase()}`;
   save.href = panel.videoUrl;
   save.download = `hookecho-loop.${ext}`;
-  save.style.cssText = "display:inline-block;background:#2872c3;color:white;text-decoration:none;border:1px solid #8abcf0;border-radius:6px;padding:7px 12px;cursor:pointer;font:inherit";
+  save.style.cssText = "display:inline-block;background:#f8ea70;color:#000;text-decoration:none;border:1px solid #f8ea70;border-radius:6px;padding:7px 12px;cursor:pointer;font:inherit";
   const status = document.createElement("div");
   status.style.cssText = "font-size:12px;margin-top:8px;color:#cadcf1";
   save.addEventListener("click", () => {

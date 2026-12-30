@@ -8,23 +8,23 @@ order: 6
 
 ## Getting around
 
-Phones start in **Cove** with the **Signal** theme. Tap **Rain intensity** above the timeline to change products, drag the slider to review a scan or tap **Play** to loop. Tap the clock for the archive. The crosshair finds your location.
+Phones start with the **Midnight** layout and its OLED black theme. Choosing a location in setup starts live playback automatically. Tap **Rain intensity** above the timeline to change products, drag the slider to review a scan or tap **Play** to resume. Tap the clock for the archive. The crosshair finds your location.
 
 Tap the **HookEcho logo** at the top left to switch layouts while keeping your map. HookEcho saves this choice separately from your desktop layout.
 
 | Layout | What to try |
 | --- | --- |
-| **Cove** | Open **Layers** for satellite and storm tracks, **Models** for forecast loops or **Compare** for two or four panes. |
+| **Midnight** | Open **Layers** for satellite and storm tracks, **Models** for forecast loops or **Compare** for two or four panes. |
 | **Arc** | Tap **+** for a fan of shortcuts. The arrows move it to the other hand. |
 | **Beacon** | Select a saved place to check nearby alerts. Use **Radius** to change the area you watch. |
 | **Reel** | Step through radar scans. On live radar, tap **Forecast** to play model hours, then **Radar** to return. |
 | **Tandem** | Pan two linked radar products together. Rotate for a side-by-side view or choose four panes from the grid. |
 
-Use **More → Edit shortcuts** to assign three tools to the current layout. Selecting a tool already on the bar swaps its position. **Restore layout shortcuts** brings back the defaults. Tap **More → Set up workspace** to change your theme or starting location.
+Use **More → Edit shortcuts** to assign three tools to the current layout. Selecting a tool already on the bar swaps its position. **Restore layout shortcuts** brings back the defaults. Tap **More → Set up workspace** to change your layout or starting location. All five layouts offer 12 themes, with Midnight selected by default.
 
 ## Set up a place before you leave
 
-1. In Cove, choose **More → Places**. Search for a business with its city and state, or center the map and choose **Pin map center**. Check the marker before saving.
+1. In Midnight, choose **More → Places**. Search for a business with its city and state, or center the map and choose **Pin map center**. Check the marker before saving.
 2. Save it as **Work**, **Custom** or another label. Give each place its own radius, such as **20 mi**. Tap a saved place to return to that area.
 3. Tap **Forecast** beside the place for a local forecast, or open [Forecast tools](/docs/forecast-tools/) for the map center.
 

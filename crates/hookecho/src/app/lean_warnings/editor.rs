@@ -314,6 +314,19 @@ pub(super) fn saved_row(ui: &mut Ui, m: &Marker, metric: bool) -> (bool, bool, b
 }
 
 impl HookEchoApp {
+    /// A named voice pin has already been reviewed with its exact coordinates.
+    /// Use the same marker defaults, persistence and selection as Save place.
+    pub(in crate::app) fn save_voice_pin(&mut self, name: &str, point: [f64; 2]) -> bool {
+        let draft = PlaceDraft::new(name, point, Origin::Map);
+        let Some(i) = draft.save(&mut self.settings.markers) else {
+            return false;
+        };
+        let id = self.settings.markers[i].id.clone();
+        self.set_lean_location(Some(LocationChoice::Saved(id)));
+        self.save_place_settings();
+        true
+    }
+
     pub(super) fn lean_edit_location(&mut self, ui: &mut Ui, ctx: &egui::Context) -> bool {
         let metric = self.metric();
         let Some(draft) = self.lean_warnings.draft.as_mut() else {

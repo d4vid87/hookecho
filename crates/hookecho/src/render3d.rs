@@ -460,6 +460,6 @@ mod tests {
     }
 }
 
-#[cfg(all(test, feature = "experimental-volume", not(target_arch = "wasm32")))]
+#[cfg(all(test, feature = "storm-volume", not(target_arch = "wasm32")))]
 #[path = "render3d_validation.rs"]
 mod validation;

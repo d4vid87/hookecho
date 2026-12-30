@@ -5,7 +5,7 @@
 //! `eframe::NativeOptions`, Android hands eframe the `AndroidApp` from the activity glue and points
 //! [`paths`] at the app-private data dir.
 
-#[cfg(all(feature = "experimental-volume", target_arch = "wasm32"))]
+#[cfg(all(feature = "storm-volume", target_arch = "wasm32"))]
 mod storm_volume;
 pub mod adaptive;
 pub mod custom_cache;
@@ -42,6 +42,8 @@ pub mod dialog;
 pub mod imports;
 pub mod detector_history;
 pub mod digest;
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+pub mod director;
 /// Terrain heights (DEM) and the beam-vs-terrain blockage raster.
 pub mod elevation;
 pub mod events;

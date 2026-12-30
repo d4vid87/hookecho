@@ -417,6 +417,25 @@ mod tests {
     }
 
     #[test]
+    fn regional_zoom_out_reaches_the_limit_across_frame_rates() {
+        let vp = (1128.0, 841.0);
+        for fps in [8, 16, 30, 58, 60, 120] {
+            let mut cam = Camera::at_lonlat(-96.85, 32.85, MAX_ZOOM);
+            cam.restrict_north_america(vp);
+            let limit = cam.min_zoom(vp);
+            let mut motion = Motion::default();
+            motion.zoom_to(&mut cam, limit, vp, false);
+            for _ in 0..fps {
+                // The lightweight renderer applies regional bounds on both sides of input.
+                cam.restrict_north_america(vp);
+                motion.advance(&mut cam, 1.0 / fps as f32, vp, false);
+                cam.restrict_north_america(vp);
+            }
+            assert!((cam.zoom - limit).abs() < 1e-6, "{fps} fps stopped at {}", cam.zoom);
+        }
+    }
+
+    #[test]
     fn explicit_zoom_reaches_the_limit_and_keeps_the_station_centered() {
         let vp = (1280.0, 800.0);
         for (globe, reduced) in [(false, false), (true, false), (false, true), (true, true)] {

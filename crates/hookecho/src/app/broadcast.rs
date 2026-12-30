@@ -69,6 +69,7 @@ struct Saved {
 
 #[derive(Default)]
 pub(super) struct Broadcast {
+    director: Option<crate::director::Director>,
     saved: Saved,
     server: Option<(u16, Arc<Mutex<Program>>)>,
     stage: Option<(usize, Instant)>,
@@ -303,6 +304,40 @@ impl Broadcast {
 }
 
 impl HookEchoApp {
+    pub(in crate::app) fn open_broadcast_mode(&mut self, from_map: bool) {
+        let mut launch = || -> anyhow::Result<()> {
+            let fragment = if from_map {
+                let mode = if self.views[self.active].timeline.following {
+                    crate::workspace::SceneTimeMode::Live
+                } else {
+                    crate::workspace::SceneTimeMode::Exact
+                };
+                let scene = self.shared_scene(mode)?;
+                let i = scene.workspace.active;
+                let pane = &scene.workspace.panes[i];
+                let site = pane.site.as_deref().unwrap_or_default();
+                let scan = match mode {
+                    crate::workspace::SceneTimeMode::Live => "live",
+                    crate::workspace::SceneTimeMode::Exact => {
+                        let source = scene.radar_sources.get(i).and_then(Option::as_ref)
+                            .filter(|s| s.cut_end_ms.is_none() && s.identifier(site).is_some())
+                            .ok_or_else(|| anyhow::anyhow!("Select a complete Level II volume first."))?;
+                        &source.object
+                    }
+                };
+                crate::director::handoff(site, scan, pane.moment.short_name(), pane.tilt)?
+            } else {
+                String::new()
+            };
+            let port = crate::director::Director::ensure(&mut self.broadcast.director, self._rt.handle())?;
+            crate::platform::open_url(&format!("http://127.0.0.1:{port}/{fragment}"))
+                .map_err(anyhow::Error::msg)
+        };
+        if let Err(e) = launch() {
+            self.toast(ToastKind::Error, format!("Broadcast Mode: {e}"));
+        }
+    }
+
     pub(super) fn show_broadcast_program(&mut self, ui: &mut egui::Ui) {
         let mut broadcast = std::mem::take(&mut self.broadcast);
         if !broadcast.loaded {

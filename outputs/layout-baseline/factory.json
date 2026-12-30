@@ -1,0 +1,353 @@
+{
+  "Hide shortcuts": [
+    {
+      "x": 1410,
+      "y": 2,
+      "w": 44,
+      "h": 54,
+      "scale": 1
+    }
+  ],
+  "Open weather alerts": [
+    {
+      "x": 1260,
+      "y": 2,
+      "w": 148,
+      "h": 54,
+      "scale": 1
+    }
+  ],
+  "Locate with GPS": [
+    {
+      "x": 985,
+      "y": 2,
+      "w": 44,
+      "h": 54,
+      "scale": 1
+    }
+  ],
+  "Go live": [
+    {
+      "x": 1033,
+      "y": 2,
+      "w": 96,
+      "h": 54,
+      "scale": 1
+    }
+  ],
+  "Archive scans": [
+    {
+      "x": 1133,
+      "y": 2,
+      "w": 120,
+      "h": 54,
+      "scale": 1
+    }
+  ],
+  "Local radar": [
+    {
+      "x": 154,
+      "y": 0,
+      "w": 98,
+      "h": 58,
+      "scale": 1
+    }
+  ],
+  "National Overview": [
+    {
+      "x": 252,
+      "y": 0,
+      "w": 98,
+      "h": 58,
+      "scale": 1
+    }
+  ],
+  "Dual Pane": [
+    {
+      "x": 350,
+      "y": 0,
+      "w": 98,
+      "h": 58,
+      "scale": 1
+    }
+  ],
+  "Quad Pane": [
+    {
+      "x": 448,
+      "y": 0,
+      "w": 98,
+      "h": 58,
+      "scale": 1
+    }
+  ],
+  "Choose radar station": [
+    {
+      "x": 14,
+      "y": 60,
+      "w": 76,
+      "h": 28,
+      "scale": 1
+    }
+  ],
+  "Station replay date": [
+    {
+      "x": 90,
+      "y": 60,
+      "w": 187,
+      "h": 28,
+      "scale": 1
+    }
+  ],
+  "Station play": [
+    {
+      "x": 277,
+      "y": 60,
+      "w": 103,
+      "h": 28,
+      "scale": 1
+    }
+  ],
+  "Choose radar product": [
+    {
+      "x": 14,
+      "y": 88,
+      "w": 122,
+      "h": 28,
+      "scale": 1
+    }
+  ],
+  "Radar detail": [
+    {
+      "x": 136,
+      "y": 88,
+      "w": 89,
+      "h": 28,
+      "scale": 1
+    }
+  ],
+  "Radar tilt": [
+    {
+      "x": 225,
+      "y": 88,
+      "w": 65,
+      "h": 28,
+      "scale": 1
+    }
+  ],
+  "Adjust station gate filter": [
+    {
+      "x": 290,
+      "y": 88,
+      "w": 90,
+      "h": 28,
+      "scale": 1
+    }
+  ],
+  "Layers": [
+    {
+      "x": 392,
+      "y": 60,
+      "w": 97,
+      "h": 56,
+      "scale": 1
+    }
+  ],
+  "MRMS mosaic": [
+    {
+      "x": 489,
+      "y": 60,
+      "w": 97,
+      "h": 56,
+      "scale": 1
+    }
+  ],
+  "SPC Outlook": [
+    {
+      "x": 586,
+      "y": 60,
+      "w": 97,
+      "h": 56,
+      "scale": 1
+    }
+  ],
+  "Places": [
+    {
+      "x": 683,
+      "y": 60,
+      "w": 97,
+      "h": 56,
+      "scale": 1
+    }
+  ],
+  "Map & colors": [
+    {
+      "x": 780,
+      "y": 60,
+      "w": 97,
+      "h": 56,
+      "scale": 1
+    }
+  ],
+  "Forecast tools": [
+    {
+      "x": 877,
+      "y": 60,
+      "w": 97,
+      "h": 56,
+      "scale": 1
+    }
+  ],
+  "Map controls": [
+    {
+      "x": 974,
+      "y": 60,
+      "w": 97,
+      "h": 56,
+      "scale": 1
+    }
+  ],
+  "Quick map tools": [
+    {
+      "x": 1071,
+      "y": 60,
+      "w": 97,
+      "h": 56,
+      "scale": 1
+    }
+  ],
+  "Toggle Field mode": [
+    {
+      "x": 1168,
+      "y": 60,
+      "w": 97,
+      "h": 56,
+      "scale": 1
+    }
+  ],
+  "Broadcast": [
+    {
+      "x": 1265,
+      "y": 60,
+      "w": 97,
+      "h": 56,
+      "scale": 1
+    }
+  ],
+  "Edit top bar": [
+    {
+      "x": 1362,
+      "y": 60,
+      "w": 92,
+      "h": 56,
+      "scale": 1
+    }
+  ],
+  "Station previous scan": [
+    {
+      "x": 456,
+      "y": 1088,
+      "w": 44,
+      "h": 44,
+      "scale": 1
+    }
+  ],
+  "Station next scan": [
+    {
+      "x": 544,
+      "y": 1088,
+      "w": 44,
+      "h": 44,
+      "scale": 1
+    }
+  ],
+  "Restart radar loop": [
+    {
+      "x": 966,
+      "y": 1088,
+      "w": 44,
+      "h": 44,
+      "scale": 1
+    }
+  ],
+  "Play radar loop": [
+    {
+      "x": 500,
+      "y": 1088,
+      "w": 44,
+      "h": 44,
+      "scale": 1
+    }
+  ],
+  "Loop speed": [
+    {
+      "x": 898,
+      "y": 1088,
+      "w": 68,
+      "h": 44,
+      "scale": 1
+    }
+  ],
+  "Scrub radar scans": [
+    {
+      "x": 705,
+      "y": 1088,
+      "w": 193,
+      "h": 44,
+      "scale": 1
+    }
+  ],
+  "2D map": [
+    {
+      "x": 1360,
+      "y": 137,
+      "w": 44,
+      "h": 44,
+      "scale": 1
+    }
+  ],
+  "3D map": [
+    {
+      "x": 1407,
+      "y": 137,
+      "w": 44,
+      "h": 44,
+      "scale": 1
+    }
+  ],
+  "Zoom in": [
+    {
+      "x": 1329,
+      "y": 196,
+      "w": 43,
+      "h": 43,
+      "scale": 1
+    }
+  ],
+  "Zoom out": [
+    {
+      "x": 1372,
+      "y": 196,
+      "w": 43,
+      "h": 43,
+      "scale": 1
+    }
+  ],
+  "Pin a reading": [
+    {
+      "x": 1415,
+      "y": 196,
+      "w": 43,
+      "h": 43,
+      "scale": 1
+    }
+  ],
+  "Radar color scale": [
+    {
+      "x": 1420,
+      "y": 512,
+      "w": 48,
+      "h": 244,
+      "scale": 1
+    }
+  ]
+}

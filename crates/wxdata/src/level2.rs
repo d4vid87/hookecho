@@ -906,7 +906,7 @@ async fn load_scan(
 
 /// Attach registry site metadata to a scan that arrived without any — everything downstream
 /// (binning, cross-sections, derived products) needs the radar's position.
-fn with_registry_site(scan: Scan, id: &str) -> Scan {
+pub(crate) fn with_registry_site(scan: Scan, id: &str) -> Scan {
     match crate::sites::site_by_id(id) {
         Some(entry) => Scan::with_site(
             entry.to_site(),

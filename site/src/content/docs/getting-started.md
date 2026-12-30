@@ -6,13 +6,13 @@ order: 1
 
 ## Open your first radar
 
-Setup runs once per browser profile or local installation. Phones start in **Cove**. Larger screens start in **Inset**. Both use the **Signal** theme. HookEcho remembers your choices. Direct alert links open immediately.
+Opening [hookecho.io](https://hookecho.io/) takes you directly to setup. Bookmark [the radar](https://app.hookecho.io/) to return to your saved workspace. Phones start in **Midnight**. Desktop browsers start in **Station console**. Both use the **Midnight** theme. HookEcho remembers your choices. Direct alert links open immediately.
 
 1. [Open HookEcho in your browser](https://app.hookecho.io/), or launch the [installed app](/docs/install/).
-2. On first run, choose a layout, a theme and a location. The preview uses archived data. Search by address, city, ZIP or radar ID, use GPS, or choose a saved place or station to open live radar.
-3. In **Cove**, tap the product name above the timeline. In **Inset**, tap the product below the station code. Choose **Reflectivity** to see rain intensity or **Radial velocity** to see motion toward or away from the radar.
-4. Tap **Play** (the triangle) to start the loop. Tap **Pause** (two bars) to pause on a scan. Tap the station to check the scan time, age and source.
-5. Open the controls drawer from **Settings** in Inset or **More → Controls** in Cove. Inside, choose **Settings → Playback** to adjust the loop length, speed and hold time on the newest scan.
+2. Choose a layout, theme and location. The theme previews show the same archived Dallas scan. Search by address, city, ZIP or radar ID, use GPS, or choose a saved place or station to open live radar.
+3. In **Station console**, select a product on the left. In **Midnight**, tap the product name above the timeline. In **Inset**, tap the product below the station code. Choose **Reflectivity** to see rain intensity or **Radial velocity** to see motion toward or away from the radar.
+4. The selected station’s recent scans play automatically as they load. Tap **Pause** (two bars) to stop the loop, even while it buffers. Tap **Play** (the triangle) to resume. Tap the station to check the scan time, age and source.
+5. Open the controls drawer from **Tools** in Station console, **Settings** in Inset or **More → Controls** in Midnight. Inside, choose **Settings → Playback** to adjust the loop length, speed and hold time on the newest scan.
 
 ![The HookEcho Controls drawer open during an archived KTLX replay](/shots/hookecho-radar-controls.webp?v=20261220)
 
@@ -20,17 +20,17 @@ To switch stations, tap a radar marker or the station code beside the scan time.
 
 ## Change the interface
 
-**On a phone**, tap the HookEcho logo at the top left. Choose [Cove, Arc, Beacon, Reel or Tandem](/docs/on-your-phone/#getting-around). Tap **More → Edit shortcuts** to change the tools for this layout.
+**On a phone**, tap the HookEcho logo at the top left. Choose [Midnight, Arc, Beacon, Reel or Tandem](/docs/on-your-phone/#getting-around). Tap **More → Edit shortcuts** to change the tools for this layout.
 
-**On larger screens**, choose **Radar**, **National**, **Dual** or **Quad**. An orange underline marks the active view. In **Inset**, choose the product below the station code, beside the radar source and tilt. Read the units and colors on the right edge of the map. Hover or drag along the scale for an exact value. Use the timeline below the map to step, play or restart the loop.
+**On larger screens**, open the layout icon beside **HOOKECHO** and select a diagram to switch templates. Choose **Previews** for full screenshots. **Station console** puts station controls and products on the left and playback below the map. Select **Views** beside **Playback** to choose **Radar**, **National**, **Dual** or **Quad**. A neon green underline marks the active view. In **Inset**, choose the product below the station code, beside the radar source and tilt. Read the units and colors on the right edge of the map. Hover or drag along the scale for an exact value. Use the timeline below the map to step, play or restart the loop.
 
 **Arrange your shortcuts.** Use the arrow at the far right of Clearline to hide or show the shortcut row. Choose **Customize** or press **T** on the map. Use the arrows to move **Places** to the front, **−** to remove a shortcut or **+** to pin it again. Choose **Done** to save. Unpinned tools stay in **More**.
 
-**Choose from 10 themes** in **Settings → Layout & theme**. The first two steps also offer **Customize top bar**. Choose **Keep current location** at the last step to stay in the same area. Themes style the controls. Radar palettes and alert styles stay under **Map & colors**.
+On desktop, **Themes** offers 12 maps with matching controls. The first two steps also offer **Customize top bar**. Choose **Keep current location** at the last step to stay in the same area. Radar palettes and alert styles stay under **Map & colors**.
 
 ## Check a location for warnings
 
-Use **GPS** (the crosshair) to locate your device, or open **Places** from **More** on a phone or the top bar in Inset. Search for a town, ZIP code, U.S. street address or business. For a business or street, include the city and state or ZIP code. Check the matched address and marker before saving. If you see **Did you mean?**, check the spelling and select the suggestion before saving. Approximate matches represent a point along a street segment.
+Use **GPS** (the crosshair) to locate your device, or open **Places** beside **Station** in Station console, from **More** on a phone or from the top bar in Inset. Search for a town, ZIP code, U.S. street address or business. For a business or street, include the city and state or ZIP code. Check the matched address and marker before saving. If you see **Did you mean?**, check the spelling and select the suggestion before saving. Approximate matches represent a point along a street segment.
 
 Select a match or saved place to center the map. Live local radar switches to the nearest available NEXRAD site. Replay keeps the original station and scan.
 
@@ -46,7 +46,9 @@ Tap **Warning details** for the warning covering the chosen place. If more than 
 
 ## Watch a storm
 
-In Inset, select the radar source or tilt beside the product name. In Cove, tap the station and choose **Source & tilt**. Choose **Level II** for more elevation angles, then tap one in the grid. Drag to pan and pinch or scroll to zoom. On desktop, hold **Shift** and drag across a region, then release to fit the box. Press **Esc** to cancel.
+In Station console, choose **Source** or **Tilt** under the station name. In Inset, select the radar source or tilt beside the product name. In Midnight, tap the station and choose **Source & tilt**. Choose **Level II** for more elevation angles, then tap one in the grid.
+
+Drag to pan and pinch or scroll to zoom. Press **Page Up** or **Z** to zoom in and **Page Down** or **X** to zoom out. Hold a key to keep zooming. On desktop, hold **Shift** and drag across a region, then release to fit the box. Press **Esc** to cancel.
 
 Choose **National Overview** on the bottom toolbar for the MRMS mosaic, active tornado and severe thunderstorm warnings, and surface analysis. Tap a warning or radar site to return to local radar. To see the severe weather outlook, turn on **SPC** and choose **Day 1**, **Day 2**, or **Day 3** beside it.
 
@@ -59,7 +61,7 @@ Choose **National Overview** on the bottom toolbar for the MRMS mosaic, active t
 
 ## Replay something that already happened
 
-Choose **Replay** in Inset or **More → Archive** in Cove. Search for a storm, enter a UTC date and time or open a [historical storm case](/storms/). The NOAA archive goes back to June 1991, and product availability varies by radar and date. In Inset, **Archive** returns to the latest available radar at the current location.
+Choose **Replay** in Station console or Inset or **More → Archive** in Midnight. Search for a storm, enter a UTC date and time or open a [historical storm case](/storms/). The NOAA archive goes back to June 1991, and product availability varies by radar and date. In Station console, choose **Go live** to end the replay. In Inset, **Archive** returns to the latest available radar at the current location.
 
 ## Next
 

@@ -659,6 +659,22 @@ pub async fn fetch_reflectivity(
     fetch_product(http, model, Product::Reflectivity, fh, None).await
 }
 
+/// Surface rain-equivalent dBZ for global models without native composite
+/// reflectivity. Keep this separate from fetch_reflectivity's REFC contract.
+pub async fn fetch_estimated_reflectivity(
+    http: &reqwest::Client,
+    model: GlobalModel,
+    fh: u16,
+    run: Option<DateTime<Utc>>,
+) -> anyhow::Result<GlobalForecast> {
+    let start = match model {
+        GlobalModel::GefsMean => Some(accumulation_start(model, fh)?),
+        GlobalModel::EcmwfHighRes | GlobalModel::EpsMean => None,
+        _ => anyhow::bail!("no reflectivity estimate for {}", model.label()),
+    };
+    fetch_product(http, model, Product::EstimatedReflectivity { start }, fh, run).await
+}
+
 /// Fetch a map field, initialization time and optional accumulation start.
 /// A pinned run never falls back to an adjacent cycle during playback.
 pub async fn fetch_map_field(
@@ -879,7 +895,9 @@ fn noaa_range(index: &str, product: Product, fh: u16) -> Option<(u64, Option<u64
     let (var, level) = match product {
         Product::Standard(field) => field.gfs_key(),
         Product::Reflectivity => ("REFC", "entire atmosphere"),
-        Product::Precipitation { start } => {
+        Product::EstimatedReflectivity { start: None } => return None,
+        Product::Precipitation { start }
+        | Product::EstimatedReflectivity { start: Some(start) } => {
             let mut lines = index.lines();
             while let Some(line) = lines.next() {
                 let (prefix, suffix) = match line.split_once(":APCP:surface:") {
@@ -970,6 +988,7 @@ async fn fetch_product_run(
     let field_out = if matches!(
         product,
         Product::Standard(GlobalField::Temp2m) | Product::Precipitation { .. } | Product::Reflectivity
+            | Product::EstimatedReflectivity { .. }
     ) {
         let mut messages = vec![cached.bytes];
         if model == GlobalModel::EpsMean {
@@ -1045,7 +1064,8 @@ fn ecmwf_byte_range(index: &str, product: Product) -> Option<(u64, Option<u64>)>
     let key = match product {
         Product::Standard(field) => field.ecmwf_key(),
         Product::Precipitation { .. } => ("tp", "sfc", None),
-        Product::Reflectivity => return None,
+        Product::EstimatedReflectivity { start: None } => ("tprate", "sfc", None),
+        Product::Reflectivity | Product::EstimatedReflectivity { start: Some(_) } => return None,
     };
     index.lines().find_map(|line| {
         let entry: IfsEntry<'_> = serde_json::from_str(line).ok()?;
@@ -1066,6 +1086,7 @@ fn eps_ranges(index: &str, product: Product) -> anyhow::Result<[(u64, u64); 50]>
     let param = match product {
         Product::Standard(GlobalField::Temp2m) => "2t",
         Product::Precipitation { .. } => "tp",
+        Product::EstimatedReflectivity { start: None } => "tprate",
         _ => anyhow::bail!("unsupported EPS product"),
     };
     let quoted = format!(r#""{param}""#);
@@ -1190,6 +1211,12 @@ mod tests {
 {"type":"fc","param":"tp","levtype":"sfc","_offset":50,"_length":25}"#;
         assert_eq!(ecmwf_byte_range(ifs, total), Some((50, Some(75))));
         assert_eq!(ecmwf_byte_range(ifs, Product::Reflectivity), None);
+        let rate = Product::EstimatedReflectivity { start: None };
+        assert_eq!(ecmwf_byte_range(ifs, rate), None);
+        assert_eq!(ecmwf_byte_range(&ifs.replace("\"tp\"", "\"tprate\""), rate), Some((50, Some(75))));
+        let mean = Product::EstimatedReflectivity { start: Some(18) };
+        assert_eq!(noaa_range(index, mean, 24), Some((20, Some(30))));
+        assert_eq!(noaa_range(index, mean, 21), None);
     }
 
     #[tokio::test]
@@ -1257,6 +1284,9 @@ mod tests {
         let tp = Product::Precipitation { start: 0 };
         assert!(eps_ranges(&index, tp).is_err());
         assert_eq!(eps_ranges(&index.replace("2t", "tp"), tp).unwrap(), ranges);
+        let rate = Product::EstimatedReflectivity { start: None };
+        assert!(eps_ranges(&index.replace("2t", "tp"), rate).is_err());
+        assert_eq!(eps_ranges(&index.replace("2t", "tprate"), rate).unwrap(), ranges);
         assert_eq!(ranges[0], (4_300_000_024, 4_300_000_048));
         assert_eq!(ranges[49], (4_300_001_200, 4_300_001_224));
         assert!(ecmwf_byte_range(&index, Product::Standard(GlobalField::Temp2m)).is_none());
@@ -1380,6 +1410,22 @@ mod tests {
         assert!(points.iter().all(|point| (240.0..330.0).contains(&point.kelvin)));
         assert!(points.iter().any(|point| point.stamp.run_time != points.last().unwrap().stamp.run_time));
         assert!(points.windows(2).all(|pair| pair[0].stamp.valid_time < pair[1].stamp.valid_time));
+    }
+
+    #[tokio::test]
+    #[ignore = "network: includes all 51 EPS members"]
+    async fn global_estimated_reflectivity_live() {
+        let http = reqwest::Client::new();
+        for model in [GlobalModel::EcmwfHighRes, GlobalModel::GefsMean, GlobalModel::EpsMean] {
+            let f = fetch_estimated_reflectivity(&http, model, 6, None)
+                .await
+                .unwrap_or_else(|e| panic!("{} estimate: {e}", model.label()));
+            assert_eq!(f.field.time, f.run + chrono::Duration::hours(6));
+            let peak = f.field.values.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+            println!("{} {} +6h peak {peak} dBZ", model.label(), f.run);
+            assert!((15.0..80.0).contains(&peak));
+            assert!(f.field.values.iter().any(|&v| v < 5.));
+        }
     }
 
     /// Both sources, live, at the newest usable cycle.

@@ -212,7 +212,7 @@ impl HookEchoApp {
     fn apply_synced(&mut self, body: &str, ctx: &egui::Context) -> Result<(), String> {
         let local = serde_json::to_value(&self.settings).map_err(|e| e.to_string())?;
         let merged = crate::cloud::merge_in(&local, body)?;
-        let settings: crate::settings::Settings = serde_json::from_value(merged).map_err(|e| e.to_string())?;
+        let settings = crate::settings::Settings::from_json_object(&merged).map_err(|e| e.to_string())?;
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.persistence.flush();

@@ -639,6 +639,29 @@ async function main() {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) state.playing = false;
   }
 
+  if (!hero) {
+    const dock = el("dock");
+    const tall = matchMedia("(orientation: portrait)");
+    const key = () => "hookecho-lite-dock-v1-" + (tall.matches ? "portrait" : "landscape");
+    const position = (bottom) => {
+      document.body.classList.toggle("bottom-dock", bottom);
+      dock.textContent = bottom ? "↑" : "↓";
+      dock.title = bottom ? "Move toolbar to top" : "Move toolbar to bottom";
+      dock.setAttribute("aria-label", dock.title);
+    };
+    const restore = () => {
+      try { position(localStorage.getItem(key()) === "bottom"); }
+      catch { position(false); }
+    };
+    restore();
+    tall.addEventListener?.("change", restore);
+    dock.addEventListener("click", () => {
+      const bottom = !document.body.classList.contains("bottom-dock");
+      position(bottom);
+      try { localStorage.setItem(key(), bottom ? "bottom" : "top"); }
+      catch { /* Session only */ }
+    });
+  }
   state.site = await pickSite(sites);
   el("site").value = state.site.id;
   for (const p of ["ref", "vel"]) el(p).setAttribute("aria-pressed", String(state.product === p));

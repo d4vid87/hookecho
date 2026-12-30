@@ -95,12 +95,8 @@ fn check(ui: &Ui, mark: egui::Pos2, c: Ink) {
 fn miniature(ui: &Ui, r: Rect, layout: PhoneLayout, images: &mut [Option<egui::TextureHandle>]) {
     use PhoneLayout::*;
     let p = ui.painter_at(r);
-    let tint = layout.accent();
-    let panel = if layout == Beacon {
-        Color32::from_rgb(244, 247, 250)
-    } else {
-        Color32::from_rgb(9, 22, 35)
-    };
+    let tint = Colorway::Midnight.ink().accent;
+    let panel = Color32::BLACK;
     let pt = |x, y| r.lerp_inside(vec2(x, y));
     let box_at = |x, y, w, h| Rect::from_min_max(pt(x, y), pt(x + w, y + h));
     let line = |x, y, w, h, color| {
@@ -119,7 +115,7 @@ fn miniature(ui: &Ui, r: Rect, layout: PhoneLayout, images: &mut [Option<egui::T
         Arc => 0.89,
         Beacon | Reel => 0.64,
         Tandem => 0.49,
-        Cove => 0.74,
+        Midnight => 0.74,
     };
     Setup::archive(ui, box_at(0.04, top, 0.92, end - top), 0, &mut images[0]);
     if layout == Tandem {
@@ -127,7 +123,7 @@ fn miniature(ui: &Ui, r: Rect, layout: PhoneLayout, images: &mut [Option<egui::T
     }
     line(0.09, 0.045, 0.32, 0.04, tint);
     match layout {
-        Cove => {
+        Midnight => {
             dot(0.18, 0.82, 0.065);
             line(0.32, 0.8, 0.56, 0.03, tint);
             for i in 0..4 {
@@ -183,7 +179,7 @@ impl Setup {
     pub(super) fn phone_preview(&mut self, ui: &Ui, bounds: Rect, c: Ink) {
         use PhoneLayout::*;
         let name = match self.phone_layout {
-            Cove => "cove",
+            Midnight => "midnight",
             Arc => "arc",
             Beacon => "beacon",
             Reel => "reel",
@@ -223,7 +219,7 @@ impl Setup {
             ui,
             title.with_min_y(title.top() + 30.),
             Align2::CENTER_TOP,
-            "Archive preview  ·  Signal theme",
+            "Archive preview",
             13.,
             c.muted(),
         );
@@ -234,115 +230,10 @@ impl Setup {
             .id_salt(("phone setup", self.step))
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                if self.step == 0 {
-                    if let Some(next) = choices(ui, self.phone_layout, c, 116.) {
-                        self.phone_layout = next;
-                    }
-                } else {
-                    self.phone_themes(ui, c);
+                if let Some(next) = choices(ui, self.phone_layout, c, 116.) {
+                    self.phone_layout = next;
                 }
             });
-    }
-
-    fn phone_themes(&mut self, ui: &mut Ui, c: Ink) {
-        let w = (ui.available_width() - 5.).max(1.);
-        let height = ui.available_height();
-        if height > 416. {
-            let (r, _) = ui.allocate_exact_size(
-                vec2(w, (height * 0.23).min(height - 334.).min(155.)),
-                egui::Sense::hover(),
-            );
-            ui.painter().rect_filled(r, 14, c.surface);
-            let img = r.shrink(7.).with_max_x(r.left() + w * 0.42);
-            self.picture(ui, img, 0);
-            let details = r.with_min_x(img.right() + 12.).with_max_x(r.right() - 5.);
-            let label = format!("{}  ·  {}", self.phone_layout.name(), self.theme.name());
-            text(
-                ui,
-                details.translate(vec2(0., -19.)),
-                Align2::LEFT_CENTER,
-                &label,
-                15.,
-                c.text,
-            );
-            text(
-                ui,
-                details.translate(vec2(0., 4.)),
-                Align2::LEFT_CENTER,
-                "KRTX  ·  Archive preview",
-                12.,
-                c.muted(),
-            );
-            let play = pos2(details.left() + 8., details.center().y + 24.);
-            ui.painter().circle_filled(play, 8., c.accent);
-            ui.painter().text(
-                play,
-                Align2::CENTER_CENTER,
-                ph::PLAY,
-                FontId::proportional(10.),
-                c.bg,
-            );
-            let end = details.right() - 10.;
-            ui.painter()
-                .hline(play.x + 17. ..=end, play.y, Stroke::new(2., c.border));
-            ui.painter().hline(
-                play.x + 17. ..=details.center().x,
-                play.y,
-                Stroke::new(2., c.secondary),
-            );
-            ui.painter()
-                .circle_filled(pos2(details.center().x, play.y), 3.5, c.secondary);
-        }
-        let h = ((ui.available_height() - 34.) / 5.).clamp(58., 88.);
-        for pair in Colorway::ALL.chunks(2) {
-            ui.horizontal(|ui| {
-                for theme in pair {
-                    let p = preview_ink(self.phone_layout, *theme);
-                    let selected = *theme == self.theme;
-                    let (r, res) =
-                        ui.allocate_exact_size(vec2((w - 8.) / 2., h), egui::Sense::click());
-                    ui.painter().rect(
-                        r,
-                        13,
-                        p.surface,
-                        Stroke::new(
-                            if selected { 2. } else { 1. },
-                            if selected || res.hovered() || res.has_focus() {
-                                p.accent
-                            } else {
-                                p.border
-                            },
-                        ),
-                        StrokeKind::Inside,
-                    );
-                    let left = r.left() + 12.;
-                    let y = r.center().y + 12.;
-                    ui.painter().text(
-                        pos2(left, r.center().y - 11.),
-                        Align2::LEFT_CENTER,
-                        theme.name(),
-                        FontId::proportional(15.),
-                        p.text,
-                    );
-                    for (i, color) in [p.accent, p.muted(), p.text, p.warning]
-                        .into_iter()
-                        .enumerate()
-                    {
-                        ui.painter()
-                            .circle_filled(pos2(left + 7. + i as f32 * 18., y), 6., color);
-                    }
-                    if selected {
-                        check(ui, pos2(r.right() - 18., r.center().y), p);
-                    }
-                    if res
-                        .named_toggle_hint(theme.name(), selected, theme.mood())
-                        .clicked()
-                    {
-                        self.theme = *theme;
-                    }
-                }
-            });
-        }
     }
 }
 
@@ -357,12 +248,11 @@ mod tests {
             let ctx = egui::Context::default();
             let mut setup = Setup {
                 phone_layout: PhoneLayout::Tandem,
-                theme: Colorway::FrontPage,
+                theme: Colorway::Midnight,
                 ..Default::default()
             };
-            let ink = preview_ink(setup.phone_layout, setup.theme);
-            for step in [0, 1] {
-                setup.step = step;
+            let ink = setup.theme.ink();
+            {
                 let bounds = Rect::from_min_size(egui::Pos2::ZERO, size);
                 let output = ctx.run_ui(
                     egui::RawInput {
@@ -387,16 +277,11 @@ mod tests {
                         labels.push(t.galley.text());
                     }
                 }
-                if step == 0 {
-                    for choice in PhoneLayout::ALL {
-                        assert!(labels.contains(&choice.name()));
-                        assert!(labels.contains(&choice.description()));
-                    }
-                } else {
-                    for choice in Colorway::ALL {
-                        assert!(labels.contains(&choice.name()));
-                    }
+                for choice in PhoneLayout::ALL {
+                    assert!(labels.contains(&choice.name()));
+                    assert!(labels.contains(&choice.description()));
                 }
+                assert!(!labels.contains(&"Dusk"));
             }
         }
     }

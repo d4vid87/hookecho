@@ -4,7 +4,7 @@
 
 ## In the 0.13.0 viewer
 
-- [First run](docs/GUIDE.md#choose-your-workspace) opens live radar after you choose a layout, theme and location. Phones start in **Cove** and larger screens in **Sweep**, both with **Signal**.
+- [First run](docs/GUIDE.md#choose-your-workspace) opens live radar after you choose a layout, theme and location. Phones start in **Midnight** and larger screens in **Inset**, both with **Midnight**.
 - On phones, tap the HookEcho logo to [switch among five layouts](README.md#on-your-phone). Set three shortcuts per layout with **More → Edit shortcuts**.
 - [Switch interfaces](docs/INTERFACE.md#find-a-control) to follow a pinned point from **Sweep** to **Pulse** for recent history or **Ascent** for a height profile. Compare products in **Prism** with a draggable divider, or return to **Original** for Harbor.
 - [Customize the top bar](docs/GUIDE.md#customize-the-top-bar) with up to nine pinned tools. Switch views without covering the playback timeline.

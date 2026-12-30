@@ -101,7 +101,7 @@ impl HookEchoApp {
                         .add_sized(
                             [48.0, 48.0],
                             egui::Button::new(ph::MAGNIFYING_GLASS)
-                                .fill(if radar_focus { Color32::from_rgb(15, 43, 67) } else { ui.visuals().widgets.inactive.bg_fill })
+                                .fill(if radar_focus { Color32::BLACK } else { ui.visuals().widgets.inactive.bg_fill })
                                 .stroke(if radar_focus { egui::Stroke::new(1.0, Color32::from_rgb(75, 117, 150)) } else { ui.visuals().widgets.inactive.bg_stroke })
                                 .corner_radius(9.0),
                         )
@@ -117,7 +117,7 @@ impl HookEchoApp {
                         .add_sized(
                             [48.0, 48.0],
                             egui::Button::new(if inspector_enabled || radar_focus { ph::LIST } else { ph::MAP_PIN })
-                                .fill(if radar_focus { Color32::from_rgb(15, 43, 67) } else { ui.visuals().widgets.inactive.bg_fill })
+                                .fill(if radar_focus { Color32::BLACK } else { ui.visuals().widgets.inactive.bg_fill })
                                 .stroke(if radar_focus { egui::Stroke::new(1.0, Color32::from_rgb(75, 117, 150)) } else { ui.visuals().widgets.inactive.bg_stroke })
                                 .corner_radius(9.0),
                         )
@@ -157,7 +157,7 @@ impl HookEchoApp {
                 if radar_focus {
                     ui.horizontal(|ui| {
                         let badge = || egui::Frame::new()
-                            .fill(Color32::from_rgb(14, 38, 60))
+                            .fill(Color32::BLACK)
                             .stroke(egui::Stroke::new(1.0, Color32::from_rgb(78, 137, 179)))
                             .corner_radius(12.0)
                             .inner_margin(egui::Margin::symmetric(6, 2));
@@ -178,7 +178,7 @@ impl HookEchoApp {
                 } else {
                     if forecast_style.is_some() {
                         egui::Frame::new()
-                            .fill(Color32::from_rgb(14, 38, 60))
+                            .fill(Color32::BLACK)
                             .stroke(egui::Stroke::new(1.0, Color32::from_rgb(78, 137, 179)))
                             .corner_radius(8.0)
                             .inner_margin(egui::Margin::symmetric(6, 2))
@@ -241,7 +241,7 @@ impl HookEchoApp {
                 ))
                 .show(ctx, |ui| {
                     egui::Frame::new()
-                        .fill(Color32::from_rgb(14, 38, 60))
+                        .fill(Color32::BLACK)
                         .stroke(egui::Stroke::new(1.0, Color32::from_rgb(102, 152, 190)))
                         .corner_radius(10.0)
                         .inner_margin(8.0)
@@ -279,7 +279,7 @@ impl HookEchoApp {
                 .fixed_pos(egui::pos2(self.chrome_rect.left() + if radar_focus { 8.0 } else { 0.0 }, bottom - if radar_focus { 38.0 } else { 68.0 }))
                 .show(ctx, |ui| {
                     egui::Frame::new()
-                        .fill(if radar_focus { Color32::TRANSPARENT } else { Color32::from_rgb(22, 28, 36) })
+                        .fill(if radar_focus { Color32::TRANSPARENT } else { Color32::BLACK })
                         .stroke(if radar_focus { egui::Stroke::NONE } else { egui::Stroke::new(1.0, Color32::from_rgb(53, 66, 80)) })
                         .show(ui, |ui| {
                             ui.set_width(self.chrome_rect.width() - if radar_focus { 16.0 } else { 0.0 });

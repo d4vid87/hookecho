@@ -204,7 +204,7 @@ impl HookEchoApp {
             if let Some(marker) = self.settings.markers.get(index) {
                 let (lon, lat) = (marker.lon, marker.lat);
                 if let Some(site) = crate::geo::nearest_site_id(lon, lat) {
-                    if self.worldwide_view() { self.set_basemap(crate::tiles::BasemapStyle::default()); }
+                    if self.worldwide_view() { self.set_basemap(self.settings.colorway.basemap()); }
                     self.goto_view(&site, lon, lat, 9.0, None);
                     self.views[self.active].show_radar = true;
                 } else {

@@ -37,7 +37,7 @@ Main builds use `build-<commit>` release tags. Publication depends on CI and suc
 ## The interface
 
 On first launch, choose a layout, theme and location. [Phones](#on-your-phone)
-start in **Cove** and larger screens in **Sweep**. Both use the **Signal** theme.
+start in **Midnight** and larger screens in **Inset**. Both use the **Midnight** theme.
 
 On larger screens, **Controls → Layout & theme** opens 27 layouts and 10
 themes. The [interface switcher](GUIDE.md#desktop-interfaces) in the top bar
@@ -58,7 +58,7 @@ In the [full web app](https://app.hookecho.io/), center a storm on a single, fla
 latest completed Level II volume. Its clock can trail the partial sweeps on the
 map. The viewer checks for a new file every minute while visible.
 
-**Find peak** locates the strongest measured return in the 80 × 80 km window.
+**Lit volume** is the default view. **Peak** locates the strongest measured return in the 80 × 80 km window.
 **Slice** shows a west-to-east section through the selection. Check **Ray time**
 for the measurement time and **Source ray** for beam depth. Each 500 m grid cell
 retains its strongest gate. Heights are estimates above the radar. Gaps between
@@ -67,8 +67,9 @@ height. See [volume controls](INTERFACE.md#live-storm-volume-controls) and
 [validation results](VOLUME_VALIDATION.md#live-3d).
 
 Choose **Map** to return to the tilted map. Pan and reopen **Volume**
-to move the window. During archive playback and linked comparisons, **3D**
-tilts the map without opening a live volume. Native apps call this **Tilt**.
+to move the window. During replay, **3D** opens the selected complete Level II
+file. Partial sweeps and linked comparisons stay on the tilted map.
+Native apps call this **Tilt**.
 Optional intensity peaks show the strength of a single sweep. For heights at a
 point, use [Profile](GUIDE.md#check-how-a-storm-changes-with-height) on
 Level II Reflectivity.
@@ -378,13 +379,13 @@ Tap the **HookEcho logo** to switch between the [five phone layouts](GUIDE.md#ph
 Use **More → Edit shortcuts** to choose three tools for the active layout.
 The phone and desktop layout choices are saved separately.
 
-In **Cove**, tap the product above the timeline to change measurements, the
+In **Midnight**, tap the product above the timeline to change measurements, the
 clock for the archive or the crosshair for GPS. **Compare** opens linked panes.
 In **Tandem**, rotate the phone to compare two products side by side or tap the
 grid for four panes. Each product has its own scan time.
 
 <p align="center">
-  <a href="shots/showcase/phone-cove.webp"><img src="shots/showcase/phone-cove.webp" alt="Cove with rain intensity above the player and Compare on the bottom row" width="265"></a>
+  <a href="shots/showcase/phone-midnight.webp"><img src="shots/showcase/phone-midnight.webp" alt="Midnight with rain intensity above the player and Compare on the bottom row" width="265"></a>
   <a href="shots/showcase/phone-tandem.webp"><img src="shots/showcase/phone-tandem.webp" alt="Tandem displaying reflectivity and velocity over Moore at different scan times" width="265"></a>
 </p>
 
@@ -814,6 +815,10 @@ In the default viewer, use these shortcuts with the map focused.
 | `I` | Open **Switch interface**. |
 | `Shift+I` | Return to the previous interface in this session. |
 | `T` | Edit top bar pins. |
+| `M` | Hold to talk. Release to switch products or views, add places or review another [voice command](voice-commands.md). |
+| `W` `A` `S` `D` | Pan up, left, down or right. Hold to move continuously. Combine keys to move diagonally. |
+| `Page Up` or `Z` | Zoom in one level. Hold to keep zooming. |
+| `Page Down` or `X` | Zoom out one level. Hold to keep zooming. |
 | `Space` | Play or pause local radar and Analysis. |
 | `←` `→` | Step through scans in Analysis. |
 

@@ -41,20 +41,35 @@ pub enum Palette {
     Copper,
     Tidal,
     Frost,
+    Dusk,
+    Graphite,
+    Electric,
+    Mist,
+    Newsprint,
+    /// Transparent reference layer shared by Ridge and Orbit.
+    TerrainOverlay,
 }
 
 impl Palette {
+    /// One set of zoom thresholds, road widths, draw passes and shield spacing
+    /// for every workspace colorway, including the two imagery underlays.
+    pub(crate) fn shared_roads(self) -> bool {
+        matches!(self, Self::Obsidian | Self::Nocturne | Self::Copper | Self::Tidal |
+            Self::Frost | Self::Dusk | Self::Graphite | Self::Electric | Self::Mist |
+            Self::Newsprint | Self::TerrainOverlay)
+    }
+
     /// These maps stage roads by zoom and keep local streets under the radar.
     pub(crate) fn radar_roads(self) -> bool {
-        matches!(self, Self::HighwaySpine | Self::Obsidian | Self::Nocturne | Self::Copper | Self::Tidal | Self::Frost)
+        self.shared_roads() || self == Self::HighwaySpine
     }
 
     pub(crate) fn road_casings(self) -> bool {
-        !matches!(self, Self::Presentation | Self::Obsidian)
+        !self.shared_roads() && self != Self::Presentation
     }
 
     /// Every selectable vector look, in menu order.
-    pub const ALL: [Palette; 14] = [
+    pub const ALL: [Palette; 19] = [
         Palette::Dark,
         Palette::Light,
         Palette::Liberty,
@@ -69,6 +84,7 @@ impl Palette {
         Palette::Copper,
         Palette::Tidal,
         Palette::Frost,
+        Palette::Dusk, Palette::Graphite, Palette::Electric, Palette::Mist, Palette::Newsprint,
     ];
 }
 
@@ -354,15 +370,15 @@ const C_HIGHWAY_SPINE: Colors = Colors {
 };
 
 // The shared road scale takes this from ~1.5 px at z6 to ~2.6 px at z9.
-pub(crate) const OBSIDIAN_INTERSTATE: ([u8; 4], f32) = (rgb(0x97c4ed), 4.2);
+pub(crate) const OBSIDIAN_INTERSTATE: ([u8; 4], f32) = (rgb(0xc3c3c3), 4.2);
 
-// Charcoal land with cool highways, neutral county lines and subdued side streets.
+// OLED base. Weather products and warning colors have independent palettes.
 const C_OBSIDIAN: Colors = Colors {
-    water: 0x1d2a35, wood: 0x0b0d10, park: 0x0b0d10,
-    residential: 0x0b0d10, building: 0x1f2327,
-    motorway: 0x8294a6, primary: 0x526578, secondary: 0x384756,
-    minor: 0x293540, rail: 0x25292f,
-    admin2: 0xe2e6ed, admin4: 0xb7c1cd, county: 0x77818e, casing: 0x07090c,
+    water: 0x202020, wood: 0x000000, park: 0x000000,
+    residential: 0x000000, building: 0x232323,
+    motorway: 0x929292, primary: 0x656565, secondary: 0x474747,
+    minor: 0x343434, rail: 0x292929,
+    admin2: 0xe6e6e6, admin4: 0xc1c1c1, county: 0x818181, casing: 0x070707,
 };
 
 // Indigo land and periwinkle roads with more space for town names.
@@ -374,7 +390,7 @@ const C_NOCTURNE: Colors = Colors {
     admin2: 0xabbbe7, admin4: 0x8096ce, county: 0x414e79, casing: 0x0f1631,
 };
 
-// Warm, cased routes over a slate background. Keep road colors off the radar scale.
+// Warm routes over a slate background. Keep road colors off the radar scale.
 const C_COPPER: Colors = Colors {
     water: 0x172130, wood: 0x242d2e, park: 0x2a3230,
     residential: 0x363035, building: 0x484045,
@@ -392,14 +408,51 @@ const C_TIDAL: Colors = Colors {
     admin2: 0xafc8ce, admin4: 0x82a4b1, county: 0x416069, casing: 0x0e262d,
 };
 
-// Cool light paper, white roads and dark text for daytime use.
+// Cool light paper, slate roads and dark text for daytime use.
 const C_FROST: Colors = Colors {
     water: 0x9ac7e1, wood: 0xcbded9, park: 0xd3e5df,
     residential: 0xdde3eb, building: 0xcad2df,
-    motorway: 0xffffff, primary: 0xf8fbff, secondary: 0xc4cfdc,
-    minor: 0xc4cdd8, rail: 0xbac4d3,
+    motorway: 0x677ea5, primary: 0x8191ab, secondary: 0xa7b5c8,
+    minor: 0xb0bdcf, rail: 0xbac4d3,
     admin2: 0x455678, admin4: 0x7485a2, county: 0xa4b1c5, casing: 0x94a6be,
 };
+
+// The land palette supplies road ink only. Widths and visibility are independent.
+const C_DUSK: Colors = Colors {
+    water: 0x41305c, motorway: 0xac93c4, primary: 0x816b96, secondary: 0x644e78,
+    minor: 0x4b3b58, admin4: 0xc4aadd, county: 0x766087, building: 0x372b41, ..C_OBSIDIAN
+};
+const C_GRAPHITE: Colors = Colors {
+    water: 0x383c40, motorway: 0xa5abb1, primary: 0x757c80, secondary: 0x575d62,
+    minor: 0x41474c, county: 0x707579, building: 0x31363b, ..C_OBSIDIAN
+};
+const C_ELECTRIC: Colors = Colors {
+    water: 0x352775, motorway: 0x9682e1, primary: 0x7263aa, secondary: 0x53478d,
+    minor: 0x392e66, admin4: 0xaaa2e6, county: 0x6856a2, building: 0x30245b, ..C_OBSIDIAN
+};
+const C_MIST: Colors = Colors {
+    water: 0x36596b, motorway: 0x9db7c2, primary: 0x7b919d, secondary: 0x536977,
+    minor: 0x405463, county: 0x7c92a2, building: 0x374b55, ..C_OBSIDIAN
+};
+const C_NEWS: Colors = Colors {
+    water: 0xacc7d6, motorway: 0x586880, primary: 0x918779, secondary: 0xb5a999,
+    minor: 0xc8bfaf, county: 0x988d81, building: 0xded7ca, ..C_FROST
+};
+const C_TERRAIN: Colors = Colors {
+    water: 0x162928, motorway: 0xd0d3ba, primary: 0xa5b09c, secondary: 0x788475,
+    minor: 0x738173, admin4: 0xcbd3c6, county: 0x84937e, ..C_OBSIDIAN
+};
+
+pub(crate) fn interstate(p: Palette) -> ([u8; 4], f32) {
+    let ink = match p {
+        Palette::Nocturne => 0xb2c6fe, Palette::Copper => 0xf2c093, Palette::Frost => 0x435675,
+        Palette::Tidal => 0xbce9f3, Palette::Dusk => 0xd8c4ea, Palette::Graphite => 0xd5d8da,
+        Palette::Electric => 0xccc1ff, Palette::Mist => 0xc8e3ef, Palette::Newsprint => 0x253f66,
+        Palette::TerrainOverlay => 0xf0eed3,
+        _ => return OBSIDIAN_INTERSTATE,
+    };
+    (rgb(ink), OBSIDIAN_INTERSTATE.1)
+}
 
 fn colors(p: Palette) -> &'static Colors {
     match p {
@@ -417,6 +470,12 @@ fn colors(p: Palette) -> &'static Colors {
         Palette::Copper => &C_COPPER,
         Palette::Tidal => &C_TIDAL,
         Palette::Frost => &C_FROST,
+        Palette::Dusk => &C_DUSK,
+        Palette::Graphite => &C_GRAPHITE,
+        Palette::Electric => &C_ELECTRIC,
+        Palette::Mist => &C_MIST,
+        Palette::Newsprint => &C_NEWS,
+        Palette::TerrainOverlay => &C_TERRAIN,
         // Never asked for: `fill` and `stroke` handle the overlay before they get here.
         Palette::HybridOverlay => &C_DARK,
     }
@@ -493,7 +552,7 @@ const HIGHWAY_SPINE: VecStyle = VecStyle {
 };
 
 const OBSIDIAN: VecStyle = VecStyle {
-    background: Some(rgb(0x0b0d10)), label: rgb(0xe4e9ee), label_halo: rgb(0x050608),
+    background: Some(rgb(0x000000)), label: rgb(0xe9e9e9), label_halo: rgb(0x000000),
 };
 const NOCTURNE: VecStyle = VecStyle {
     background: Some(rgb(0x111832)), label: rgb(0xf1f3ff), label_halo: rgb(0x0a1028),
@@ -525,6 +584,12 @@ pub fn style(p: Palette) -> &'static VecStyle {
         Palette::Copper => &COPPER,
         Palette::Tidal => &TIDAL,
         Palette::Frost => &FROST,
+        Palette::Dusk => &const { VecStyle { background: Some(rgb(0x241c30)), label: rgb(0xf6ecff), label_halo: rgb(0x170e21) } },
+        Palette::Graphite => &const { VecStyle { background: Some(rgb(0x1b1e21)), label: rgb(0xf5f5f5), label_halo: rgb(0x0c0d0e) } },
+        Palette::Electric => &const { VecStyle { background: Some(rgb(0x18113b)), label: rgb(0xf0edff), label_halo: rgb(0x0f0922) } },
+        Palette::Mist => &const { VecStyle { background: Some(rgb(0x1a303d)), label: rgb(0xf0f9ff), label_halo: rgb(0x0d1b22) } },
+        Palette::Newsprint => &const { VecStyle { background: Some(rgb(0xf6f0e4)), label: rgb(0x182539), label_halo: rgb(0xfffcf4) } },
+        Palette::TerrainOverlay => &HYBRID,
     }
 }
 
@@ -544,14 +609,13 @@ pub fn casing(p: Palette, layer: &str, class: &str) -> Option<([u8; 4], f32)> {
         return None;
     }
     let major = matches!(class, "motorway" | "trunk");
-    if p.radar_roads() && !major
-        && !(matches!(p, Palette::Frost | Palette::Copper) && class == "primary") {
+    if p.radar_roads() && !major {
         return None;
     }
     // Only the classes wide enough for a casing to be visible. Below tertiary the casing and the
     // road would be a pixel apart and the result is mud.
     let widen = match class {
-        "motorway" | "trunk" if p.radar_roads() && p != Palette::Frost => 1.4,
+        "motorway" | "trunk" if p.radar_roads() => 1.4,
         "motorway" | "trunk" => 2.2,
         "primary" => 1.8,
         "secondary" => 1.4,
@@ -569,9 +633,8 @@ pub fn casing(p: Palette, layer: &str, class: &str) -> Option<([u8; 4], f32)> {
 
 /// Whole layers the tile reader can omit before decoding their polygons.
 pub(crate) fn skip_fill_layer(p: Palette, layer: &str) -> bool {
-    p == Palette::HybridOverlay
-        || (matches!(p, Palette::HighwaySpine | Palette::Obsidian) && matches!(layer, "landcover" | "landuse" | "park"))
-        || (p == Palette::Nocturne && matches!(layer, "landcover" | "park"))
+    matches!(p, Palette::HybridOverlay | Palette::TerrainOverlay)
+        || (p.radar_roads() && matches!(layer, "landcover" | "landuse" | "park"))
 }
 
 /// Fill color for a polygon feature, or `None` to skip it.
@@ -661,26 +724,22 @@ pub fn stroke(p: Palette, layer: &str, class: &str) -> Option<([u8; 4], f32)> {
     };
     let w = if p.radar_roads() {
         match (layer, class) {
-            ("transportation", "motorway") if p == Palette::Obsidian => 2.8,
-            ("transportation", "trunk") if p == Palette::Obsidian => 2.1,
-            ("transportation", "primary") if p == Palette::Obsidian => 1.7,
-            ("transportation", "tertiary") if p == Palette::Obsidian => 0.95,
-            ("transportation", "minor" | "street") if p == Palette::Obsidian => 0.8,
-            ("transportation", "service") if p == Palette::Obsidian => 0.6,
-            ("transportation", "motorway" | "trunk") if p == Palette::Copper => 3.8,
-            ("transportation", "motorway" | "trunk") if matches!(p, Palette::Nocturne | Palette::Tidal) => 2.4,
+            ("transportation", "motorway") if p.shared_roads() => 2.8,
+            ("transportation", "trunk") if p.shared_roads() => 2.1,
+            ("transportation", "primary") if p.shared_roads() => 1.7,
+            ("transportation", "tertiary") if p.shared_roads() => 0.95,
+            ("transportation", "minor" | "street") if p.shared_roads() => 0.8,
+            ("transportation", "service") if p.shared_roads() => 0.6,
             ("transportation", "motorway" | "trunk") => 3.4,
-            ("transportation", "primary") if matches!(p, Palette::Nocturne | Palette::Tidal) => 1.3,
             ("transportation", "primary") => 2.0,
             ("transportation", "secondary" | "tertiary") => 1.2,
             ("transportation", "minor" | "street") => 0.7,
             ("transportation" | "aeroway", _) => return None,
             ("waterway", _) if p == Palette::Tidal => 1.65,
-            ("boundary", "2") if p == Palette::Obsidian => 2.0,
-            ("boundary", "3" | "4") if p == Palette::Obsidian => 1.5,
+            ("boundary", "2") if p.shared_roads() => 2.0,
+            ("boundary", "3" | "4") if p.shared_roads() => 1.5,
             ("boundary", "3" | "4") => 1.0,
-            ("boundary", "6") if p == Palette::Obsidian => 0.9,
-            ("boundary", "6") if p == Palette::Frost => 0.65,
+            ("boundary", "6") if p.shared_roads() => 0.9,
             ("boundary", "6") => 0.35,
             _ => w,
         }
@@ -840,23 +899,28 @@ mod tests {
         }
     }
 
-    /// The hybrid overlay's whole job is to add lines to imagery without hiding it. If it ever
-    /// starts returning fills or a background quad, it paints over the satellite photo.
     #[test]
-    fn hybrid_overlay_covers_nothing_it_should_not() {
-        let p = Palette::HybridOverlay;
-        assert!(style(p).background.is_none());
-        for (layer, class) in [
-            ("water", ""),
-            ("landcover", "wood"),
-            ("landuse", "residential"),
-            ("park", ""),
-        ] {
-            assert!(
-                fill(p, layer, class).is_none(),
-                "{layer}/{class} fills over imagery"
-            );
+    fn road_overlays_leave_the_underlying_imagery_visible() {
+        for p in [Palette::HybridOverlay, Palette::TerrainOverlay] {
+            assert!(style(p).background.is_none());
+            for (layer, class) in [
+                ("water", ""),
+                ("landcover", "wood"),
+                ("landuse", "residential"),
+                ("park", ""),
+                ("building", ""),
+            ] {
+                assert!(
+                    fill(p, layer, class).is_none(),
+                    "{p:?} {layer}/{class} fills over imagery"
+                );
+            }
         }
+    }
+
+    #[test]
+    fn hybrid_overlay_uses_wider_major_roads() {
+        let p = Palette::HybridOverlay;
         // It still draws the roads it exists for, and thicker than the vector basemap's.
         let (_, hybrid_w) = stroke(p, "transportation", "motorway").unwrap();
         let (_, dark_w) = stroke(Palette::Dark, "transportation", "motorway").unwrap();

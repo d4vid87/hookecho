@@ -84,7 +84,7 @@ if (exerciseModes && !sweep) {
   }
 }
 const headlessFlags = process.env.HOOKECHO_VULKAN === '1'
-  ? ['--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface']
+  ? ['--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan']
   : ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'];
 const browser = await puppeteer.launch({headless: !headful,
   executablePath: process.env.CHROME_BIN ?? '/usr/bin/chromium',
@@ -95,6 +95,7 @@ const {gpu} = await system.send('SystemInfo.getInfo');
 const report = {base, browser: await browser.version(), headful, gpu, scenarios: [],
   frames: records.map(({key, time, sha256}) => ({key, time, sha256})), trials: []};
 try {
+  const lastScanMs = 2000;
   for (const speed of exerciseModes ? [8] : [4, 8]) {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
@@ -132,7 +133,7 @@ try {
             status: 'Actual', urgency: 'Immediate', severity: 'Extreme', certainty: 'Observed'},
         }]}),
       })});
-      await page.evaluateOnNewDocument(({speed, count, longLoop, exerciseModes, epoch}) => {
+      await page.evaluateOnNewDocument(({speed, count, longLoop, exerciseModes, epoch, sweep}) => {
         const OriginalDate = Date;
         const offset = epoch - OriginalDate.now();
         globalThis.Date = class extends OriginalDate {
@@ -145,12 +146,15 @@ try {
           live_loop_frames: count, pause_while_panning: false,
           ...(longLoop ? {web_radar_memory_mib: 768} : {}),
           ...(exerciseModes ? {poll_interval_secs: 2} : {}),
+          ...(sweep ? {radar_layout: {version: 1, active: null, saved: {
+            Test: {playback: {at: [0.5, 0], scale: 1.1}},
+          }}} : {}),
           source_animation_speeds: {radar: speed}, mute_alerts: true}));
         globalThis.__hookechoMapTraceEnabled = true;
         globalThis.motionInputs = [];
         addEventListener('wheel', () => motionInputs.push([performance.now(), globalThis.__hookechoMapTrace?.frames.at(-1)?.[3]]),
           {capture: true, passive: true});
-      }, {speed, count: records.length, longLoop, exerciseModes, epoch});
+      }, {speed, count: records.length, longLoop, exerciseModes, epoch, sweep});
       await page.goto(new URL('#goto=KTLX,-97.28,35.33,8', base).href, {waitUntil: 'domcontentloaded'});
       await page.waitForFunction(() => !document.getElementById('boot') && globalThis.__hookechoMapTrace?.frames.length,
         {timeout: 90000});
@@ -185,7 +189,6 @@ try {
         console.log(`Cold ${speed} fps first lap painted ${times.length} ordered scans (max gap ${Math.max(...gaps).toFixed(1)} ms)`);
       }
       const scanMs = 1000 / speed;
-      const lastScanMs = 2000;
       const lapMs = (records.length - Number(Boolean(missing)) - 1) * scanMs + lastScanMs;
       for (const trial of exerciseModes ? ['cold', 'warm'] : ['cold', 'warm', 'warm-wheel']) {
         if (trial === 'warm') {
@@ -238,8 +241,14 @@ try {
               uploads.get(event.details.token)?.details.display_time])
             .filter(event => event[1]).filter((event, index, events) => event[1] !== events[index - 1]?.[1]);
           const frames = __hookechoMapTrace.frames.filter(frame => frame[0] >= lastCamera && frame[0] <= end.camera);
+          // Measure CPU work for the same moving frames separately from the time
+          // between samples. These diagnostics never replace the frame pacing gate.
+          const movingIds = new Set(frames.filter(frame => frame[10]).map(frame => frame[2]));
+          const paneMs = (__hookechoMapTrace.costs ?? [])
+            .filter(cost => cost[1] === 0 && movingIds.has(cost[2])).map(cost => cost[4]).sort((a, b) => a - b);
           return {paints,
             map: {frames: frames.length, dropped: __hookechoMapTrace.dropped,
+              paneUiP95Ms: paneMs[Math.ceil(paneMs.length * .95) - 1] ?? null,
               zooms: [...new Set(frames.map(frame => frame[3]))],
               inputEvents: motionInputs.filter(input => input[0] >= lastCamera && input[0] <= end.camera).length},
             moving: frames.slice(1).flatMap((frame, i) => frame[10] && frames[i][10] ? [frame[0] - frames[i][0]] : []),
@@ -270,6 +279,7 @@ try {
         const {metrics} = await cdp.send('Performance.getMetrics');
         const row = {speed, trial, downloads: requests.volume - downloads, distinct: new Set(paints.map(paint => paint[1])).size,
           ordered, jsHeapBytes: metrics.find(metric => metric.name === 'JSHeapUsedSize')?.value,
+          paneUiP95Ms: map.paneUiP95Ms,
           p95MovingMs: sorted[Math.ceil(sorted.length * .95) - 1] ?? null,
           withinOneRefresh, wrapIntervals,
           paints, intervals, latency, map};
@@ -286,28 +296,38 @@ try {
       }
       assert.deepEqual(errors, []);
       assert(requests.alertsRequests.length > 0, 'warning request must reach the fixture');
-      if (process.env.CAPTURE_SCENE === '1') await page.screenshot({path: path.join(output, `scene-${speed}.png`)});
+      // Verify the composited map after timing. A busy frame trace can still
+      // accompany a blank GPU surface. Exclude toolbars and the color scale.
+      if (process.env.CAPTURE_SCENE === '1' || process.env.ENFORCE_GATES === '1') {
+        const png = await page.screenshot({
+          path: process.env.CAPTURE_SCENE === '1' ? path.join(output, `scene-${speed}.png`) : undefined});
+        const colored = await page.evaluate(async base64 => {
+          const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+          const image = await createImageBitmap(new Blob([bytes], {type: 'image/png'}));
+          const ctx = new OffscreenCanvas(256, 160).getContext('2d');
+          ctx.drawImage(image, 80, 160, 1280, 760, 0, 0, 256, 160);
+          image.close();
+          const {data} = ctx.getImageData(0, 0, 256, 160);
+          let count = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            if (Math.abs(data[i] - data[i + 1]) > 60) count++;
+          }
+          return count;
+        }, Buffer.from(png).toString('base64'));
+        assert(colored > 100, `Expected visible KTLX echoes, found only ${colored} colored samples`);
+      }
       if (missing) {
         assert(requests.aborted.some(url => url.includes(`_${missing}_`)), 'missing scan must reach the fixture');
         const warm = report.trials.find(row => row.speed === speed && row.trial === 'warm');
         assert.equal(warm.distinct, records.length - 1, 'every available scan must play despite a missing neighbor');
         assert(warm.ordered, 'ready scans must stay in sequence around a missing scan');
+        // A missing successor gets one extra scan period, plus headroom for
+        // rendering. An idle map must not sleep until the 500 ms buffer poll.
+        const gapHolds = warm.intervals.filter((_, i) => warm.paints[i][1].includes(`_${times[1]}_`));
+        assert(gapHolds.length && gapHolds.every(ms => ms <= 2 * scanMs + 125),
+          `failed scan blocked the next ready scan at ${speed} fps: ${gapHolds}`);
         assert(warm.paints.every(([, object, timestamp]) => timestamp && !object.includes(`_${missing}_`)),
           'each draw must identify its actual scan and observation time');
-      } else if (process.env.ENFORCE_GATES === '1') {
-        for (const row of report.trials.filter(row => row.speed === speed && row.trial.startsWith('warm'))) {
-          assert.equal(row.downloads, 0);
-          assert.equal(row.distinct, records.length);
-          assert(row.ordered, 'scan order must be preserved across a wrap');
-          assert(row.intervals.length >= 3 * records.length - 1, 'insufficient observed frame transitions');
-          assert(row.wrapIntervals.length >= 2, 'expected multiple end-of-loop holds');
-          assert(row.wrapIntervals.every(ms => Math.abs(ms - lastScanMs) <= 1000 / 30), 'newest scan hold missed its deadline');
-          assert(row.withinOneRefresh >= .95, 'scan pacing missed the display deadline');
-          if (row.trial === 'warm-wheel') {
-            assert(row.map.inputEvents > 0 && row.map.zooms.length > 1, 'wheel burst did not move the map');
-            assert(row.map.dropped === 0 && row.p95MovingMs && row.p95MovingMs <= 20, 'moving frame p95 exceeds 20ms');
-          }
-        }
       }
       if (exerciseModes && speed === 8) {
         const available = name => page.evaluate(name =>
@@ -357,6 +377,22 @@ try {
         report.scenarios.push('slow new live scan downloads once and joins the next lap');
 
         if (sweep) {
+          // Exercise the same clock across a locked personal layout and the
+          // factory path. A Pause label alone cannot prove scans kept moving.
+          for (const [button, active] of [['Use layout Test', 'Test'], ['Use Midnight', null]]) {
+            await clickTarget(page, 'Edit top bar');
+            await clickTarget(page, 'Saved layouts');
+            await clickTarget(page, button);
+            await page.waitForFunction(name =>
+              JSON.parse(localStorage.getItem('hookecho-settings')).radar_layout?.active === name,
+            {timeout: 15000}, active);
+            assert(await available('Pause radar loop'));
+            const last = await page.evaluate(() => radarPaints().at(-1));
+            await page.waitForFunction(last => radarPaints().some(paint =>
+              paint.pane === 0 && paint.drawn > last.drawn && paint.object !== last.object),
+            {timeout: 15000}, last);
+          }
+          report.scenarios.push('playback continues through a saved layout and back to Midnight');
           await clickTarget(page, 'Pause radar loop');
           await clickTarget(page, 'Loop speed');
           await clickTarget(page, '30 min');
@@ -497,6 +533,28 @@ try {
     } finally {
       await context.close();
     }
+  }
+  // Finish collecting both speeds before enforcing the same limits on each trial.
+  if (!missing && process.env.ENFORCE_GATES === '1') {
+    const failures = [];
+    for (const row of report.trials.filter(row => row.trial.startsWith('warm'))) {
+      try {
+        assert.equal(row.downloads, 0);
+        assert.equal(row.distinct, records.length);
+        assert(row.ordered, 'scan order must be preserved across a wrap');
+        assert(row.intervals.length >= 3 * records.length - 1, 'insufficient observed frame transitions');
+        assert(row.wrapIntervals.length >= 2, 'expected multiple end-of-loop holds');
+        assert(row.wrapIntervals.every(ms => Math.abs(ms - lastScanMs) <= 1000 / 30), 'newest scan hold missed its deadline');
+        assert(row.withinOneRefresh >= .95, 'scan pacing missed the display deadline');
+        if (row.trial === 'warm-wheel') {
+          assert(row.map.inputEvents > 0 && row.map.zooms.length > 1, 'wheel burst did not move the map');
+          assert(row.map.dropped === 0 && row.p95MovingMs && row.p95MovingMs <= 20, 'moving frame p95 exceeds 20ms');
+        }
+      } catch (error) {
+        failures.push(`${row.speed} fps ${row.trial}: ${error.message}`);
+      }
+    }
+    assert.deepEqual(failures, []);
   }
 } finally {
   await fs.writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2));

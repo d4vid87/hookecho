@@ -60,8 +60,37 @@ pub(crate) fn footer_limit(ctx: &egui::Context) -> Option<f32> {
         .map(|(_, top)| top)
 }
 
+#[derive(Clone, Copy, Default)]
+struct Dock {
+    right: bool,
+    width: Option<f32>,
+}
+
+impl Dock {
+    fn menu(&mut self, ui: &mut egui::Ui, id: egui::Id) {
+        ui.menu_button(egui::RichText::new(ph::SLIDERS_HORIZONTAL).size(19.), |ui| {
+            ui.set_min_width(158.);
+            ui.spacing_mut().interact_size.y = 34.;
+            ui.strong("Position");
+            for (right, text) in [(false, "Dock left"), (true, "Dock right")] {
+                if ui.selectable_value(&mut self.right, right, text).named(text).changed() {
+                    ui.data_mut(|d| d.insert_temp(id, *self));
+                }
+            }
+            ui.separator();
+            ui.strong("Width");
+            for (size, text) in [(Some(420.), "Compact"), (None, "Default"), (Some(760.), "Wide")] {
+                if ui.selectable_value(&mut self.width, size, text).named(text).changed() {
+                    ui.data_mut(|d| d.insert_temp(id, *self));
+                }
+            }
+        }).response.named("Chart position and width");
+    }
+}
+
 #[derive(Default)]
 pub struct Drawer {
+    pub(crate) phone: bool,
     /// Titles of every page currently open, oldest first. The last one is what shows.
     stack: Vec<String>,
     /// Titles that asked to draw this frame; a page that closed itself simply stops asking.
@@ -186,8 +215,22 @@ impl Drawer {
         }
         if self.search_overlay { return None; }
 
-        let (head, body) = rects(ctx, width, self.expanded);
-        let (head, mut body) = self.slide(ctx, head, body);
+        // These drawers own their data and may outlive a pane. Keep their
+        // per-tool dock preferences for the session, separate from radar scenes.
+        let desktop = !cfg!(target_os = "android") && ctx.content_rect().width() >= 820.
+            && ctx.content_rect().height() >= 600. && !self.phone;
+        // Forecast drawers keep the close button on the right and omit expansion.
+        // Their dock menu is independent of that header choice.
+        let movable = desktop && matches!(title, "Point Sounding" | "VAD wind profile"
+            | "Cross-section" | "CAPPI slice" | "Warning Verification" | "Ensembles & AI" | "Forecast briefing");
+        let id = egui::Id::new(("analysis dock", title));
+        let mut dock = if movable { ctx.data(|d| d.get_temp::<Dock>(id)).unwrap_or_default() } else { Dock::default() };
+        let (head, body) = rects(ctx, dock.width.unwrap_or(width), self.expanded);
+        let (head, body) = self.slide(ctx, head, body);
+        let (head, mut body) = if dock.right && !self.expanded {
+            let dx = (ctx.content_rect().center().x - head.center().x) * 2.;
+            (head.translate(vec2(dx,0.)),body.translate(vec2(dx,0.)))
+        } else { (head,body) };
         let forecast_icon = match title {
             "Forecast tools" => Some(ph::CLOUD_SUN),
             "Point Sounding" => Some(ph::WIND),
@@ -198,10 +241,25 @@ impl Drawer {
         if forecast_icon.is_some() {
             body.min.y = head.bottom() - 1.;
         }
+        // Reflow the real window and its separate header as a single unit.
+        #[cfg(target_arch = "wasm32")]
+        let (head, body) = if !self.expanded {
+            let bounds = head.union(body);
+            if let Some(transform) = crate::app::drawer_placement(&format!("{title} drawer"), bounds) {
+                let mut rect = transform * bounds;
+                let min_width = bounds.width().min(330.);
+                if rect.width() < min_width {
+                    rect.set_width(min_width);
+                    rect = rect.translate(vec2((ctx.content_rect().right()-rect.right()).min(0.),0.));
+                }
+                let header = rect.with_max_y(rect.top()+head.height());
+                (header,rect.with_min_y(header.bottom()+body.top()-head.bottom()))
+            } else { (head, body) }
+        } else { (head, body) };
         let depth = self.stack.len();
         let mut gear_on = self.gear;
         let mut expanded = self.expanded;
-        let can_expand = width > WIDTH && !close_right;
+        let can_expand = (width > WIDTH || movable) && !close_right;
         let mut close = false;
         egui::Area::new(egui::Id::new("drawer_header"))
             .fixed_pos(head.min)
@@ -255,6 +313,7 @@ impl Drawer {
                                     .named_toggle("Expand analysis workspace", expanded).clicked() {
                                     expanded = !expanded;
                                 }
+                                if movable && !expanded { dock.menu(ui, id); }
                             });
                         } else if close_right {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -293,6 +352,7 @@ impl Drawer {
                                     {
                                         expanded = !expanded;
                                     }
+                                    if movable && !expanded { dock.menu(ui, id); }
                                 },
                             );
                         }

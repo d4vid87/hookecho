@@ -1,0 +1,55 @@
+.wf-host {
+  position: relative;
+  min-width: 0;
+  background: #000;
+  color: white;
+  isolation: isolate;
+}
+.wf-host .flexlayout__layout {
+  --flexlayout-color-text: #eef1f5;
+  --flexlayout-color-tabset-background: #000;
+  --flexlayout-color-tabset-background-selected: #000;
+  --flexlayout-color-tabset-background-maximized: #000;
+  --flexlayout-color-tab-content: #000;
+  --flexlayout-color-tab-selected: #71ff56;
+  --flexlayout-color-background: #000;
+  --flexlayout-color-splitter: #202427;
+  --flexlayout-color-splitter-hover: #63fc42;
+  --flexlayout-color-drag-rect-border: #63fc42;
+  font: 500 13px/1.3 Inter, system-ui, sans-serif;
+}
+.wf-host .flexlayout__tabset_tabbar_outer {
+  background: #080a0d;
+  padding: 3px;
+  border-bottom: 1px solid #23262a;
+}
+.wf-host .flexlayout__tab_button {
+  padding: 7px 10px;
+  border-radius: 7px;
+  color: #bac2cc;
+  background: transparent;
+  font: inherit;
+}
+.wf-edit .flexlayout__tab_button { cursor: grab; }
+.wf-edit .flexlayout__tab_button::before { content: '⠿'; opacity: .65; margin-right: 6px; }
+.wf-host .flexlayout__tab_button--selected { background: #112b12; color: #6eff46; }
+.wf-host .flexlayout__tab_button:hover { background: #202720; color: white; }
+.wf-host .flexlayout__outline_rect { border: 2px solid #6bff48; background: #57ff3830; }
+.wf-host .flexlayout__tabset { border-radius: 10px; background: #000; }
+.wf-host:not(.wf-edit) .flexlayout__splitter { pointer-events: none; }
+.wf-slot { width: 100%; height: 100%; overflow: auto; padding: 6px; box-sizing: border-box; }
+.wf-slot > * { margin: 0; max-width: 100%; }
+.wf-host {
+  --flexlayout-color-drag1: #64fc43;
+  --flexlayout-color-drag2: #64fc43;
+  --flexlayout-color-drag1-background: #50f63b26;
+  --flexlayout-color-drag2-background: #50f63b26;
+  --flexlayout-splitter-size: 2px;
+}
+.wf-edit {
+  --flexlayout-splitter-size: 8px;
+  --flexlayout-splitter-active-size: 12px;
+  --flexlayout-splitter-handle-visibility: visible;
+  --flexlayout-color-splitter-handle: #a0aca2;
+}
+.wf-edit .flexlayout__tab_button { touch-action: none; user-select: none; }

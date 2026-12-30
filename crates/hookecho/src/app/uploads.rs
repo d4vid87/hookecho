@@ -493,6 +493,31 @@ impl ReflectivityUpload {
 }
 
 impl FieldState {
+    pub(super) fn take_field_upload(
+        &mut self, layer: FieldLayer, settings: &crate::settings::Settings,
+    ) -> Option<MrmsUpload> {
+        use crate::colormap;
+        if colormap::layer_code(layer).is_none() {
+            return self.pending.take();
+        }
+        let palette = colormap::layer_palette(layer, settings);
+        let key = palette.map(|(p, _)| p.name);
+        if let Some(fresh) = self.pending.take() {
+            self.palette_grid = Some((key, fresh));
+        } else if self.palette_grid.as_ref()?.0 == key {
+            return None;
+        }
+        let (last, original) = self.palette_grid.as_mut()?;
+        *last = key;
+        let mut upload = original.clone();
+        if let Some((p, range)) = palette {
+            upload.lut = colormap::bake_lut_width(&p.table, range, None, 256);
+            // Indexed grids reserve both 0 and 1 for no data.
+            upload.lut[..8].fill(0);
+        }
+        Some(upload)
+    }
+
     pub(super) fn queue_field_upload(&mut self, layer: FieldLayer, upload: MrmsUpload, palette_gen: u64) {
         if uses_reflectivity_palette(layer) {
             self.reflectivity_upload = Some(ReflectivityUpload::new(upload, palette_gen));

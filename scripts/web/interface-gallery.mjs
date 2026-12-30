@@ -1,4 +1,4 @@
-// HOOKECHO_BASE_URL=http://127.0.0.1:4357/ INTERFACE_SHOTS=/tmp/gallery node scripts/web/interface-gallery.mjs [desktop|phone]
+// HOOKECHO_BASE_URL=http://127.0.0.1:4357/ INTERFACE_SHOTS=/tmp/gallery node scripts/web/interface-gallery.mjs [desktop|phone|embed]
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import puppeteer from 'puppeteer';
@@ -71,6 +71,30 @@ async function exercise(context, device) {
   const snapshot = async name => {
     if (shots) await page.screenshot({path: `${shots}/${device}-${name}.png`});
   };
+  // Sample the painted desktop controls at 1x. Ignore antialiased edges and icon cutouts.
+  const accentPixels = async (names, color, header = false) => {
+    const clip = header ? {x: 0, y: 0, width: page.viewport().width, height: 58} : undefined;
+    const png = await page.screenshot({clip, encoding: 'base64'});
+    return page.evaluate(async (names, color, png) => {
+      const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));
+      const image = await createImageBitmap(new Blob([bytes], {type: 'image/png'}));
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      image.close();
+      const tolerance = color === 'black' ? 1 : 20;
+      const [r, g, b] = {black: [0, 0, 0], green: [57, 255, 20], red: [255, 67, 67], yellow: [248, 234, 112]}[color];
+      return names.map(name => {
+        const [{x, y, w, h}] = globalThis.__hookechoUiTargets.controls[name];
+        const {data} = ctx.getImageData(x, y, w, h);
+        let count = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (Math.abs(data[i] - r) < tolerance && Math.abs(data[i + 1] - g) < tolerance
+            && Math.abs(data[i + 2] - b) < tolerance) count++;
+        }
+        return count;
+      });
+    }, names, color, png);
+  };
   const checkInset = async () => {
     for (const name of ['Hide shortcuts', 'Edit top bar', 'Layers', 'Forecast tools', 'Open weather alerts',
       '3D map', 'Dual Pane', 'Quad Pane', 'Choose radar product', 'Radar color scale', 'Pin a reading']) {
@@ -116,6 +140,25 @@ async function exercise(context, device) {
       }
     }
     await snapshot('filter-scale');
+    const midnight = [station, 'Choose radar product', 'Layers', 'Dual Pane', 'Edit top bar'];
+    const black = await accentPixels(midnight, 'black');
+    for (const [i, name] of midnight.entries()) {
+      const [{w, h}] = controls[name];
+      assert(black[i] > w * h * 0.5, name + ' should have an OLED black background');
+    }
+    assert((await accentPixels(['Choose radar product'], 'yellow'))[0] > 12,
+      'the Inset product label uses yellow');
+    // Paused archive, active playback, then paused again with the pointer over the button.
+    const checkButton = async (name, color) => {
+      await visible(name);
+      assert((await accentPixels([name], color))[0] > 750, name + ' should be ' + color);
+    };
+    await checkButton('Play radar loop', 'green');
+    await click('Play radar loop');
+    await checkButton('Pause radar loop', 'red');
+    await snapshot('playing');
+    await click('Pause radar loop');
+    await checkButton('Play radar loop', 'green');
     await click(station);
     await visible('Radar site search');
     await click('Close');
@@ -191,8 +234,24 @@ async function exercise(context, device) {
   try {
     const url = new URL(base);
     url.hash = 'goto=KDMX,-93.72,41.73,8,2022-03-05T17:01:00Z';
+    if (device === 'embed') url.search = '?embed';
     await page.goto(url.href, {waitUntil: 'domcontentloaded'});
     await page.waitForFunction(() => !document.getElementById('boot'), {timeout: 90000});
+    if (device === 'embed') {
+      // The compact iframe draws the glyph itself rather than a filled button.
+      for (const [action, color] of [['Play', 'green'], ['Pause', 'red']]) {
+        const name = action + ' radar loop';
+        await visible(name);
+        await settle();
+        assert((await accentPixels([name], color))[0] > 35, name + ' should be ' + color);
+        await snapshot(action);
+        await click(name);
+      }
+      await visible('Play radar loop');
+      assert.deepEqual(errors, []);
+      console.log('Passed embedded playback controls');
+      return;
+    }
     if (phone) {
       const show = async name => {
         await click('Switch interface');
@@ -202,7 +261,7 @@ async function exercise(context, device) {
         await hidden('Close sheet');
         await page.waitForFunction(layout => {
           const s = JSON.parse(localStorage.getItem('hookecho-settings'));
-          return s.phone_layout === layout && s.layout === 'Sweep' && s.colorway === 'Signal';
+          return s.phone_layout === layout && s.layout === 'Sweep' && s.colorway === 'Midnight';
         }, {}, name);
         await visible('Switch interface');
         await visible('More tools');
@@ -210,7 +269,7 @@ async function exercise(context, device) {
       };
       await visible('Choose radar product');
       await page.waitForFunction(() => globalThis.readTestScene()?.radar_sources?.[0]?.object);
-      await snapshot('Cove');
+      await snapshot('Midnight');
       await click('Station');
       await click('Adjust station gate filter');
       await visible('Gate filter');
@@ -242,7 +301,7 @@ async function exercise(context, device) {
       await click('Four panes');
       await linked(4);
       await snapshot('quad');
-      await show('Cove');
+      await show('Midnight');
       await page.waitForFunction(() => globalThis.readTestScene()?.workspace.panes.length === 1);
       await click('More tools');
       await snapshot('More');
@@ -252,6 +311,13 @@ async function exercise(context, device) {
       await click('Close sheet');
       await visible('Places');
       await hidden('Layers');
+      await click('More tools');
+      await click('Edit shortcuts');
+      await click('Restore layout shortcuts');
+      await visible('1    Layers');
+      await click('Close sheet');
+      await visible('Layers');
+      await hidden('Places');
       // Device pixels must not shrink the logical viewport or the touch targets.
       await page.setViewport({width: 320, height: 568, deviceScaleFactor: 3, isMobile: true, hasTouch: true});
       await page.waitForFunction(() => Math.abs(document.getElementById('hookecho').width - 960) <= 1);
@@ -272,6 +338,22 @@ async function exercise(context, device) {
     }
     await checkInset();
     await testFilterScale();
+    await click('Toggle Field mode');
+    await visible('Field Target');
+    await visible('Pick target');
+    await settle();
+    const [pick] = await accentPixels(['Pick target'], 'green');
+    assert(pick > 1000, 'Compass target action must match the active Radar tab');
+    await snapshot('compass');
+    const fieldTabs = ['Field Target', 'Field Watch', 'Field Route', 'Field Log', 'Field Offline'];
+    for (const selected of fieldTabs) {
+      if (selected !== 'Field Target') await click(selected);
+      const counts = await accentPixels(fieldTabs, 'green');
+      assert.deepEqual(fieldTabs.filter((_, i) => counts[i] > 10), [selected],
+        'only the selected Compass tab should match the active Radar tab');
+    }
+    await click('Close controls');
+    await hidden('Field Target');
     await page.focus('#hookecho');
     for (const shift of [false, true]) {
       if (shift) await page.keyboard.down('Shift');
@@ -290,25 +372,16 @@ async function exercise(context, device) {
     const tabs = ['Local radar', 'Dual Pane', 'Quad Pane', 'National Overview'];
     for (const selected of [...tabs, 'Local radar']) {
       await click(selected);
+      // The React selection follows the next radar frame. Let the label color
+      // finish transitioning before sampling the pixels of both tabs.
+      await page.waitForFunction(label => {
+        const button = document.querySelector('.rr-views [aria-pressed=true]');
+        return button?.ariaLabel === label && getComputedStyle(button).color === 'rgb(57, 255, 20)';
+      }, {}, selected === 'Local radar' ? 'Radar' : selected.split(' ')[0]);
       await settle();
-      const clip = {x: 0, y: 0, width: page.viewport().width, height: 58};
-      const png = await page.screenshot({clip, encoding: 'base64'});
-      const highlighted = await page.evaluate(async (tabs, png) => {
-        const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));
-        const image = await createImageBitmap(new Blob([bytes], {type: 'image/png'}));
-        const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d');
-        ctx.drawImage(image, 0, 0);
-        return tabs.filter(name => {
-          const [{x, y, w, h}] = globalThis.__hookechoUiTargets.controls[name];
-          const {data} = ctx.getImageData(x + 8, y + h - 8, w - 16, 8);
-          let orange = 0;
-          for (let i = 0; i < data.length; i += 4) {
-            if (data[i] > 235 && Math.abs(data[i + 1] - 100) < 15 && data[i + 2] < 20) orange++;
-          }
-          return orange > w / 2;
-        });
-      }, tabs, png);
-      assert.deepEqual(highlighted, [selected], 'only the active view has an orange underline');
+      const counts = await accentPixels(tabs, 'green', true);
+      assert.deepEqual(tabs.filter((_, i) => counts[i] > 24), [selected],
+        'only the active view has a neon green selection');
     }
     await checkInset();
     // A retired desktop layout must not replace Inset on the next visit.
@@ -356,8 +429,8 @@ async function exercise(context, device) {
 const browser = await puppeteer.launch({headless: true, executablePath: process.env.CHROME_BIN,
   args: ['--no-sandbox', '--mute-audio', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader']});
 try {
-  for (const device of process.argv.length > 2 ? process.argv.slice(2) : ['desktop', 'phone']) {
-    assert(['desktop', 'phone'].includes(device), 'Expected desktop or phone');
+  for (const device of process.argv.length > 2 ? process.argv.slice(2) : ['desktop', 'phone', 'embed']) {
+    assert(['desktop', 'phone', 'embed'].includes(device), 'Expected desktop, phone or embed');
     const context = await browser.createBrowserContext();
     try { await exercise(context, device); }
     finally { await context.close(); }

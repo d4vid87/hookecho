@@ -53,6 +53,7 @@ struct Server {
     public: bool,
     /// Directory of static files to serve (the browser build), if this was started with one.
     web_root: Option<std::path::PathBuf>,
+    director: Mutex<Option<crate::director::Director>>,
     rt: tokio::runtime::Runtime,
     http: reqwest::Client,
     proxy_http: reqwest::Client,
@@ -84,6 +85,7 @@ pub fn run(
         web_root,
         // One runtime and one client for the process, not one per request like the headless
         // verifiers build — this one stays up.
+        director: Mutex::default(),
         rt: tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()?,
@@ -242,6 +244,59 @@ mod request_limit_tests {
     }
 
     #[test]
+    fn broadcast_requires_a_local_radar_navigation() {
+        let mut headers = [
+            "Sec-Fetch-Mode: navigate",
+            "Sec-Fetch-Dest: document",
+            "Sec-Fetch-User: ?1",
+            "Sec-Fetch-Site: same-origin",
+        ].map(str::to_string);
+        assert_eq!(broadcast_navigation(&headers), Some(Launch::Direct));
+        for i in 0..headers.len() {
+            let removed = std::mem::take(&mut headers[i]);
+            assert_eq!(broadcast_navigation(&headers), None);
+            headers[i] = removed;
+        }
+        headers[1] = "Sec-Fetch-Dest: empty".into();
+        headers[2].clear();
+        assert_eq!(broadcast_navigation(&headers), Some(Launch::Embedded));
+        headers[0] = "Sec-Fetch-Mode: cors".into();
+        assert_eq!(broadcast_navigation(&headers), None);
+        headers[0] = "Sec-Fetch-Mode: navigate".into();
+        headers[3] = "Sec-Fetch-Site: same-site".into();
+        assert_eq!(broadcast_navigation(&headers), None);
+    }
+
+    #[test]
+    fn broadcast_forwarded_popup_opens_only_its_own_desk() {
+        let origin = "http://127.0.0.1:4399/";
+        let server = Server {
+            rt: tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap(),
+            ..test_server()
+        };
+        let page = broadcast_redirect(&server, Launch::Embedded, origin);
+        let direct = broadcast_redirect(&server, Launch::Direct, origin);
+        assert_eq!(page.status, "200 OK");
+        assert_eq!(direct.status, "303 See Other");
+        let url = &direct.headers.iter().find(|(k, _)| *k == "Location").unwrap().1;
+        assert!(String::from_utf8(page.body).unwrap().contains(&format!("location.replace(\"{url}\")")));
+        server.rt.block_on(async {
+            let client = reqwest::Client::builder().no_proxy().build().unwrap();
+            let request = |path: &str, source: &str, dest: &str| {
+                client.get(format!("{url}{path}")).header("Sec-Fetch-Site", "same-site")
+                    .header("Sec-Fetch-Mode", "navigate").header("Sec-Fetch-Dest", dest)
+                    .header("Referer", source)
+            };
+            assert_eq!(request("", origin, "empty").send().await.unwrap().status(), 200);
+            assert_eq!(request("", "http://127.0.0.1:4398/", "empty").send().await.unwrap().status(), 403);
+            assert_eq!(request("", origin, "iframe").send().await.unwrap().status(), 403);
+            for path in ["?scene=other", "frame", "program", "sites", "arm", "publish"] {
+                assert_eq!(request(path, origin, "empty").send().await.unwrap().status(), 403);
+            }
+        });
+    }
+
+    #[test]
     fn connection_slots_are_bounded_and_released() {
         let active = Arc::new(AtomicUsize::new(0));
         let mut permits: Vec<_> = (0..MAX_CONNECTIONS).map(|_| ConnectionPermit::acquire(&active).unwrap()).collect();
@@ -250,6 +305,64 @@ mod request_limit_tests {
         assert!(ConnectionPermit::acquire(&active).is_some());
         drop(permits);
         assert_eq!(active.load(Ordering::Relaxed), 0);
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum Launch { Direct, Embedded }
+
+// Only a same-origin navigation from the local radar may start the desk.
+// Static hosts and LAN visitors get the desktop connection instructions instead.
+fn broadcast_navigation(headers: &[String]) -> Option<Launch> {
+    let has = |name: &str, value: &str| headers.iter().any(|h|
+        h.split_once(':').is_some_and(|(k, v)| k.eq_ignore_ascii_case(name) && v.trim() == value)
+    );
+    if !has("sec-fetch-mode", "navigate") || !has("sec-fetch-site", "same-origin") {
+        return None;
+    }
+    if has("sec-fetch-dest", "document") && has("sec-fetch-user", "?1") {
+        Some(Launch::Direct)
+    } else if has("sec-fetch-dest", "empty") {
+        // Embedded browsers can forward a popup through a service worker
+        // without Sec-Fetch-User. A normal fetch cannot set mode=navigate.
+        Some(Launch::Embedded)
+    } else {
+        None
+    }
+}
+
+fn broadcast_redirect(server: &Server, launch: Launch, origin: &str) -> Reply {
+    let mut slot = server.director.lock().unwrap_or_else(|e| e.into_inner());
+    match crate::director::Director::ensure_for(&mut slot, server.rt.handle(), Some(origin)) {
+        // A forwarded navigation cannot follow a cross-origin 303. Commit a
+        // local document first, sending only its origin to the disarmed desk.
+        Ok(port) if launch == Launch::Embedded => Reply {
+            status: "200 OK",
+            ctype: "text/html; charset=utf-8",
+            headers: vec![
+                ("Cache-Control", "no-store".into()),
+                ("Referrer-Policy", "origin".into()),
+                ("X-Frame-Options", "DENY".into()),
+            ],
+            body: format!(r#"<!doctype html><meta name="color-scheme" content="dark">
+<title>Opening Broadcast · HookEcho</title>
+<script>location.replace("http://127.0.0.1:{port}/")</script>
+<a href="http://127.0.0.1:{port}/">Open Broadcast</a>"#).into_bytes(),
+        },
+        Ok(port) => Reply {
+            status: "303 See Other",
+            ctype: "text/plain",
+            headers: vec![
+                ("Location", format!("http://127.0.0.1:{port}/")),
+                ("Cache-Control", "no-store".into()),
+                ("Referrer-Policy", "no-referrer".into()),
+            ],
+            body: Vec::new(),
+        },
+        Err(error) => {
+            log::warn!("Broadcast Mode launch failed: {error}");
+            static_file(server, "/broadcast/", false)
+        }
     }
 }
 
@@ -272,7 +385,7 @@ fn handle(server: &Server, mut stream: TcpStream) -> anyhow::Result<()> {
     let mut brotli = false;
     {
         let supplied = query_token(query);
-        for h in headers {
+        for h in &headers {
             let Some((name, value)) = h.split_once(':') else {
                 continue;
             };
@@ -297,8 +410,27 @@ fn handle(server: &Server, mut stream: TcpStream) -> anyhow::Result<()> {
         }
     }
     let method = line.split_whitespace().next().unwrap_or_default();
+    let launch = if authorized && method == "GET" && path == "/broadcast/"
+        && server.web_root.is_some() && stream.peer_addr()?.ip().is_loopback()
+        && stream.local_addr()?.ip().is_loopback()
+    {
+        broadcast_navigation(&headers)
+    } else {
+        None
+    };
     let reply = if regional_radar_bad_method(method, path) {
         ("405 Method Not Allowed", "application/json", br#"{"error":"GET required"}"#.to_vec()).into()
+    } else if let Some(launch) = launch {
+        let addr = stream.local_addr()?;
+        let localhost = format!("localhost:{}", addr.port());
+        let host = headers.iter().filter_map(|h| h.split_once(':'))
+            .find(|(key, _)| key.eq_ignore_ascii_case("host")).map(|(_, val)| val.trim());
+        let origin = if host == Some(&localhost) {
+            format!("http://{localhost}/")
+        } else {
+            format!("http://{addr}/")
+        };
+        broadcast_redirect(server, launch, &origin)
     } else if authorized {
         route(server, path, query, if_none_match.as_deref(), range.as_deref(), brotli && method == "GET")
     } else if server.public {
@@ -626,6 +758,14 @@ fn versioned_asset(rel: &str) -> bool {
     let Some(name) = rel.strip_prefix("dist/").filter(|s| !s.contains('/')) else {
         return false;
     };
+    // The radar gallery uses esbuild's eight-character base32 asset hashes.
+    if let Some(stem) = name.strip_prefix("radar-preview-").and_then(|s| s.strip_suffix(".webp")) {
+        return stem.rsplit_once('-').is_some_and(|(id, hash)| {
+            let id = id.strip_suffix("-thumb").unwrap_or(id);
+            !id.is_empty() && id.bytes().all(|b| b.is_ascii_lowercase())
+                && hash.len() == 8 && hash.bytes().all(|b| matches!(b, b'A'..=b'Z' | b'2'..=b'7'))
+        });
+    }
     let Some((stem, "js" | "wasm" | "ttf" | "woff2" | "mp3" | "jpg")) = name.rsplit_once('.') else {
         return false;
     };
@@ -647,6 +787,7 @@ fn content_type(path: &std::path::Path) -> &'static str {
         Some("json") => "application/json",
         Some("webmanifest") => "application/manifest+json",
         Some("png") => "image/png",
+        Some("webp") => "image/webp",
         Some("jpg") | Some("jpeg") => "image/jpeg",
         Some("svg") => "image/svg+xml",
         Some("ico") => "image/x-icon",
@@ -670,6 +811,7 @@ fn test_server() -> Server {
         public: false,
         spots: Vec::new(),
         web_root: None,
+        director: Mutex::default(),
         rt: tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap(),
@@ -790,6 +932,7 @@ mod tests {
             content_type(std::path::Path::new("a/b.wasm")),
             "application/wasm"
         );
+        assert_eq!(content_type(std::path::Path::new("preview.webp")), "image/webp");
         // A manifest served as octet-stream is a manifest the browser ignores, and the app then
         // silently stops being installable.
         assert_eq!(
@@ -853,10 +996,15 @@ mod cache_hygiene_tests {
 
     #[test]
     fn only_hashed_assets_are_immutable_and_only_on_open_servers() {
-        for path in ["dist/hookecho_bg-a1b2c3d4.wasm", "dist/volume-app-67890abc.js", "dist/font-Hack-Regular-12345678.ttf"] {
+        for path in [
+            "dist/hookecho_bg-a1b2c3d4.wasm", "dist/volume-app-67890abc.js",
+            "dist/font-Hack-Regular-12345678.ttf", "dist/radar-preview-watch-5RNEZQOC.webp",
+            "dist/radar-preview-watch-thumb-UXYTV52I.webp",
+        ] {
             assert!(versioned_asset(path));
         }
-        for path in ["sw.js", "dist/lite.js", "dist/bad-0123456z.js", "dist/nested/a-12345678.js",
+        for path in ["dist/preview-UXYTV52I.webp", "dist/radar-preview-watch-lowercas.webp",
+                     "sw.js", "dist/lite.js", "dist/bad-0123456z.js", "dist/nested/a-12345678.js",
                      "dist/index-12345678.html", "proxy/tile-12345678.jpg", "dist/short-1234567.js"] {
             assert!(!versioned_asset(path));
         }

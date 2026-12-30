@@ -4,7 +4,7 @@ description: Find a weather window, check storm trends, compare model forecasts 
 order: 2.25
 ---
 
-Tap **Forecast** on the Clearline toolbar or **More → Forecast tools** in Cove. Choose a saved place, the map center or a pin in [Analysis](/docs/storm-analysis/#compare-readings-at-one-point). Check the coordinates before opening a tool.
+Tap **Forecast** on the Clearline toolbar or **More → Forecast tools** in Midnight. Choose a saved place, the map center or a pin in [Analysis](/docs/storm-analysis/#compare-readings-at-one-point). Check the coordinates before opening a tool.
 
 > Most tools use the latest guidance even while the radar replays an older scan. A briefing marked **Replay** uses the selected historical time and hides live hourly guidance.
 
@@ -44,4 +44,4 @@ Open **Ensembles & AI** and choose a variable, a model and an hour. Compare GEFS
 
 For example, set a temperature threshold and check whether the band crosses it. Save a case before the event, reopen it afterward and look for a matching station report. This lets you evaluate that particular forecast. Model skill takes many cases to assess.
 
-For simulated radar over a wider region, switch to [National Overview → HRRR forecast](/docs/radar-and-analyst/#see-the-national-picture). Confirm the valid time when you switch between forecasts and radar observations.
+For simulated radar over a wider region, switch to [National Overview](/docs/radar-and-analyst/#see-the-national-picture). Confirm the valid time when you switch between forecasts and radar observations.

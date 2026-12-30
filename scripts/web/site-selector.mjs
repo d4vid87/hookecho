@@ -43,7 +43,7 @@ try {
   async function open() {
     const station = await page.waitForFunction(() => {
       const controls = globalThis.__hookechoUiTargets.controls;
-      // Cove labels its station card "Station" on phones.
+      // Midnight labels its station card "Station" on phones.
       return !controls.Close && ['Choose radar station', 'Select radar station', 'Station']
         .find(name => controls[name]);
     });

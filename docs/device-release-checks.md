@@ -10,20 +10,34 @@ not a Family Hub hardware result. Keep a failed or untested device marked that w
 
 Use a fresh test profile and a test location. Record the build identifier separately from the time of the displayed scan.
 
-- Launch with fresh settings. Check that **Cove** is preselected on phones, **Inset** on larger screens and **Signal** on both. Complete **Layout → Theme → Location** and verify live radar opens immediately. Relaunch and check that setup stays closed. Reopen **More → Set up workspace** on phones or **Controls → Layout & theme** on larger screens and verify saved places and palettes survive a change.
-- Check the orange selection as you switch between Radar, National, Dual and Quad. On local radar, change product, source, tilt and gate filter above the map. Verify the right scale matches the active product and palette. Relaunch with a legacy desktop profile and confirm Inset appears without resetting pins, theme, locations or phone layout.
+- Launch with fresh settings. Check that the **Midnight** theme is preselected, with **Station console** on desktop web and the Midnight phone layout on phones. Skip setup in a separate fresh desktop browser profile and verify Station console opens with Midnight. Complete **Layout → Theme → Location** and verify live radar opens immediately. Relaunch and check that setup stays closed. Reopen **More → Set up workspace** on phones or **Controls → Layout & theme** on larger screens and verify saved places and palettes survive a change.
+- Check the neon green selection as you switch between Radar, National, Dual and Quad. On local radar, change product, source, tilt and gate filter above the map. Verify the right scale matches the active product and palette. Relaunch with a legacy desktop profile and confirm Inset appears without resetting pins, theme, locations or phone layout.
 - Check Clearline on a fresh desktop profile. Collapse the shortcuts and verify that the station controls remain accessible over the map while the time and warning controls remain available. Expand the row, narrow the window and check overflow pins in **More** against the saved order.
-- During setup on a larger screen, use **Customize top bar** to move Places first. Finish setup, switch views and relaunch. Verify the order persists. Check that **Field Mode** is the ninth shortcut by default. Verify it opens and closes with one click and leaves GPS and recording off. Remove all pins, open **Field Mode** from **More**, close it and reopen **Customize**. Check **Reset → Cancel** retains the empty set and **Reset → Done** restores all nine pins with Layers, MRMS and SPC first. Test **T**, the separate timeline and 3D Dock.
+- During playback, wheel in and out over a station near a highway. Check that the marker, hover target and road labels stay aligned and the map remains visible. Run the [Midnight wheel zoom benchmark](radar-performance.md#wheel-zoom-with-midnight) at 4 and 8 fps and check that the 95th percentile of moving frame intervals stays at or below 20 ms.
+- During desktop setup, check for ten layouts, Station console first, and no pin editor. After setup, open **Layouts → Full map** and press **T** to move Places first. Save, switch views and relaunch. Verify the order persists. Check that **Field Mode** is the ninth shortcut by default. Verify it opens and closes with one click and leaves GPS and recording off. Remove all pins, open **Field Mode** from **More**, close it and reopen **Customize**. Check **Reset → Cancel** retains the empty set and **Reset → Done** restores all nine pins with Layers, MRMS and SPC first. Test **T**, the separate timeline and 3D Dock.
 - Select a live station. Confirm MRMS starts off in **Radar**, loads on request and starts on in **National Overview**. Check the observation age before changing to **HRRR forecast** and checking its run and valid time.
 - Check **Layers** in each of the three views. Enable **Surface obs** and **Satellite** separately and together, select a station and check the displayed report time. On a recorded storm, try **Storm tracks** and check for missing estimates.
 - Pin a location in Analysis. Open **Forecast tools**, verify its target and compare all four **Storm environment** clocks. Choose **Restore radar panes**.
 - With controlled alert fixtures, check a warning that intersects only a custom place’s radius, a warning outside all radii, and a watch. Only the first should trigger the foreground tone. Check a Special Weather Statement with a long area list and confirm its topic comes first in the bulletin and read-aloud text.
 
+### Push-to-talk with a physical microphone
+
+Use a test profile on each desktop OS, Android and a supported browser on HTTPS or localhost.
+Record pass or fail separately for each device. See [Voice commands](voice-commands.md).
+
+- Open **Voice** on KFWS Reflectivity. Confirm no model downloads until you choose **Download English**. Deny microphone access and check that the product and playback stay unchanged. Grant access, then press again on Android.
+- Hold the mic, wait for **Listening**, say “storm relative velocity” and release. Verify the mic turns off and KFWS switches to SRV without **Apply**. Choose **Undo** within six seconds and verify Reflectivity returns.
+- With a keyboard, hold **M**, say “velocity” and release. Repeat with “reflectivity”. Verify typing M in a search field, pressing modifier shortcuts and auto-repeat never start a recording.
+- Say “dual view”, “quad”, “3D”, “2D”, “national” and “radar”. Verify the controls follow each command immediately and the station replay returns. In a linked view, hold W and D, then release. Both maps should move together and stop. Say “zoom in” and “zoom out” and repeat with **Z** and **X**, then **Page Up** and **Page Down**. Check that both maps zoom one level per command, without an Apply prompt. Hold each key and verify zoom stops on release. Type WASDZX in Places and press Page Up or Page Down. Verify the map stays still.
+- Say “save this place as School”. Check the coordinates and cancel. Repeat, apply, and verify a single marker survives a reload. “Save pin as Park” should require a pinned reading. “Add Dallas Texas” should fill Places without starting an online search.
+- Hold past five seconds. Verify capture ends and a recognized product switches once. In separate recordings, press Escape or switch away before release. Verify capture stops and nothing changes.
+- With the pack installed, disconnect the network while a scan is loaded. Verify a product switches immediately and “next scan” asks for confirmation. Reconnect, remove the pack and reopen Voice. Verify the download is offered again.
+
 ### Compass field checks
 
 Run `HOOKECHO_BASE_URL=http://127.0.0.1:4357/ node scripts/web/compass.mjs` against a built local viewer. The test uses simulated positions and a local route response. Set `HOOKECHO_TEST_OSRM` to an OSRM origin to test a provider with the Oklahoma City and Norman fixtures.
 
-- Open **Field mode** from the pinned shortcut, the unpinned menu and Cove’s **More → Controls**. Start off the California coast with KBHX. Check that the pin matches the initial map center, including on a clean phone. Verify it never silently falls back to zero coordinates. Switch panes and verify the correct site and scan.
+- Open **Field mode** from the pinned shortcut, the unpinned menu and Midnight’s **More → Controls**. Start off the California coast with KBHX. Check that the pin matches the initial map center, including on a clean phone. Verify it never silently falls back to zero coordinates. Switch panes and verify the correct site and scan.
 - Deny GPS, pick a reference and a target, then move each independently. Compare distance and true bearing with **Map tools → Measure**. Allow GPS, simulate loss of fix, disconnect and check that tracking ends. Repeat with a physical Android device and desktop gpsd. Check that the Android location listener stops in the background, resumes on return, and stays off after disconnect. Check that readings older than two minutes are unavailable.
 - Compare a historical tracked storm with its Level III source. Confirm that missing motion, excessive uncertainty and lost identity withhold estimates. Scrub between scans and check time labels and cell identity.
 - Use test polygons covering a pin, overlapping its radius and outside it. Check individual bulletins, holes, expiration and delayed coverage. Add stops across a polygon without a route server. Verify coordinates go to the routing provider only after **Calculate road route**.
@@ -70,13 +84,23 @@ Then check these flows on the phone:
   Tap a mast and verify the active station marker moves to it. Zoom out to the
   national view and check that nearby sites become dots. Save another map
   and reopen the app to confirm the choice persists.
-- Start in **Cove**. Check that the phone dock clears the system gesture area.
+- Start in **Midnight**. Check that the phone dock clears the system gesture area.
   Tap the **HookEcho logo** to switch through all [five layouts](GUIDE.md#phone-interfaces).
   Rotate in each layout, including a landscape launch. Check that the desktop toolbar
   stays hidden. Switch hands in **Arc**, check a place in **Beacon**, toggle forecast
-  playback in **Reel** and swap products in **Tandem**. Return to **Cove**.
+  playback in **Reel** and swap products in **Tandem**. Return to **Midnight**.
+- In **More → Touch layout**, move the scale and thumb controls left, enlarge buttons,
+  move playback above the product and reorder shortcuts. Save, rotate and relaunch.
+  Verify each orientation keeps its own choices. Reset, interrupt Save with a system
+  gesture and tap Cancel. Check that the saved arrangement survives.
+- On a tablet, choose **Customize → Touch layout → Touch dock** in portrait.
+  Verify landscape still uses the desktop toolbar. Return to desktop in portrait
+  and confirm saved pane arrangements and the current station are intact.
+- In **Storm volume → Display settings → Arrange controls**, move the selectors
+  below the scene and choose a height. Check Save and Cancel, rotate and draw
+  a slice. In Split, interrupt a divider drag and confirm the width rolls back.
 - Use **More → Edit shortcuts** to replace Layers with Places. Relaunch, verify the
-  change persists only for Cove, then restore the defaults. Try **More → Map tools**.
+  change persists only for Midnight, then restore the defaults. Try **More → Map tools**.
 - Tap the station, open **Display filter** on reflectivity and change the cutoff.
   Verify that the scale follows the value. Reset to 16 dBZ. Select **Radial velocity**
   above the timeline and check that site search remains available. Switch back to rain.
@@ -95,15 +119,15 @@ Then check these flows on the phone:
   station Rain. Open **Storm profile** over a paused Level II storm, pan the
   map and check that the readings follow the crosshair. Confirm that closing
   the profile restores the peak setting. Level III should offer source guidance.
-- From **Cove**, open **Compare → Four panes**. Check that the top row shows
+- From **Midnight**, open **Compare → Four panes**. Check that the top row shows
   reflectivity and velocity, with correlation coefficient and differential reflectivity
   below. Pan, zoom, play, step linked scans and switch stations across all four panes.
   Change a product, pin a point and enlarge a pane. Return to **Single pane**.
   Open **More → National** and return to local radar. Verify shortcuts are preserved.
 - Turn on SPC and choose Day 1, Day 2, and Day 3 on a narrow screen. Verify the checkmark follows the selected day. Toggle SPC
   off and back on to verify the last selected day returns.
-- Back in **Radar**, tap the triangle beside the legend. Verify the loop starts,
-  the timeline moves and two pause bars replace the triangle. Tap again to stop
+- Back in **Radar**, tap the green Play triangle. Verify the loop starts,
+  the timeline moves and a red Pause button replaces Play. Tap again to stop
   the loop. Drag the timeline and check the station clock against the scan.
 - Open **Map & colors** from **More** on both narrow and wide phones.
   Change the map and rain and velocity colors. Reset **Rain** to **Ben's BR** and verify

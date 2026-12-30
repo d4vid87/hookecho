@@ -16,12 +16,19 @@ fn page_html(token: &str, replay: bool) -> String {
     };
     let frame = embed(token);
     format!(
-        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HookEcho · {label}</title><style>body{{background:#08121c;color:white;font:16px system-ui;margin:0}}header{{display:flex;justify-content:space-between;padding:16px}}a{{color:#79e6ef}}</style><header><strong>{label}</strong><a href="https://app.hookecho.io/#scene={token}">Open HookEcho ↗</a></header>{frame}<footer>Check scan times and official weather bulletins. Data availability varies.</footer></html>"#
+        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HookEcho · {label}</title><style>body{{background:#000;color:white;font:16px system-ui;margin:0}}header{{display:flex;justify-content:space-between;padding:16px}}a{{color:#f8ea70}}</style><header><strong>{label}</strong><a href="https://app.hookecho.io/#scene={token}">Open HookEcho ↗</a></header>{frame}<footer>Check scan times and official weather bulletins. Data availability varies.</footer></html>"#
     )
 }
 
 impl HookEchoApp {
     pub(super) fn studio_panel(&mut self, ui: &mut egui::Ui, page: &mut Option<ControlsPage>) {
+        #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+        if ui.button("Open Broadcast Mode ↗")
+            .on_hover_text("Open the active NEXRAD station in a separate desk with output disarmed.")
+            .clicked()
+        {
+            self.open_broadcast_mode(true);
+        }
         ui.strong("Capture this view");
         ui.small(
             "Images include visible map labels and pins. Close other panels before recording.",

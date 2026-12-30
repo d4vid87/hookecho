@@ -31,19 +31,23 @@ fn label(ui: &Ui, r: Rect, s: &str, font: f32, color: Color32) {
     );
 }
 
-pub(super) fn logo(ui: &Ui, r: Rect, color: Color32) {
-    if let Some(mark) = artwork::image(ui, "wordmark") {
-        let aspect = mark.aspect_ratio();
-        let width = r.width().min(r.height() * aspect);
-        ui.painter().image(
-            mark.id(),
-            Rect::from_center_size(r.left_center() + vec2(width / 2., 0.), vec2(width, width / aspect)),
-            Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
-            Color32::WHITE,
-        );
-    } else {
-        label(ui, r, "HookEcho", 18., color);
-    }
+pub(super) fn logo(ui: &Ui, r: Rect) {
+    let mark = crate::icon::texture(ui.ctx(), 64);
+    let size = r.height().min(30.).min(r.width() * 0.24);
+    let painter = ui.painter_at(r);
+    painter.image(
+        mark.id(),
+        Rect::from_center_size(r.left_center() + vec2(size / 2., 0.), vec2(size, size)),
+        Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
+        Color32::WHITE,
+    );
+    painter.text(
+        r.left_center() + vec2(size + 5., 0.),
+        Align2::LEFT_CENTER,
+        "HOOKECHO",
+        FontId::proportional((r.width() / 8.).min(16.)),
+        active().text,
+    );
 }
 
 impl HookEchoApp {
@@ -110,6 +114,11 @@ impl HookEchoApp {
     pub(super) fn interface_chrome(&mut self, root: &mut Ui) {
         let ctx = root.ctx().clone();
         let w = root.available_width();
+        #[cfg(target_arch = "wasm32")]
+        if self.web_controls() && super::react::wants_scan() {
+            self.clearline_navigation(root, false, false);
+            return;
+        }
         if w < 205. || self.embed || (self.map_margin_open() && ctx.content_rect().width() < 600.) {
             return;
         }
@@ -119,10 +128,9 @@ impl HookEchoApp {
             && !ctx.text_edit_focused()
             && !egui::Popup::is_any_open(&ctx)
             && ctx.memory(|m| m.top_modal_layer().is_none())
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::T))
         {
-            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::T)) {
-                toolbar::editor::request(&ctx);
-            }
+            toolbar::editor::request(&ctx);
         }
         let l = self.settings.layout;
         let local = !self.lean_national_active() && !self.comparing_forecast();
@@ -162,9 +170,9 @@ impl HookEchoApp {
                 Almanac => self.almanac_panel(ui, compact),
                 Lookout => self.lookout_panel(ui, compact),
                 Dispatch => self.dispatch_panel(ui, compact),
-                Pulse => self.pulse_panel(ui, compact),
-                Ascent if section => self.ascent_section(ui, compact),
-                Ascent => self.ascent_panel(ui, compact),
+                Pulse => self.pulse_panel(self.active, ui, compact),
+                Ascent if section => self.ascent_section(self.active, ui, compact),
+                Ascent => self.ascent_panel(self.active, ui, compact),
                 _ => {}
             }
         };
@@ -339,7 +347,11 @@ impl HookEchoApp {
             .show(ctx, |ui| {
                 let pin = self.interface_pin_enabled();
                 let len = if pin { 129. } else { 86. };
-                let (_, r) = ui.allocate_space(if horizontal { vec2(len, 43.) } else { vec2(43., len) });
+                let (_, r) = ui.allocate_space(if horizontal {
+                    vec2(len, 43.)
+                } else {
+                    vec2(43., len)
+                });
                 super::presets::frame(ui, r);
                 for (i, (icon, name)) in [
                     (ph::PLUS, "Zoom in"),
@@ -350,26 +362,34 @@ impl HookEchoApp {
                 .take(if pin { 3 } else { 2 })
                 .enumerate()
                 {
-                    let cell =
-                        Rect::from_min_size(r.min + if horizontal { vec2(43. * i as f32, 0.) } else { vec2(0., 43. * i as f32) }, vec2(43., 43.));
-                    if key(ui, cell, icon, name, i == 2 && self.analysis_pick).clicked() {
+                    let cell = Rect::from_min_size(
+                        r.min
+                            + if horizontal {
+                                vec2(43. * i as f32, 0.)
+                            } else {
+                                vec2(0., 43. * i as f32)
+                            },
+                        vec2(43., 43.),
+                    );
+                    if arrange::control(ui, name, cell, |ui, r| {
+                        key(ui, r, icon, name, i == 2 && self.analysis_pick)
+                    })
+                    .clicked()
+                    {
                         if i == 2 {
                             self.analysis_pick = !self.analysis_pick;
                             self.tool = MapTool::Interrogate;
                         } else {
-                            let v = &mut self.views[self.active];
-                            let target = v.camera.zoom + if i == 0 { 1. } else { -1. };
-                            v.camera_motion.zoom_to(
-                                &mut v.camera,
-                                target,
-                                self.last_viewport,
-                                crate::ui::motion::reduced(),
-                            );
+                            self.zoom_active_map(if i == 0 { 1. } else { -1. });
                         }
                     }
                 }
             });
-        self.mobile_occlusion.push(rail.response.rect);
+        #[cfg(target_arch = "wasm32")]
+        let bounds = super::arrange::panel(ctx, "Zoom & pin", &rail.response);
+        #[cfg(not(target_arch = "wasm32"))]
+        let bounds = rail.response.rect;
+        self.mobile_occlusion.push(bounds);
     }
 
     pub(super) fn product_legend(&mut self, ui: &mut Ui, r: Rect) {
@@ -383,7 +403,7 @@ impl HookEchoApp {
         p.rect(
             r,
             12,
-            Color32::from_rgb(12, 24, 38),
+            Color32::BLACK,
             Stroke::new(
                 1.,
                 if target.hovered() {
@@ -421,7 +441,13 @@ impl HookEchoApp {
             Color32::LIGHT_BLUE,
         );
         if self.model_only(self.active) {
-            label(ui, r.shrink2(vec2(10., 0.)).with_min_y(r.top() + 27.), "Choose to restore radar", 12., c.accent);
+            label(
+                ui,
+                r.shrink2(vec2(10., 0.)).with_min_y(r.top() + 27.),
+                "Choose to restore radar",
+                12.,
+                c.accent,
+            );
         } else if v.show_legend {
             let scale = r.shrink2(vec2(7., 0.)).with_min_y(r.top() + 29.);
             crate::ui::legend::draw_horizontal(
@@ -500,14 +526,35 @@ impl HookEchoApp {
         if inset {
             play = play.translate(vec2(44., 0.));
             for (rect, glyph, name, direction) in [
-                (play.translate(vec2(-44., 0.)), ph::SKIP_BACK, "Station previous scan", -1),
-                (play.translate(vec2(44., 0.)), ph::SKIP_FORWARD, "Station next scan", 1),
-                (line.with_min_x(line.right() - 44.), ph::ARROW_CLOCKWISE, "Restart radar loop", 0),
+                (
+                    play.translate(vec2(-44., 0.)),
+                    ph::SKIP_BACK,
+                    "Station previous scan",
+                    -1,
+                ),
+                (
+                    play.translate(vec2(44., 0.)),
+                    ph::SKIP_FORWARD,
+                    "Station next scan",
+                    1,
+                ),
+                (
+                    line.with_min_x(line.right() - 44.),
+                    ph::ARROW_CLOCKWISE,
+                    "Restart radar loop",
+                    0,
+                ),
             ] {
-                if key(ui, rect, glyph, name, false).clicked() {
+                if arrange::control(ui, name, rect, |ui, rect| key(ui, rect, glyph, name, false))
+                    .clicked()
+                {
                     self.autoplay_pending = false;
                     let timeline = &mut self.views[self.active].timeline;
-                    if direction == 0 { timeline.restart_loop(); } else { timeline.step_cut(direction); }
+                    if direction == 0 {
+                        timeline.restart_loop();
+                    } else {
+                        timeline.step_cut(direction);
+                    }
                     ui.ctx().request_repaint();
                 }
             }
@@ -519,32 +566,39 @@ impl HookEchoApp {
         } else {
             "Play radar loop"
         };
-        let button = ui
-            .interact(play, ui.id().with("loop"), Sense::click())
-            .named(action)
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
-        let tint = if button.hovered() || button.has_focus() {
-            c.accent
-        } else {
-            c.secondary
-        };
-        ui.painter().circle_filled(play.center(), 19., tint);
-        if running {
-            for x in [-3.5, 3.5] {
-                ui.painter().rect_filled(
-                    Rect::from_center_size(play.center() + vec2(x, 0.), vec2(4., 14.)),
-                    1,
-                    c.bg,
-                );
+        let button = arrange::control(ui, "Play / pause", play, |ui, play| {
+            let button = ui
+                .interact(play, ui.id().with("loop"), Sense::click())
+                .named(action)
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            let tint = if running {
+                crate::workspace_style::playback_action_color(true)
+            } else {
+                c.selection_green()
+            };
+            if button.hovered() || button.has_focus() {
+                ui.painter()
+                    .circle_stroke(play.center(), 21., Stroke::new(1.5, c.text));
             }
-        } else {
-            let v = play.center();
-            ui.painter().add(egui::Shape::convex_polygon(
-                vec![v + vec2(-4., -7.), v + vec2(8., 0.), v + vec2(-4., 7.)],
-                c.bg,
-                Stroke::NONE,
-            ));
-        }
+            ui.painter().circle_filled(play.center(), 19., tint);
+            if running {
+                for x in [-3.5, 3.5] {
+                    ui.painter().rect_filled(
+                        Rect::from_center_size(play.center() + vec2(x, 0.), vec2(4., 14.)),
+                        1,
+                        Color32::BLACK,
+                    );
+                }
+            } else {
+                let v = play.center();
+                ui.painter().add(egui::Shape::convex_polygon(
+                    vec![v + vec2(-4., -7.), v + vec2(8., 0.), v + vec2(-4., 7.)],
+                    c.bg,
+                    Stroke::NONE,
+                ));
+            }
+            button
+        });
         if button.clicked() {
             self.toggle_radar_loop();
         }
@@ -553,7 +607,8 @@ impl HookEchoApp {
         } else {
             line = r.shrink2(vec2(11., 4.)).with_min_x(play.right() + 2.);
         }
-        let chart = !self.analyst_open && self.settings.layout == Pulse
+        let chart = !self.analyst_open
+            && self.settings.layout == Pulse
             && !flag(ui.ctx(), COLLAPSED)
             && !self.map_margin_open()
             && !self.weather_layers.open
@@ -567,7 +622,12 @@ impl HookEchoApp {
                 .presented_time()
                 .map(|v| crate::timefmt::fmt_clock(v, self.active_tz(), true))
                 .unwrap_or_else(|| "Loading…".into());
-            label(ui, line, &t, 13., c.text);
+            arrange::control(
+                ui,
+                "Playback time",
+                line.with_max_x(line.left() + 115.),
+                |ui, r| label(ui, r, &t, 13., c.text),
+            );
             if chart && r.width() <= 316. {
                 return;
             }
@@ -577,7 +637,11 @@ impl HookEchoApp {
                 .settings
                 .source_animation_speeds
                 .get(crate::settings::AnimationSource::Radar);
-            if key(ui, speed, &format!("{fps} fps"), "Loop speed", false).clicked() {
+            if arrange::control(ui, "Loop speed", speed, |ui, r| {
+                key(ui, r, &format!("{fps} fps"), "Loop speed", false)
+            })
+            .clicked()
+            {
                 *page = Some(ControlsPage::Playback);
             }
             line.max.x = speed.left();
@@ -585,7 +649,7 @@ impl HookEchoApp {
         if chart {
             label(ui, line, "Scrub the chart below", 13., c.muted());
         } else {
-            self.scrub_line(ui, line);
+            arrange::control(ui, "Scrubber", line, |ui, r| self.scrub_line(ui, r));
         }
     }
 }

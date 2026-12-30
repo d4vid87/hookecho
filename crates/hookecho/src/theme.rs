@@ -13,13 +13,13 @@ use egui::{Color32, CornerRadius, Margin, Stroke, Style, Visuals};
 /// theme isn't in scope; live UI accent comes from [`accent`] / `ui.visuals().hyperlink_color`.
 pub const ACCENT: Color32 = Color32::from_rgb(191, 206, 214); // Graphite Silver
 
-/// Glacier blue belongs to the menus. Radar palettes, markers and warning
+/// Shared dark menu colors. Radar palettes, markers and warning
 /// severity keep their own colors.
 pub(crate) mod glacier {
     use crate::ui::m3;
     use egui::{Color32, Stroke};
 
-    pub const ACCENT: Color32 = Color32::from_rgb(152, 197, 255);
+    pub const ACCENT: Color32 = crate::workspace_style::SIGNAL_YELLOW;
     // Floating radar tools always use dark backplates for legibility over returns.
     pub fn accent() -> Color32 {
         let c = crate::workspace_style::active();
@@ -27,12 +27,12 @@ pub(crate) mod glacier {
     }
     pub fn panel() -> Color32 {
         let c = crate::workspace_style::active();
-        if c.bg.r() > 190 { Color32::from_rgb(20, 29, 42) } else { c.surface }
+        if c.bg.r() > 190 { Color32::BLACK } else { c.surface }
     }
-    pub const SELECTED: Color32 = Color32::from_rgb(36, 76, 123);
-    pub const ON_ACCENT: Color32 = Color32::from_rgb(7, 19, 31);
-    pub const TINT: Color32 = Color32::from_rgb(25, 45, 69);
-    pub const EDGE: Color32 = Color32::from_rgb(63, 98, 137);
+    pub const SELECTED: Color32 = Color32::from_rgb(16, 52, 15);
+    pub const ON_ACCENT: Color32 = Color32::BLACK;
+    pub const TINT: Color32 = Color32::BLACK;
+    pub const EDGE: Color32 = Color32::from_gray(86);
 
     // Floating panels share an inset, a gap between groups and square navigation targets.
     pub const PANEL_PADDING: i8 = m3::SP_3 as i8;
@@ -111,9 +111,9 @@ fn palette(theme: Theme, system_dark: bool) -> Palette {
             text: c(0xedf1f3), accent: ACCENT,
         },
         Theme::Midnight => Palette {
-            is_dark: true, bg: c(0x111f31), extreme: c(0x0b1421), faint: c(0x182b40),
-            stroke: c(0x3f5b75), widget: c(0x22374e), widget_hover: c(0x30485f),
-            text: c(0xe5effa), accent: c(0x8dbce8),
+            is_dark: true, bg: Color32::BLACK, extreme: Color32::BLACK, faint: Color32::BLACK,
+            stroke: c(0x58636a), widget: Color32::BLACK, widget_hover: c(0x202020),
+            text: Color32::WHITE, accent: crate::workspace_style::SIGNAL_YELLOW,
         },
         Theme::Pine => Palette {
             is_dark: true, bg: c(0x152824), extreme: c(0x0d1a17), faint: c(0x20342e),
@@ -242,6 +242,14 @@ pub fn apply(
 ) {
     set_accent_override(accent_rgb);
     let mut pal = palette(theme, system_dark);
+    let ink = crate::workspace_style::active();
+    if theme == Theme::Midnight && ink.bg != Color32::BLACK {
+        pal = Palette {
+            is_dark: ink.bg.r() < 160, bg: ink.surface, extreme: ink.bg,
+            faint: ink.selected(), stroke: ink.border, widget: ink.bg,
+            widget_hover: ink.selected(), text: ink.text, accent: ink.accent,
+        };
+    }
     if let Some(c) = accent_override() {
         pal.accent = c;
     }
@@ -255,7 +263,7 @@ pub fn apply(
         pal.bg.r(),
         pal.bg.g(),
         pal.bg.b(),
-        if matches!(theme, Theme::HighContrast) { 255 } else { 246 },
+        if pal.bg == Color32::BLACK || matches!(theme, Theme::HighContrast) { 255 } else { 246 },
     );
 
     let mut style = Style {
@@ -394,6 +402,12 @@ fn tune(v: &mut Visuals, p: &Palette) {
 
     v.selection.bg_fill = a.gamma_multiply(if p.is_dark { 0.45 } else { 0.35 });
     v.selection.stroke = Stroke::new(1.0, a);
+    if p.bg == Color32::BLACK {
+        v.widgets.open.bg_fill = p.bg;
+        v.widgets.open.weak_bg_fill = p.bg;
+        v.widgets.active.bg_fill = glacier::SELECTED;
+        v.widgets.active.weak_bg_fill = glacier::SELECTED;
+    }
     v.hyperlink_color = a;
     v.override_text_color = Some(p.text);
 }
@@ -508,15 +522,32 @@ pub fn section<R>(
 mod clearview_tests {
     use super::*;
     #[test]
+    fn midnight_uses_black_on_dialogs_panels_and_nested_menus() {
+        let mut v = Visuals::dark();
+        tune(&mut v, &palette(Theme::Midnight, true));
+        for fill in [
+            v.panel_fill, v.window_fill, v.extreme_bg_color, v.faint_bg_color,
+            v.widgets.inactive.bg_fill, v.widgets.open.bg_fill, v.widgets.open.weak_bg_fill,
+        ] {
+            assert_eq!(fill, Color32::BLACK);
+        }
+        assert_ne!(v.widgets.active.bg_fill, v.panel_fill);
+        assert_ne!(v.widgets.hovered.bg_fill, v.panel_fill);
+    }
+
+    #[test]
     fn clearview_palettes_keep_dark_compatibility_and_readable_text() {
-        assert_eq!(serde_json::from_str::<Theme>("\"Dark\"").unwrap(), Theme::default());
-        assert_eq!(Theme::default().label(), "Graphite Silver");
+        assert_eq!(serde_json::from_str::<Theme>("\"Dark\"").unwrap(), Theme::Dark);
+        assert_eq!(Theme::Dark.label(), "Graphite Silver");
+        assert_eq!(Theme::default().label(), "Midnight");
         let luminance = |color: Color32| {
             let channel = |v: u8| { let x = f64::from(v) / 255.0;
                 if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) } };
             channel(color.r()) * 0.2126 + channel(color.g()) * 0.7152 + channel(color.b()) * 0.0722
         };
         for (ink, fill) in [
+            (crate::workspace_style::NEON_GREEN, glacier::SELECTED),
+            (glacier::ON_ACCENT, crate::workspace_style::NEON_GREEN),
             (glacier::ACCENT, glacier::SELECTED),
             (glacier::ACCENT, glacier::TINT),
             (glacier::ON_ACCENT, glacier::ACCENT),

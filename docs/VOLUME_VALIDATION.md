@@ -2,13 +2,47 @@
 
 **Scope.** The full web app uses measured Level II reflectivity by default when opening 3D on live station Rain. Validation covers data identity, sampling, display and inspection. Beam heights and depths are modeled. The separate optional intensity peaks on the tilted map show a single sweep's strength.
 
+## Lit volume and Dallas reference
+
+At [5:01](https://www.youtube.com/watch?v=GWUgM0dxk7c&t=301s) the analyst rotates a translucent storm above a low-level radar image. At [2:03:22](https://www.youtube.com/watch?v=GWUgM0dxk7c&t=7402s) the Dallas view identifies base reflectivity, Lit Volume and 02:13:06 UTC. The [NWS survey](https://www.weather.gov/fwd/tornadoes-october2019) provides event context. The Dallas shortcut uses the [KFWS archive file](https://unidata-nexrad-level2.s3.amazonaws.com/2019/10/21/KFWS/KFWS20191021_021306_V06) with that start time. The selected reflectivity rays run from 02:13:42 to 02:18:37 UTC. The center (32.91° N, 96.75° W), camera, 50 dBZ cutoff and lighting are presentation choices. The initial selection is the strongest return within 15 km of that center. Peak still finds the maximum in the entire 80 km window.
+
+[Weather radar gridding research](https://journals.ametsoc.org/view/journals/atot/39/11/JTECH-D-22-0015.1.xml) discusses how reconstruction changes the represented field. HookEcho keeps the original extrema and metadata separate from rendering. The [volume renderer](../scripts/web/volume-preview/field.mjs) constructs a bounded display field from the included 500 m cells, using a Gaussian weight exp(−1.45(x²+y²)−0.38z²) in grid intervals, truncated below 0.026. Local support and strength above the cutoff jointly control opacity. This is a visual interpolation and can bridge short gaps. It does not change the original profile or imply extra radar resolution.
+
+A perspective ray accumulates opacity from front to back. A directional light shades the field gradient. Isosurface shows the first crossing of 0.30 in the reconstructed support field. It approximates the boundary of the filtered storm and should not be used to measure an exact physical contour. WebGL 2 interpolates the field in a 3D texture for unsigned products. The software renderer handles signed products and devices without WebGL 2. It uses the nearest contributing tone at each step to avoid inventing zero winds. A pick traces the dominant contributing sample along the ray, prioritizing the core over the optional outer shell. Check the measured value in Profile. Top retains the highest included sample. Flat slices preserve the measured cell under the pointer and mask missing samples. See the [renderer and wind tests](../scripts/web/volume-preview/field.test.mjs).
+
+The ground layer reprojects [USGS imagery](https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer) to the radar-centered grid. Imagery dates are independent of scan time. The footprint uses the lowest sampled return up to 2 km above radar. It cannot supply a pick. The white guides are 10,000 ft apart above radar. Enter known temperature-level heights in Display to show the two optional lines. These heights are user input and are cleared on a source change.
+
+See the [GR manual](https://cumulus.geol.iastate.edu/mteor411/GR_Manual.pdf#page=20) for the reference workflow. Save and Load in the opacity editor store a curve per product in this browser. Save image exports the scene with the product, time and display settings. Historical scan stepping uses up to three files each side of the initial scan within 30 minutes on the same UTC day. Live stepping uses the recent in-memory loop.
+
+## Product comparison and archived cases
+
+The [reference demonstration](https://www.youtube.com/watch?v=VSkTwnvXyV0&t=273s) adjusts the visible storm core and lighting. [The section sequence](https://www.youtube.com/watch?v=VSkTwnvXyV0&t=593s) shows a movable cut and an oblique view. HookEcho uses a sparse measured grid for both, preserving the source of each displayed sample. The low-level footprint and lighting are display aids. Neither affects inspection or fills coverage gaps. The mobile [OU RaXPol](https://www.arrc.ou.edu/radar_raxpol.html) example uses a different platform and acquisition cadence. This viewer reads [NEXRAD Level II](https://www.ncei.noaa.gov/products/radar/next-generation-weather-radar).
+
+Each cell retains the maximum reflectivity or spectrum width, the signed velocity of greatest magnitude or the minimum correlation coefficient for the chosen product. These extrema can emphasize noise. A product switch holds the file, camera and slice fixed. It can change the selected gate and collection time. Doppler and surveillance cuts may be separate even at the same angle. Use [NWS dual-polarization guidance](https://www.weather.gov/mlb/Doppler_Dual_Pol_Weather_Radar) and compare collocated returns and rotation before interpreting lowered correlation. Low correlation alone cannot establish a tornado or debris.
+
+[Storm-relative velocity](https://www.weather.gov/media/lsx/wcm/decision/RadarTraining_2010.pdf#page=49) subtracts the horizontal storm velocity projected onto the ray, including the cosine of elevation. The starting 60° toward at 25 kt is an editable example. Rotation estimates the transverse derivative of raw radial velocity via a local plane fit, in m/s/km. It requires at least seven same-cut samples with neighbors on both sides and rejects jumps above 30 m/s. The approach draws on [NSSL's description of azimuthal shear](https://hwt.nssl.noaa.gov/ewp/internal/2013/EWP2013-OpsPlan_MRMS.pdf#page=9). It lacks operational dealiasing and quality control. Noise and folded velocities can yield misleading results. The estimate is independent of the reference application's proprietary rotation product.
+
+| Case | Level II object | Measured products |
+| --- | --- | --- |
+| Dallas | `KFWS20191021_021306_V06` | Reflectivity, velocity, spectrum width, correlation |
+| Moore | `KTLX20130520_201643_V06.gz` | Reflectivity, velocity, spectrum width, correlation |
+| El Reno | `KTLX20130531_232345_V06.gz` | Reflectivity, velocity, spectrum width, correlation |
+| Bridge Creek | `KTLX19990503_235123.gz` | Reflectivity, velocity, spectrum width |
+
+For legacy message 1 archives without site metadata or a transmitted cut table before 2009, use the named station’s registry location and keep actual sweeps separate. The historical shortcuts select study windows, not verified tornado locations. Run the packaged browser check against a local web build with access to the NOAA archive. The native check compares every 101st emitted record to the original ray and gate.
+
+```sh
+HOOKECHO_LIVE_URL=http://127.0.0.1:4399/ node scripts/web/volume-preview/products-smoke.mjs
+HOOKECHO_OBJECT="$(basename "$file")" HOOKECHO_VOLUME="$file" cargo test --locked -p wxdata --features storm-volume --lib archive_products -- --ignored
+```
+
 ## Live 3D
 
 Choose **Rain → 3D**. On the tilted map choose **Volume** to reopen it. Center the map on nearby echoes and use a live NEXRAD station. The 80 km window stays fixed while the viewer is open. **Map** returns to the tilted map. Use **Slice** for a vertical section through a selected return and **Source ray** to check the sample time, geometry and estimated beam depth.
 
-The viewer requests the latest published Level II file through the radar catalog. Each minute while visible, it checks for a new object. A map showing streaming sweeps may be ahead of the volume. The age clock uses the last included reflectivity ray, with a stale indication at 15 minutes. A failed update keeps the last good view and shows a retry state. The minimum display filter starts at 35 dBZ or lower for weaker scenes. Changing the display threshold never changes the input gate values.
+The viewer requests the latest published Level II file through the radar catalog. Each minute while visible, it checks for a new object. A map showing streaming sweeps may be ahead of the volume. The age clock uses the last included product ray, with a stale indication at 15 minutes. A failed update keeps the last good view and shows a retry state. The 3D reflectivity filter starts at 50 dBZ and steps down toward −5 dBZ until it includes at least 1,200 cells. It also stays at least 3 dBZ below the peak where the −32 dBZ lower limit allows. Direct slice entry starts at 35 dBZ or lower. Changing the display threshold never changes the input gate values.
 
-The [snapshot builder](../crates/wxdata/src/volume3d/native/snapshot.rs) requires a matching station and object start time, exactly one volume start and end, ray times within those boundaries, a span of at most 20 minutes and at least two distinct reflectivity elevations. A delimited file can still have gaps. No data are carried over from earlier sweeps to fill them. The live view uses the same grid and renderer as the archive viewer.
+The [snapshot builder](../crates/wxdata/src/volume3d/native/snapshot.rs) requires a matching station and object start time, exactly one volume start and end, ray times within those boundaries, a span of at most 20 minutes and at least two selected cuts of the requested product. A delimited file can still have gaps. No data are carried over from earlier sweeps to fill them. The live view uses the same grid and renderer as the archive viewer.
 
 ### Measured browser outputs
 
@@ -39,10 +73,10 @@ key=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["object"])
 curl -fSL "https://unidata-nexrad-level2.s3.amazonaws.com/${key:4:4}/${key:8:2}/${key:10:2}/KRTX/$key" -o "$out/KRTX"
 uv run scripts/checks/volume-preview.py "$out" "$out" --station KRTX
 HOOKECHO_PREVIEW="$out" HOOKECHO_STATIONS=KRTX node --test scripts/web/volume-preview/{live,validation}.test.mjs
-HOOKECHO_VOLUME="$out/KRTX" HOOKECHO_OBJECT="$key" cargo test --locked -p wxdata --features experimental-volume --lib recorded_completed -- --ignored
+HOOKECHO_VOLUME="$out/KRTX" HOOKECHO_OBJECT="$key" cargo test --locked -p wxdata --features storm-volume --lib recorded_completed -- --ignored
 ```
 
-The live smoke test needs measured echoes in the Portland window. It captures the current object, so results change with the weather. It injects one failed refresh and checks recovery, retained controls, narrow layout and return to the map. Chromium initially failed to create a map buffer on software WebGPU. The app now detects software adapters during startup and requests WebGL2. The desktop (1392 × 925) and touch (393 × 852, 2× scale) checks exercised the actual 3D button. Both used software rendering. Repeat the latter with `PHONE=1 FORCE_SOFTWARE_GPU=1`. The volume uses CPU rasterization. The separate hardware tests below cover a different renderer. Physical phone performance and broader GPU compatibility remain unverified.
+The live smoke test needs measured echoes in the Portland window. It captures the current object, so results change with the weather. It injects one failed refresh and checks recovery, retained controls, narrow layout and return to the map. Chromium initially failed to create a map buffer on software WebGPU. The app now detects software adapters during startup and requests WebGL2. The desktop (1392 × 925) and touch (393 × 852, 2× scale) checks exercised the actual 3D button. Both used software rendering. Repeat the latter with `PHONE=1 FORCE_SOFTWARE_GPU=1`. Lit volume uses WebGL 2 when available and falls back to the CPU. The separate hardware tests below cover a different renderer. Physical phone performance and broader GPU compatibility remain unverified.
 
 ## Interactive archive preview
 
@@ -60,7 +94,7 @@ The [Rust exporter](../crates/wxdata/examples/volume_preview.rs) crops each obse
 
 The sensitivity check changes the assumed effective Earth radius from 4/3 to 1× at fixed slant range and elevation for each winning gate. It does not regrid the volume or establish real atmospheric error bounds. In the Alabama example, 7,087 estimated heights shifted by at least half the vertical spacing. The highest visible sample cannot establish cloud-top height.
 
-**Projection.** The browser uses CPU ray–box intersections with a shared depth and selection buffer. A [separate grid traversal](../scripts/web/volume-preview/validation.test.mjs) checked every seventh pixel along both axes in 21 views, including clipped near-horizontal and overhead views at 4× and 2× zoom. All 82,005 probes agreed on the first visible cell or empty space, including 25,292 returns. Chromium interaction checks passed at 1392 × 925 and in 393 × 852 touch emulation. Physical phone performance remains untested.
+**Exact grid baseline.** The reference rasterizer uses CPU ray–box intersections with a shared depth and selection buffer. These comparisons are for the measured grid before volume reconstruction. A [separate grid traversal](../scripts/web/volume-preview/validation.test.mjs) checked every seventh pixel along both axes in 21 views, including clipped near-horizontal and overhead views at 4× and 2× zoom. All 82,005 probes agreed on the first visible cell or empty space, including 25,292 returns. Chromium interaction checks passed at 1392 × 925 and in 393 × 852 touch emulation. Physical phone performance remains untested.
 
 ## Baseline display checks
 
@@ -227,10 +261,10 @@ With a native wgpu adapter, run both rendering tests for each site. The native f
 
 ```bash
 for site in KTLX KBMX KFWS KTLH KFTG PAHG PHKI; do
-  HOOKECHO_VOLUME="$out/$site" cargo test --locked -p hookecho --features experimental-volume \
+  HOOKECHO_VOLUME="$out/$site" cargo test --locked -p hookecho --features storm-volume \
     --lib render3d::validation::measured_ -- --ignored --nocapture --test-threads=1
 done
-cargo test --locked -p hookecho --features experimental-volume \
+cargo test --locked -p hookecho --features storm-volume \
   --lib gpu_volume_respects_palette_color_and_transparency -- --ignored
 ```
 
@@ -239,7 +273,7 @@ cargo test --locked -p hookecho --features experimental-volume \
 Use the KTLX, KBMX and KTLH files from above. The exporter writes to the ignored `target/volume-preview` directory. The server listens only on loopback at [port 4363](http://127.0.0.1:4363/). After the initial export, omit the argument to restart with the same files.
 
 ```bash
-HOOKECHO_VOLUME="$out/KTLX" cargo test --locked -p wxdata --features experimental-volume \
+HOOKECHO_VOLUME="$out/KTLX" cargo test --locked -p wxdata --features storm-volume \
   --lib recorded_interrupted -- --ignored --nocapture
 scripts/web/volume-preview/run.sh "$out"
 ```

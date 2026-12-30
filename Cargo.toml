@@ -1,13 +1,13 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/hdf5lite","crates/nexrad-level3", "crates/wxdata", "crates/hookecho", "crates/hookecho-ffi", "crates/hookecho-lite"]
+    "crates/hookecho-voice", "crates/hdf5lite","crates/nexrad-level3", "crates/wxdata", "crates/hookecho", "crates/hookecho-ffi", "crates/hookecho-lite"]
 # The fuzz targets need a nightly toolchain and their own profile; they are built by
 # `cargo +nightly fuzz run`, never by `cargo test --workspace`.
 # The strikes relay is a standalone daemon a user runs on their own box (see
 # scripts/strikes-relay/README.md). Excluded so it owns its own lockfile and its own
 # dependencies, which then cannot move the app's.
-exclude = ["fuzz", "scripts/strikes-relay"]
+exclude = ["vendor/tinyasr", "fuzz", "scripts/strikes-relay"]
 
 # Vendored gribberish 1.5.0: correct 8-bit PNG unpacking, validate packed/image dimensions,
 # and preserve constant/missing values without silently padding malformed grids with zeros.

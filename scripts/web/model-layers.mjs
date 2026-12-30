@@ -158,11 +158,11 @@ try {
         await forecast('HRRR', 'Reflectivity');
       }
       if (!live || !phone) {
-        // ECMWF cannot supply reflectivity. Switching must select precipitation
-        // and remove the disabled reflectivity tab from available tap targets.
+        // Switching to a model with estimated dBZ must preserve the product.
         await tap('ECMWF');
+        await forecast('ECMWF', 'Reflectivity');
+        await tap('Model precipitation');
         await forecast('ECMWF', 'Precipitation');
-        assert(!await page.evaluate(() => globalThis.__hookechoUiTargets.controls['Model reflectivity']));
         for (const label of live ? ['GEFS mean', 'EPS mean', 'GFS', 'RRFS', 'HRRR'] : ['HRRR']) {
           await tap(label);
           await forecast(label, 'Precipitation');
@@ -208,6 +208,10 @@ try {
           const selection = phone && slot === 2
             ? [0, 'GEFS mean', 'Temperature'] : [slot, 'HRRR', 'Reflectivity'];
           await prefs(...selection);
+          // The bottom-anchored editor settles after its content height is
+          // measured. Let the next passes reposition the back button.
+          await page.evaluate(() => new Promise(resolve =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
           await tap('All layers');
           await tap('Toggle Models');
           await prefs(...selection, false);

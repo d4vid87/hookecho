@@ -4,21 +4,21 @@ description: HookEcho runs as a web app at app.hookecho.io — live data, nothin
 order: 7
 ---
 
-[Open HookEcho](https://app.hookecho.io/) in a browser without an account or installation. New browser profiles start with **Cove** on phones and **Inset** on larger screens. Both use **Signal**. Pick a location to go live. HookEcho remembers your choices in this browser.
+[Open HookEcho](https://app.hookecho.io/) in a browser without an account or installation. New browser profiles start with **Midnight** on phones and **Station console** on larger screens. Both use the **Midnight** theme by default. Pick a location to go live. HookEcho remembers your choices in this browser.
 
-On phones, tap the **HookEcho logo** to [switch between five layouts](/docs/on-your-phone/#getting-around). Use **More → Set up workspace** to change your theme or location.
+On phones, tap the **HookEcho logo** to [switch between five layouts](/docs/on-your-phone/#getting-around). Use **More → Set up workspace** to change your layout or location. All five layouts offer 12 themes, with Midnight selected by default.
 
-On larger screens, [switch views](/docs/getting-started/#change-the-interface) with **Radar**, **National**, **Dual** and **Quad**. Press **T** on the map to rearrange or hide shortcuts.
+In Station console, choose **Views** beside **Playback** to [switch views](/docs/getting-started/#change-the-interface) with **Radar**, **National**, **Dual** and **Quad**. Use the layout icon beside **HOOKECHO** to switch templates and the **Edit layout** pencil to arrange the controls.
 
-Open **Settings → Layout & theme** to choose from 10 themes. **Keep current location** preserves the area you’re viewing. Set radar palettes and alert styles under **Map & colors**.
+On desktop, open **Themes** to choose a map with matching controls. **Keep current location** preserves the area you’re viewing. Choose **Palettes** in any of the ten templates to change radar colors and alert styles. In Inset, use **Map & colors**.
 
 ## What you can do
 
-In **Inset**, use **Locate me** or **Replay** at the top of the local radar map to find your position or replay a past date. Tap the product name below the station code to change measurements.
+In **Station console**, choose a station or product on the left. Use **Replay** in the top bar to explore past scans. In **Inset**, use **Locate me** or **Replay** at the top of the local radar map to find your position or replay a past date. Tap the product name below the station code to change measurements.
 
 To [look inside a storm](/docs/storm-analysis/#examine-hail-and-vertical-structure), choose **Reflectivity** at a live NEXRAD station, center the storm and tap **3D**. The full web app combines several radar elevations from a completed Level II scan. During replay, **3D** opens the tilted map. Use **Profile** there to compare heights at a point.
 
-| To use | Cove on a phone | Inset on a larger screen |
+| To use | Midnight on a phone | Inset on a larger screen |
 | --- | --- | --- |
 | Saved places | **More → Places** | **Places** |
 | Radar source and elevation | Tap the station, then **Source & tilt** | **Source / Tilt** |
@@ -27,7 +27,7 @@ To [look inside a storm](/docs/storm-analysis/#examine-hail-and-vertical-structu
 | Forecast playback | **Models → Play loop** | **Layers → Models → Play loop** |
 | Convective outlook | **More → SPC outlook** | **SPC** |
 
-These paths use the default shortcuts. In Cove, tap **More → Edit shortcuts** to put your most-used tools on the dock.
+These paths use the default shortcuts. In Midnight, tap **More → Edit shortcuts** to put your most-used tools on the dock.
 
 See [Radar and Analysis modes](/docs/radar-and-analyst/) for the controls shared with the installed viewer.
 

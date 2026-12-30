@@ -43,7 +43,7 @@ pub fn show(
         });
         ui.label(format!("{length:.0} km across · reflectivity · north up"));
         ui.separator();
-        let w = ui.available_size().x.clamp(200.0, 420.0);
+        let w = ui.available_size().x.clamp(200.0, 900.0);
         let img = egui::Image::new(tex)
             .fit_to_exact_size(egui::vec2(w, w))
             .texture_options(egui::TextureOptions::NEAREST);

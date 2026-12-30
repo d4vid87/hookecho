@@ -7,21 +7,25 @@ impl HookEchoApp {
         let clock = row.with_min_x(row.left() + 48.);
         let locate = row.with_max_x(row.left() + 44.);
         let locating = self.setup_locating();
-        let res = ui
-            .interact(locate, ui.id().with("Locate with GPS"), Sense::click())
-            .named_hint("Locate with GPS", "Center the map on your location")
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
-        let fg = studio_bar::highlight(ui, &res, false, c);
-        ui.painter().text(
-            locate.center(),
-            Align2::CENTER_CENTER,
-            ph::CROSSHAIR,
-            FontId::proportional(21.),
-            fg,
-        );
-        if locating {
-            ui.painter().circle_filled(locate.right_top() + vec2(-7., 8.), 4., c.secondary);
-        }
+        let res = arrange::control(ui, "Locate", locate, |ui, locate| {
+            let res = ui
+                .interact(locate, ui.id().with("Locate with GPS"), Sense::click())
+                .named_hint("Locate with GPS", "Center the map on your location")
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            let fg = studio_bar::highlight(ui, &res, false, c);
+            ui.painter().text(
+                locate.center(),
+                Align2::CENTER_CENTER,
+                ph::CROSSHAIR,
+                FontId::proportional(21.),
+                fg,
+            );
+            if locating {
+                ui.painter()
+                    .circle_filled(locate.right_top() + vec2(-7., 8.), 4., c.secondary);
+            }
+            res
+        });
         if res.clicked() && !locating {
             self.weather_layers.open = false;
             self.open_lean_location(None);
@@ -57,7 +61,7 @@ impl HookEchoApp {
 }
 
 fn time_switch(
-    ui: &Ui,
+    ui: &mut Ui,
     hit: Rect,
     c: Ink,
     live: bool,
@@ -65,78 +69,75 @@ fn time_switch(
 ) -> (egui::Response, egui::Response) {
     let left = hit.with_max_x(hit.left() + (hit.width() * 0.44).clamp(44., 96.));
     let right = hit.with_min_x(left.right() + 4.);
-    let now = ui
-        .interact(left, ui.id().with("Studio live"), Sense::click())
-        .named_toggle_hint(
-            if live { "Live mode" } else { "Go live" },
-            live,
-            if live {
-                "Following the latest station scans"
-            } else {
-                "Return to the latest station scan"
-            },
-        )
-        .on_hover_cursor(egui::CursorIcon::PointingHand);
-    let archive = ui
-        .interact(right, ui.id().with("Studio replay"), Sense::click())
-        .named_toggle_hint(
-            "Archive scans",
-            replay.is_some(),
-            "Replay a storm or choose a date and time",
-        )
-        .on_hover_cursor(egui::CursorIcon::PointingHand);
-    let p = ui.painter_at(left);
-    let hot = now.hovered() || now.has_focus();
-    let light = c.bg.r() > 160;
-    let (glyph, word, tone) = if replay.is_some() {
-        (ph::FOLDER_OPEN, "ARCHIVE", signal_glass::amber(c))
-    } else if live {
-        (
-            ph::BROADCAST,
-            "LIVE",
-            if light {
-                Color32::from_rgb(0, 100, 72)
-            } else {
-                Color32::from_rgb(97, 236, 194)
-            },
-        )
-    } else {
-        (ph::BROADCAST, "Go live", c.muted())
-    };
-    let pill = Rect::from_center_size(left.center(), vec2(left.width(), 30.));
-    p.rect(
-        pill,
-        15,
-        c.surface.lerp_to_gamma(tone, if hot { 0.22 } else { 0.08 }),
-        Stroke::new(
-            1.,
-            if hot {
-                tone
-            } else {
-                c.surface.lerp_to_gamma(tone, 0.45)
-            },
-        ),
-        StrokeKind::Inside,
-    );
-    let symbol = left.width() >= 84.;
-    if symbol {
+    let now = arrange::control(ui, "Live / archive", left, |ui, left| {
+        let now = ui
+            .interact(left, ui.id().with("Studio live"), Sense::click())
+            .named_toggle_hint(
+                if live { "Live mode" } else { "Go live" },
+                live,
+                if live {
+                    "Following the latest station scans"
+                } else {
+                    "Return to the latest station scan"
+                },
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let p = ui.painter_at(left);
+        let hot = now.hovered() || now.has_focus();
+        let (glyph, word, tone) = if replay.is_some() {
+            (ph::FOLDER_OPEN, "ARCHIVE", signal_glass::amber(c))
+        } else if live {
+            (ph::BROADCAST, "LIVE", c.selection_green())
+        } else {
+            (ph::BROADCAST, "Go live", c.muted())
+        };
+        let pill = Rect::from_center_size(left.center(), vec2(left.width(), 30.));
+        p.rect(
+            pill,
+            15,
+            c.surface.lerp_to_gamma(tone, if hot { 0.22 } else { 0.08 }),
+            Stroke::new(
+                1.,
+                if hot {
+                    tone
+                } else {
+                    c.surface.lerp_to_gamma(tone, 0.45)
+                },
+            ),
+            StrokeKind::Inside,
+        );
+        let symbol = left.width() >= 84.;
+        if symbol {
+            p.text(
+                left.left_center() + vec2(16., 0.),
+                Align2::CENTER_CENTER,
+                glyph,
+                FontId::proportional(16.),
+                tone,
+            );
+        }
         p.text(
-            left.left_center() + vec2(16., 0.),
+            left.center() + vec2(if symbol { 10. } else { 0. }, 0.),
             Align2::CENTER_CENTER,
-            glyph,
-            FontId::proportional(16.),
+            word,
+            FontId::proportional(if left.width() < 64. { 10. } else { 11.5 }),
             tone,
         );
-    }
-    p.text(
-        left.center() + vec2(if symbol { 10. } else { 0. }, 0.),
-        Align2::CENTER_CENTER,
-        word,
-        FontId::proportional(if left.width() < 64. { 10. } else { 11.5 }),
-        tone,
-    );
-    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&archive));
-    signal_glass::replay(ui, &archive, c, replay, open);
+        now
+    });
+    let archive = arrange::control(ui, "Replay", right, |ui, right| {
+        let archive = ui
+            .interact(right, ui.id().with("Studio replay"), Sense::click())
+            .named_toggle_hint(
+                "Archive scans",
+                replay.is_some(),
+                "Replay a storm or choose a date and time",
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&archive));
+        signal_glass::replay(ui, &archive, c, replay, open);
+        archive
+    });
     (now, archive)
 }
 
@@ -156,7 +157,7 @@ mod tests {
         ] {
             let output = ctx.run_ui(Default::default(), |ui| {
                 let row = Rect::from_min_size(ui.cursor().min, vec2(220., 54.));
-                let (mode, selector) = time_switch(ui, row, Colorway::Signal.ink(), live, replay);
+                let (mode, selector) = time_switch(ui, row, Colorway::Midnight.ink(), live, replay);
                 assert!(mode.rect.right() < selector.rect.left());
             });
             assert!(output.shapes.iter().any(|s| matches!(&s.shape,

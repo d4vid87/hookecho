@@ -108,7 +108,7 @@ pub fn ground_from_slant_km(slant_km: f64, elev_deg: f64) -> f64 {
 }
 
 /// Great-circle distance (km) and initial bearing (deg from north) from `(lon0,lat0)` to `(lon,lat)`.
-pub(crate) fn dist_bearing(lon0: f64, lat0: f64, lon: f64, lat: f64) -> (f64, f64) {
+pub fn dist_bearing(lon0: f64, lat0: f64, lon: f64, lat: f64) -> (f64, f64) {
     let (p0, p1) = (lat0.to_radians(), lat.to_radians());
     let dl = (lon - lon0).to_radians();
     let a = (p1.sin() * p0.sin()) + (p1.cos() * p0.cos() * dl.cos());

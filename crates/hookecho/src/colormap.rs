@@ -386,9 +386,89 @@ pub const BUILTIN_PREFIX: &str = "builtin:";
 /// The marker is a prefix no real path starts with, same trick as [`BUILTIN_PREFIX`].
 pub const INLINE_PREFIX: &str = "inline:";
 
+// Each @@ record contains a product code, a tab, a stable name, then a .pal body.
+// Index once and parse only requested tables, just like the original presets.
+#[cfg(target_arch = "wasm32")]
+include!(concat!(env!("OUT_DIR"), "/palette_catalog.rs"));
+
+type Preset = (&'static str, &'static str);
+
+static CATALOG: LazyLock<std::collections::BTreeMap<&'static str, Vec<Preset>>> = LazyLock::new(|| {
+    #[cfg(target_arch = "wasm32")]
+    static PACK: LazyLock<String> = LazyLock::new(radar_palette_catalog);
+    #[cfg(target_arch = "wasm32")]
+    let pack = PACK.as_str();
+    #[cfg(not(target_arch = "wasm32"))]
+    let pack = include_str!("../data/colortables/wxtools/catalog.txt");
+
+    let mut products = std::collections::BTreeMap::new();
+    for entry in pack.split("@@ ").skip(1) {
+        let (header, body) = entry.split_once('\n').expect("palette header");
+        let (code, name) = header.trim_end().split_once('\t').expect("palette name");
+        products.entry(code).or_insert_with(Vec::new).push((name, body));
+    }
+    products
+});
+
+fn catalog(code: &str) -> &'static [Preset] {
+    CATALOG.get(code).map_or(&[], Vec::as_slice)
+}
+
+fn alternatives(moment: Moment) -> impl Iterator<Item = Preset> {
+    presets(moment).iter().chain(catalog(moment.short_name())).copied()
+}
+
+pub(crate) struct LayerPalette {
+    pub name: &'static str,
+    pub source: &'static str,
+    pub table: ColorTable,
+}
+
+pub(crate) fn layer_palettes(code: &str) -> &'static [LayerPalette] {
+    static LAYERS: LazyLock<[Vec<LayerPalette>; 5]> = LazyLock::new(|| {
+        LAYER_CODES.map(|key| catalog(key).iter().filter_map(|&(name, source)| {
+            Some(LayerPalette { name, source, table: parse_pal(source).ok()? })
+        }).collect())
+    });
+    LAYER_CODES.iter().position(|&key| key == code).map_or(&[], |i| LAYERS[i].as_slice())
+}
+
+pub(crate) const LAYER_CODES: [&str; 5] = ["MEHS", "ET", "VIL", "NROT", "PTDS"];
+
+pub(crate) fn layer_code(layer: crate::render::FieldLayer) -> Option<&'static str> {
+    use crate::render::FieldLayer as FL;
+    match layer {
+        FL::Vil | FL::VilLocal | FL::MrmsVil => Some("VIL"),
+        FL::Mesh | FL::HailMehs | FL::HailSwath => Some("MEHS"),
+        FL::EchoTops | FL::EtopLocal | FL::MrmsEchoTop18 => Some("ET"),
+        FL::MrmsCatalog(i) if wxdata::mrms::CATALOG.get(i as usize)?.descriptor.palette_key == "echo-tops" => Some("ET"),
+        // Azimuthal shear and a debris marker are not NROT or PTDS grids.
+        _ => None,
+    }
+}
+
+pub(crate) fn layer_selection<'a>(settings: &'a crate::settings::Settings, code: &str) -> Option<&'a str> {
+    settings.palettes.get(code)?.strip_prefix(BUILTIN_PREFIX)
+}
+
+/// Both the grid and its legend use the same native index range. Echo-top
+/// tables parse into km, while the local and Level III ramps encode kft.
+pub(crate) fn layer_palette(
+    layer: crate::render::FieldLayer, settings: &crate::settings::Settings,
+) -> Option<(&'static LayerPalette, (f32, f32))> {
+    use crate::render::field_ramps::{ramp_for, FieldScale};
+    let code = layer_code(layer)?;
+    let name = layer_selection(settings, code)?;
+    let palette = layer_palettes(code).iter().find(|p| p.name == name)?;
+    let ramp = ramp_for(layer)?;
+    let FieldScale::Ramp { lo, hi, .. } = ramp.scale else { return None };
+    let factor = if ramp.units == "kft" { 3.281 } else { 1.0 };
+    Some((palette, (lo / factor, hi / factor)))
+}
+
 /// Names of the built-in alternates offered for `moment`, in menu order.
 pub fn alt_names(moment: Moment) -> impl Iterator<Item = &'static str> {
-    presets(moment).iter().map(|&(name, _)| name)
+    alternatives(moment).map(|(name, _)| name)
 }
 
 /// Show the theme default first. Keep the regular colors selectable in high contrast.
@@ -403,7 +483,7 @@ pub fn builtin_alt(moment: Moment, name: &str) -> Option<ColorTable> {
     if named_default(moment) == Some(name) {
         return Some(default_table(moment).clone());
     }
-    let (_, src) = presets(moment).iter().find(|(n, _)| *n == name)?;
+    let (_, src) = alternatives(moment).find(|(n, _)| *n == name)?;
     parse_pal(src).ok()
 }
 
@@ -548,8 +628,8 @@ mod tests {
         for theme in [crate::settings::Settings::default().theme, Theme::HighContrast] {
             assert_eq!(default_name(cc, theme), "Russian CC");
             assert_eq!(default_name(zdr, theme), "WDT CU ZDR");
-            assert!(palette_names(cc, theme).eq(cc_names));
-            assert!(palette_names(zdr, theme).eq(zdr_names.into_iter().chain(["Classic ZDR"])));
+            assert!(palette_names(cc, theme).take(cc_names.len()).eq(cc_names));
+            assert!(palette_names(zdr, theme).take(zdr_names.len() + 1).eq(zdr_names.into_iter().chain(["Classic ZDR"])));
         }
         for (moment, names) in [(cc, cc_names), (zdr, zdr_names)] {
             let mut ramps = std::collections::HashSet::new();
@@ -614,10 +694,44 @@ mod tests {
     }
 
     #[test]
+    fn wxtools_catalog_matches_the_source_list_and_saved_selections() {
+        use crate::settings::{Settings, Theme};
+        let mut seen = std::collections::HashSet::new();
+        let mut settings = Settings::default();
+        let mut loaded = Palettes::default();
+        let sources = include_str!("../data/colortables/wxtools/SOURCES.md");
+        for row in sources.lines().filter_map(|line| line.strip_prefix("- ")) {
+            let (code, link) = row.split_once(" [").unwrap();
+            let (name, _) = link.split_once("](").unwrap();
+            assert!(seen.insert((code, name)), "{code} {name} listed twice");
+            if LAYER_CODES.contains(&code) {
+                let choices = layer_palettes(code);
+                assert_eq!(choices.iter().filter(|p| p.name == name).count(), 1, "{row}");
+                if !matches!(code, "NROT" | "PTDS") {
+                    settings.palettes.insert(code.into(), format!("{BUILTIN_PREFIX}{name}"));
+                    assert_eq!(layer_selection(&settings, code), Some(name));
+                }
+                continue;
+            }
+            let moment = Moment::ALL.into_iter().find(|m| m.short_name() == code).unwrap();
+            for theme in [settings.theme, Theme::HighContrast] {
+                assert_eq!(palette_names(moment, theme).filter(|&n| n == name).count(), 1, "{row}");
+            }
+            settings.set_palette_for(moment, Some(format!("{BUILTIN_PREFIX}{name}")));
+            loaded.reload(&settings.palette_paths());
+            assert_eq!(loaded.errors[moment.index()], None, "{row}");
+            assert_eq!(loaded.table(moment), &builtin_alt(moment, name).unwrap(), "{row}");
+        }
+        assert_eq!(seen.len(), 369);
+        assert_eq!(settings.palettes.len(), 10);
+        let restored = Settings::import_bundle(&settings.export_bundle().unwrap()).unwrap();
+        assert_eq!(restored.palettes, settings.palettes);
+    }
+
+    #[test]
     fn builtin_alternates_parse_and_load() {
-        assert_eq!(alt_names(Moment::Reflectivity).count(), 12);
-        assert_eq!(alt_names(Moment::Velocity).count(), 12);
-        assert_eq!(alt_names(Moment::SpectrumWidth).count(), 0);
+        // REF, VEL (also used for SRV), SW, ZDR, PHI, KDP and CC.
+        assert_eq!(Moment::ALL.map(|m| alt_names(m).count()), [242, 50, 9, 11, 5, 3, 29]);
         for moment in Moment::ALL {
             let mut names = std::collections::HashSet::new();
             for name in alt_names(moment) {
@@ -788,10 +902,12 @@ SolidColorRange: 60 70 255 0 0
         for moment in Moment::ALL {
             let default = BUILTIN_SRC[moment.index()];
             let (lo, hi) = moment.value_range();
-            for (name, src) in std::iter::once(default).chain(presets(moment).iter().copied()) {
+            for (name, src) in std::iter::once(default).chain(alternatives(moment)) {
                 let table = parse_pal(src).unwrap();
                 assert!(table.product.is_some(), "{name} missing product");
-                for stop in &table.stops {
+                // Some tables specify a hard edge with two colors at the same value.
+                for stops in table.stops.chunk_by(|a, b| a.value == b.value) {
+                    let stop = stops.last().unwrap();
                     assert_eq!(table.sample(stop.value), Some(stop.rgba), "{name} at {}", stop.value);
                 }
                 for width in [256, 1024] {

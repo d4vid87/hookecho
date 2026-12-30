@@ -140,7 +140,7 @@ mod tests {
         // Out of season this is legitimately empty; the fetch still has to succeed.
         let f = fetch(&c, 1).await.expect("WSSI day 1");
         for feat in &f {
-            assert!(feat.title.starts_with("WSSI D1:"));
+            assert!(feat.title.starts_with("WSSI Day 1:"));
         }
     }
 }

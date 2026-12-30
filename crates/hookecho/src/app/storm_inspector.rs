@@ -484,6 +484,44 @@ fn estimate(
 }
 
 impl HookEchoApp {
+    pub(super) fn use_cell_motion(&mut self, cell: Cell) {
+        if let (Some(dir), Some(speed)) = (cell.mvt_deg, cell.mvt_kt) {
+            self.use_storm_vector("Cell", dir, speed, cell.time, None, Some(&cell));
+        }
+    }
+
+    pub(super) fn use_storm_vector(&mut self, source: &'static str, direction: f32, speed: f32,
+        at: Option<DateTime<Utc>>, expires: Option<DateTime<Utc>>, cell: Option<&Cell>) -> bool {
+        let v = &self.views[self.active];
+        let m = Motion { at, direction, speed, origins: &[], expires, source };
+        let Ok((observed, scan)) = motion_clock(m, v.presented_time()) else {
+            self.toast(super::ToastKind::Info, "No valid motion within 15 min before this scan.");
+            return false;
+        };
+        let until = expires.unwrap_or(observed + Duration::minutes(15)).min(observed + Duration::minutes(15));
+        if speed > 200. || scan >= until || v.site.is_none() || v.site.as_deref() != v.displayed_station()
+            || (v.timeline.following && Utc::now() >= until) {
+            self.toast(super::ToastKind::Info, "Choose a current storm on a station radar.");
+            return false;
+        }
+        let site = v.site.clone().unwrap();
+        for pane in &mut self.views {
+            if pane.site.as_ref() != Some(&site) || pane.displayed_station() != Some(site.as_str())
+                || !pane.presented_time().is_some_and(|t| t >= observed && t < until)
+                || (pane.timeline.following && Utc::now() >= until) { continue; }
+            let previous = pane.motion_origin.as_ref().filter(|m| m.matches(pane))
+                .map_or((pane.storm_dir_deg, pane.storm_speed_kt), |m| m.previous);
+            pane.storm_dir_deg = direction;
+            pane.storm_speed_kt = speed;
+            pane.motion_origin = Some(crate::view::MotionOrigin {
+                cell: cell.cloned().map(Box::new), previous, source, site: site.clone(),
+                observed, until, direction, speed,
+            });
+        }
+        self.toast(super::ToastKind::Info, format!("{source} · {direction:.0}° toward at {speed:.0} kt · Applied to storm velocity"));
+        true
+    }
+
     pub(super) fn sync_selected_warning(&mut self, event: String) {
         if self
             .storm_inspector
@@ -970,6 +1008,7 @@ impl HookEchoApp {
                 })
             })
         };
+        let mut use_motion = false;
         if let Some((motion, scan)) = motion.zip(scan) {
             if let Some(&observed) = motion.origins.first() {
                 if live && self.storm_inspector.track_details.as_ref()
@@ -1105,6 +1144,10 @@ impl HookEchoApp {
                                 track_warning = details.show(ui, scan, time, &overlay.alerts);
                             }
                             return;
+                        }
+                        if !picking && motion.is_some() && idx == self.active {
+                            let label = if cell.is_some() { "Use cell motion" } else { "Use warning motion" };
+                            use_motion = ui.button(label).named(label).clicked();
                         }
                         if !picking && cell.is_some() {
                             if let Some([lon, lat]) = storm_point {
@@ -1279,6 +1322,16 @@ impl HookEchoApp {
         });
         let track = track_action.zip(motion.zip(scan)).and_then(|(tool, (motion, scan))|
             Some((tool, projected_track(motion, scan, live), *motion.origins.first()?, scan)));
+        if use_motion {
+            if let Some(m) = motion {
+                if let Some(cell) = cell {
+                    self.use_cell_motion(cell.clone());
+                } else {
+                    self.use_storm_vector("Warning", m.direction, m.speed, m.at, m.expires, None);
+                }
+            }
+            return;
+        }
         self.mobile_occlusion.push(response.response.rect);
         self.storm_inspector.camera_focus = browse_cameras.then_some(details_point).flatten();
         if live && !capture_requests.is_empty() && self.storm_inspector.camera_capture_check.is_none() {

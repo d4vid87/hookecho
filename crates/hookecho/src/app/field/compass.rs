@@ -12,7 +12,7 @@ use egui_phosphor::regular as ph;
 use wxdata::level3::Cell;
 
 pub(super) type Point = [f64; 2];
-pub(super) const SKY: Color32 = Color32::from_rgb(102, 227, 242);
+use crate::workspace_style::NEON_GREEN;
 const SUN: Color32 = Color32::from_rgb(255, 218, 103);
 
 #[derive(Default, PartialEq, Eq, Clone, Copy, Hash, Debug)]
@@ -125,7 +125,7 @@ fn dial(p: &Painter, center: Pos2, r: f32, angle: Option<f32>) {
             ));
         }
     }
-    p.circle(center, 4., fs::BASE, Stroke::new(1.5, SKY));
+    p.circle(center, 4., fs::BASE, Stroke::new(1.5, NEON_GREEN));
 }
 
 impl Compass {
@@ -160,13 +160,15 @@ impl HookEchoApp {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.;
             let w = (ui.available_width() - 12.) / 5.;
-            for (which, icon, title) in [
+            let tabs = [
                 (Tab::Aim, ph::CROSSHAIR, "Target"),
                 (Tab::Watch, ph::BELL, "Watch"),
                 (Tab::Route, ph::PATH, "Route"),
                 (Tab::Log, ph::NOTE_PENCIL, "Log"),
                 (Tab::Offline, ph::DOWNLOAD_SIMPLE, "Offline"),
-            ] {
+            ];
+            for index in self.touch_prefs(ui.ctx()).tabs {
+                let (which, icon, title) = tabs[index];
                 let (r, response) = ui.allocate_exact_size(vec2(w, 48.), Sense::click());
                 let response =
                     response.named_toggle(&format!("Field {title}"), self.compass.tab == which);
@@ -175,12 +177,12 @@ impl HookEchoApp {
                     self.compass.pick = Pick::None;
                 }
                 let selected = which == self.compass.tab;
-                let color = if selected { SKY } else { fs::INK };
+                let color = if selected { NEON_GREEN } else { fs::INK };
                 ui.painter().rect_filled(
                     r,
                     8.,
                     if selected {
-                        Color32::from_rgb(20, 65, 81)
+                        crate::theme::glacier::SELECTED
                     } else if response.hovered() || response.has_focus() {
                         fs::EDGE
                     } else {
@@ -240,7 +242,7 @@ impl HookEchoApp {
                 _ => "Tap a point on the radar",
             };
             ui.horizontal_wrapped(|ui| {
-                ui.colored_label(SKY, tip);
+                ui.colored_label(NEON_GREEN, tip);
                 if ui
                     .button(if self.compass.pick == Pick::Stop {
                         "Done"
@@ -377,7 +379,7 @@ impl HookEchoApp {
                 ui.horizontal(|ui| {
                     ui.strong(&t.name);
                     if let Some(raw) = manual_value {
-                        ui.colored_label(SKY, raw);
+                        ui.colored_label(NEON_GREEN, raw);
                     }
                     if let Some(dbz) = t.strength {
                         ui.colored_label(SUN, format!("{dbz:.0} dBZ"));
@@ -503,7 +505,7 @@ impl HookEchoApp {
                         .color(fs::BASE)
                         .strong(),
                     )
-                    .fill(SKY),
+                    .fill(NEON_GREEN),
                 )
                 .named("Pick target")
                 .clicked()
@@ -535,7 +537,7 @@ impl HookEchoApp {
             let w = cols[1].available_width();
             let response = cols[1].add_sized(
                 [w, 40.],
-                egui::Button::new(RichText::new(label).color(fs::BASE).strong()).fill(SKY),
+                egui::Button::new(RichText::new(label).color(fs::BASE).strong()).fill(NEON_GREEN),
             );
             if response.clicked() {
                 let index = if c.manual.is_some() {
@@ -577,7 +579,7 @@ impl HookEchoApp {
                     .size(11.)
                     .strong(),
             );
-            ui.colored_label(SKY, if c.gps { "Device GPS" } else { &c.source });
+            ui.colored_label(NEON_GREEN, if c.gps { "Device GPS" } else { &c.source });
         });
         if let Some([lon, lat]) = origin {
             ui.small(format!("{lat:.4}°   {lon:.4}°"));
@@ -718,14 +720,14 @@ impl HookEchoApp {
             return;
         };
         let base = at(origin);
-        let halo = Color32::from_rgb(6, 19, 32);
+        let halo = Color32::BLACK;
         if c.miles > 0. && matches!(c.tab, Tab::Aim | Tab::Watch) {
             // Five degrees on, five off. Draw each dash without allocating a ring per frame.
             let point =
                 |deg: i32| geo::destination_point(origin, deg as f64, c.miles * geo::KM_PER_MILE);
             for deg in (0..360).step_by(10) {
                 let dash = [point(deg), point(deg + 5)];
-                geo::paint_path(p, cam, rect, &dash, Stroke::new(1.6, SKY));
+                geo::paint_path(p, cam, rect, &dash, Stroke::new(1.6, NEON_GREEN));
             }
         }
         if c.tab == Tab::Aim {
@@ -744,7 +746,7 @@ impl HookEchoApp {
             }
             if let Some(t) = &c.reading {
                 let point = t.projected.unwrap_or(t.point);
-                for (w, color) in [(4., halo), (1.7, SKY)] {
+                for (w, color) in [(4., halo), (1.7, NEON_GREEN)] {
                     geo::paint_path(p, cam, rect, &[origin, point], Stroke::new(w, color));
                 }
                 if t.projected.is_some() {
@@ -768,15 +770,15 @@ impl HookEchoApp {
             }
         }
         if rect.contains(base) {
-            p.circle(base, 11., halo, Stroke::new(1.8, SKY));
-            p.circle_filled(base, 6., SKY);
+            p.circle(base, 11., halo, Stroke::new(1.8, NEON_GREEN));
+            p.circle_filled(base, 6., NEON_GREEN);
             let label = if c.gps { "GPS" } else { "Pin" };
             let label = format!(
                 "{label}  ·  {}",
                 geo::fmt_distance(c.miles * geo::KM_PER_MILE, self.metric(), 0)
             );
             let font = FontId::proportional(12.);
-            let galley = p.layout_no_wrap(label, font, SKY);
+            let galley = p.layout_no_wrap(label, font, NEON_GREEN);
             let size = galley.size() + vec2(16., 9.);
             let start = base
                 + vec2(
@@ -789,7 +791,7 @@ impl HookEchoApp {
                 );
             let tag = Rect::from_min_size(start, size);
             p.rect_filled(tag, 6., halo);
-            p.galley(start + vec2(8., 4.5), galley, SKY);
+            p.galley(start + vec2(8., 4.5), galley, NEON_GREEN);
         }
     }
 }

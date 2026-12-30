@@ -6,9 +6,9 @@ use egui::{vec2, Color32, Frame, RichText, Stroke, Ui};
 pub(crate) use glacier::ACCENT;
 pub(crate) const INK: Color32 = Color32::from_rgb(241, 246, 255);
 pub(crate) const MUTED: Color32 = Color32::from_rgb(175, 195, 217);
-pub(crate) const PANEL: Color32 = Color32::from_rgb(22, 38, 56);
+pub(crate) const PANEL: Color32 = Color32::BLACK;
 pub(crate) const EDGE: Color32 = Color32::from_rgb(44, 67, 90);
-pub(crate) const BASE: Color32 = Color32::from_rgb(14, 25, 39);
+pub(crate) const BASE: Color32 = Color32::BLACK;
 pub(crate) const GOLD: Color32 = Color32::from_rgb(255, 196, 117);
 pub(crate) const MINT: Color32 = Color32::from_rgb(103, 225, 188);
 
@@ -19,7 +19,7 @@ pub(crate) fn apply(ui: &mut Ui) {
     let v = ui.visuals_mut();
     v.dark_mode = true;
     v.override_text_color = Some(INK);
-    v.extreme_bg_color = Color32::from_rgb(9, 18, 30);
+    v.extreme_bg_color = Color32::BLACK;
     v.faint_bg_color = PANEL;
     v.widgets.noninteractive.fg_stroke.color = INK;
     v.widgets.noninteractive.bg_stroke.color = EDGE;
@@ -62,7 +62,7 @@ pub(crate) fn card<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
 pub(crate) fn tabs(ui: &mut Ui, labels: &[&str], index: usize) -> Option<usize> {
     let mut change = None;
     Frame::new()
-        .fill(Color32::from_rgb(7, 16, 28))
+        .fill(Color32::BLACK)
         .corner_radius(10)
         .inner_margin(3)
         .show(ui, |ui| {

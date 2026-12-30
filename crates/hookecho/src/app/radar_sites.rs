@@ -1,4 +1,5 @@
 use super::*;
+use wxdata::sites::{Network, SiteEntry};
 
 pub(super) fn paint_scan_progress(
     painter: &egui::Painter,
@@ -85,23 +86,81 @@ pub(super) fn ivory_site_badge(site: egui::Pos2, map: egui::Rect) -> egui::Rect 
     egui::Rect::from_center_size(egui::pos2(x, y), egui::vec2(50.0, 20.0))
 }
 
-/// Every radar site with its world-space position, projected once.
-///
-/// The table is static and the projection is a `ln(tan(...))` per site; ~350 of them ran every
-/// frame, per pane, for a set of points that cannot move.
-pub(super) fn sites_in_world() -> &'static [(&'static wxdata::sites::SiteEntry, (f64, f64))] {
-    static SITES: std::sync::OnceLock<Vec<(&'static wxdata::sites::SiteEntry, (f64, f64))>> =
-        std::sync::OnceLock::new();
+type WorldSite = (&'static SiteEntry, (f64, f64), Network);
+
+/// The registry supplies the network. Looking it up by ID for every marker
+/// would scan three more tables for every site, on every animation frame.
+pub(super) fn sites_in_world() -> &'static [WorldSite] {
+    static SITES: std::sync::OnceLock<Vec<WorldSite>> = std::sync::OnceLock::new();
     SITES.get_or_init(|| {
-        wxdata::sites::all()
-            .map(|s| {
-                (
-                    s,
-                    crate::render::mercator::lonlat_to_world(s.longitude as f64, s.latitude as f64),
-                )
+        wxdata::sites::all_with_network()
+            .map(|(site, network)| {
+                let world = crate::render::mercator::lonlat_to_world(site.longitude as f64, site.latitude as f64);
+                (site, world, network)
             })
             .collect()
     })
+}
+
+pub(super) struct Marker {
+    pub site: &'static SiteEntry,
+    pub network: Network,
+    pub pos: egui::Pos2,
+    pub strong: bool,
+}
+
+#[derive(Default)]
+pub(super) struct SiteOverlay {
+    pub markers: Vec<Marker>,
+    pub hovered: Option<&'static SiteEntry>,
+}
+
+/// Project once per pane after applying input. The lens, road labels and
+/// marker painter all need exactly the same positions for this camera.
+pub(super) fn project_sites(
+    settings: &crate::settings::Settings,
+    camera: crate::render::mercator::Camera,
+    rect: egui::Rect,
+    hover: Option<egui::Pos2>,
+) -> SiteOverlay {
+    let mut overlay = SiteOverlay::default();
+    let vp = (rect.width(), rect.height());
+    let mut nearest = f32::INFINITY;
+    let rank_masts = !LIGHTWEIGHT_VIEWER || camera.zoom >= 6.0;
+    let mut cells = std::collections::HashMap::new();
+    for &(site, world, network) in sites_in_world() {
+        if !settings.radar_site_marker_visible(network) { continue; }
+        let (x, y) = camera.world_to_screen(world, vp);
+        let pos = rect.min + egui::vec2(x, y);
+        // A hit radius can extend inside the map even if the mast is outside.
+        if let Some(pointer) = hover {
+            let distance = pointer.distance_sq(pos);
+            if distance <= 16.0 * 16.0 && distance < nearest {
+                nearest = distance;
+                overlay.hovered = Some(site);
+            }
+        }
+        if !rect.contains(pos) { continue; }
+        let index = overlay.markers.len();
+        overlay.markers.push(Marker { site, network, pos, strong: false });
+
+        // Keep the first mast on ties and rank using the original pane-local
+        // coordinates, without rounding through the screen-space offset.
+        if rank_masts && site.id.starts_with('K') && (-126.0..-66.0).contains(&site.longitude)
+            && (24.0..50.0).contains(&site.latitude)
+        {
+            let spacing = 110.0;
+            let cell = ((x / spacing).floor() as i32, (y / spacing).floor() as i32);
+            let center = egui::pos2((cell.0 as f32 + 0.5) * spacing, (cell.1 as f32 + 0.5) * spacing);
+            let score = center.distance_sq(egui::pos2(x, y));
+            let entry = cells.entry(cell).or_insert((index, score));
+            if score < entry.1 { *entry = (index, score); }
+        }
+    }
+    for (index, _) in cells.into_values() {
+        overlay.markers[index].strong = true;
+    }
+    overlay
 }
 
 impl HookEchoApp {
@@ -207,8 +266,8 @@ impl HookEchoApp {
         // At national scale, reserve the rest of each warning polygon for opening its details.
         let radius_sq = if self.lean_national_active() { 12.0_f32.powi(2) } else { tap_r2(16.0) };
         sites_in_world().iter()
-            .filter(|(s, _)| self.settings.radar_site_marker_visible(wxdata::sites::network(s.id)))
-            .filter_map(|(s, w)| {
+            .filter(|(_, _, network)| self.settings.radar_site_marker_visible(*network))
+            .filter_map(|(s, w, _)| {
                 let (sx, sy) = cam.world_to_screen(*w, vp);
                 let p = egui::pos2(prect.left() + sx, prect.top() + sy);
                 let is_current = self.views[idx].site.as_deref() == Some(s.id);
@@ -298,5 +357,52 @@ impl HookEchoApp {
             }
             self.marker_icon_tex.insert(name.clone(), tex);
         }
+    }
+}
+
+#[cfg(test)]
+mod projection_tests {
+    use super::*;
+    use crate::render::mercator::{Camera, lonlat_to_world};
+
+    #[test]
+    fn station_projection_matches_registry_across_wheel_zoom_and_network_filters() {
+        let rect = egui::Rect::from_min_size(egui::pos2(7., 117.), egui::vec2(1426., 876.));
+        let mut settings = crate::settings::Settings::default();
+        for (zoom, pitch, bearing, globe, tdwr) in [
+            (4.7, 0., 0., false, true),
+            (8.125, 0., 0., false, false),
+            (9.555, 45., 24., false, true),
+            (3.5, 0., 0., true, false),
+        ] {
+            settings.show_tdwr_sites = tdwr;
+            let mut camera = Camera::at_lonlat(-97.28, 35.33, zoom);
+            camera.pitch_deg = pitch;
+            camera.bearing_deg = bearing;
+            camera.globe = globe;
+            let expected: Vec<_> = wxdata::sites::all().filter_map(|site| {
+                let network = wxdata::sites::network(site.id);
+                if !settings.radar_site_marker_visible(network) { return None; }
+                let world = lonlat_to_world(site.longitude as f64, site.latitude as f64);
+                let (x, y) = camera.world_to_screen(world, (rect.width(), rect.height()));
+                let pos = rect.min + egui::vec2(x, y);
+                rect.contains(pos).then_some((site.id, network, pos))
+            }).collect();
+            let overlay = project_sites(&settings, camera, rect, None);
+            let actual: Vec<_> = overlay.markers.iter().map(|pin| (pin.site.id, pin.network, pin.pos)).collect();
+            assert!(!expected.is_empty());
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn hover_still_reaches_a_station_just_outside_the_pane() {
+        let site = wxdata::sites::site_by_id("KTLX").unwrap();
+        let mut camera = Camera::at_lonlat(site.longitude as f64, site.latitude as f64, 10.);
+        let rect = egui::Rect::from_min_size(egui::pos2(25., 25.), egui::vec2(800., 600.));
+        camera.center.0 += 405. * camera.world_per_pixel();
+        let overlay = project_sites(&crate::settings::Settings::default(), camera, rect, Some(rect.left_center()));
+        assert_eq!(overlay.hovered.map(|s| s.id), Some(site.id));
+        assert!(overlay.markers.iter().all(|pin| pin.site.id != site.id));
     }
 }

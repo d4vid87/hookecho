@@ -2,9 +2,9 @@
 
 [Install the latest APK](https://github.com/d4vid87/hookecho/releases/latest) · [Phone controls](https://hookecho.io/docs/on-your-phone/) · [Warning delivery](https://hookecho.io/docs/alerts-and-notifications/)
 
-Choose a layout, theme and location to start on live radar. Phones start in **Cove** with the **Signal** theme. Tap the HookEcho logo to switch to **Arc**, **Beacon**, **Reel** or **Tandem**. [See all five phone layouts](../README.md#on-your-phone).
+Choose a layout, theme and location to start on live radar. Phones start with the **Midnight** layout and its OLED black theme. Tap the HookEcho logo to switch to **Arc**, **Beacon**, **Reel** or **Tandem**. [See all five phone layouts](../README.md#on-your-phone).
 
-In Cove, use **More → Places** to save a location and set its watch radius. **Layers** opens tracks, observations, satellite and tropical weather. Tap **Models** for forecast loops or **More → Forecast tools** for local guidance. The background notification service and widget are separate from the sound that plays while the live viewer is open.
+In Midnight, use **More → Places** to save a location and set its watch radius. **Layers** opens tracks, observations, satellite and tropical weather. Tap **Models** for forecast loops or **More → Forecast tools** for local guidance. The background notification service and widget are separate from the sound that plays while the live viewer is open.
 
 The Android app is the **same Rust codebase** as the desktop build, compiled to a `cdylib`
 (`libhookecho.so`) and loaded by a `GameActivity` — `android_main` in
@@ -34,13 +34,13 @@ creation.
 Choose a layout, preview the theme, then search for a location, use GPS or pick a station. To revisit these choices from the map, tap **More → Set up workspace**.
 
 <p align="center">
-  <a href="../docs/shots/android/layout.webp"><img src="../docs/shots/android/layout.webp" alt="Choose your layout with Cove selected above Arc, Beacon, Reel and Tandem" width="195"></a>
+  <a href="../docs/shots/android/layout.webp"><img src="../docs/shots/android/layout.webp" alt="Choose your layout with Midnight selected above Arc, Beacon, Reel and Tandem" width="195"></a>
   <a href="../docs/shots/android/theme.webp"><img src="../docs/shots/android/theme.webp" alt="Choose your theme with a radar preview and Signal selected among ten themes" width="195"></a>
   <a href="../docs/shots/android/location.webp"><img src="../docs/shots/android/location.webp" alt="Choose your location by search, GPS or a radar station" width="195"></a>
-  <a href="../docs/shots/android/compare.webp"><img src="../docs/shots/android/compare.webp" alt="Cove’s Choose panes menu over KTLX radar with Single pane, Dual pane and Four panes" width="195"></a>
+  <a href="../docs/shots/android/compare.webp"><img src="../docs/shots/android/compare.webp" alt="Midnight’s Choose panes menu over KTLX radar with Single pane, Dual pane and Four panes" width="195"></a>
 </p>
 
-In **Cove**, tap **Compare** to open the last screen shown here. Choose **Dual pane** to compare rain intensity and velocity, or **Four panes** for all four products. Rotate the phone to see two panes side by side. The **Partial** label in this capture means some alert areas may be missing from the map.
+In **Midnight**, tap **Compare** to open the last screen shown here. Choose **Dual pane** to compare rain intensity and velocity, or **Four panes** for all four products. Rotate the phone to see two panes side by side. The **Partial** label in this capture means some alert areas may be missing from the map.
 
 Captured in the signed [Android build c5fddfd2](https://github.com/d4vid87/hookecho/releases/tag/build-c5fddfd2063f534b0d8afc8cb804741ec3e448e8) on an Android 15 emulator.
 

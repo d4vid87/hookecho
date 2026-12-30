@@ -207,7 +207,8 @@ impl Volume {
         let mut cache = self.observation_times.borrow_mut();
         if let Some((_, time)) = cache.iter().find(|(cached, _)| *cached == key) { return *time; }
         let time = level2::observation_time_at(&self.scan, moment, tilt, cut);
-        if cache.len() == BINNED_CACHE { cache.remove(0); }
+        // Keep times for the entire tilt grid across products, independently of GPU sweep capacity.
+        if cache.len() == 64 { cache.remove(0); }
         cache.push((key, time));
         time
     }
@@ -491,6 +492,7 @@ pub struct MapView {
     /// Storm motion the SRV subtracts: direction toward (deg from north) and speed (knots).
     pub storm_dir_deg: f32,
     pub storm_speed_kt: f32,
+    pub(crate) motion_origin: Option<MotionOrigin>,
     /// Basemap source under the radar (`None` = off).
     pub basemap: crate::tiles::BasemapStyle,
     pub abi_scene: Option<wxdata::abi::Scene>,
@@ -830,6 +832,7 @@ impl MapView {
             dealias_override: None,
             storm_dir_deg: 240.0,
             storm_speed_kt: 25.0,
+            motion_origin: None,
             basemap: crate::tiles::BasemapStyle::default(),
             abi_scene: None,
             show_radar: true,
@@ -2255,6 +2258,40 @@ mod tests {
     }
 
     #[test]
+    fn cell_motion_tracks_unambiguous_scans_and_expires_without_overwriting_manual_edits() {
+        use wxdata::level3::{Cell, StormScan};
+        let mut view = MapView::new(Some("KTLX".into()), Camera::at_lonlat(-97.0, 35.0, 8.0));
+        view.timeline.following = false;
+        let t = DateTime::UNIX_EPOCH;
+        let cell = Cell { id: "A1".into(), time: Some(t), ..Default::default() };
+        let origin = MotionOrigin {
+            source: "Cell", site: "KTLX".into(), previous: (90., 10.), observed: t,
+            until: t + chrono::Duration::minutes(15), direction: 80., speed: 25.,
+            cell: Some(Box::new(cell.clone())),
+        };
+        view.motion_origin = Some(origin.clone());
+        view.storm_dir_deg = 80.;
+        view.storm_speed_kt = 25.;
+        let time = t + chrono::Duration::minutes(5);
+        let next = Cell { time: Some(time), mvt_deg: Some(75.), mvt_kt: Some(32.), ..cell };
+        let scan = StormScan { time, cells: vec![next] };
+        view.presented_at = Some(t);
+        view.advance_cell_motion(&scan);
+        assert_eq!(view.storm_dir_deg, 80.);
+        view.presented_at = Some(time);
+        view.advance_cell_motion(&scan);
+        assert_eq!((view.storm_dir_deg, view.storm_speed_kt), (75., 32.));
+        view.presented_at = Some(time + chrono::Duration::minutes(15));
+        view.expire_storm_motion();
+        assert_eq!((view.storm_dir_deg, view.storm_speed_kt), (90., 10.));
+        view.motion_origin = Some(origin);
+        view.storm_dir_deg = 180.;
+        view.expire_storm_motion();
+        assert_eq!(view.storm_dir_deg, 180.);
+        assert!(view.motion_origin.is_none());
+    }
+
+    #[test]
     fn storm_motion_uv_is_velocity_only_and_directional() {
         let mut v = MapView::new(None, Camera::at_lonlat(-97.0, 35.0, 8.0));
         v.moment = Moment::Velocity;
@@ -2497,6 +2534,43 @@ mod tests {
         let text = report.to_string();
         for private in ["private-provider-token", "private-product-name", "private.example", "secret", "97.123456", "35.654321"] {
             assert!(!text.contains(private), "diagnostic leaked {private}");
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct MotionOrigin {
+    pub previous: (f32, f32),
+    pub cell: Option<Box<wxdata::level3::Cell>>,
+    pub source: &'static str,
+    pub site: String,
+    pub observed: DateTime<Utc>,
+    pub until: DateTime<Utc>,
+    pub direction: f32,
+    pub speed: f32,
+}
+
+impl MotionOrigin {
+    pub fn matches(&self, view: &MapView) -> bool {
+        view.site.as_ref() == Some(&self.site) && view.storm_dir_deg == self.direction
+            && view.storm_speed_kt == self.speed
+    }
+}
+
+impl MapView {
+    pub(crate) fn clear_storm_motion(&mut self) {
+        if let Some(origin) = self.motion_origin.take() {
+            if (self.storm_dir_deg, self.storm_speed_kt) == (origin.direction, origin.speed) {
+                (self.storm_dir_deg, self.storm_speed_kt) = origin.previous;
+            }
+        }
+    }
+
+    pub(crate) fn expire_storm_motion(&mut self) {
+        let Some(origin) = &self.motion_origin else { return };
+        if !origin.matches(self) || (self.timeline.following && Utc::now() >= origin.until)
+            || self.presented_time().is_some_and(|t| t < origin.observed || t >= origin.until) {
+            self.clear_storm_motion();
         }
     }
 }

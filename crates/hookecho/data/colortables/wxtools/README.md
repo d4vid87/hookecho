@@ -1,6 +1,14 @@
 # WxTools radar color tables
 
-The reflectivity and velocity tables are the first ten entries in the **Most loved** sort on the
+[SOURCES.md](SOURCES.md) lists the 369 distinct radar tables included from the [WxTools radar catalog](https://www.wxtools.org/home). It identifies 40 existing tables reused from HookEcho. The other 329 appear in [catalog.txt](catalog.txt). Each record starts with `@@ `, the product code, a tab, the display name and a newline. The remaining lines contain GRLevelX palette text. Keep names stable because they identify saved selections.
+
+The seven station products and three derived products have 359 applicable tables. The remaining ten are available to preview and download for NROT and PTDS. HookEcho has no matching numeric grids for those two products. The catalog combines two identical NWS Grand Rapids 2021 CC listings. [Weathermod Bulgaria](https://www.wxtools.org/reflectivity/weathermod-bulgaria) supplied only a product header. The [newer RadarScope reflectivity file](https://www.wxtools.org/files/reflectivity/RadarScope1.pal) is marked for WDT use only and is excluded. HookEcho retains its previous version. Source links and attribution do not establish a blanket redistribution license.
+
+Whitespace is normalized. A trailing apostrophe in a Detroit color value was removed and a bare author credit was commented. For knot and mph velocity and spectrum width tables missing a conversion or declaring unit scale, the catalog supplies 1.9426 or 2.23694 respectively. Other authored scales remain intact. Hail tables convert to mm, echo tops to km and vertically integrated liquid to kg/m². The display converts the Level III and local echo-top ranges from kft before sampling.
+
+## Original selection
+
+The original reflectivity and velocity tables are the first ten entries in the **Most loved** sort on the
 [Base Reflectivity](https://www.wxtools.org/reflectivity) and
 [Velocity](https://www.wxtools.org/velocity) pages, as listed on December 9, 2026.
 The files retain the authors’ color stops and credits. Some files use normalized whitespace.

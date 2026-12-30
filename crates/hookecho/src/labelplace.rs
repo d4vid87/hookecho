@@ -101,7 +101,7 @@ pub(crate) fn shield_spacing(
     a: (&str, RoadShield),
     b: (&str, RoadShield),
 ) -> f32 {
-    let obsidian = palette == crate::basemap_style::Palette::Obsidian;
+    let obsidian = palette.shared_roads();
     if obsidian && a.1 == RoadShield::Interstate && b.1 == RoadShield::Interstate {
         if a.0 != b.0 { return 46.0; }
         return if zoom < 7.0 { 290.0 } else if zoom < 10.0 { 220.0 } else { 200.0 };
@@ -274,11 +274,13 @@ mod tests {
     }
 
     #[test]
-    fn only_obsidian_needs_to_check_other_route_names() {
+    fn shared_roads_check_other_route_names() {
         use crate::basemap_style::Palette;
         let i20 = ("20", RoadShield::Interstate);
-        for palette in Palette::ALL.into_iter().chain([Palette::HybridOverlay]) {
-            if palette == Palette::Obsidian {
+        for palette in Palette::ALL.into_iter().chain([Palette::HybridOverlay, Palette::TerrainOverlay]) {
+            if palette.shared_roads() {
+                assert_eq!(shield_spacing(palette, 9., i20, ("30", RoadShield::Interstate)),
+                    shield_spacing(Palette::Obsidian, 9., i20, ("30", RoadShield::Interstate)));
                 continue;
             }
             for zoom in [6.0, 8.0, 10.0, 12.0, 14.0] {

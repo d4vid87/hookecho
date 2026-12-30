@@ -147,7 +147,7 @@ try {
       await click('Close alert panel');
     }
     await page.close();
-    console.log(phone ? 'Cove archive passed' : 'Inset archive passed');
+    console.log(phone ? 'Midnight archive passed' : 'Inset archive passed');
   }
 } finally {
   await browser.close();

@@ -195,6 +195,13 @@ impl HookEchoApp {
             Action::OpenArchiveBulletin(card) => self.open_warning_card(*card, false),
             Action::WarningImpact => self.request_warning_impact(root.ctx()),
             Action::ShowWarningFacility(point) => self.focus_warning_facility(point),
+            Action::UseMotion(direction, speed, at, expires, live) => {
+                if self.views[self.active].timeline.following != live {
+                    self.toast(ToastKind::Info, "Select a warning from the same radar timeline.");
+                } else if self.use_storm_vector("Warning", direction, speed, at, expires, None) {
+                    self.close_map_margin();
+                }
+            }
             Action::EstimateArrival(event) => {
                 self.warning_popup = None;
                 self.cancel_velocity_pin_pick();
@@ -213,19 +220,20 @@ impl HookEchoApp {
                 let live = self.archive_warning_frame() == DisplayedOverlayFrame::Live;
                 if let Some(bounds) = ui::warning_window::WarnCard::for_id(self.active_alert_features(), &id, live)
                     .and_then(|card| card.bounds()) {
-                    self.fit_alert_area(root, bounds, sheet.is_some());
+                    self.fit_alert_area(root.ctx(), root.available_rect_before_wrap(), bounds, sheet.is_some());
                 }
             }
-            Action::ShowArea(bounds) => self.fit_alert_area(root, bounds, sheet.is_some()),
+            Action::ShowArea(bounds) => self.fit_alert_area(root.ctx(), root.available_rect_before_wrap(), bounds, sheet.is_some()),
         }
         root.ctx().request_repaint();
     }
 
-    fn fit_alert_area(&mut self, root: &egui::Ui, (west, south, east, north): (f64, f64, f64, f64), mobile: bool) {
+    pub(super) fn fit_alert_area(&mut self, ctx: &egui::Context, full: egui::Rect, (west, south, east, north): (f64, f64, f64, f64), mobile: bool) {
         use crate::render::mercator::lonlat_to_world;
         let lo = lonlat_to_world(west, north);
         let hi = lonlat_to_world(east, south);
-        let panes = pane_rects(root.available_rect_before_wrap(), self.views.len(), root.ctx().data(|d| d.get_temp(egui::Id::new(COMPARE_ORIENTATION))));
+        let panes = if self.analysis_focused() { vec![full; self.views.len()] }
+            else { self.desktop_rects(ctx, full) };
         let viewport = panes.get(self.active).map_or(self.chrome_rect, |rect| *rect);
         let fit = (f64::from(viewport.width()) / (hi.0 - lo.0).max(1e-8))
             .min(f64::from(viewport.height()) / (hi.1 - lo.1).max(1e-8));

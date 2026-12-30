@@ -6,7 +6,7 @@ order: 8
 
 ## The map opens, but radar is missing
 
-1. Check the selected radar, product and time. Choose **Archive** in Inset or **Go live** in Cove to leave archive
+1. Check the selected radar, product and time. Choose **Archive** in Inset or **Go live** in Midnight to leave archive
    playback, then try **Rain** with **Source** set to **Auto**.
 2. Read the scan timestamp. No coloured echoes with a recent timestamp can mean
    there is no precipitation; it does not necessarily mean the app is broken.
@@ -17,7 +17,7 @@ order: 8
 For an old event, not every radar, product or time is available. CC and ZDR are
 not present in volumes recorded before that radar's dual-polarization upgrade.
 
-**Missing a shortcut?** Check **More** for unpinned tools. On desktop, choose **Customize** or press **T**. Tap **+** beside the shortcut and choose **Done**. To bring back all eight in their original order, choose **Reset → Done**. In Cove, use **More → Edit shortcuts**.
+**Missing a shortcut?** Check **More** for unpinned tools. On desktop, choose **Customize** or press **T**. Tap **+** beside the shortcut and choose **Done**. To bring back all eight in their original order, choose **Reset → Done**. In Midnight, use **More → Edit shortcuts**.
 
 **Seeing a tilted map instead of a volume?** In the [full web app](https://app.hookecho.io/), choose local **Radar**, a live NEXRAD station and **Reflectivity**. Center the storm and tap **3D** or **Volume**. A completed Level II scan can arrive later than the map’s latest sweep. In the native app or during replay, use [Storm profile](/docs/storm-analysis/#examine-hail-and-vertical-structure) for a point comparison.
 
@@ -74,7 +74,7 @@ see [the browser guide](/docs/in-your-browser/) before switching.
 
 ## The radar is showing an old time
 
-Choose **Archive** in Inset or **Go live** in Cove. Archive playback and a manually selected scan
+Choose **Archive** in Inset or **Go live** in Midnight. Archive playback and a manually selected scan
 show past conditions. If the newest scan itself is old, try another radar and
 check your connection.
 

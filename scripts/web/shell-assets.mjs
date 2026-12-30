@@ -21,6 +21,15 @@ export function pageAssets(html) {
   return [...new Set(['/', ...assets, '/icon-512.png'])];
 }
 
+export function verifyDeployment(expected, served) {
+  const deployed = new Set(pageAssets(served));
+  for (const asset of pageAssets(expected)) {
+    if (asset.startsWith('/dist/') && !deployed.has(asset)) {
+      throw new Error(`Stale deployment, expected ${asset}`);
+    }
+  }
+}
+
 export function glueImports(glue) {
   return [...new Set([...glue.matchAll(/^import .*? from ["']\.\/(snippets\/[^"']+\.js)["']/gm)].map(([, snippet]) => {
     if (!/inline\d+-[a-f0-9]{8}\.js$/.test(snippet)) throw new Error(`Snippet lacks a content-hashed URL: ${snippet}`);
@@ -29,13 +38,22 @@ export function glueImports(glue) {
 }
 
 // The build and deployed-asset checker follow the same module graph.
-export async function shellAssets(html, read) {
+export async function shellAssets(html, read, {includeScreenshots = false} = {}) {
   const assets = pageAssets(html);
   const glue = assets.find(asset => /^\/dist\/hookecho-[a-f0-9]+\.js\?boot=2$/.test(asset));
   // Keep the iframe modules paired with the installed shell across deploys.
   // A previous worker may still be serving the older viewer after a release.
   const seen = new Set(assets);
   for (const asset of seen) {
+    if (asset.startsWith('/dist/radar-') && asset.endsWith('.js')) {
+      // Keep the picker usable offline. Full-size screenshots load only on request.
+      const refs = /radar-(?:chunk-[A-Z0-9]{8}\.js|preview-[a-z]+(?:-thumb)?-[A-Z0-9]{8}\.webp)/g;
+      for (const [name] of (await read(asset)).matchAll(refs)) {
+        if (name.endsWith('.webp') && !name.includes('-thumb-') && !includeScreenshots) continue;
+        seen.add('/dist/' + name);
+      }
+      continue;
+    }
     if (!asset.startsWith('/dist/volume-') || !asset.endsWith('.js')) continue;
     for (const [name] of (await read(asset)).matchAll(/volume-[a-z]+-[a-f0-9]{8}\.(?:js|woff2)/g)) {
       seen.add('/dist/' + name);

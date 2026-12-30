@@ -8,6 +8,7 @@ pub(super) struct Drag {
     origin: Pos2,
     preview: Option<Rect>,
     pub(super) cancelled: bool,
+    volume: bool,
 }
 
 fn selection(bounds: Rect, origin: Pos2, cursor: Pos2) -> Option<Rect> {
@@ -26,6 +27,7 @@ impl HookEchoApp {
     ) -> bool {
         let armed = self.tool == MapTool::BoxZoom;
         let shortcut = self.tool == MapTool::Interrogate;
+        let volume = armed && ctx.data(|d| d.get_temp::<bool>(egui::Id::new("draw_volume")).unwrap_or(false));
         let start = ctx.input(|i| {
             if !quiet || !i.focused || !i.pointer.button_pressed(PointerButton::Primary) {
                 return None;
@@ -63,6 +65,7 @@ impl HookEchoApp {
                 origin,
                 preview: None,
                 cancelled: false,
+                volume,
             });
         }
         let Some(drag) = self.box_zoom.as_mut().filter(|drag| drag.pane == pane) else {
@@ -97,6 +100,34 @@ impl HookEchoApp {
         };
         if released || !down {
             if let Some(rect) = drag.preview.filter(|_| released) {
+                #[cfg(all(feature = "storm-volume", target_arch = "wasm32"))]
+                if drag.volume {
+                    self.box_zoom = None;
+                    self.tool = MapTool::Interrogate;
+                    ctx.data_mut(|d| d.remove::<bool>(egui::Id::new("draw_volume")));
+                    let v = &self.views[pane];
+                    let point = |p: Pos2| {
+                        let (x,y) = v.camera.pick_world((p.x-bounds.left(), p.y-bounds.top()),vp)?;
+                        let (lon,lat) = crate::render::mercator::world_to_lonlat(x.rem_euclid(1.),y);
+                        Some([lon, lat])
+                    };
+                    if let (Some([lon,lat]), Some(site), Some(object)) =
+                        (point(rect.center()), v.site.as_deref(), self.volume_object()) {
+                        let mut span = 0_f64;
+                        for corner in [rect.min,rect.max,rect.left_bottom(),rect.right_top()] {
+                            let Some(ll) = point(corner) else { return true; };
+                            let (km,bearing) = crate::geo::great_circle([lon,lat],ll);
+                            let (x,y) = bearing.to_radians().sin_cos();
+                            span = span.max(2.*km*x.abs().max(y.abs()));
+                        }
+                        if span <= 80. && wxdata::sites::is_nexrad(site) {
+                            crate::storm_volume::open(v,site,lon,lat,object,false,span.max(4.).ceil());
+                            return true;
+                        }
+                    }
+                    self.toast(super::ToastKind::Info,"Select a smaller area (up to 80 km) on a complete station scan.");
+                    return true;
+                }
                 let view = &mut self.views[pane];
                 view.camera_motion.zoom_to_box(
                     &mut view.camera,
@@ -120,6 +151,12 @@ impl HookEchoApp {
             .filter(|d| d.pane == pane)
             .and_then(|d| d.preview)
         {
+            if self.box_zoom.as_ref().is_some_and(|d| d.volume) {
+                let green = egui::Color32::from_rgb(57,255,20);
+                painter.rect_filled(rect, 4, green.gamma_multiply(0.12));
+                painter.rect_stroke(rect,4,(2.,green),egui::StrokeKind::Inside);
+                return;
+            }
             painter.rect_filled(
                 rect,
                 0,

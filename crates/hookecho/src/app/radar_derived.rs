@@ -300,6 +300,9 @@ impl HookEchoApp {
         if self.cappi_key.as_ref() == Some(&key) {
             return;
         }
+        // A failed slice must not leave the previous pane or altitude on screen.
+        self.cappi_key = None;
+        self.cappi_tex = None;
         let Some(vol) = self.views[self.active].volume.as_mut() else {
             return;
         };
@@ -328,7 +331,7 @@ impl HookEchoApp {
         self.xsection_tex = self.xsection.as_ref().map(|xs| {
             let hc_table = crate::colormap::effective_table(&self.palettes, moment, self.settings.theme);
             let img = ui::xsection_window::to_image(xs, &hc_table);
-            ctx.load_texture("xsection", img, egui::TextureOptions::LINEAR)
+            ctx.load_texture("xsection", img, egui::TextureOptions::NEAREST)
         });
     }
 }

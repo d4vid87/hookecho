@@ -2,7 +2,7 @@
 
 [Open live radar](https://app.hookecho.io/) · [Control reference](INTERFACE.md) · [All documentation](README.md)
 
-**Radar** follows a single station. **National Overview** combines many stations in the MRMS mosaic. **Analysis** compares four measurements at the same point. On a phone, start with the [Cove controls](#phone-interfaces). On larger screens, switch views from the [customizable top bar](#customize-the-top-bar).
+**Radar** follows a single station. **National Overview** combines many stations in the MRMS mosaic. **Analysis** compares four measurements at the same point. On a phone, start with the [Midnight controls](#phone-interfaces). On larger screens, switch views from the [customizable top bar](#customize-the-top-bar).
 
 | Everyday radar | In the field | Deeper analysis |
 | --- | --- | --- |
@@ -12,11 +12,13 @@
 
 ## Choose your workspace
 
+For the local Presenter and Director desks and clean feed, see [Broadcast Mode](BROADCAST_MODE.md).
+
 [Open workspace setup](https://app.hookecho.io/?setup) or follow these steps the first time you open HookEcho on a device or browser profile.
 
-1. **Layout.** Phones start with **Cove**. Larger screens start with **Inset**. Choose the interface that puts your most-used tools within reach.
-2. **Theme.** Start with **Signal** or choose another of the 10 themes. Themes style the controls. Change radar palettes and alert styles separately in **Map & colors**.
-3. **Location.** Search for an address, city, ZIP code or radar ID, use GPS, or select a saved place or station. Live radar opens immediately. HookEcho remembers your choices.
+1. **Layout.** Phones start with **Midnight**. Desktop browsers start with **Station console**. For controls across the top, open the layout icon beside **HOOKECHO** and choose **Full map** after setup.
+2. **Theme.** Keep **Midnight** or choose one of twelve maps with matching controls. On desktop and mobile, use **Compare to Midnight** to check the same Dallas scan against the default map.
+3. **Location.** Search for an address, city, ZIP code or radar ID, use GPS, or select a saved place or station. The local radar opens and loops recent scans automatically as they load. HookEcho remembers your choices.
 
 ### Phone interfaces
 
@@ -26,7 +28,7 @@ On a larger screen, open [workspace setup](https://app.hookecho.io/?setup) and c
 
 | Layout | Try it |
 | --- | --- |
-| [**Cove**](shots/showcase/phone-cove.webp) | Tap the product name to switch from rain intensity to velocity. Drag the timeline to scrub, or tap the clock to open the archive. |
+| [**Midnight**](shots/showcase/phone-midnight.webp) | Tap the product name to switch from rain intensity to velocity. Drag the timeline to scrub, or tap the clock to open the archive. |
 | [**Arc**](shots/showcase/phone-arc.webp) | Tap **+** to open three shortcuts. Use the two arrows on the opposite edge to move the fan to your other hand. |
 | [**Beacon**](shots/showcase/phone-beacon.webp) | Choose a saved place, check its alert card and use **Radius** to adjust the area you watch. |
 | [**Reel**](shots/showcase/phone-reel.webp) | Tap a time or step through scans. On live radar, switch to **Forecast** to play model hours, then tap **Radar** to return. |
@@ -34,7 +36,21 @@ On a larger screen, open [workspace setup](https://app.hookecho.io/?setup) and c
 
 Open **More → Edit shortcuts** to change the three shortcuts for this layout. Choose an existing shortcut to swap positions. **Restore layout shortcuts** returns to that layout’s defaults. In a comparison you edit the Tandem shortcuts. Use **More → Set up workspace** to change the theme or starting location.
 
+### Touch layout
+
+Choose **More → Touch layout** on a phone or **Shortcuts → Touch layout** on a larger screen. Phone, tablet and desktop each remember separate portrait and landscape arrangements. Rotate first to edit that orientation. **Save** keeps all three tabs, **Cancel** discards the draft and **Reset** restores the current tab before you save.
+
+- **Radar** lets you switch to the touch dock on a larger screen. Choose a thumb side and button size, then use the arrows to reorder shortcuts. In single-pane Midnight, you can move playback above the product and put the color scale on either edge. Short screens use the compact controls.
+- **Compass** lets you change the panel size, docking side and tool order. You can also open it from the sliders in Field Mode. Narrow screens use a bottom sheet. Changing placement leaves location sharing and GPS permissions alone.
+- **More tools** sets the order of the phone sheet. Tools pinned to the dock are skipped when their shortcuts are visible.
+
+In **Storm volume**, open **Display settings → Arrange controls** to move the camera controls, view and product selectors, slice tools, color scale, display panel and echo profile. Choose the scene height and **Save**. In **Split**, drag the divider or focus it and use the arrow keys. In the lightweight fallback viewer, use the toolbar arrow to move the controls between the top and bottom.
+
 ### Desktop interfaces
+
+Press **Page Up** or **Z** to zoom in and **Page Down** or **X** to zoom out. Tap for one level around the center of the active map or hold to keep zooming. With [voice commands](voice-commands.md) enabled, hold **M**, say “zoom in” or “zoom out” and release. Add “all the way” to reach the closest or widest view. Linked panes zoom together. Use **W A S D** to pan.
+
+Hold the **right mouse button** and drag left or right to rotate the 2D map around its center. The map stays flat. In Station console, the colored tip of the compass points north. Click the compass or select **2D** to face north again. Left-drag still pans the map.
 
 In **Inset**, choose the product below the station code, beside the radar source and tilt. Read the units and colors on the right edge of the map. Hover or drag along the scale for an exact value. Use the timeline below the map to step, play or restart the loop.
 
@@ -42,15 +58,81 @@ Choose **Replay** for an archived storm or **Archive** to return to live scans. 
 
 ### Customize the top bar
 
-On larger screens, the Clearline toolbar keeps **Radar**, **National**, **Dual** and **Quad** above your shortcuts. An orange underline marks the active view. Use the arrow at the far right to hide or show the shortcut row without changing your pins.
+On larger screens, the Clearline toolbar keeps **Radar**, **National**, **Dual** and **Quad** above your shortcuts. A neon green underline marks the active view. The green Play triangle starts the loop. The red Pause bars stop it. Use the arrow at the far right to hide or show the shortcut row without changing your pins.
 
-The default order is **Layers**, **MRMS**, **SPC**, **Places**, **Map & colors**, **Forecast**, **Settings**, **Map tools** and **Field mode**. Pins that don’t fit continue in **More** in your saved order. Unpinned shortcuts follow, grouped by purpose.
+The default order is **Layers**, **MRMS**, **SPC**, **Places**, **Map & colors**, **Forecast**, **Settings**, **Map tools** and **Field mode**. Web radar adds **Broadcast** beside **Field mode**. Pins that don’t fit continue in **More** in your saved order. Unpinned shortcuts follow, grouped by purpose.
 
-1. Choose **Customize top bar** during layout or theme selection. On the map, choose **Customize** or press **T**.
-2. Use **+** and **−** to pin up to nine shortcuts, including **Field Mode**. In **Dual** and **Quad**, **MRMS** toggles MRMS on the active pane and **SPC** toggles the SPC outlook across the maps. National has its own mosaic controls.
-3. Use the arrows to change the order. Choose **Done** to keep it or **Cancel** to discard changes. **Reset → Done** restores the original nine pins. During setup, finish the location step to save your choices.
+#### Dock radar panels
 
-You can remove every pin and still reach the tools from the menu. The playback timeline and 3D Dock stay separate. On phones, use [More → Edit shortcuts](#phone-interfaces).
+**Station console** is the starting desktop layout. Its left column keeps station controls and products in view while you play scans below the map.
+
+The layout icon at the top left shows a diagram of your current template. Hover to see its name. Click the icon to open **Radar layouts**. A check marks the active template. Choose a diagram to switch immediately, or use the arrow keys and press **Enter**. Press **Escape** to close without switching.
+
+For screenshots, choose **Previews** in the picker or **Shortcuts → Radar templates** from the full map. Filter by **Everyday**, **Analysis** or **Monitoring**. The magnifier opens a larger Dallas replay screenshot. Use the arrow keys to compare previews. Click a card or **Use layout** to start with your current radar.
+
+| Template | Best for |
+| --- | --- |
+| Open sky | Keep a wide map with one row of tabs underneath. |
+| Station console | Change stations, products and filters from the left column. |
+| Warning desk | Select a warning and read its bulletin beside the map. |
+| Linked radar | Compare two products at the same location with a shared timeline. |
+| Case review | Step through a storm and switch between its history and events. |
+| On location | Keep places and field tools within reach. Field Mode stays separate. |
+| Layer stack | Manage layers on the right with the scale below them. |
+| Storm column | Inspect a storm in 3D or open a profile or cross-section. |
+| Point outlook | Compare guidance for a pinned location beside playback. |
+| Panorama | Keep playback above a wide map and station controls on the right. |
+
+Select **Tools** for shortcuts. The magnifier at the right end of that tab row searches all tools and products, even when **Products** is selected. When the row is unavailable, look for the magnifier in the header.
+
+**Linked radar** opens reflectivity and radial velocity from a single radar view. It keeps existing multi-pane views intact. Pan or zoom either linked map to follow the same area. Check each pane’s time because the products can be sampled seconds apart. Use the header magnifier to switch to **Quad** or return to one map with **Radar**.
+
+The four icons at the right of the header open **Voice commands** (microphone, **M**), **Radar palettes** (swatches), **Choose theme** (paint palette) and **Edit layout** (pencil, **E**).
+
+On a station map, choose the red **Go to archive** in the header to pick a storm or date. During replay, **Go live** returns to the latest scan without moving the map. **Latest** stops a live loop at the newest scan. **Delayed** means the feed has not confirmed a fresh scan.
+
+Use **Expand radar** on a single radar map to temporarily hide the panels. **Show panels** restores their sizes and tabs. Choose **Full map** in the layout picker to return to your regular radar layout for future visits. **My dock** opens your personal dock. **Shortcuts → Open saved dock** resumes the last workspace.
+
+#### Edit a radar workspace
+
+Choose **Edit layout** or press **E**. On Midnight this opens **My workspace** around the current radar. A template opens in place. Try adding **Layers** beside the map first.
+
+1. In **Panels**, search for **Layers** and select it. A check means the panel is already on the desk and can be moved.
+2. Choose **Map** as the target, then **Right**. Drag the divider to resize. Turn off **Live resize** to update the map only when you release the divider.
+3. Choose **Save & finish** to keep the changes. **Undo** and **Redo** step through edits. **Cancel** discards the draft.
+
+If you switch layouts or open **Radar controls** with unsaved changes, choose **Save & leave**, **Discard & leave** or **Keep editing**. Your choice applies to both panel placement and toolbar shortcuts.
+
+- Use **+** beside a tab to target its group. Pick a panel or individual control and choose **Tab** to group it. The radar always has its own panel.
+- Drag a tab to an edge to split the view or onto a tab strip to group it. Drag an individual button out of its group to give it a tab. **×** returns that button to its group.
+- Use the tab strip menu to pin a tab, float it or move it to a drawer. Click a drawer tab to open or collapse it. The corners icon maximizes a panel. **Restore panels** brings back the others.
+- **Shortcuts** shows the full-map toolbar order. Drag rows or use the arrows. Hide a shortcut to keep it out of the toolbar and available in **Tools**. On the full map, press **T** to edit pins or drag a shortcut off its row to float it.
+- In **Workspace**, choose **Left** or **Right** to arrange panels on one side. **Restore this template** resets only this arrangement. The same section has saved layouts, map profiles, the tool library, touch controls and charts.
+- In National Overview, move **National controls** and **Model playback** like other tabs. If a tab is covered, the controls stay available in the header or on the map.
+- For supported map panels such as **Layers** and **Map tools**, drag the open panel’s tab or resize its divider while editing. Use the panel’s own close button to dismiss it. **Alt** + drag still adjusts full-map overlays separately.
+
+Each template remembers its own changes in this browser for the current profile. Phones have a separate layout. When space runs out, scroll while editing or use the stacked tabs while viewing. **Storage unavailable · session only** means changes last until you reload or close the tab.
+
+#### Saved layouts and advanced controls
+
+To switch layouts without editing, open **Shortcuts → Saved layouts**. Select a saved copy or choose **Midnight · Factory** to return to the original arrangement. Your station, product and replay stay in place.
+
+In a single 2D Radar view, expand the shortcut row, close any panels, and choose **Shortcuts → Map profile**. You can also press **T** to open Customize. Save or cancel changes to pinned shortcuts first. The editor needs at least 820 × 600 points.
+
+- Drag the station panel, color scale, playback bar or Warnings shortcut. Drag its lower-right square to resize. For precise placement, select a control and use **Move to** and **− / +**. **Alt + arrow keys** move the selected control in eight-point steps.
+- **Undo**, **Redo** and **Reset item** affect layout changes. **Cancel** discards the draft. **Save as** creates a named copy. Clear **Use now** to save it for later while keeping your current layout. **Done** locks your changes and asks for a name if you started from Midnight.
+- Inside the editor, choose a saved layout and press **Done** to switch. **Restore Midnight → Done** returns to the factory arrangement and keeps your saved copies.
+
+### Arrange panes and charts
+
+- In **Dual** or **Quad**, open **Panes → Edit splits and charts**. Choose **Rows** or **Columns**. Drag the divider or select it and press **Alt + arrow keys**. Dual has a **65/35** preset. Quad lets you adjust both inner dividers separately. A narrow window can limit how far a divider moves.
+- Select a pane number and use **Swap** to trade places with the next pane. **Side scale** moves that pane’s color scale to its right edge. Use the corners icon in a pane header to focus it, then press it again to restore the grid. **Panes** also lets you link cameras and times independently.
+- From **Shortcuts → Map profile**, choose **Charts → Add chart**. Follow the active pane or choose a numbered pane. Use **Pin readings** on a comparison map to sample one location across products. Without a pin the chart follows its source map’s center. If a numbered pane is missing, reopen a layout with that many panes.
+- Choose **Profile**, **History** or **Section**. Drag the panel to move it and the green square to resize it. **Done** saves the starting chart, position, size and pane binding. Outside the editor, use the corners to focus or restore the chart and the chevron to collapse it.
+- In **National**, choose **Edit layout** to move or resize the **National controls** and **Model playback** tabs.
+- In separate chart drawers such as **Point Sounding**, **VAD wind profile** and **Cross-section**, use the sliders icon to choose a side and width. These choices last for the session.
+
+Custom positions apply when the desktop radar has room. Other modes and panels keep their own controls. Layouts stay in this app or browser profile and are excluded from shared radar links.
 
 [![Moore, Oklahoma, radar replay with a historical warning boundary](shots/showcase/radar.webp)](https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z)
 
@@ -58,7 +140,7 @@ You can remove every pin and still reach the tools from the menu. The playback t
 
 ## Watch a storm near a place
 
-1. In Cove, tap **More → Places**. In Inset, tap **Places**. Search for a business, U.S. town, ZIP code, or street address. Include a city and state or ZIP code with a business name or street address. Check the full match before selecting it.
+1. In Midnight, tap **More → Places**. In Inset, tap **Places**. Search for a business, U.S. town, ZIP code, or street address. Include a city and state or ZIP code with a business name or street address. Check the full match before selecting it.
 2. Choose **Reflectivity** for rain intensity or **Radial velocity** for motion toward or away from the radar. A mint sweep marks the active station. Tap a nearby mast or the station code beside the scan time to switch stations.
 3. Check the upper-left card for the station, time and age of the scan on screen. On NEXRAD, **Level II** or **Level III** identifies its source. During replay the date replaces the age. If you see **Loading** followed by a station code, the previous station’s scan may still be on screen.
 4. Tap a saved place to center the map. Reopen **Places** to see its warning coverage. Active warnings also appear on the map. Live local radar selects the nearest available NEXRAD site. During replay, the map moves while the station and scan time stay the same.
@@ -69,17 +151,17 @@ On larger screens, tap the station clock to choose a replay date. Use the arrows
 
 The station clock describes the scan on screen. **Loop 3 of 6** means the third of six scans is showing. **Buffering** means the next frame is pending. **Delayed** means radar updates need attention. Check the separate MRMS time when the mosaic is on. Warning updates have their own status.
 
-On **Reflectivity**, select the **dBZ** value beside tilt to adjust the display filter. In Cove, tap the station. A 16 dBZ cutoff hides a 12 dBZ return and keeps a 20 dBZ return. The line on the right-hand scale marks the cutoff.
+On **Reflectivity**, select the **dBZ** value beside tilt to adjust the display filter. In Midnight, tap the station. A 16 dBZ cutoff hides a 12 dBZ return and keeps a 20 dBZ return. The line on the right-hand scale marks the cutoff.
 
 For wider coverage beyond the selected radar station, turn on **MRMS**. A blank radar image cannot establish that the area is safe.
 
 On desktop, hold **Shift** and drag from one corner of an area to the opposite corner. Release to fit the box in the map, or press **Escape** to cancel. The default map pans and zooms within the North American region.
 
-Tap **Play** (the triangle) beside the timeline to start the loop. While scans are looping, the button changes to **Pause** (two bars).
+After you choose a location in setup, live radar starts playing automatically. Tap **Pause** (two bars) to stop the loop, even while it buffers. Tap **Play** (the triangle) to resume or start an archived replay.
 
 By default, live radar loops up to six frames at 10 frames per second, with a two-second hold on the newest scan.
 
-Open **More → Controls** in Cove or **Settings** in Inset. Tap **−** or **+** beside **Loop length** to choose how many recent scans to replay. Adjust **Speed** in frames per second. You can also tap either number and type a value. The available scans and device memory can limit the loop.
+Open **More → Controls** in Midnight or **Settings** in Inset. Tap **−** or **+** beside **Loop length** to choose how many recent scans to replay. Adjust **Speed** in frames per second. You can also tap either number and type a value. The available scans and device memory can limit the loop.
 
 Under **Settings → Playback**, you can switch to a 15, 30 or 60 minute window or change the pause on the newest scan.
 
@@ -122,13 +204,13 @@ Check the time on each layer. The three map views remember their own layer choic
 
 ## Compare model forecasts
 
-On live radar, tap **Models** in Cove or **Layers → Models** in Inset. The first time you open it, you’ll see **HRRR reflectivity** six hours into the model run. Pick the question you want to answer.
+On live radar, tap **Models** in Midnight or **Layers → Models** in Inset. The first time you open it, you’ll see **HRRR reflectivity** six hours into the model run. Pick the question you want to answer.
 
-- **Where could storms form?** Choose **Reflectivity** and step through the forecast hours. The colors show simulated composite radar echoes in dBZ. HRRR and RRFS show regional detail. GFS looks farther ahead.
+- **Where could storms form?** Choose **Reflectivity** and step through the forecast hours. HRRR, RRFS and GFS provide simulated composite radar echoes in dBZ. Euro, GEFS mean and EPS mean show estimated surface echoes in dBZ.
 - **How much precipitation could fall?** Choose **Precipitation** on any of the six models. Check the time window next to the reading. For example, at +6 h HRRR shows the hour from +5 to +6, while GFS shows all six hours since the run began. The total includes frozen precipitation as its equivalent depth of water.
 - **How warm could it get?** Choose **Temperature** for air temperature 2 meters above ground.
 
-**Run** tells you when the model started. **Valid** tells you when the map applies. For example, a 6 AM run at +6 h describes noon. When switching models, compare the valid times and accumulation windows. The slider snaps to the closest supported hour. Switching from reflectivity to ECMWF, GEFS mean or EPS mean selects precipitation automatically. The ensemble means average multiple forecasts, which can smooth out local peaks. [Check coverage and download sizes](DATA.md#models-and-forecasts).
+**Run** tells you when the model started. **Valid** tells you when the map applies. For example, a 6 AM run at +6 h describes noon. When switching models, compare the valid times and accumulation windows. The slider snaps to the closest supported hour. Reflectivity stays selected across all six models. The ensemble means average multiple forecasts, which can smooth out local peaks. [Check coverage and download sizes](DATA.md#models-and-forecasts).
 
 Set a forecast hour and tap **Play loop**. The map advances through up to six steps from the same run and repeats them from memory. Near the end of a run, the loop includes earlier steps. EPS mean uses three steps to limit downloads. The displayed hour and readings stay on the last available map while the next one loads. **Partial** means a forecast hour was unavailable. The loop ends at the gap. If the very next hour is missing, the loop uses earlier hours up to your selection.
 
@@ -142,7 +224,7 @@ Warnings stay live. Models pause during archive playback and National Overview�
 
 ## Use Map tools
 
-Open **More → Map tools** in Cove or **Map tools** in Inset. Select the active tool again to return to panning.
+Open **More → Map tools** in Midnight or **Map tools** in Inset. Select the active tool again to return to panning.
 
 - Use **Pen**, **Circle** or **Arrow** to mark a feature. Choose **Fade 15s** for temporary drawings.
 - Choose **Measure** and tap two points to see the distance and direction between them.
@@ -151,7 +233,7 @@ Open **More → Map tools** in Cove or **Map tools** in Inset. Select the active
 
 ## Field mode
 
-**Compass** opens over the active radar pane. In Inset, choose **Settings → Field mode**. In Cove, choose **More → Controls → Field mode**. On desktop, **Field Mode** is pinned by default. If you removed it, choose **Customize → + Field Mode → Done**. Click the shortcut again to close Compass.
+**Compass** opens over the active radar pane. In Inset, choose **Settings → Field mode**. In Midnight, choose **More → Controls → Field mode**. On desktop, **Field Mode** is pinned by default. If you removed it, choose **Customize → + Field Mode → Done**. Click the shortcut again to close Compass.
 
 - **Target** starts at the map center. The cyan ring marks the watch radius. The gold diamond marks the target. Use **Set pin** and tap the map to move the reference, or choose **GPS** or a saved place. **Pick target** measures any point, even without GPS. The dial shows the initial bearing from the reference relative to true north. GPS readings expire after two minutes. If a fix is unavailable, use **Set pin** or select a place. **Disconnect GPS** stops tracking.
 - When scan-matched storm cells above 50 dBZ are available, Compass starts with the nearest. Choose a gold marker or **Next cell** to select another. Otherwise the radar site is a distance reference. For supported motion, compare the observed center with estimates 5, 10 or 15 minutes after the cell scan. These assume constant motion and cannot predict the arrival of rain or hazards.
@@ -162,11 +244,15 @@ Open **More → Map tools** in Cove or **Map tools** in Inset. Select the active
 
 ## Studio and sharing
 
-Open **Settings** in Inset or **More → Controls** in Cove, then choose **Studio**. Save a PNG or export a radar loop as a GIF or video. Video support depends on the installed encoder or browser. Wide and vertical loop formats fit the whole map. Match the window to the intended output to minimize padding. Turn on the station and time footer to include a channel credit.
+Open **Settings** in Inset or **More → Controls** in Midnight, then choose **Studio**. Save a PNG or export a radar loop as a GIF or video. Video support depends on the installed encoder or browser. Wide and vertical loop formats fit the whole map. Match the window to the intended output to minimize padding. Turn on the station and time footer to include a channel credit.
 
 **Follow live** opens the latest available data. Choose **Exact time** for a replay. Copy a link, embed code or scene JSON, or save an HTML page to host yourself. The page loads the viewer from app.hookecho.io and requires a connection. Links include the map center. Review visible pins and labels before sharing images. Desktop users can explicitly send a snapshot to an ntfy.sh topic.
 
 ### Desktop broadcast
+
+Choose **Broadcast Mode** from the same controls menu for a separate desk with Preview, Program and a local clean feed. Start with the Dallas rehearsal or use **Studio → Open Broadcast Mode** to bring the selected NEXRAD station into Preview. Output starts disarmed. Choose [Edit layout](BROADCAST_MODE.md#customize-the-broadcast-desk) to swap monitors, drag panels by their title bars, resize them from a corner or reorder tools and products. Presenter and Director remember their own arrangements. Midnight remains the default. See [Broadcast Mode](BROADCAST_MODE.md) for setup and keyboard shortcuts.
+
+For a scheduled show in the existing Studio rundown, stay in **Studio** and follow these steps.
 
 1. Expand **OBS program and rundown**. Copy the local browser source URL into OBS and add a preview. Stage it and wait for it to become ready before taking it live. An unavailable source leaves the previous scene on air.
 2. Open **Schedule & local remote** to start after a delay. Keep HookEcho and the browser source running. A start missed by a minute or more requires a manual restart. The private remote link works on this computer. Disconnect it or issue a new link to revoke access.
@@ -177,12 +263,26 @@ Open **Settings** in Inset or **More → Controls** in Cove, then choose **Studi
 
 Want to see whether a bright patch on the map continues higher up? The [full web app](https://app.hookecho.io/) combines reflectivity measurements from several antenna angles in the latest completed Level II scan.
 
-1. In **Radar**, choose a nearby NEXRAD station and **Reflectivity** (Rain). Go live, center the storm on the flat map and tap the cube in Cove or **3D** in Inset. The volume covers 80 × 80 km around the map center.
-2. The view centers on the strongest return. Drag to orbit and pinch or scroll to zoom. Tap an echo to inspect it. **Peak** returns to the strongest echo and **Fit** shows the full scan. **Top** looks straight down.
+1. In **Radar**, choose a nearby NEXRAD station and **Reflectivity** (Rain). Center the storm on the flat map and tap **3D**. For live scans and complete Level II replays, the full web app opens **Lit volume** with the entire 80 × 80 km window around the map center in view.
+2. Drag to orbit and pinch or scroll to zoom. Tap an echo to inspect it. **Peak** zooms to the strongest echo and **Fit** restores the opening view. **Top** looks straight down.
 3. Choose **Slice** to cut through the selection from west to east. Move **North–south position** to see how the pattern changes on either side. Raise **Minimum return** to isolate stronger echoes.
 4. Open **Profile** and select a bar in **Vertical profile** to compare reflectivity, estimated beam height above the radar and the time of the measurement. Open **Source ray** for the antenna angle, range and estimated beam depth.
 
-Choose **Draw slice** and drag a line or tap two points at least 1 km apart in the top view. Read the section from A to B. Missing samples remain blank. **Outer shell** adds translucent echoes up to 15 dBZ below the core threshold in 3D. Select **Loop scans** once two completed scans have arrived. **Back to live** returns to the newest scan. The viewer keeps up to four volumes in memory and resets the sequence when the radar or target changes or a gap exceeds 30 minutes.
+To use [voice commands](voice-commands.md#storm-volume-on-the-web), hold **M** or the mic beside **Split**, speak, then release. Try “show surface” in **3D**, “next scan” in a replay, or “back to map”. In **Split**, click inside the volume first. Press **Escape** to cancel a recording. After switching products, choose **Undo** within six seconds to restore the previous volume product.
+
+On the map, open **Map tools → Draw 3D area** and drag across a storm to inspect a square 4–80 km across. On wide screens, choose **Split** and drag the divider to keep using the map beside the volume. The volume stays on the area you opened. To rotate a cross-section around a return, select it and choose **Profile → Slice through this echo**. Adjust **Swing** to rotate the cut. For a hand-drawn slice the pivot is its midpoint.
+
+For storm-relative velocity, choose **Use cell motion** or **Use warning motion** when a matching motion estimate is available, then open the volume. Check the motion source in **Display**. Example motion is illustrative. On the velocity map, use **Map tools** to place pins A and B. Compare their separation and beam heights before interpreting the velocity difference. The rotation estimate for opposing velocities is not a measured surface wind.
+
+Open the tilt selector to compare scan times where available. **Compare radars at map center** estimates beam heights for nearby sites. It does not account for terrain blockage.
+
+Choose **Dallas · 2019** to start on the storm in the [Dallas analysis](https://www.youtube.com/watch?v=GWUgM0dxk7c&t=7402s). The 3D view blends nearby measurements, so small gaps can look connected. Tap an echo to see an original reading. Use **Profile** to check for missing levels. Open the sliders icon and choose **Storm view → Core** for the strongest echoes or **Light** to see weaker ones.
+
+For a guided example, choose **Moore · 2013** from the scan list beside the station name. Choose **Draw slice** and drag a line or tap two points at least 1 km apart in the top view. Read the section from A to B. Use **Offset A–B** to move the cut sideways and **Orbit slice** to see where it falls over the storm. Missing samples remain blank in the flat slice.
+
+Switch between **Reflectivity**, **Velocity** and **Correlation** to compare the same section. Each product remembers its threshold for that scan. Check **Source ray** for collection time and height, which can differ across products. Open the sliders icon to change lighting, palette, the ground grid or the low-level echo layer.
+
+ **Outer shell** adds translucent echoes up to 15 dBZ below the core threshold in 3D. Select **Loop scans** once two completed scans have arrived. **Back to live** returns to the newest scan. The viewer keeps up to four volumes in memory and resets the sequence when the radar or target changes or a gap exceeds 30 minutes.
 
 ![Live KBUF volume with the strongest return selected and the measurement time beside its profile](shots/showcase/volume-live.webp)
 
@@ -192,13 +292,17 @@ Choose **Draw slice** and drag a line or tap two points at least 1 km apart in t
 
 *[Archive example](VOLUME_VALIDATION.md#interactive-archive-preview) · Moore, Oklahoma, May 20, 2013. The strongest return (69.5 dBZ) sits inside the storm. The display stretches height 3×, but the selected beam height still reads 0.44 km above the radar.*
 
-Each 500 m grid cell keeps its strongest measured return. Gaps can reflect missing coverage. The highest colored cell cannot tell you where the cloud ends. Check the ray times because a storm can move during the scan. [How the volume is built](DATA.md#live-storm-volumes)
+In reflectivity, each 500 m grid cell keeps its strongest measured return. Gaps can reflect missing coverage. The highest colored cell cannot tell you where the cloud ends. Check the ray times because a storm can move during the scan. [How the volume is built](DATA.md#live-storm-volumes)
 
-**Map** returns to the tilted map. Pan to another area and tap **Volume** in the lower-left dock to load the latest scan there. If you are replaying an event, comparing linked maps or viewing another product, **3D** opens the tilted map instead. For an archived Level II scan or a native app, use [Storm profile](#check-how-a-storm-changes-with-height) to compare heights at one point.
+**Map** returns to the tilted map. Pan to another area and tap **Volume** on the 3D toolbar to load the latest scan there. A replay with a named, complete Level II file opens that scan. Partial sweeps, linked comparisons and other map products can still use the tilted map. On a native app, use [Storm profile](#check-how-a-storm-changes-with-height) to compare heights at one point.
 
 ## Switch between 2D and the tilted map
 
-In **Inset**, choose **3D** for a 45° map. If the live volume opens, tap **Map** to return to the dock. Tap the angle (**45°** initially) to adjust **Map tilt** and **Bearing**. Tap the compass to face north while keeping your tilt. Close the panel with **×** or press **Esc** to return to the dock. You can also right-drag the map to tilt or turn, or twist two fingers to turn on a touchscreen. **2D** returns to a flat, north-up map.
+In all ten [radar templates](#dock-radar-panels), drag the six-dot handle to move the 3D toolbar without entering the layout editor. Each template remembers its own position. Double-click the handle to reset it. With the handle focused, use the arrow keys to move it, **Shift** plus an arrow for larger steps, or **Home** to reset.
+
+To open camera settings and profiles beside the map, choose **Edit layout → Workspace → Dock panel → Save & finish**. Closing the panel gives the space back to the radar. When you use **Expand radar**, the controls float until you choose **Show panels**.
+
+In **Inset**, choose **3D**. If the volume opens, tap **Map** to return to the tilted map and its controls. Tap the angle (**45°** initially) to adjust **Map tilt** and **Bearing**. Tap the compass to face north while keeping your tilt. Close the panel with **×** or press **Esc** to return to the dock. You can also right-drag the map to tilt or turn, or twist two fingers to turn on a touchscreen. **2D** returns to a flat, north-up map.
 
 For a station's **Rain** sweep, peaks start at **Flat**. Tap the angle and choose **Normal** or **High** to raise them. Switching to **2D** and back keeps your choice. **Reset** restores the 45° tilt, north-up bearing and Flat peaks on Rain.
 
@@ -212,13 +316,21 @@ The profile reads the tilts available in the displayed scan. Each row pairs the 
 
 ## Change the map and radar colors
 
-Tap **More → Map & colors** in Cove or **Map & colors** in Inset.
+Select **Themes** in the desktop toolbar or the palette icon in a docked workspace. You can also open **Map & colors → Map → Theme**. On a phone, look in **More** for **Map & colors**.
 
-1. Choose **Map** for the background, **Site** for the station marker, or **Alerts** for alert polygons. The other tabs control **Rain**, **Velocity**, **CC** (correlation coefficient), and **ZDR** (differential reflectivity).
+Each theme uses the same road network, highway shields and street detail at each zoom. **Midnight** starts with an OLED black map. Try **Porcelain** or **Front Page** in daylight, **Ridge** for shaded terrain, or **Orbit** for aerial imagery. The last two use USGS tiles and need coverage or a cached map. Changing themes keeps your radar product, warning colors and playback position.
+
+To keep the controls and change just the background, pick a different map thumbnail. **Match map** restores the theme’s map.
+
+Open **Radar palettes** using the swatches icon in any of the ten desktop templates or **Map & colors** in Inset and on phones. Your choices follow you across layouts on this device.
+
+1. Pick **Rain** (reflectivity), **Velocity** (including storm relative), **CC** (correlation coefficient), **ZDR** (differential reflectivity), **SW** (spectrum width), **PHI** (differential phase) or **KDP** (specific differential phase). Type part of a palette name to filter the list. Choosing a tab keeps your current radar product on the map. Choose **Map** for the background, **Site** for the station marker or **Alerts** for alert polygons.
 2. Tap a map thumbnail or color strip. A checkmark shows the saved choice. You can try several before tapping **Done**.
 3. To reset one product, choose the first color strip in its tab. The defaults are **Ben's BR** for Rain, **SamBV** for Velocity, **Russian CC** for CC, and **WDT CU ZDR** for ZDR.
 
-The previous colors remain available as **Classic GRLevelX**, **ALPHA-Velo**, **NWS St. Louis CC**, and **Classic ZDR**.
+Under **Layers**, pick **MEHS** for hail, **ET** for echo tops or **VIL** for vertically integrated liquid. The colors apply whenever the corresponding layer is on. Choose **Default colors** to reset it. **NROT** and **PTDS** offer previews and .pal downloads for compatible viewers. HookEcho does not have normalized rotation or tornado debris probability grids.
+
+The [WxTools source list](../crates/hookecho/data/colortables/wxtools/SOURCES.md) links each palette to its original page. The previous colors remain available as **Classic GRLevelX**, **ALPHA-Velo**, **NWS St. Louis CC**, and **Classic ZDR**.
 
 Under **Map & colors → Rain**, adjust **Gate filter** to hide returns below the selected value. Station Rain starts at 16 dBZ. Choose **Off** to remove the cutoff. MRMS has a separate setting that starts off.
 
@@ -236,7 +348,7 @@ Use **Fade-out zoom** to choose where the shading disappears, from 4.00 to 16.00
 
 You can also zoom to the detail you want, then tap **Use map** to set the cutoff there.
 
-Outlines and any labels stay visible. Tap inside an outline to read the alert, or open **Warnings**. Zoom out to bring back your saved shading.
+Outlines and any labels stay visible. Tap inside an outline to read the alert, or open **Warnings**. In Station console, look below the station name. When the Station tab is hidden, use **Warnings** in the top bar. Zoom out to bring back your saved shading.
 
 On desktop, **Warnings** counts each live warning once, even if it covers both the map and a saved place. **None listed** means the current feed lists no warnings in those areas. A dash means a live count is unavailable. During replay, **Archive** opens the alerts for the selected scan.
 
@@ -252,18 +364,24 @@ Your choices are saved on this device. **Reset** restores **Veil**, 100% fill op
 
 ### Pick a map by landmark
 
-The first six choices in **Map** use the same vector tiles. Switching among them keeps the radar scan, colors and zoom in place.
+Choose a theme for a matching map and controls. If you only want to change the map, look for its name under **Map**.
 
-| Map | What stands out |
-| --- | --- |
-| **Obsidian** (default) | Pale blue interstate lines and repeating route shields on charcoal. Zoom in for county lines, connecting roads and neighborhood streets. |
-| **Highway Spine** | Interstates and route shields on a dark blue background |
-| **Nocturne** | Larger city and town names with dots marking their locations |
-| **Copper** | Warm highway lines and major connecting roads |
-| **Tidal** | Rivers, lakes and coasts in blue-green |
-| **Frost** | Dark labels and white roads on a pale daytime map |
+| Theme | Map | What stands out |
+| --- | --- | --- |
+| **Midnight** (default) | Obsidian | Gray roads and bright labels on OLED black |
+| **Blue Hour** | Nocturne | Pale blue highways on deep navy |
+| **Dusk** | Dusk | Lavender roads on a plum background |
+| **Porcelain** | Frost | Slate roads and dark labels on a cool, light map |
+| **Graphite** | Graphite | Neutral gray streets on charcoal |
+| **Tungsten** | Copper | Warm amber highways on a dark map |
+| **Glacier** | Tidal | Rivers, lakes and coasts in blue-green |
+| **Electric** | Electric | Violet roads on indigo |
+| **Mist** | Mist | Silver-blue highways on muted blue-gray |
+| **Front Page** | Newsprint | Navy highways on warm ivory |
+| **Ridge** | Ridge | Roads over shaded terrain |
+| **Orbit** | Orbit | Roads over aerial photography |
 
-Zoom in for local streets. Scroll down in **Map** for satellite imagery, topography, and the other backgrounds.
+Zoom in for local streets. **Map** also offers **Highway Spine**, topographic maps and other backgrounds.
 
 ## Read warning information
 
@@ -285,29 +403,31 @@ Choose **Controls → Monitor mode** in live Radar or National Overview. The car
 
 ## Choose a radar source or elevation
 
-On live NEXRAD radar, tap the station in Cove and choose **Source & tilt**. In Inset, tap the source or angle next to the product name. Under **Source**, **Auto** starts with Level III and loads Level II as you zoom in. Select **Level II** or **Level III** to keep one source selected as you zoom. The status reports the source of the displayed image while a different source loads.
+On live NEXRAD radar, tap the station in Midnight and choose **Source & tilt**. In Inset, tap the source or angle next to the product name. Under **Source**, **Auto** starts with Level III and loads Level II as you zoom in. Select **Level II** or **Level III** to keep one source selected as you zoom. The status reports the source of the displayed image while a different source loads.
 
 Under **Tilt**, tap an angle in the grid. The choices depend on the Level II product and scan. Level III in the local view supplies the base elevation. Archived radar uses the recorded Level II volume, with the published products for that scan.
 
 ## See the country or check an outlook
 
-Tap **More → National** in Cove or **National** on the top bar in Inset to see the MRMS mosaic, active tornado and severe thunderstorm warnings, and surface features including highs, lows, fronts, and troughs. Tap a warning to frame it on local radar or tap a radar site to open that station. On local radar, tap **More → MRMS** in Cove or **MRMS** in Inset to show the national mosaic there.
+Tap **More → National** in Midnight or **National** on the top bar in Inset to see the MRMS mosaic, active tornado and severe thunderstorm warnings, and surface features including highs, lows, fronts, and troughs. Tap a warning to frame it on local radar or tap a radar site to open that station. On local radar, tap **More → MRMS** in Midnight or **MRMS** in Inset to show the national mosaic there.
 
-When you enter **National Overview** from Radar or Analysis, **Live radar** opens with **Jet stream** and **Fronts & pressure** on. Open **Weather legend** to identify each front, trough and pressure center. Arrows follow the GFS wind analysis at 250 hPa. The display starts at 70 knots, with brighter lines for faster winds. Each layer shows its own analysis time. Switch either layer off to simplify the map. HRRR hides both layers and returning to Live radar restores your choices.
+When you enter **National Overview** from Radar or Analysis, **Live radar** opens with **Jet stream** and **Fronts & pressure** on. Open **Weather legend** to identify each front, trough and pressure center. Arrows follow the GFS wind analysis at 250 hPa. The display starts at 70 knots, with brighter lines for faster winds. Each layer shows its own analysis time. Switch either layer off to simplify the map. Forecast playback hides these controls. Returning to **Live radar** restores your choices.
 
 ![National radar mosaic with surface features and upper winds](shots/showcase/national.webp)
 
 *Check each layer’s time before comparing the radar mosaic, surface analysis and wind field. [Capture details](shots/showcase/README.md)*
 
-In National Overview, switch from **Live radar** to **HRRR forecast** for simulated radar from the High-Resolution Rapid Refresh model. Choose **+3h**, **+6h**, **+9h**, **+12h**, or **+18h**. The hours count from the displayed model run. For example, **+3h** from a 9 AM run is valid at noon. Check **Valid** for the forecast date, time, and time zone.
+On desktop web, choose **HRRR**, **Euro**, **GFS**, **RRFS**, **GEFS** or **EPS** below the map. Reflectivity starts playing as frames load. HRRR, GFS and RRFS provide simulated composite reflectivity. Euro, GEFS and EPS show **Estimated reflectivity** in dBZ from surface rates. GEFS averages over 3 or 6 hours. Tap the product name above the map for details.
 
-Tap **Play loop** to cycle through the available hours from one model run. Tap **Pause** to hold the current frame or select an hour to stop there. Warnings stay live. Switch back to **Live radar** to compare the latest observation without moving the map.
+Use **Pause** to hold a frame or **All hours** to browse the full forecast. Hours count from the run time. For example, +3 h from a 9 AM run is valid at noon. Open **Model settings** for precipitation totals or temperature. Selecting a model on the playback bar starts reflectivity again. **Live radar** returns to the MRMS mosaic at the same location and zoom.
+
+For the shorter HRRR timeline, choose **Short loop** on desktop web or **HRRR forecast** on compact controls. Choose **+3h**, **+6h**, **+9h**, **+12h** or **+18h** to stop at a forecast hour. Warnings stay live.
 
 Tap **SPC** to turn on the current SPC convective outlook. The day menu appears beside it. Choose **Day 1**, **Day 2**, or **Day 3**. The active day has a checkmark. Tap **SPC** to turn the overlay off. Turning it back on restores the last selected day in the session. Some outlooks contain an official message and no polygons.
 
 ## Plan with Forecast tools
 
-Tap **More → Forecast tools** in Cove or **Forecast** on the top bar in Inset. Choose the map center, a saved place or an Analysis pin and check the coordinates. The latest guidance runs independently of radar playback. A briefing labeled **Replay** uses the selected historical time.
+Tap **More → Forecast tools** in Midnight or **Forecast** on the top bar in Inset. Choose the map center, a saved place or an Analysis pin and check the coordinates. The latest guidance runs independently of radar playback. A briefing labeled **Replay** uses the selected historical time.
 
 - **When can I head out?** Open **Local forecast → Hourly** to compare rain chances, wind and gusts. In **Plan**, set a duration and weather limits to find consecutive hours that meet them.
 - **What else could affect this location?** Check **Hazard outlooks** for flood, winter, fire and tropical guidance. In **Flood**, confirm the gauge is on the river you need.
@@ -319,7 +439,7 @@ See the [forecast tools guide](https://hookecho.io/docs/forecast-tools/) for wor
 
 ## Compare four radar products
 
-In Cove, tap **Compare → Four panes**. In Inset, tap **Quad** at the top. Reflectivity, radial velocity, correlation coefficient and differential reflectivity open at the same location with linked scan times. Pan or zoom any pane to move all four maps. Tap a pane’s title to read short descriptions and choose another product. Tap the corner brackets to enlarge that pane, then tap them again to restore the grid.
+In Midnight, tap **Compare → Four panes**. In Inset, tap **Quad** at the top. Reflectivity, radial velocity, correlation coefficient and differential reflectivity open at the same location with linked scan times. Pan or zoom any pane to move all four maps. Tap a pane’s title to read short descriptions and choose another product. Tap the corner brackets to enlarge that pane, then tap them again to restore the grid.
 
 ![Rain intensity, radial velocity, particle similarity and drop shape over Moore](shots/showcase/analysis.webp)
 
@@ -335,7 +455,7 @@ Choose an angle under **Tilt** to apply it across the panes where available. Ope
 
 ## Open archived radar
 
-In Cove, tap the clock beside the product name or choose **More → Archive**. In Inset, choose **Replay** beside **Live** in the top bar. Under **Storm archive**, choose a storm to jump straight to its station and time. Search the 12 featured events by location, hazard, radar ID or UTC date. For a different storm, select its radar station on the map first. Under **Jump to a scan**, enter the UTC date (YYYY-MM-DD) and time (HH:MM), then choose **Open [station] replay**. The nearest available scan opens paused. Press **Play** to loop recent scans from that day. These are shortcuts to historical data and require an available archive source. You can also start with a [historical radar replay](https://hookecho.io/storms/) or open a shared link for an exact radar time. Playback uses the archive scan time, and available warning polygons follow the recording. SPC shows the current operational outlook when enabled. Select **Archive** on desktop or **Go live** on a phone to return to current radar.
+In Midnight, tap the clock beside the product name or choose **More → Archive**. In Inset, choose **Replay** beside **Live** in the top bar. Under **Storm archive**, choose a storm to jump straight to its station and time. Search the 12 featured events by location, hazard, radar ID or UTC date. For a different storm, select its radar station on the map first. Under **Jump to a scan**, enter the UTC date (YYYY-MM-DD) and time (HH:MM), then choose **Open [station] replay**. The nearest available scan opens paused. Press **Play** to loop recent scans from that day. These are shortcuts to historical data and require an available archive source. You can also start with a [historical radar replay](https://hookecho.io/storms/) or open a shared link for an exact radar time. Playback uses the archive scan time, and available warning polygons follow the recording. SPC shows the current operational outlook when enabled. Select **Archive** on desktop or **Go live** on a phone to return to current radar.
 
 ## If the map looks wrong
 

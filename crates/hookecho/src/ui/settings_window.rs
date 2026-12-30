@@ -56,7 +56,7 @@ fn library_nav(ui: &mut egui::Ui, tab: &mut Tab) {
             ui.label(RichText::new("MORE SETTINGS").size(10.0).color(Color32::from_rgb(140, 172, 204)));
         }
         if ui.add_sized([194.0, 38.0], egui::Button::new(label)
-            .fill(if *tab == value { Color32::from_rgb(40, 85, 155) } else { Color32::from_rgb(32, 52, 71) }))
+            .fill(if *tab == value { Color32::from_rgb(40, 85, 155) } else { Color32::BLACK }))
             .on_hover_text(group).clicked() { *tab = value; }
         ui.add_space(3.0);
     }
@@ -71,18 +71,18 @@ fn settings_home(ui: &mut egui::Ui, theme: Theme) -> Option<Tab> {
     ui.weak("Choose what you’d like to change.");
     ui.add_space(10.0);
     let cards = [
-        (Tab::Appearance, "Theme, size & motion", ph::PALETTE, [44, 78, 133]),
-        (Tab::Radar, "Source, products & map", ph::BROADCAST, [35, 80, 82]),
-        (Tab::Alerts, "Map alerts & notices", ph::WARNING, [91, 65, 48]),
-        (Tab::Units, "Distance, wind & clock", ph::CLOCK, [68, 55, 96]),
-        (Tab::Workspaces, "Save a familiar setup", ph::SQUARES_FOUR, [44, 78, 133]),
-        (Tab::More, "Shortcuts, sync & help", ph::DOTS_THREE, [48, 63, 76]),
+        (Tab::Appearance, "Theme, size & motion", ph::PALETTE),
+        (Tab::Radar, "Source, products & map", ph::BROADCAST),
+        (Tab::Alerts, "Map alerts & notices", ph::WARNING),
+        (Tab::Units, "Distance, wind & clock", ph::CLOCK),
+        (Tab::Workspaces, "Save a familiar setup", ph::SQUARES_FOUR),
+        (Tab::More, "Shortcuts, sync & help", ph::DOTS_THREE),
     ];
     let columns = if ui.available_width() >= 650.0 { 3 } else if ui.available_width() >= 420.0 { 2 } else { 1 };
     let width = (ui.available_width() - 10.0 * (columns - 1) as f32) / columns as f32;
     for row in cards.chunks(columns) {
         ui.horizontal(|ui| {
-            for &(tab, subtitle, icon, fill) in row {
+            for &(tab, subtitle, icon) in row {
                 let mut text = egui::text::LayoutJob::default();
                 for (line, size, color) in [
                     (format!("{icon}  {}\n", tab.label()), 16.0, egui::Color32::WHITE),
@@ -93,7 +93,7 @@ fn settings_home(ui: &mut egui::Ui, theme: Theme) -> Option<Tab> {
                     });
                 }
                 if ui.add_sized([width, 80.0], egui::Button::new(text)
-                    .fill(egui::Color32::from_rgb(fill[0], fill[1], fill[2]))
+                    .fill(egui::Color32::BLACK)
                     .corner_radius(10.0)).named(tab.label()).clicked() {
                     selected = Some(tab);
                 }
@@ -247,7 +247,7 @@ impl SettingsWindow {
             return None;
         };
         let frame = egui::Frame::new()
-            .fill(egui::Color32::from_rgb(23, 38, 56))
+            .fill(egui::Color32::BLACK)
             .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(89, 123, 152)))
             .inner_margin(18.0)
             .corner_radius(12.0);
@@ -255,7 +255,7 @@ impl SettingsWindow {
             ui.spacing_mut().item_spacing = egui::vec2(10.0, 12.0);
             ui.spacing_mut().interact_size.y = 32.0;
             ui.spacing_mut().text_edit_width = 180.0;
-            ui.visuals_mut().faint_bg_color = egui::Color32::from_rgb(32, 51, 67);
+            ui.visuals_mut().faint_bg_color = egui::Color32::BLACK;
             ui.visuals_mut().weak_text_color = Some(egui::Color32::from_rgb(160, 185, 204));
             ui.visuals_mut().widgets.noninteractive.bg_stroke.color = egui::Color32::from_rgb(61, 91, 113);
             let split_library = ui.available_width() >= 650.0;
@@ -320,7 +320,7 @@ impl SettingsWindow {
                                     for tab in [Tab::Hotkeys, Tab::Sync, Tab::Advanced, Tab::Help] {
                                         if ui.add_sized([ui.available_width(), 44.0],
                                             egui::Button::new(format!("{}  →", tab.label()))
-                                                .fill(egui::Color32::from_rgb(32, 52, 71))).clicked() {
+                                                .fill(egui::Color32::BLACK)).clicked() {
                                             self.tab = tab;
                                         }
                                     }
@@ -950,7 +950,7 @@ fn radar_products_tab(ui: &mut egui::Ui, settings: &mut Settings) {
                     } else if let Err(error) = Product::compile(definition.clone()) {
                         ui.colored_label(ui.visuals().error_fg_color, error.to_string());
                     } else {
-                        ui.colored_label(egui::Color32::from_rgb(60, 200, 130), "Formula valid");
+                        ui.colored_label(crate::workspace_style::NEON_GREEN, "Formula valid");
                     }
                     if ui.button("Delete product").clicked() {
                         remove = Some(index);

@@ -77,7 +77,7 @@ impl HookEchoApp {
                             ph::MONITOR_PLAY,
                             "Monitor mode",
                             None,
-                            style::MINT,
+                            crate::workspace_style::SIGNAL_YELLOW,
                         )
                     })
                     .inner;
@@ -112,7 +112,7 @@ impl HookEchoApp {
                             destination(
                                 ui,
                                 ph::MONITOR_PLAY,
-                                style::MINT,
+                                crate::workspace_style::SIGNAL_YELLOW,
                                 "Monitor mode",
                                 hint,
                                 "Monitor mode",
@@ -149,13 +149,17 @@ impl HookEchoApp {
         });
         ui.horizontal(|ui| {
             let w = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
-            if shortcut(ui, w, ph::CROSSHAIR, "Field mode", None, style::MINT) {
+            if shortcut(ui, w, ph::CROSSHAIR, "Field mode", None, crate::workspace_style::SIGNAL_YELLOW) {
                 *page = Some(ControlsPage::Field);
             }
             if shortcut(ui, w, ph::VIDEO_CAMERA, "Studio", None, style::ACCENT) {
                 *page = Some(ControlsPage::Studio);
             }
         });
+        #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+        if shortcut(ui, ui.available_width(), ph::BROADCAST, "Broadcast Mode ↗", None, style::ACCENT) {
+            self.open_broadcast_mode(false);
+        }
     }
 }
 
@@ -171,7 +175,7 @@ pub(super) fn settings_index(ui: &mut Ui, page: &mut Option<ControlsPage>) {
             (
                 ControlsPage::Display,
                 ph::STACK,
-                style::MINT,
+                crate::workspace_style::SIGNAL_YELLOW,
                 "Map, radar appearance and motion",
             ),
             (

@@ -4,15 +4,15 @@ use super::{glacier, HookEchoApp, MapTool, Moment, LIGHTWEIGHT_VIEWER};
 use crate::app::lean_modes::analysis_field;
 use crate::timefmt::{fmt_clock, fmt_date_clock};
 use crate::ui::a11y::Named as _;
+use crate::workspace_style::SIGNAL_YELLOW;
 use egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, Ui};
 use egui_phosphor::regular as ph;
 
 pub(in crate::app) const HEADER_HEIGHT: f32 = 48.;
-const SURFACE: Color32 = Color32::from_rgb(16, 26, 39);
+const SURFACE: Color32 = Color32::BLACK;
 const TEXT: Color32 = Color32::from_rgb(239, 246, 255);
 const MUTED: Color32 = Color32::from_rgb(176, 198, 221);
 const AMBER: Color32 = Color32::from_rgb(255, 199, 121);
-const MINT: Color32 = Color32::from_rgb(108, 222, 186);
 const LILAC: Color32 = Color32::from_rgb(198, 174, 255);
 
 struct Product {
@@ -52,7 +52,7 @@ fn products() -> [Product; 8] {
             "Radial velocity",
             "Velocity",
             ph::WIND,
-            MINT,
+            SIGNAL_YELLOW,
             "Motion  ·  − toward radar, + away",
         ),
         product(
@@ -78,7 +78,7 @@ fn products() -> [Product; 8] {
                 "Storm-relative velocity",
                 "Storm flow",
                 ph::WIND,
-                MINT,
+                SIGNAL_YELLOW,
                 "Motion relative to the storm",
             )
         },
@@ -87,7 +87,7 @@ fn products() -> [Product; 8] {
             "Spectrum width",
             "Spread",
             ph::WAVES,
-            MINT,
+            SIGNAL_YELLOW,
             "Spread of velocities within the beam",
         ),
         product(
@@ -122,10 +122,17 @@ pub(in crate::app) fn phone_header_rect(map: Rect) -> Rect {
     let inset = if map.width() < 220. { 4. } else { 8. };
     let rect = map.shrink(inset);
     // Reserve the right edge for the divider's swap button in portrait.
-    let available = if map.width() < 220. { rect.width() } else { map.width() - inset - 58. };
+    let available = if map.width() < 220. {
+        rect.width()
+    } else {
+        map.width() - inset - 58.
+    };
     Rect::from_min_size(
         rect.min,
-        vec2(available.clamp(0., 205.), rect.height().clamp(0., HEADER_HEIGHT)),
+        vec2(
+            available.clamp(0., 205.),
+            rect.height().clamp(0., HEADER_HEIGHT),
+        ),
     )
 }
 
@@ -144,7 +151,11 @@ pub(in crate::app) fn reticle(painter: &egui::Painter, point: egui::Pos2, pinned
 
 impl HookEchoApp {
     pub(in crate::app) fn analysis_grid(&self) -> bool {
-        LIGHTWEIGHT_VIEWER && self.analyst_open && matches!(self.views.len(), 2 | 4) && !self.obs_mode && !self.comparing_forecast()
+        LIGHTWEIGHT_VIEWER
+            && self.analyst_open
+            && matches!(self.views.len(), 2 | 4)
+            && !self.obs_mode
+            && !self.comparing_forecast()
     }
 
     pub(in crate::app) fn analysis_focused(&self) -> bool {
@@ -198,8 +209,7 @@ impl HookEchoApp {
                         ))
                     });
                 }
-                let wide = width >= 740.;
-                let proj_width = projection_width(wide) * 2. + 3.;
+                let proj_width = PROJECTION_WIDTH * 2. + 3.;
                 let mut projection = right.new_child(
                     egui::UiBuilder::new()
                         .max_rect(Rect::from_min_size(
@@ -211,7 +221,7 @@ impl HookEchoApp {
                         ))
                         .layout(egui::Layout::top_down(egui::Align::Min)),
                 );
-                self.lean_projection(&mut projection, wide);
+                self.lean_projection(&mut projection);
                 let mut left = rect;
                 left.set_right(projection.max_rect().left() - pad);
                 self.analysis_status(ui, left);
@@ -323,6 +333,37 @@ impl HookEchoApp {
             }
             ui.ctx().request_repaint();
         }
+        let mut info = info;
+        if !self.phone_active && info.width() >= 160. {
+            let target = info.with_min_x(info.right() - 94.);
+            info.max.x = target.left() - 6.;
+            let mut menu = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(target)
+                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            );
+            menu.spacing_mut().interact_size.y = 38.;
+            menu.menu_button(format!("{}  Panes", ph::SQUARES_FOUR), |ui| {
+                ui.set_min_width(196.);
+                ui.spacing_mut().interact_size.y = 36.;
+                ui.strong(format!("Active pane {}", self.active + 1));
+                ui.checkbox(&mut self.link_cameras, "Link cameras")
+                    .named("Link cameras");
+                ui.checkbox(&mut self.link_times, "Link times")
+                    .named("Link times");
+                if self.can_edit_layout(ui.ctx())
+                    && ui
+                        .button("Edit splits and charts")
+                        .named("Edit splits and charts")
+                        .clicked()
+                {
+                    self.begin_layout();
+                    ui.close();
+                }
+            })
+            .response
+            .named("Pane options");
+        }
         if info.width() >= 58. {
             self.analysis_scan_status(ui, info);
         }
@@ -375,7 +416,7 @@ impl HookEchoApp {
             } else if view.timeline.playing {
                 glacier::accent()
             } else {
-                MINT
+                SIGNAL_YELLOW
             };
             (clock, state, tint)
         } else {
@@ -459,8 +500,20 @@ impl HookEchoApp {
         let clock = |t| fmt_clock(t, self.settings.tz_for(view.site.as_deref()), !compact);
         if let Some((layer, _, source)) = analysis_field(view) {
             let source = match layer {
-                crate::render::FieldLayer::Cape => if self.env_cape_ml { "MLCAPE" } else { "SBCAPE" },
-                crate::render::FieldLayer::Srh => if self.env_srh_km == 1 { "SRH 0–1 km" } else { "SRH 0–3 km" },
+                crate::render::FieldLayer::Cape => {
+                    if self.env_cape_ml {
+                        "MLCAPE"
+                    } else {
+                        "SBCAPE"
+                    }
+                }
+                crate::render::FieldLayer::Srh => {
+                    if self.env_srh_km == 1 {
+                        "SRH 0–1 km"
+                    } else {
+                        "SRH 0–3 km"
+                    }
+                }
                 crate::render::FieldLayer::RtmaDewpoint2m => match self.analysis_source {
                     wxdata::rtma::Source::Rtma => "RTMA",
                     wxdata::rtma::Source::Urma => "URMA",
@@ -505,11 +558,20 @@ impl HookEchoApp {
             return (format!("Showing {site}"), AMBER);
         }
         if view.product_unavailable() {
-            if view.volume.as_ref().is_some_and(|v| wxdata::level3::is_base_frame(&v.name))
-                && view.preview_base_product.is_none() {
+            if view
+                .volume
+                .as_ref()
+                .is_some_and(|v| wxdata::level3::is_base_frame(&v.name))
+                && view.preview_base_product.is_none()
+            {
                 return ("Loading Level II".into(), MUTED);
             }
-            if view.volume.as_ref().and_then(|v| v.live_status.as_ref()).is_some_and(|s| s.stream_active) {
+            if view
+                .volume
+                .as_ref()
+                .and_then(|v| v.live_status.as_ref())
+                .is_some_and(|s| s.stream_active)
+            {
                 return ("Waiting for sweep".into(), MUTED);
             }
             return ("Missing from scan".into(), AMBER);
@@ -547,7 +609,11 @@ impl HookEchoApp {
 
     pub(in crate::app) fn analysis_header(&mut self, ui: &mut Ui, pane: usize, map: Rect) {
         let phone = self.phone_active;
-        let rect = if phone { phone_header_rect(map) } else { header_rect(map) };
+        let rect = if phone {
+            phone_header_rect(map)
+        } else {
+            header_rect(map)
+        };
         let active = self.active == pane;
         let view = &self.views[pane];
         let relative = view.moment == Moment::Velocity && view.srv;
@@ -560,25 +626,33 @@ impl HookEchoApp {
         let small = rect.width() < 290.;
         let compact = rect.width() < 480.;
         let model = self.model_header(pane).or_else(|| {
-            (phone && self.satellite_only(pane))
-                .then(|| ("Satellite".to_owned(), self.layer_sat_stamp().unwrap_or_default()))
+            (phone && self.satellite_only(pane)).then(|| {
+                (
+                    "Satellite".to_owned(),
+                    self.layer_sat_stamp().unwrap_or_default(),
+                )
+            })
         });
-        let title = model.as_ref().map(|(name, _)| name.as_str())
-            .or_else(|| layer.map(|(_, name, _)| name)).or(custom).unwrap_or(
-            if small && (rect.width() < 168. || product.title.len() > 14) {
-                product.compact
-            } else {
-                product.title
-            },
-        );
+        let title = model
+            .as_ref()
+            .map(|(name, _)| name.as_str())
+            .or_else(|| layer.map(|(_, name, _)| name))
+            .or(custom)
+            .unwrap_or(
+                if small && (rect.width() < 168. || product.title.len() > 14) {
+                    product.compact
+                } else {
+                    product.title
+                },
+            );
         use crate::render::FieldLayer;
         let (icon, color) = if model.is_some() {
-            (ph::CLOUD_RAIN, MINT)
+            (ph::CLOUD_RAIN, SIGNAL_YELLOW)
         } else if let Some((layer, _, _)) = layer {
             match layer {
                 FieldLayer::Cape => (ph::LIGHTNING, AMBER),
                 FieldLayer::GoesC13 => (ph::CLOUD, glacier::accent()),
-                FieldLayer::RtmaDewpoint2m => (ph::DROP, MINT),
+                FieldLayer::RtmaDewpoint2m => (ph::DROP, SIGNAL_YELLOW),
                 FieldLayer::Srh => (ph::SPIRAL, LILAC),
                 _ => (ph::STACK, glacier::accent()),
             }
@@ -587,8 +661,10 @@ impl HookEchoApp {
         } else {
             (product.icon, product.color)
         };
-        let (mut status, ink) = model.as_ref()
-            .map_or_else(|| self.pane_time(pane, compact && !phone), |(_, valid)| (valid.clone(), MINT));
+        let (mut status, ink) = model.as_ref().map_or_else(
+            || self.pane_time(pane, compact && !phone),
+            |(_, valid)| (valid.clone(), SIGNAL_YELLOW),
+        );
         if phone && model.is_none() && layer.is_none() {
             // In a comparison the actual sweep time matters more than an offset
             // on its own. The picker retains the full offset, source and mask.
@@ -618,9 +694,17 @@ impl HookEchoApp {
         let p = ui.painter_at(rect);
         let (pick, expand) = header_controls(rect);
         if phone {
-            let edge = if active { MINT } else { glacier::EDGE };
+            let edge = if active {
+                crate::workspace_style::NEON_GREEN
+            } else {
+                glacier::EDGE
+            };
             p.rect(rect, 12, SURFACE, Stroke::new(1., edge), StrokeKind::Inside);
-            p.vline(expand.left(), rect.y_range().shrink(10.), Stroke::new(1., glacier::EDGE));
+            p.vline(
+                expand.left(),
+                rect.y_range().shrink(10.),
+                Stroke::new(1., glacier::EDGE),
+            );
         } else {
             p.rect_filled(rect, 0, if active { glacier::TINT } else { SURFACE });
         }
@@ -659,7 +743,12 @@ impl HookEchoApp {
             FontId::proportional(18.),
             MUTED,
         );
-        let mut x = pick.left() + if small && (!phone || rect.width() < 178.) { 5. } else { 10. };
+        let mut x = pick.left()
+            + if small && (!phone || rect.width() < 178.) {
+                5.
+            } else {
+                10.
+            };
         if !small {
             let badge = Rect::from_center_size(pos2(x + 15., center), vec2(30., 30.));
             p.rect_filled(badge, 8, color.gamma_multiply(0.14));
@@ -695,10 +784,21 @@ impl HookEchoApp {
                 right -= 10.;
             }
         }
+        let binding;
+        let title = if !phone && self.settings.radar_layout.active.is_some() && !small {
+            binding = format!("{}  ·  {title}", pane + 1);
+            &binding
+        } else {
+            title
+        };
         let name = fitted(
             &p,
             title,
-            if small && (!phone || rect.width() < 178.) { 13. } else { 15. },
+            if small && (!phone || rect.width() < 178.) {
+                13.
+            } else {
+                15.
+            },
             if small && !phone { color } else { TEXT },
             right - x - 16.,
         );
@@ -720,7 +820,14 @@ impl HookEchoApp {
                     color
                 },
             ),
-            _ if phone && ink == MUTED => (status.as_str(), if active { MINT } else { MUTED }),
+            _ if phone && ink == MUTED => (
+                status.as_str(),
+                if active {
+                    crate::workspace_style::NEON_GREEN
+                } else {
+                    MUTED
+                },
+            ),
             _ => (status.as_str(), ink),
         };
         let label = fitted(&p, detail, if small { 11.5 } else { 12. }, tint, right - x);
@@ -771,31 +878,49 @@ impl HookEchoApp {
         let selected = analysis_field(view).is_none() && view.custom_product.is_none();
         let selected =
             selected.then_some((view.moment, view.moment == Moment::Velocity && view.srv));
-        ui.allocate_ui_with_layout(vec2(width, glacier::TARGET), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.label(
-                RichText::new(format!("Pane {}  ·  Radar product", pane + 1))
-                    .size(16.)
-                    .strong()
-                    .color(TEXT),
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .add(glacier::header_button(ph::X))
-                    .named("Close product picker")
-                    .clicked()
-                {
-                    ui.close();
-                }
-            });
-        });
+        ui.allocate_ui_with_layout(
+            vec2(width, glacier::TARGET),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.label(
+                    RichText::new(format!("Pane {}  ·  Radar product", pane + 1))
+                        .size(16.)
+                        .strong()
+                        .color(TEXT),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add(glacier::header_button(ph::X))
+                        .named("Close product picker")
+                        .clicked()
+                    {
+                        ui.close();
+                    }
+                });
+            },
+        );
         ui.spacing_mut().item_spacing.y = crate::ui::m3::SP_1;
         let (status, ink) = self.pane_time(pane, false);
         ui.label(RichText::new(status).color(ink).size(12.));
-        if let Some((m @ (Moment::Reflectivity | Moment::CorrelationCoefficient | Moment::DifferentialReflectivity), _)) = selected {
-            let caption = if m == Moment::Reflectivity { "Adjust gate filter".to_owned() }
-                else { self.mask_caption(pane).unwrap_or_else(|| "Filter by reflectivity".into()) };
-            if ui.add_sized([width, glacier::TARGET],egui::Button::new(&caption)).named(&caption).clicked() {
-                super::open_colors(&ctx,m);
+        if let Some((
+            m @ (Moment::Reflectivity
+            | Moment::CorrelationCoefficient
+            | Moment::DifferentialReflectivity),
+            _,
+        )) = selected
+        {
+            let caption = if m == Moment::Reflectivity {
+                "Adjust gate filter".to_owned()
+            } else {
+                self.mask_caption(pane)
+                    .unwrap_or_else(|| "Filter by reflectivity".into())
+            };
+            if ui
+                .add_sized([width, glacier::TARGET], egui::Button::new(&caption))
+                .named(&caption)
+                .clicked()
+            {
+                super::open_colors(&ctx, m);
                 ui.close();
             }
         }
@@ -877,50 +1002,50 @@ fn status_button(ui: &Ui, rect: Rect, id: &str, name: &str, active: bool) -> egu
     response
 }
 
-fn projection_width(wide: bool) -> f32 {
-    if wide {
-        56.
-    } else {
-        44.
-    }
-}
+const PROJECTION_WIDTH: f32 = 44.;
 
-pub(super) fn projection_segment(
-    ui: &mut Ui,
-    wide: bool,
-    active: bool,
-    label: &str,
-) -> egui::Response {
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(projection_width(wide), 44.), Sense::click());
-    let painter = ui.painter_at(rect);
-    let fill = if active {
-        glacier::accent()
-    } else if response.hovered() {
-        glacier::SELECTED
-    } else {
-        Color32::TRANSPARENT
-    };
-    let edge = if response.has_focus() {
-        Stroke::new(1., TEXT)
-    } else {
-        Stroke::NONE
-    };
-    painter.rect(
-        rect.shrink2(vec2(2., 6.)),
-        8,
-        fill,
-        edge,
-        StrokeKind::Inside,
-    );
-    painter.text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        label,
-        FontId::proportional(14.),
-        if active { glacier::ON_ACCENT } else { TEXT },
-    );
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+pub(super) fn projection_segment(ui: &mut Ui, active: bool, label: &str) -> egui::Response {
+    let (id, rect) = ui.allocate_space(vec2(PROJECTION_WIDTH, 44.));
+    super::arrange::control(ui, label, rect, |ui, rect| {
+        let response = ui.interact(rect, id, Sense::click());
+        let painter = ui.painter_at(rect);
+        let ink = crate::workspace_style::active();
+        let accent = ink.selection_green();
+        let midnight = ink.bg == Color32::BLACK;
+        let fill = if active {
+            ink.surface.lerp_to_gamma(accent, 0.16)
+        } else if response.hovered() {
+            ink.surface.lerp_to_gamma(ink.text, 0.12)
+        } else if midnight {
+            Color32::from_gray(10)
+        } else {
+            ink.bg
+        };
+        let edge = if response.has_focus() {
+            ink.text
+        } else if active {
+            ink.surface.lerp_to_gamma(accent, 0.36)
+        } else if midnight {
+            Color32::from_gray(49)
+        } else {
+            ink.border
+        };
+        painter.rect(
+            rect.shrink2(vec2(1., 6.)),
+            6,
+            fill,
+            Stroke::new(1., edge),
+            StrokeKind::Inside,
+        );
+        painter.text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            label,
+            FontId::proportional(13.),
+            if active { accent } else { ink.text },
+        );
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    })
 }
 
 fn product_button(ui: &mut Ui, product: &Product, active: bool) -> bool {

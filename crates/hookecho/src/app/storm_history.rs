@@ -346,9 +346,9 @@ impl HookEchoApp {
         let rect = self.chrome_rect;
         let title = if was_centered { "Storm-centered replay" } else { "Storm history" };
         let response = egui::Window::new(title).id(egui::Id::new("storm_history_window"))
-            .open(&mut open).constrain_to(rect).resizable(false).default_width(300.0)
+            .open(&mut open).constrain_to(rect).resizable(true).min_width(280.).default_width(300.0).vscroll(true)
             .show(ctx, |ui| {
-                ui.label(format!("{} · {} UTC", session.station, session.day));
+                ui.label(format!("Pane {} · {} · {} UTC", session.pane + 1, session.station, session.day));
                 match session.result.as_ref() {
                     None => { ui.spinner(); ui.weak("Analyzing nearby archive volumes…"); }
                     Some(Err(error)) => { ui.label(*error); }

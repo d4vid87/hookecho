@@ -27,7 +27,7 @@ impl HookEchoApp {
         let area = egui::Modal::new(id)
             .frame(
                 egui::Frame::new()
-                    .fill(egui::Color32::from_rgb(43, 53, 68))
+                    .fill(egui::Color32::BLACK)
                     .inner_margin(22),
             )
             .show(ctx, |ui| {

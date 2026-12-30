@@ -248,7 +248,7 @@ pub(super) fn planner(
         let end = start + Duration::hours(limits.hours as i64);
         ui.label(
             RichText::new(format!("{}   –   {}", stamp(start, tz), stamp(end, tz)))
-                .color(MINT)
+                .color(glacier::ACCENT)
                 .strong(),
         );
         found += 1;

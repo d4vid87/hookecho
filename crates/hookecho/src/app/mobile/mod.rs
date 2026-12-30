@@ -26,27 +26,9 @@ fn paint_field_strip(painter: &egui::Painter, rect: Rect, layer: crate::render::
     let col = |c: [u8; 3]| Color32::from_rgb(c[0], c[1], c[2]);
     match r.scale {
         FieldScale::Ramp { lo, hi, stops, .. } => {
-            let mut mesh = Mesh::default();
-            for w in stops.windows(2) {
-                let (t0, c0) = w[0];
-                let (t1, c1) = w[1];
-                let q = Rect::from_min_max(
-                    pos2(rect.left() + t0 * rect.width(), rect.top()),
-                    pos2(rect.left() + t1 * rect.width(), rect.bottom()),
-                );
-                let i = mesh.vertices.len() as u32;
-                for (p, c) in [
-                    (q.left_top(), col(c0)),
-                    (q.right_top(), col(c1)),
-                    (q.right_bottom(), col(c1)),
-                    (q.left_bottom(), col(c0)),
-                ] {
-                    mesh.colored_vertex(p, c);
-                }
-                mesh.add_triangle(i, i + 1, i + 2);
-                mesh.add_triangle(i, i + 2, i + 3);
-            }
-            painter.add(Shape::mesh(mesh));
+            crate::ui::legend::paint_field_scale(
+                painter, rect, stops, crate::colormap::layer_palette(layer, settings),
+            );
             let (lo, units) = r.label_value(lo, settings);
             let (hi, _) = r.label_value(hi, settings);
             let label = if units.is_empty() {

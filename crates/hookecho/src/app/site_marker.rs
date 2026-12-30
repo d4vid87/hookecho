@@ -70,7 +70,7 @@ impl SiteMarker {
 
     fn accent(self) -> Color32 {
         match self {
-            Self::Sweep => Color32::from_rgb(100, 245, 213),
+            Self::Sweep => crate::workspace_style::NEON_GREEN,
             Self::Beacon => Color32::from_rgb(139, 201, 255),
             Self::Focus => Color32::from_rgb(255, 212, 134),
             Self::Diamond => Color32::from_rgb(253, 245, 229),

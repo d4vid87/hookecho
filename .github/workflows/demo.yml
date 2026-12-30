@@ -57,7 +57,12 @@ jobs:
         with: {persist-credentials: false}
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with: {node-version: "24"}
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            scripts/web/bundler/package-lock.json
+            scripts/deploy/package-lock.json
 
       # The proxy allowlist exists twice — in the native server and in the Pages Worker — and a
       # feed added to one and not the other is a demo that silently stops drawing something.
@@ -128,6 +133,18 @@ jobs:
       - name: Install Puppeteer
         run: npm install --no-save --no-audit --no-fund puppeteer@23.11.1
 
+      - name: Verify local TinyASR on the map and in Storm volume with a synthetic microphone
+        timeout-minutes: 5
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory web >/tmp/voice-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8765/ -o /dev/null
+          node scripts/web/voice-commands.mjs
+
+      - name: Verify offline startup and FlexLayout from the release bundle
+        run: node scripts/web/offline-shell.mjs --lightweight
+
       # A fresh deployment answers 522 for the wasm for a few seconds before the asset is live,
       # which the smoke test would otherwise read as a broken build.
       # The wasm filename is content-hashed, so ask the built index.html which one this deploy
@@ -149,6 +166,8 @@ jobs:
       # Pages can alternate between 200s and 404s as the bundle propagates.
       # Require two complete passes before launching a fresh Chrome session.
       - name: Wait for stable startup assets
+        env:
+          HOOKECHO_EXPECT_INDEX: web/index.html
         run: |
           ready=0
           for _ in $(seq 1 12); do
@@ -166,6 +185,8 @@ jobs:
       - name: Smoke-test the deployed demo
         run: |
           node scripts/web/smoke.mjs "$DEPLOY_URL/" --expect-loop --lightweight
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/loop-recovery.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/broadcast-toolbar.mjs --hosted
           HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/lightweight-viewer.mjs
           HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/storm-tools.mjs
           HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/places.mjs
@@ -173,8 +194,26 @@ jobs:
           HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/forecast-tools.mjs
           HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/tropical-layers.mjs
           HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/model-layers.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/national-overview.mjs
           HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/archive-smoke.mjs
           HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/workspace-setup.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/startup-selector.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/workspace-themes.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/react-radar.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/arrange-radar.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/dock-radar.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/flex-workspace.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/flex-touch.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/flex-camera.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/radar-templates.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/radar-palettes.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/layout-pilot.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/layout-rollout.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/layout-panes.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/layout-touch.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/compass.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" HOOKECHO_SMALL=1 HOOKECHO_LAYOUT_OUTPUT=outputs/layout-panes-small node scripts/web/layout-panes.mjs
+          HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/tool-library.mjs
           HOOKECHO_BASE_URL="$DEPLOY_URL/" node scripts/web/interface-gallery.mjs
 
       # The lite viewer is a separate page with its own wasm; it boots without WebGL, so a failure
@@ -217,6 +256,8 @@ jobs:
       # The Pages domain and the custom domain can propagate at different times. Require both
       # to advertise this build and serve all of its startup assets.
       - name: Wait for the deployment to become the live site
+        env:
+          HOOKECHO_EXPECT_INDEX: web/index.html
         run: |
           asset=$(grep -o 'dist/hookecho_bg-[0-9a-f]*\.wasm' web/index.html | head -1)
           current_bundle() {

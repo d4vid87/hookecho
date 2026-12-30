@@ -84,7 +84,7 @@ impl HookEchoApp {
             .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(12.0, -74.0))
             .show(ctx, |ui| {
                 egui::Frame::new()
-                    .fill(egui::Color32::from_rgba_premultiplied(20, 37, 46, 244))
+                    .fill(egui::Color32::BLACK)
                     .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(85, 124, 147)))
                     .corner_radius(9.0)
                     .inner_margin(10.0)
@@ -219,7 +219,7 @@ impl HookEchoApp {
             .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-super::clearview::CORNER_RIGHT, -bottom))
             .show(ctx, |ui| {
                 egui::Frame::new()
-                    .fill(egui::Color32::from_rgba_unmultiplied(19, 35, 47, 245))
+                    .fill(egui::Color32::BLACK)
                     .stroke(egui::Stroke::new(1.0, color.gamma_multiply(0.55)))
                     .corner_radius(22.0)
                     .inner_margin(egui::Margin::symmetric(9, 6))

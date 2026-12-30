@@ -24,12 +24,15 @@ path = "src/main.rs"
 # Embeds the Windows icon + version resource (build.rs). Small, and it compiles on every host, so
 # it stays an unconditional build-dep rather than a cfg'd one that breaks cross builds.
 [build-dependencies]
+serde_json.workspace = true
 winresource = "0.1"
 
 [features]
-default = ["lightweight-viewer", "experimental-volume"]
+default = ["lightweight-viewer", "storm-volume"]
 lightweight-viewer = []
-experimental-volume = ["wxdata/experimental-volume"]
+storm-volume = ["wxdata/storm-volume"]
+# Compatibility for existing custom builds.
+experimental-volume = ["storm-volume"]
 # Frame profiling over TCP (see `profiling.rs`). Off by default — zero cost when not enabled.
 profiling = ["dep:puffin", "dep:puffin_http"]
 
@@ -93,6 +96,9 @@ getrandom = "0.3"
 # and none on the web, where there is no winit; tokio is a native runtime and simply does not
 # build for wasm (the browser's event loop is the runtime there — see `rt.rs`).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+hookecho-voice = { path = "../hookecho-voice" }
+cpal = "0.15.3"
+reqwest = { workspace = true, features = ["blocking"] }
 directories.workspace = true
 env_logger = "0.11"
 # The archive date picker is native-only. The widget plus its `jiff` date type cost ~120 KB
@@ -136,6 +142,10 @@ web-sys = { version = "0.3", features = ["Document", "Event", "Window", "HtmlCan
 # Native file dialogs — desktop only. rfd has no Android backend, and Android replaces it with a
 # Storage Access Framework + FileProvider sharing; see `dialog.rs`.
 [target.'cfg(not(any(target_os = "android", target_arch = "wasm32")))'.dependencies]
+# Local desktop Broadcast Mode uses the same HTTP stack as reqwest.
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
 # Desktop OS notifications: the banner the OS draws, not the in-app one. No Android or wasm —
 # both have their own notification story.
 notify-rust = "4"

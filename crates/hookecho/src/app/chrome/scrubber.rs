@@ -513,7 +513,7 @@ impl HookEchoApp {
             .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, if self.settings.radar_workspace && (Self::station_inspector_open(ctx) || self.map_margin_open()) { -6.0 } else { -46.0 }))
             .show(ctx, |ui| {
                 egui::Frame::new()
-                    .fill(egui::Color32::from_rgb(14, 38, 60))
+                    .fill(egui::Color32::BLACK)
                     .stroke(egui::Stroke::new(
                         1.0,
                         egui::Color32::from_rgb(83, 125, 157),
@@ -827,7 +827,7 @@ pub(super) fn track(
     for (index, state) in frame_statuses.iter().enumerate() {
         use crate::timeline::FrameStatus as State;
         let color = match state {
-            State::Ready => egui::Color32::from_rgb(115, 230, 169),
+            State::Ready => crate::workspace_style::NEON_GREEN,
             State::Downloading | State::Decoding => egui::Color32::from_rgb(255, 213, 116),
             State::Unavailable => egui::Color32::from_rgb(255, 128, 128),
             State::Skipped => egui::Color32::from_rgb(218, 155, 255),
@@ -966,7 +966,7 @@ fn opening_history_preserves_saved_speeds_outside_the_slider_range() {
 }
 
 const HISTORY_LAVENDER: egui::Color32 = egui::Color32::from_rgb(210, 187, 255);
-const HISTORY_WELL: egui::Color32 = egui::Color32::from_rgb(34, 37, 53);
+const HISTORY_WELL: egui::Color32 = egui::Color32::BLACK;
 const HISTORY_EDGE: egui::Color32 = egui::Color32::from_rgb(66, 68, 87);
 
 #[test]
@@ -1042,7 +1042,10 @@ pub(super) fn history_popup(button: &egui::Response, secondary: bool, contents: 
         .style(|style: &mut egui::Style| {
             let visuals = &mut style.visuals;
             *visuals = egui::Visuals::dark();
-            visuals.window_fill = egui::Color32::from_rgb(32, 30, 49);
+            visuals.window_fill = HISTORY_WELL;
+            visuals.panel_fill = HISTORY_WELL;
+            visuals.faint_bg_color = HISTORY_WELL;
+            visuals.widgets.inactive.bg_fill = HISTORY_WELL;
             visuals.window_stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(108, 89, 127));
             visuals.menu_corner_radius = egui::CornerRadius::same(17);
             visuals.weak_text_color = Some(egui::Color32::from_rgb(180, 178, 198));
@@ -1067,8 +1070,7 @@ pub(super) fn history_popup(button: &egui::Response, secondary: bool, contents: 
             let screen = ui.ctx().content_rect().size();
             let width = (screen.x - 18.0).clamp(1.0, 363.0);
             ui.set_width(width);
-            let background = ui.painter().add(egui::Shape::Noop);
-            let card = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(14, 12)).show(ui, |ui| {
+            egui::Frame::NONE.inner_margin(egui::Margin::symmetric(14, 12)).show(ui, |ui| {
                 ui.set_width((width - 28.0).max(1.0));
                 ui.spacing_mut().interact_size.y =
                     if compact(ui.ctx()) || ui.input(|i| i.has_touch_screen()) { 44.0 } else { 30.0 };
@@ -1080,20 +1082,6 @@ pub(super) fn history_popup(button: &egui::Response, secondary: bool, contents: 
                     .auto_shrink([false, true])
                     .show(ui, contents);
             });
-            let key = egui::Id::new("history-plum-gradient");
-            let texture = ui.data(|d| d.get_temp::<egui::TextureHandle>(key)).unwrap_or_else(|| {
-                let gradient =
-                    egui::ColorImage::from_rgb([2, 2], &[41, 36, 59, 33, 31, 49, 31, 30, 47, 24, 28, 41]);
-                let texture = ui.ctx().load_texture("History surface", gradient, egui::TextureOptions::LINEAR);
-                ui.data_mut(|d| d.insert_temp(key, texture.clone()));
-                texture
-            });
-            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-            ui.painter().set(
-                background,
-                egui::epaint::RectShape::filled(card.response.rect, 16, egui::Color32::WHITE)
-                    .with_texture(texture.id(), uv),
-            );
         });
     ctx.data_mut(|d| {
         d.insert_temp(id, open);
@@ -1175,7 +1163,7 @@ pub(super) fn history_controls(
         });
     });
     egui::Frame::new()
-        .fill(egui::Color32::from_rgb(47, 39, 59))
+        .fill(egui::Color32::BLACK)
         .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(80, 68, 94)))
         .corner_radius(10)
         .inner_margin(egui::Margin::symmetric(12, 7))

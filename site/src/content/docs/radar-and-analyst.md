@@ -10,11 +10,13 @@ Start in **Radar** for a single station, **National Overview** for the national 
 
 **Radar** opens one live map. A mint radar sweep marks the selected station. Nearby stations appear as white masts, then as dots when you zoom out to the national view. Tap a mast or dot to switch stations, or tap the station code beside the clock. To change the active marker, choose **Map & colors → Site**.
 
-On desktop, choose **Radar**, **National**, **Dual** or **Quad** in Clearline at the top of the map. The active view has an orange underline. Choose **Customize** or press **T** to customize your shortcuts.
+On desktop, choose **Radar**, **National**, **Dual** or **Quad** in Clearline at the top of the map. The active view has a neon green underline. Choose **Customize** or press **T** to customize your shortcuts.
+
+In **Station console**, choose a product on the left and open **Scale** to see its colors. Use **Places** beside **Station** to find a location.
 
 In **Inset**, choose a product below the station code and read its scale on the right. Tap **Places** to search or manage saved locations. **Controls → Settings** groups **Playback**, **Display**, and **Warning preferences**.
 
-In Inset, the station card has **Source** and **Tilt** controls. On live NEXRAD radar, choose **Auto**, **Level II**, or **Level III** under **Source**. Auto starts with Level III and switches to Level II as you zoom in and the volume becomes available. On Samsung Family Hub, Auto stays on Level III to limit memory use. You can still select Level II manually. The map status shows the source of the displayed scan.
+In Station console and Inset, the station card has **Source** and **Tilt** controls. On live NEXRAD radar, choose **Auto**, **Level II**, or **Level III** under **Source**. Auto starts with Level III and switches to Level II as you zoom in and the volume becomes available. On Samsung Family Hub, Auto stays on Level III to limit memory use. You can still select Level II manually. The map status shows the source of the displayed scan.
 
 Under **Tilt**, tap an available elevation in the grid. Choose Level II for higher elevations or Level III to stay on base reflectivity and velocity. Archived radar uses recorded Level II scans.
 
@@ -38,7 +40,7 @@ Each 500 m grid cell keeps its strongest measured return. Heights are estimates 
 
 ## Change the map and radar colors
 
-Tap **Map & colors** on the bottom toolbar or choose **Controls → Settings → Display → Map & colors**. Under **Map**, tap a thumbnail to change the background. Under **Rain**, **Velocity**, **CC**, or **ZDR**, tap a color strip to save it. A checkmark shows your choice.
+Open **Palettes** in the top bar of any desktop template. On a phone, use **More → Map & colors**. You can also choose **Controls → Settings → Display → Map & colors**. Under **Map**, tap a thumbnail to change the background. Select a product, search by name and tap a color strip to save it across layouts. A checkmark shows your choice.
 
 Under **Rain**, drag **Gate filter** left to reveal faint echoes or right to hide weaker returns. The number is the minimum reflectivity shown in dBZ. Try **Off** to see everything the selected palette displays. The filter changes the picture only. It leaves the scan, measurements and warnings intact.
 
@@ -48,7 +50,7 @@ Under **Map & colors → CC** or **ZDR**, **Filter by reflectivity** applies to 
 
 With **MRMS** over local radar, choose **Station** or **MRMS** above the slider. HookEcho remembers each setting separately. **Reset** restores 16 dBZ for a station or Off for MRMS. **National Overview** uses the MRMS setting for both the mosaic and the HRRR forecast.
 
-In **Analysis**, select the **Particle similarity** pane to try the ten [correlation coefficient palettes](https://www.wxtools.org/correlation-coefficient) under **CC**. Select **Drop shape** to try the ten [differential reflectivity palettes](https://www.wxtools.org/zdr) under **ZDR**. Both lists follow the WxTools **Most loved** ranking.
+The [WxTools catalog](https://www.wxtools.org/home) includes palettes for reflectivity, velocity, correlation coefficient, differential reflectivity, spectrum width, differential phase and specific differential phase. Under **Layers**, you can set separate colors for hail, echo tops and vertically integrated liquid. Normalized rotation and tornado debris probability offer previews and downloads only.
 
 To reset one product, choose **Ben's BR** for Rain, **SamBV** for Velocity, **Russian CC** for CC, or **WDT CU ZDR** for ZDR. You can still pick **NWS St. Louis CC** or **Classic ZDR** for the previous colors.
 
@@ -103,15 +105,17 @@ When the loop is stopped, tap **Play** (the triangle) to start it. While the loo
 
 ## See the national picture
 
-Choose **National Overview** on the bottom toolbar. It opens on **Live radar** with **Fronts & pressure** and **Jet stream** on. The radar shows the MRMS mosaic with the observation time and age. Blue **H** markers show high pressure and red **L** markers show low pressure. The numbers next to them give pressure in hectopascals (hPa).
+Choose **National** on the radar toolbar. It opens on **Live radar** with **Fronts & pressure** and **Jet stream** on. The radar shows the MRMS mosaic with the observation time and age. Blue **H** markers show high pressure and red **L** markers show low pressure. The numbers next to them give pressure in hectopascals (hPa).
 
 Tap **Weather legend** for an illustrated guide to fronts, troughs, pressure centers and upper winds. **Jet stream** shows where winds high above the ground reach 70 knots or more. Arrows point downwind, brighter lines mean faster winds, and labels give speeds in knots (kt). These winds come from the GFS model at 250 hPa. Check the time under each switch because the model, surface analysis and radar update separately.
 
 Use the timeline to step through the past hour of observations. The **+15** and **+30** minute steps project recent echo motion. Choose **Now** to return to observed radar. **Compare** checks an earlier HRRR forecast against radar near its valid time.
 
-Switch to **HRRR forecast** to see simulated radar from the High-Resolution Rapid Refresh model. Choose **+3h**, **+6h**, **+9h**, **+12h**, or **+18h**. Hours start at the displayed model run. For example, **+3h** from a 9 AM run is valid at noon. The newest available run can differ between individual hours, so check **Valid** for the forecast date and time.
+On desktop web, choose **HRRR**, **Euro**, **GFS**, **RRFS**, **GEFS** or **EPS** below the map. Reflectivity starts playing as frames load. HRRR, GFS and RRFS provide simulated composite reflectivity. Euro, GEFS and EPS show **Estimated reflectivity** in dBZ from surface rates. GEFS averages over 3 or 6 hours. Tap the product name above the map for details.
 
-Tap **Play loop** to repeat the available forecast hours from a single run. The loop skips missing hours and needs at least two frames. Tap **Pause** to hold the current frame or select an hour to stop there. Switch back to **Live radar** to compare the same area at the same zoom.
+Use **Pause** to hold a frame or **All hours** to browse the full forecast. Hours count from the run time. For example, +3 h from a 9 AM run is valid at noon. Open **Model settings** for precipitation totals or temperature. Selecting a model on the playback bar starts reflectivity again. **Live radar** returns to the MRMS mosaic at the same location and zoom.
+
+To use the shorter HRRR timeline, choose **Short loop** on desktop web or **HRRR forecast** on compact controls. Tap **Play loop** to repeat the available forecast hours or select **+3h**, **+6h**, **+9h**, **+12h** or **+18h** to pause there.
 
 Use the corner brackets to fit the contiguous U.S. on screen. Tap the up arrow to collapse the controls and keep the time visible.
 
@@ -125,7 +129,7 @@ Tap **SPC** to show the convective outlook. Use the adjacent day selector to cho
 
 ## Compare a storm in Analysis
 
-1. Choose **Quad** in Inset or **Compare → Four panes** in Cove. Four linked panes open on the same site and map position with reflectivity, velocity, correlation coefficient, and differential reflectivity.
+1. Choose **Quad** in Inset or **Compare → Four panes** in Midnight. Four linked panes open on the same site and map position with reflectivity, velocity, correlation coefficient, and differential reflectivity.
 2. Pan or zoom any pane to move all four maps. Tap a pane’s title for product descriptions and choices. Tap the corner brackets to enlarge a pane or restore the grid.
 3. Hover over the map to preview readings for the same spot in all four panes. Hold **Alt** while hovering for details from the original scan.
 4. Tap an empty spot on the map to pin it. To sample inside a warning, choose **Pin readings** in the top bar (**Pin** on small screens), then tap the location. Tap **Play** to watch readings change at that location, or use **Previous** and **Next** to step through scans. Tap the amber **×** above the maps to clear the pin.

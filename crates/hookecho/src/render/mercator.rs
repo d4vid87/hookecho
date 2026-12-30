@@ -188,20 +188,20 @@ impl Camera {
     /// legal range left and the world is simply centered.
     fn settle(&mut self, viewport_px: (f32, f32)) {
         if let Some(((west, north), (east, south))) = self.regional_bounds() {
-            // Use the same center limits as a north-up map. The tilted footprint
-            // stretches toward the horizon and can exceed the entire region on a
-            // phone. Fitting it would move the selected location with every turn.
-            let mut footprint = *self;
-            if self.pitch_deg > 0.0 { footprint.reset_orientation(); }
-            let ((left, top), (right, bottom)) = footprint.visible_bounds(viewport_px);
-            let fit_center = |center: f64, visible_min: f64, visible_max: f64, min: f64, max: f64| {
-                let low = min + (center - visible_min);
-                let high = max - (visible_max - center);
+            // A rotated or tilted footprint can extend past the regional edge.
+            // Keep the same center limits at every bearing so turning never pans.
+            // Compute the flat half-extents directly. Subtracting the center from
+            // rounded corners can change it on a second pass and cancel a zoom.
+            let half_pixel = self.world_per_pixel() * 0.5;
+            let fit_center = |center: f64, size: f32, min: f64, max: f64| {
+                let half = f64::from(size) * half_pixel;
+                let low = min + half;
+                let high = max - half;
                 if low <= high { center.clamp(low, high) } else { (low + high) * 0.5 }
             };
             self.center = (
-                fit_center(self.center.0, left, right, west, east).rem_euclid(1.0),
-                fit_center(self.center.1, top, bottom, north, south),
+                fit_center(self.center.0, viewport_px.0, west, east).rem_euclid(1.0),
+                fit_center(self.center.1, viewport_px.1, north, south),
             );
             return;
         }
@@ -497,6 +497,22 @@ mod tests {
                 let (lon, lat) = world_to_lonlat(camera.center.0, camera.center.1);
                 assert!(super::in_north_america(lon, lat), "{lon}, {lat}");
             }
+        }
+    }
+
+    #[test]
+    fn flat_rotation_keeps_the_same_center_near_the_regional_limit() {
+        // A diagonal footprint extends past the southern edge at this scale.
+        // Each frame of a drag reapplies the regional limit.
+        let vp = (1280.0, 800.0);
+        let mut camera = Camera::at_lonlat(-96.85, 32.85, 4.75);
+        camera.restrict_north_america(vp);
+        let center = camera.center;
+        for bearing in [45.0, 90.0, 315.0, 0.0] {
+            camera.set_orientation(0.0, bearing);
+            camera.restrict_north_america(vp);
+            assert_eq!(camera.center, center, "bearing {bearing}");
+            assert_eq!(camera.zoom, 4.75);
         }
     }
 

@@ -41,7 +41,7 @@ pub fn show(
         return open;
     };
     window.show(ctx, |ui| {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.strong(site.unwrap_or("—"));
             ui.weak(format!("{} levels", levels.len()));
             ui.separator();

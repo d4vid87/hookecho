@@ -310,6 +310,7 @@ jobs:
             <key>CFBundleIconFile</key><string>hookecho</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>NSHighResolutionCapable</key><true/>
+            <key>NSMicrophoneUsageDescription</key><string>Recognize short radar commands on this device while you hold Talk.</string>
             <key>LSMinimumSystemVersion</key><string>11.0</string>
             <key>CFBundleURLTypes</key>
             <array>

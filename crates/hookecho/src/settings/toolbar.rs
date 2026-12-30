@@ -24,10 +24,12 @@ pub enum ToolbarKey {
     Colors,
     MapTools,
     Field,
+    #[cfg(target_arch = "wasm32")]
+    Broadcast,
 }
 
 impl ToolbarKey {
-    pub const PINNABLE: [Self; 9] = [
+    pub const PINNABLE: [Self; 9 + cfg!(target_arch = "wasm32") as usize] = [
         Self::Layers,
         Self::Forecast,
         Self::Places,
@@ -37,9 +39,11 @@ impl ToolbarKey {
         Self::Mrms,
         Self::Spc,
         Self::Field,
+        #[cfg(target_arch = "wasm32")]
+        Self::Broadcast,
     ];
     // Studio keeps the leftmost shortcuts visible when space is limited.
-    pub const DEFAULT_PINS: [Self; 9] = [
+    pub const DEFAULT_PINS: [Self; 9 + cfg!(target_arch = "wasm32") as usize] = [
         Self::Layers,
         Self::Mrms,
         Self::Spc,
@@ -49,6 +53,8 @@ impl ToolbarKey {
         Self::Controls,
         Self::MapTools,
         Self::Field,
+        #[cfg(target_arch = "wasm32")]
+        Self::Broadcast,
     ];
 
     // Legacy bottom bar only. Field mode is a Studio shortcut.
@@ -78,8 +84,14 @@ impl ToolbarKey {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ToolbarPrefs {
+    #[serde(default, deserialize_with = "super::tool_library::Library::read", skip_serializing_if = "super::tool_library::Library::empty")]
+    pub(crate) library: super::tool_library::Library,
     #[serde(deserialize_with = "read_pins")]
     pub pins: Vec<ToolbarKey>,
+    // Older browser profiles saved the entire ribbon, including the default pins.
+    #[cfg(target_arch = "wasm32")]
+    #[serde(default)]
+    pub(crate) broadcast_seen: bool,
     pub hidden: bool,
     #[serde(deserialize_with = "read_order")]
     pub order: Vec<ToolbarKey>,
@@ -91,6 +103,9 @@ impl Default for ToolbarPrefs {
     fn default() -> Self {
         Self {
             pins: ToolbarKey::DEFAULT_PINS.to_vec(),
+            library: Default::default(),
+            #[cfg(target_arch = "wasm32")]
+            broadcast_seen: true,
             hidden: false,
             order: ToolbarKey::ALL.to_vec(),
             disabled: Vec::new(),
@@ -163,11 +178,13 @@ mod tests {
     use ToolbarKey::*;
 
     #[test]
-    fn studio_defaults_to_all_nine_shortcuts_in_display_order() {
+    fn studio_defaults_to_all_shortcuts_in_display_order() {
         let prefs = ToolbarPrefs::default();
         assert_eq!(
             prefs.pins,
-            [Layers, Mrms, Spc, Places, Colors, Forecast, Controls, MapTools, Field]
+            [Layers, Mrms, Spc, Places, Colors, Forecast, Controls, MapTools, Field,
+                #[cfg(target_arch = "wasm32")]
+                Broadcast]
         );
         assert!(ToolbarKey::PINNABLE.iter().all(|key| prefs.pins.contains(key)));
         assert!(!ToolbarKey::ALL.contains(&Field));

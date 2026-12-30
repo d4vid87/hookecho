@@ -123,7 +123,7 @@ impl NdfdLegends {
         if width < 120.0 { return 0.0; }
         let height = 58.0;
         let panel = Rect::from_min_size(pane.left_top() + egui::vec2(12.0, y), egui::vec2(width, height));
-        painter.rect_filled(panel, 7.0, Color32::from_rgb(16, 40, 61));
+        painter.rect_filled(panel, 7.0, Color32::BLACK);
         painter.rect_stroke(panel, 7.0, egui::Stroke::new(1.0, Color32::from_rgb(66, 98, 122)), egui::StrokeKind::Inside);
         painter.text(panel.left_top() + egui::vec2(8.0, 6.0), egui::Align2::LEFT_TOP,
             format!("NDFD {label} · NOAA/NWS"), egui::FontId::proportional(11.0), Color32::WHITE);

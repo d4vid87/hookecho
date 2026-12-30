@@ -254,7 +254,8 @@ self.addEventListener("fetch", (e) => {
   // that cannot run the app). It stays entirely on the network: the navigate branch below caches
   // whatever it fetched as "/", so a visit here would otherwise serve the lite page as the app's
   // offline shell.
-  if (url.pathname.startsWith("/lite/")) return;
+  // The local Broadcast launcher redirects to a separate loopback origin.
+  if (url.pathname.startsWith("/lite/") || url.pathname === "/broadcast/") return;
 
   // Keep the installed index paired with its precached assets. A new index belongs to the
   // next worker's install, never this cache; failures must not overwrite the offline shell.

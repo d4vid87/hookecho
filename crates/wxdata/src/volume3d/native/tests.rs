@@ -649,3 +649,102 @@ fn recorded_completed() {
         assert!(run(&partial, station, start).is_err());
     }
 }
+
+#[test]
+#[ignore = "requires a local completed Level II archive"]
+fn archive_products() {
+    let name = std::env::var("HOOKECHO_OBJECT").unwrap();
+    let id = level2::Identifier::new(name.clone());
+    let bytes = std::fs::read(std::env::var_os("HOOKECHO_VOLUME").unwrap()).unwrap();
+    let site = id.site().unwrap();
+    let start = id.date_time().unwrap().timestamp_millis();
+    for moment in [
+        Moment::Reflectivity,
+        Moment::Velocity,
+        Moment::CorrelationCoefficient,
+        Moment::SpectrumWidth,
+        Moment::DifferentialReflectivity,
+        Moment::SpecificDifferentialPhase,
+    ] {
+        let scan = level2::decode_volume(bytes.clone()).unwrap();
+        let (lon, lat) = match site {
+            "KFWS" => (-96.75, 32.91),
+            _ => (-97.5, 35.33),
+        };
+        let result = snapshot::from_archive(scan, site, start, lon, lat, moment);
+        if name.starts_with("KTLX1999")
+            && matches!(
+                moment,
+                Moment::CorrelationCoefficient
+                    | Moment::DifferentialReflectivity
+                    | Moment::SpecificDifferentialPhase
+            )
+        {
+            assert!(result.is_err());
+            continue;
+        }
+        let (meta, records) = result.unwrap();
+        eprintln!("{moment:?} {} {}", meta["count"], meta["peak"]);
+        assert_eq!(meta["count"].as_u64().unwrap() as usize * 32, records.len());
+
+        // Re-find source gates by cut, time, and exact transmitted azimuth,
+        // independently of the Cartesian gridding and ranking.
+        let source = level2::decode_volume(bytes.clone()).unwrap();
+        let rays: std::collections::HashMap<_, _> = source
+            .sweeps()
+            .iter()
+            .flat_map(|s| s.radials())
+            .map(|r| {
+                let key = (
+                    r.elevation_number(),
+                    r.collection_timestamp(),
+                    r.azimuth_angle_degrees().to_bits(),
+                );
+                (key, r)
+            })
+            .collect();
+        for record in records.as_chunks::<32>().0.iter().step_by(101) {
+            let word = |i| u32::from_le_bytes(record[i..i + 4].try_into().unwrap());
+            let ms = meta["first"].as_i64().unwrap() + i64::from(word(24));
+            let ray = rays[&(record[30], ms, word(8))];
+            let gate = u16::from_le_bytes([record[28], record[29]]) as usize;
+            let sample = moment.select(ray).unwrap().iter().nth(gate);
+            let Some(MomentValue::Value(value)) = sample else {
+                panic!("Expected a measured gate");
+            };
+            if moment == Moment::SpecificDifferentialPhase {
+                // KDP has a phase source gate but a derived output value.
+                let data = moment.select(ray).unwrap();
+                let z = ray.reflectivity().unwrap();
+                let cc = ray.correlation_coefficient().unwrap();
+                assert_eq!(data.first_gate_range_km(), z.first_gate_range_km());
+                assert_eq!(data.first_gate_range_km(), cc.first_gate_range_km());
+                assert_eq!(data.gate_interval_km(), z.gate_interval_km());
+                assert_eq!(data.gate_interval_km(), cc.gate_interval_km());
+                let phase: Vec<_> =
+                    data.iter()
+                        .zip(z.iter())
+                        .zip(cc.iter())
+                        .map(|v| match v {
+                            (
+                                (MomentValue::Value(p), MomentValue::Value(z)),
+                                MomentValue::Value(c),
+                            ) if z >= 10. && c >= 0.8 => Some(p),
+                            _ => None,
+                        })
+                        .collect();
+                assert_eq!(phase[gate], Some(value));
+                let derived = crate::kdp::from_differential_phase(
+                    &phase,
+                    1,
+                    phase.len(),
+                    data.gate_interval_km() as f32,
+                );
+                assert!((-10.0..=15.0).contains(&derived[gate].unwrap()));
+                assert_eq!(derived[gate].unwrap().to_bits(), word(4));
+            } else {
+                assert_eq!(value.to_bits(), word(4));
+            }
+        }
+    }
+}

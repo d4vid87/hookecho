@@ -277,7 +277,7 @@ pub async fn fetch_analysis(
     let (cached, source_identity) = fetch_message(http, source, field, valid).await?;
     let mut grid = crate::hrrr::decode_model_async(cached.bytes, 0.03, f64::NEG_INFINITY, 0).await?;
     if field == SurfaceField::Precip1h {
-        grid.time += chrono::Duration::hours(1);
+        grid.time = precip_grid_end(grid.time, valid)?;
     }
     let valid_time = grid.time;
     anyhow::ensure!(valid_time == valid, "analysis valid time differs from requested hour");
@@ -297,6 +297,27 @@ pub async fn fetch_analysis(
     ))
 }
 
+// After checking the GRIB interval, accept the end returned by continuous
+// regridding or the start returned by scatter regridding, and nothing else.
+fn precip_grid_end(decoded: DateTime<Utc>, valid: DateTime<Utc>) -> anyhow::Result<DateTime<Utc>> {
+    anyhow::ensure!(
+        decoded == valid || valid - decoded == chrono::Duration::hours(1),
+        "precipitation grid time outside requested interval"
+    );
+    Ok(valid)
+}
+
+fn check_precip_hour(raw: &[u8], valid: DateTime<Utc>) -> anyhow::Result<()> {
+    let message = gribberish::message::read_message(raw, 0)
+        .ok_or_else(|| anyhow::anyhow!("missing precipitation GRIB message"))?;
+    anyhow::ensure!(
+        message.forecast_end_date().ok().flatten() == Some(valid)
+            && message.forecast_date().ok() == Some(valid - chrono::Duration::hours(1)),
+        "precipitation interval differs from requested hour"
+    );
+    Ok(())
+}
+
 async fn fetch_message(
     http: &reqwest::Client,
     source: Source,
@@ -306,6 +327,8 @@ async fn fetch_message(
     if field == SurfaceField::Precip1h {
         let url = precip_object_url(source, valid);
         let cached = crate::object_cache::fetch_range(http, &url, 0, None).await?;
+        crate::task::guarded(|| check_precip_hour(&cached.bytes, valid))
+            .unwrap_or_else(|_| anyhow::bail!("invalid precipitation header"))?;
         return Ok((cached, url));
     }
     let url = object_url(source, valid);
@@ -501,6 +524,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn precipitation_grid_handles_both_decoders_without_shifting_the_hour_twice() {
+        let end = "2026-09-21T00:00:00Z".parse::<DateTime<Utc>>().unwrap();
+        let hour = chrono::Duration::hours(1);
+        assert_eq!(precip_grid_end(end, end).unwrap(), end);
+        assert_eq!(precip_grid_end(end - hour, end).unwrap(), end);
+        assert!(precip_grid_end(end + hour, end).is_err());
+        assert!(precip_grid_end(end - hour * 2, end).is_err());
+    }
+
+    #[test]
     fn hourly_precip_fixtures_decode_complex_packing_and_end_time() {
         // Unmodified NOMADS RTMA/URMA hourly precipitation GRIBs from the filename hours below.
         // RTMA uses packing template 2; URMA uses template 3.
@@ -512,6 +545,8 @@ mod tests {
         ] {
             let message = gribberish::message::read_message(raw, 0).unwrap();
             let start = message.forecast_date().unwrap();
+            check_precip_hour(raw, end.parse().unwrap()).unwrap();
+            assert!(check_precip_hour(raw, start).is_err());
             assert_eq!(start + chrono::Duration::hours(1), end.parse::<DateTime<Utc>>().unwrap());
             let values = message.data().unwrap();
             assert_eq!(values.iter().filter(|value| value.is_finite()).count(), finite);
@@ -657,25 +692,19 @@ mod tests {
     #[tokio::test]
     #[ignore = "network"]
     async fn urma_live() {
-        let frame = fetch_analysis(
-            &reqwest::Client::new(),
-            Source::Urma,
-            SurfaceField::Temperature2m,
-            "2026-09-20T20:00:00Z".parse().unwrap(),
-        )
-        .await
-        .unwrap();
+        // NOMADS rotates old objects out. Verify all fields against one published hour.
+        let http = reqwest::Client::new();
+        let frame = fetch_latest_urma(&http, SurfaceField::Temperature2m).await.unwrap();
+        let at = frame.stamp.valid_time;
         assert_eq!(frame.descriptor.id.0, "analysis.urma.temperature-2m");
         assert!(frame.field().values.iter().any(|value| value.is_finite()));
-        let v_wind = fetch_analysis(
-            &reqwest::Client::new(), Source::Urma, SurfaceField::WindV10m,
-            "2026-09-20T20:00:00Z".parse().unwrap(),
-        ).await.unwrap();
+        let v_wind = fetch_analysis(&http, Source::Urma, SurfaceField::WindV10m, at).await.unwrap();
+        assert_eq!(v_wind.stamp.valid_time, at);
         assert_eq!(v_wind.descriptor.id.0, "analysis.urma.wind-v-10m");
         assert!(v_wind.field().values.iter().any(|value| value.is_finite()));
         for field in [SurfaceField::Gust10m, SurfaceField::Visibility, SurfaceField::Precip1h] {
-            let decoded = fetch_analysis(&reqwest::Client::new(), Source::Urma, field,
-                "2026-09-20T20:00:00Z".parse().unwrap()).await.unwrap();
+            let decoded = fetch_analysis(&http, Source::Urma, field, at).await.unwrap();
+            assert_eq!(decoded.stamp.valid_time, at);
             assert_eq!(decoded.descriptor.id, field.descriptor_for(Source::Urma).id);
             assert!(decoded.field().values.iter().any(|value| value.is_finite()));
         }

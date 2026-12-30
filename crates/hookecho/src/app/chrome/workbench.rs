@@ -82,7 +82,7 @@ impl HookEchoApp {
             .on_hover_text("Show which azimuths of the selected radar cut belong to the current live volume");
         if self.show_scan_progress {
             ui.horizontal_wrapped(|ui| {
-                ui.colored_label(egui::Color32::from_rgb(80, 220, 255), "New scan");
+                ui.colored_label(crate::workspace_style::NEON_GREEN, "New scan");
                 ui.colored_label(egui::Color32::from_rgb(255, 186, 86), "Older scan");
                 ui.colored_label(egui::Color32::from_gray(110), "Not received");
             });

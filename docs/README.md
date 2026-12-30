@@ -2,13 +2,14 @@
 
 [Open radar](https://app.hookecho.io/) · [Install](https://hookecho.io/docs/install/) · [Choose your workspace](https://app.hookecho.io/?setup) · [Troubleshoot](https://hookecho.io/docs/troubleshooting/)
 
-Choose a layout, theme and location to open live radar. On a phone, start in **Cove** and tap the HookEcho logo to [switch layouts](GUIDE.md#phone-interfaces). On larger screens, use **Radar**, **National**, **Dual** or **Quad** to change views in Inset. Both start with the **Signal** theme.
+Choose a layout, theme and location to open live radar. On a phone, start in **Midnight** and tap the HookEcho logo to [switch layouts](GUIDE.md#phone-interfaces). The desktop web app opens in **Station console**. Use **Layouts** to switch workspaces. Both start with the **Midnight** theme.
 
 ## Pick a starting point
 
 | I want to… | Start here | Then try |
 | --- | --- | --- |
 | Set up my phone | [See the five layouts](../README.md#on-your-phone) | [Edit shortcuts](GUIDE.md#phone-interfaces) · [Android setup](../android/README.md#native-viewer-preview) |
+| Use voice commands | [Set up push-to-talk](voice-commands.md) | [Check microphone and download settings](voice-commands.md#privacy-and-troubleshooting) |
 | Set up a larger screen | [Compare desktop interfaces](GUIDE.md#desktop-interfaces) | [Choose your pinned tools](GUIDE.md#customize-the-top-bar) |
 | See what’s near home | [Find a place and play recent scans](GUIDE.md#watch-a-storm-near-a-place) | [Set a watch radius](GUIDE.md#save-and-edit-places) |
 | Understand a warning | [Read the bulletin and timing](GUIDE.md#read-warning-information) | [Adjust the shading](GUIDE.md#adjust-alert-polygons) |
@@ -21,6 +22,7 @@ Choose a layout, theme and location to open live radar. On a phone, start in **C
 
 ## Viewer reference
 
+- [Voice commands](voice-commands.md) explains optional on-device push-to-talk, supported phrases and microphone permissions.
 - [Replay the screenshots](shots/showcase/README.md) opens the archived Moore and Hurricane Ian examples.
 - [User guide](GUIDE.md) walks through the default viewer on the web, desktop and Android.
 - [Interface guide](INTERFACE.md) maps controls to tasks and explains the optional workbench separately.

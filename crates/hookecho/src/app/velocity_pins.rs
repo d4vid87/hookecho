@@ -335,14 +335,32 @@ impl HookEchoApp {
         if self.velocity_pin_pair(pane).is_some() {
             let (factor, units) = super::display_units(Moment::Velocity, &self.settings);
             let samples = &self.velocity_pins.history.visible;
-            if let Some(reading) = samples.last().and_then(|sample| pair_delta(sample.values)) {
-                ui.label(format!(
-                    "Velocity difference {:.1} {units}",
-                    reading * factor
-                ));
-            } else {
-                ui.weak("Velocity difference unavailable");
-            }
+            // Use the acknowledged displayed sweep, even while history is loading.
+            if let Some((points,(sweep,key))) = self.velocity_pin_pair(pane).zip(self.velocity_pin_sweep(pane)) {
+                let gates = sweep_pair(sweep, points);
+                let values = gates.map(|g| velocity_value(g, velocity_motion(key)));
+                let metric = self.metric_in(pane);
+                let separation = crate::geo::great_circle(points[0],points[1]).0;
+                ui.weak(format!("Pins {} apart · {}",
+                    crate::geo::fmt_distance(separation, metric, 2),
+                    if key.5.is_some() { "Storm relative" } else { "Base velocity" }));
+                for i in 0..2 {
+                    let speed = values[i].map_or_else(|| "Unavailable".into(), |v|
+                        format!("{:.1} {units} {}",v.abs()*factor,if v<0. {"inbound"} else if v>0. {"outbound"} else {""}));
+                    let height = self.beam_coverage(pane,points[i]).map_or_else(String::new, |beam|
+                        if metric {format!(" · {:.2} km",beam.center_km_agl)}
+                        else {format!(" · {:.0} ft",beam.center_km_agl*3280.84)});
+                    ui.label(format!("{}  {speed}{height}", PIN_NAMES[i]));
+                }
+                ui.weak("Estimated beam centers above radar");
+                if let Some(delta) = pair_delta(values) {
+                    ui.strong(format!("Velocity difference {:.1} {units}", delta*factor));
+                    if let Some(rot) = pair_rotation(values) {
+                        ui.label(format!("Vrot estimate {:.1} {units}",rot*factor));
+                        ui.weak("Half the difference for opposing velocities. Verify the pair spans one circulation.");
+                    }
+                } else { ui.weak("Velocity difference unavailable"); }
+            } else { ui.weak("Waiting for the displayed velocity scan"); }
             if samples.len() > 1 {
                 let tz = self.settings.tz_for(self.views[pane].site.as_deref());
                 draw_velocity_history(ui, samples, factor, units, tz);
@@ -477,6 +495,10 @@ fn pair_delta([a, b]: [Option<f32>; 2]) -> Option<f32> {
     Some((a? - b?).abs())
 }
 
+fn pair_rotation(values: [Option<f32>;2]) -> Option<f32> {
+    (values[0]? * values[1]? < 0.).then_some(pair_delta(values)? / 2.)
+}
+
 fn velocity_difference(gates: [Option<GateSample>; 2], motion: Option<(f32, f32)>) -> Option<f32> {
     pair_delta(gates.map(|gate| velocity_value(gate, motion)))
 }
@@ -606,6 +628,13 @@ fn velocity_reading(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rotation_requires_two_opposing_samples() {
+        assert_eq!(super::pair_rotation([Some(-12.), Some(8.)]), Some(10.));
+        assert_eq!(super::pair_rotation([Some(7.), Some(3.)]), None);
+        assert_eq!(super::pair_rotation([None, Some(3.)]), None);
+    }
 
     #[test]
     fn velocity_pins_remain_bound_to_their_pane_station_and_tilt() {

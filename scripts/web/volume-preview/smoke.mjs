@@ -18,7 +18,11 @@ try {
       waitUntil: 'networkidle0',
     });
     const text = (sel) => page.$eval(sel, (e) => e.textContent);
-    const click = async (sel) => (width === 393 ? page.tap(sel) : page.click(sel));
+    const activate = (sel) => (width === 393 ? page.tap(sel) : page.click(sel));
+    const click = async (sel) => {
+      if (width === 393 && ['#editVolume', '#appearance', '#about'].includes(sel)) await activate('#more');
+      await activate(sel);
+    };
     const range = async (sel, value) =>
       page.$eval(
         sel,
@@ -84,7 +88,7 @@ try {
     await click('#peak');
     await wait();
     await click('#profileToggle');
-    await click('summary');
+    await click('#details summary');
     assert.match(await text('#source'), /17.875 km/);
     await page.focus('#profile');
     await page.keyboard.press('ArrowUp');
@@ -122,6 +126,78 @@ try {
       assert.equal(await text('#dbz'), peak);
       await fits();
     }
+    // Rearranging the existing controls must preserve the scene and its selection.
+    const before = await text('#dbz');
+    await click('#appearance');
+    await click('#arrange summary');
+    await page.select('#place-camera', 'Left');
+    await page.select('#place-views', 'Below');
+    await page.select('#place-tools', 'Above');
+    await page.select('#place-legend', 'First');
+    await page.select('#place-panel', 'Left');
+    await page.select('#place-profile', 'Left');
+    await page.select('#place-height', '60%');
+    await click('#layoutSave');
+    await click('#done');
+    await wait();
+    await fits();
+    assert.equal(await text('#dbz'), before);
+    assert.ok(await page.$eval('#stage', el => Math.abs(el.clientHeight - innerHeight * 0.6) <= 1));
+    assert(await page.$('#volumeDock #views'));
+    assert((await (await page.$('.zoom')).boundingBox()).x < 60);
+    await click('#cut');
+    await page.$eval('#scene', (e) => e.scrollIntoView({ block: 'center' }));
+    const scene = await (await page.$('#scene')).boundingBox();
+    const middle = {x: scene.x + scene.width / 2, y: scene.y + scene.height / 2};
+    const client = await page.createCDPSession();
+    await client.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[middle]});
+    await client.send('Input.dispatchTouchEvent', {type:'touchCancel', touchPoints:[]});
+    await wait();
+    await page.mouse.click(middle.x - 40, middle.y);
+    await wait();
+    assert.doesNotMatch(await text('#hint'), /A → B/);
+    await page.mouse.click(middle.x + 40, middle.y);
+    await wait();
+    assert.match(await text('#hint'), /A → B/);
+    await click('#appearance');
+    await click('#layoutReset');
+    await click('#layoutCancel');
+    assert(await page.$('#volumeDock #views'));
+    await click('#done');
+    if (width === 393) {
+      await page.setViewport({...page.viewport(), width:852, height:393});
+      await page.waitForSelector('header #views');
+      await page.setViewport({...page.viewport(), width:393, height:852});
+      await page.waitForSelector('#volumeDock #views');
+      await fits();
+    }
+    await click('#editVolume');
+    const slot = '#volumeWorkspace #stage';
+    await page.waitForSelector(slot, { visible: true });
+    const split = await page.waitForSelector('#volumeWorkspace .flexlayout__row > .flexlayout__splitter_vert');
+    const rect = await split.boundingBox();
+    const height = () => page.$eval(slot, el => el.clientHeight);
+    const beforeHeight = await height();
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + 60, { steps: 8 });
+    await page.mouse.up();
+    await wait();
+    assert(Math.abs(await height() - beforeHeight) > 10, '3D scene resizes with the splitter');
+    await click('#volumeDone');
+    const saved = '#volumeWorkspace:not(.wf-edit) #scene';
+    await page.waitForSelector(saved, { visible: true });
+    await wait();
+    const resized = await height();
+    await page.reload({ waitUntil: 'networkidle0' });
+    await page.waitForSelector(saved, { visible: true });
+    assert(Math.abs(await height() - resized) < 3, '3D split restored');
+    await click('#editVolume');
+    await page.waitForSelector('#volumeWorkspace.wf-edit');
+    await click('#volumeDefault');
+    await click('#volumeDone');
+    await page.waitForSelector('main #scene', { visible: true });
+    assert(await page.$('header #views'));
     assert.deepEqual(errors, []);
     console.log(width, 'px controls and scans passed');
     await page.close();

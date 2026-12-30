@@ -56,7 +56,7 @@ pub fn show(
         .title_bar(false)
         .frame(
             crate::ui::style::window(ctx)
-                .fill(egui::Color32::from_rgba_unmultiplied(24, 39, 57, 244))
+                .fill(egui::Color32::BLACK)
                 .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(95, 129, 156)))
                 .corner_radius(14)
                 .inner_margin(20),
@@ -72,7 +72,7 @@ pub fn show(
                     ui.label(egui::RichText::new(format!("Cell {}", cell.id)).size(28.0).strong());
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    close = ui.add(egui::Button::new("×").fill(egui::Color32::from_rgb(35, 55, 72)).stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(80, 105, 125)))).clicked();
+                    close = ui.add(egui::Button::new("×").fill(egui::Color32::BLACK).stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(80, 105, 125)))).clicked();
                 });
             });
             ui.add_space(8.0);
@@ -134,7 +134,7 @@ pub fn show(
 }
 fn metric(ui: &mut egui::Ui, label: &str, value: String, hint: String, color: egui::Color32) {
     egui::Frame::new()
-        .fill(egui::Color32::from_rgb(34, 53, 69))
+        .fill(egui::Color32::BLACK)
         .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(56, 85, 109)))
         .corner_radius(10)
         .inner_margin(10)

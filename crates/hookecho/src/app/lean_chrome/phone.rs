@@ -1,7 +1,7 @@
 //! Touch-first layouts. Keep the real radar panes and all tools in one application.
 //! Sheets replace the dock while open, so gestures still reach the exposed map.
 use super::*;
-use crate::workspace_style::{Colorway, PhoneLayout as Phone};
+use crate::workspace_style::PhoneLayout as Phone;
 use egui::{pos2, vec2, Align2, Color32, Context, FontId, Id, Rect, Sense, Stroke, StrokeKind, Ui};
 use egui_phosphor::regular as ph;
 use presets::cells;
@@ -11,9 +11,9 @@ mod sheets;
 mod surfaces;
 mod transport;
 use sheets::{Action, Sheet};
+pub(super) use sheets::TOOLS;
 
-const NIGHT: Color32 = Color32::from_rgb(9, 19, 31);
-const PANEL: Color32 = Color32::from_rgb(14, 31, 47);
+const NIGHT: Color32 = Color32::BLACK;
 const TEXT: Color32 = Color32::from_rgb(243, 248, 255);
 const MUTED: Color32 = Color32::from_rgb(179, 201, 224);
 const LINE: Color32 = Color32::from_rgb(49, 75, 98);
@@ -27,69 +27,9 @@ struct Paint {
     line: Color32,
 }
 
-fn paint(layout: Phone, theme: Colorway) -> Paint {
-    let c = theme.ink();
-    if layout == Phone::Beacon {
-        let white = Color32::from_rgb(245, 248, 251);
-        return Paint {
-            bg: white.lerp_to_gamma(c.accent, 0.025),
-            ink: NIGHT,
-            muted: Color32::from_rgb(68, 87, 110),
-            accent: if theme == Colorway::Signal {
-                layout.accent()
-            } else {
-                c.accent.lerp_to_gamma(NIGHT, 0.62)
-            },
-            line: Color32::from_rgb(204, 216, 228),
-        };
-    }
-    let default = theme == Colorway::Signal;
-    Paint {
-        bg: if default {
-            match layout {
-                Phone::Reel => Color32::from_rgb(21, 24, 44),
-                Phone::Cove => PANEL,
-                _ => NIGHT,
-            }
-        } else if c.surface.intensity() > 0.65 {
-            // Keep a dark surround on the map even with a paper theme.
-            c.text
-        } else {
-            c.surface
-        },
-        ink: TEXT,
-        muted: MUTED,
-        accent: if default {
-            layout.accent()
-        } else {
-            c.accent.lerp_to_gamma(
-                TEXT,
-                if c.accent.intensity() < 0.5 {
-                    0.55
-                } else {
-                    0.08
-                },
-            )
-        },
-        line: LINE,
-    }
-}
-
-pub(super) fn preview_ink(layout: Phone, theme: Colorway) -> crate::workspace_style::Ink {
-    let p = paint(layout, theme);
-    crate::workspace_style::Ink {
-        bg: p.bg,
-        surface: p.bg.lerp_to_gamma(p.ink, 0.05),
-        accent: p.accent,
-        text: p.ink,
-        border: p.line,
-        secondary: p.accent,
-        warning: if layout == Phone::Beacon {
-            Color32::from_rgb(182, 26, 48)
-        } else {
-            Color32::from_rgb(255, 148, 129)
-        },
-    }
+fn paint() -> Paint {
+    let c = crate::workspace_style::active();
+    Paint { bg: c.bg, ink: c.text, muted: c.muted(), accent: c.accent, line: c.border }
 }
 
 fn label(ui: &Ui, r: Rect, align: Align2, s: &str, size: f32, c: Color32) {
@@ -133,11 +73,10 @@ impl HookEchoApp {
 
     pub(in crate::app) fn phone_mode(&self, ctx: &Context) -> bool {
         self.supports_phone_layouts()
-            && (self.settings.phone_on_desktop || Self::handset_screen(ctx))
+            && (self.settings.phone_on_desktop || Self::handset_screen(ctx) || self.touch_prefs(ctx).dock)
     }
 
-    pub(super) fn handset_screen(ctx: &Context) -> bool {
-        let r = ctx.content_rect();
+    pub(super) fn touch_device(_ctx: &Context) -> bool {
         #[cfg(target_arch = "wasm32")]
         let touch = {
             static TOUCH: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -154,7 +93,12 @@ impl HookEchoApp {
         };
         #[cfg(not(target_arch = "wasm32"))]
         let touch = cfg!(target_os = "android");
-        handset(r.width(), r.height(), touch)
+        touch
+    }
+
+    pub(super) fn handset_screen(ctx: &Context) -> bool {
+        let r = ctx.content_rect();
+        handset(r.width(), r.height(), Self::touch_device(ctx))
     }
 
     pub(in crate::app) fn apply_phone_layout(&mut self, ctx: &Context, chosen: Phone) {
@@ -162,7 +106,7 @@ impl HookEchoApp {
         self.settings.phone_layout = chosen;
         if !self.phone_active {
             // A desktop comparison can have four panes even when the saved phone
-            // layout is Cove. Enter the selected layout with its own pane count.
+            // layout is Midnight. Enter the selected layout with its own pane count.
             self.phone_compare(ctx, if chosen == Phone::Tandem { 2 } else { 1 });
         } else if !self.lean_national_active() && !self.comparing_forecast() {
             if chosen == Phone::Tandem && !self.analysis_grid() {
@@ -201,14 +145,7 @@ impl HookEchoApp {
         let external = national || self.comparing_forecast();
         let short = map.height() < 530.;
         let compact = short || self.perspective_expanded(ctx);
-        let c = paint(
-            if grid || external {
-                Phone::Tandem
-            } else {
-                layout
-            },
-            self.settings.colorway,
-        );
+        let c = paint();
         let mut action = None;
         // Reserve space for the entire scan in each pane. Single-map layouts
         // keep the switcher and map tools floating above the real radar.
@@ -232,6 +169,7 @@ impl HookEchoApp {
                     self.phone_header(ui, r, c, &mut action);
                 });
         }
+        let prefs = self.touch_prefs(ctx);
         let height = if external {
             62.
         } else if compact {
@@ -240,12 +178,21 @@ impl HookEchoApp {
             122.
         } else {
             match layout {
-                Phone::Cove | Phone::Tandem => 195.,
+                Phone::Midnight | Phone::Tandem => 195.,
                 Phone::Arc => 68.,
                 Phone::Beacon => 204.,
                 Phone::Reel => 217.,
             }
         };
+        let large = prefs.large && (compact || external || grid || layout != Phone::Reel);
+        let height = if large { height + 16. } else { height };
+        let reserve = if self.camera_tools_available() && !self.perspective_expanded(ctx) { perspective::DOCK_SPACE } else { 0. };
+        let side = layout == Phone::Midnight && !grid && !external && prefs.scale != 0
+            && !self.phone_model_active() && !self.perspective_expanded(ctx)
+            && map.height() - height - reserve >= if (prefs.scale == 1) == prefs.left {
+                if compact { 236. } else { 294. }
+            } else { 170. };
+        let height = if side && !compact { height - 28. } else { height };
         let bar = egui::Panel::bottom("phone transport")
             .exact_size(height)
             .resizable(false)
@@ -255,7 +202,7 @@ impl HookEchoApp {
                 let r = ui.max_rect();
                 ui.painter()
                     .hline(r.x_range(), r.top(), Stroke::new(1., c.line));
-                self.phone_dock(ui, r.shrink2(vec2(12., 4.)), c, compact, &mut action);
+                self.phone_dock(ui, r.shrink2(vec2(12., 4.)), c, compact, side, &mut action);
                 r
             })
             .inner;
@@ -268,6 +215,17 @@ impl HookEchoApp {
         } else {
             inner
         };
+        if side {
+            let mut space = floating;
+            // Leave the station card and the floating GPS and 3D actions clear.
+            space.min.y += 78.;
+            if (prefs.scale == 1) == prefs.left {
+                space.max.y -= if compact { 68. } else { 124. };
+            }
+            if self.phone_edge_scale(ctx, space, prefs.scale == 1) {
+                action = Some(Action::Colors);
+            }
+        }
         if grid {
             self.phone_pane_tools(ctx, inner);
         } else if national {

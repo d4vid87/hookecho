@@ -3,10 +3,9 @@ use super::super::{artwork::Tile, interfaces, presets::cells};
 use super::*;
 use crate::settings::ToolbarKey;
 
-const DARK: Color32 = Color32::from_rgb(9, 7, 24);
+const DARK: Color32 = Color32::BLACK;
 const VIOLET: Color32 = Color32::from_rgb(181, 131, 238);
 const PINK: Color32 = Color32::from_rgb(255, 128, 241);
-const AQUA: Color32 = Color32::from_rgb(112, 237, 255);
 
 pub(in crate::app::lean_chrome) fn console_surface() -> egui::Frame {
     national::surface()
@@ -22,7 +21,7 @@ pub(in crate::app::lean_chrome) fn console_surface() -> egui::Frame {
         })
 }
 
-pub(super) struct Readout {
+pub(in crate::app::lean_chrome) struct Readout {
     pub displayed: String,
     pub level: &'static str,
     pub clock: String,
@@ -126,7 +125,7 @@ impl HookEchoApp {
             Align2::LEFT_CENTER,
             info.level,
             16.,
-            AQUA,
+            YELLOW,
         );
         if action(ui, site, "Choose radar station", &info.hint).clicked() {
             self.site_dialog = Some(Default::default());
@@ -170,7 +169,7 @@ impl HookEchoApp {
                 Align2::CENTER_CENTER,
                 &format!("{value} {}", ph::CARET_DOWN),
                 12.,
-                AQUA,
+                YELLOW,
             );
             scale_bar(
                 ui,
@@ -220,7 +219,7 @@ impl HookEchoApp {
                 Align2::RIGHT_CENTER,
                 value,
                 14.,
-                AQUA,
+                YELLOW,
             );
             text(
                 ui,
@@ -250,7 +249,7 @@ impl HookEchoApp {
         } else if info.state == "Delayed" {
             AMBER
         } else {
-            AQUA
+            YELLOW
         };
         p.rect_filled(state, 14, DARK.lerp_to_gamma(tone, 0.12));
         glow(ui, state, 14, tone);
@@ -294,8 +293,9 @@ impl HookEchoApp {
             let cell = cells(buttons, i, 4);
             if i == 1 {
                 let circle = Rect::from_center_size(cell.center(), vec2(40., 40.));
-                p.circle_filled(cell.center(), 20., Color32::from_rgb(68, 14, 81));
-                glow(ui, circle, 20, PINK);
+                let tint = crate::workspace_style::playback_action_color(playing);
+                p.circle_filled(cell.center(), 20., tint);
+                glow(ui, circle, 20, tint);
             }
             text(
                 ui,
@@ -303,7 +303,7 @@ impl HookEchoApp {
                 Align2::CENTER_CENTER,
                 icon,
                 if i == 1 { 24. } else { 19. },
-                INK,
+                if i == 1 { Color32::BLACK } else { INK },
             );
             if action(ui, cell, name, name).clicked() {
                 self.autoplay_pending = false;

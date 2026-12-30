@@ -57,6 +57,8 @@ try {
       await visible(name);
       await wait(400); // Allow the drawer slide and first egui layout pass to settle.
       const {x, y} = await visible(name);
+      if (phone && name === "Close") assert.equal(await page.evaluate((x, y) => document.elementFromPoint(x, y)?.id, x, y),
+        'hookecho', name + ' must receive the tap');
       if (phone) await page.touchscreen.tap(x, y);
       else await page.mouse.click(x, y, {delay: 60});
       // A subpage can discard its first egui layout pass on navigation.
@@ -151,14 +153,48 @@ try {
     await click('All forecast tools');
     await click('Atmospheric profile');
     await visible('Next forecast hour');
+    const dock = 'Chart position and width';
+    if (phone) {
+      assert(!(await page.evaluate(name => !!globalThis.__hookechoUiTargets.controls[name], dock)));
+    } else {
+      const choose = async option => {
+        await click(dock);
+        await click(option);
+        if (await page.evaluate(() => !!globalThis.__hookechoUiTargets.controls['Dock left'])) {
+          await page.keyboard.press('Escape');
+        }
+        await wait(400);
+      };
+      const initial = await visible(dock);
+      await choose('Compact');
+      const compact = await visible(dock);
+      assert(compact.x < initial.x, 'Compact should shrink the sounding drawer');
+      await choose('Wide');
+      assert((await visible(dock)).x > initial.x, 'Wide should enlarge the sounding drawer');
+      await choose('Dock right');
+      const right = await visible(dock);
+      assert(right.x > viewport.width - 200, 'Dock right should move the sounding controls');
+      await click('Expand analysis workspace');
+      await visible('Next forecast hour');
+      await click('Expand analysis workspace');
+      await wait(400);
+      assert.deepEqual(await visible(dock), right, 'Restore should retain the right dock');
+      await click('Close');
+      await openForecastTools('Radar');
+      await click('Atmospheric profile');
+      await wait(400);
+      assert.deepEqual(await visible(dock), right, 'Reopening should retain the session dock');
+    }
     await click('Close');
     await openForecastTools('Radar');
     await click('Ensembles & AI');
     await visible('Open case');
+    if (!phone) assert((await visible(dock)).x < viewport.width - 200, 'Dock settings are per tool');
     await click('Close');
     await openForecastTools('Radar');
     const livePoint = () => page.waitForRequest(r => r.url().includes('api.weather.gov/points/'), {timeout: 10000});
     await Promise.all([livePoint(), click('Forecast briefing')]);
+    if (!phone) await visible(dock);
     await click('Day 3');
     await click('Close');
     await openForecastTools('Radar');
@@ -191,14 +227,23 @@ try {
     await visible('Choose radar product');
     if (phone) await click('More tools');
     await click(phone ? 'National' : 'National Overview');
-    const timeline = await visible('National radar timeline');
+    const timeline = phone
+      ? await visible('National radar timeline')
+      : await (await page.waitForSelector('input[aria-label="National timeline"]', {visible:true})).boundingBox();
     await wait(400);
     const title = await visible('Collapse national controls');
     const source = await visible('Live radar');
     assert(title.y + 32 < source.y, 'The source switch must clear the title');
     const compare = await visible('Compare forecast with radar');
     const toolbar = await visible(phone ? 'More tools' : 'Edit top bar');
-    assert(timeline.y < compare.y && (phone ? compare.y + 20 < toolbar.y : toolbar.y + 20 < timeline.y), 'Compare must clear the toolbar');
+    if (phone) {
+      assert(timeline.y < compare.y && compare.y + 20 < toolbar.y, 'Compare must clear the bottom toolbar');
+    } else {
+      assert(toolbar.y + 20 < compare.y && compare.y < source.y,
+        'Compare belongs between the top toolbar and playback');
+      assert(timeline.y > source.y && timeline.y + timeline.height <= viewport.height,
+        'The National timeline must fit below the model buttons');
+    }
     await click('Earlier frame');
     await visible('Later frame');
     // Portrait fit puts the map center north of the forecast area. There

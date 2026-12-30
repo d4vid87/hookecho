@@ -640,6 +640,14 @@ impl Timeline {
         self.following && self.playing && (self.buffered_live_end.is_some() || !self.at_head())
     }
 
+    /// A location can be selected before the station has returned its first listing.
+    /// Keep following the head until the opening scans are ready, just like Play.
+    pub(crate) fn start_live_loop(&mut self) {
+        if self.following && !self.cut_playback && !self.playing {
+            self.toggle_play();
+        }
+    }
+
     /// Play/pause toggle. Starting at the live head begins a rolling loop over the newest
     /// `live_window` frames while staying pinned to live; starting on an archive day replays from
     /// the first frame.
@@ -652,11 +660,11 @@ impl Timeline {
         if self.cut_playback {
             return; // continue from this cut; the volume loop wraps after the last cut
         }
-        if self.playing && self.at_head() && !self.frames.is_empty() {
+        if self.playing && self.at_head() {
             if self.following {
                 self.starting_live_loop = true;
                 self.buffered_live_end = None;
-            } else {
+            } else if !self.frames.is_empty() {
                 self.playhead = self.loop_bounds().map_or(0, |(start, _)| start);
             }
         }
@@ -976,7 +984,11 @@ impl Timeline {
             // Round every transition to the same refresh, including the end hold.
             // Rounding the wrap only in the late direction steals a refresh from
             // the first scan on the next lap. Missing scans still use the full gap.
-            if wait <= lead { Duration::ZERO } else { wait }
+            // Do not spend both a late paint and the early-refresh allowance
+            // on a single scan. Recover phase over successive scans instead.
+            // Keep the guard tied to the scan period even during the end hold.
+            let minimum = (interval - base / 8).saturating_sub(elapsed);
+            if wait <= lead { minimum } else { wait.max(minimum) }
         } else {
             gap
         };
@@ -1463,6 +1475,27 @@ mod tests {
     }
 
     #[test]
+    fn station_playback_does_not_flash_the_scan_after_a_late_refresh() {
+        let start = Instant::now();
+        let ms = Duration::from_millis;
+        let mut t = Timeline { frames: day("KTLX", 4), playing: true, speed: 8.0, ..Default::default() };
+        t.station_playback_deadlines(start, Some((1, start)));
+        t.playhead = 1;
+        let late = Some((2, start + ms(152)));
+        // A 27 ms delay must not turn the next 125 ms scan into a 99 ms flash.
+        assert!(!t.station_playback_deadlines(start + ms(251), late).unwrap().0.is_zero());
+        assert_eq!(t.station_playback_deadlines(start + ms(263), late).unwrap().0, Duration::ZERO);
+        // Recover the remaining 13 ms on the following scan, without phase drift.
+        t.playhead = 2;
+        let next = Some((3, start + ms(263)));
+        assert_eq!(t.station_playback_deadlines(start + ms(375), next).unwrap().0, Duration::ZERO);
+        t.playhead = 3;
+        let last = Some((4, start + ms(402)));
+        assert!(!t.station_playback_deadlines(start + ms(2375), last).unwrap().0.is_zero());
+        assert_eq!(t.station_playback_deadlines(start + ms(2402), last).unwrap().0, Duration::ZERO);
+    }
+
+    #[test]
     fn station_playback_corrects_small_draw_delays_without_catching_up_after_a_stall() {
         let start = Instant::now();
         let mut timeline = Timeline { frames: day("KTLX", 3), playing: true, speed: 4.0, ..Default::default() };
@@ -1809,6 +1842,25 @@ mod tests {
         assert!(!timeline.set_live_head(Identifier::new("KTLX20130520_235500_LIVE".into())));
         timeline.following = false;
         assert!(!timeline.set_live_head(Identifier::new("KTLX20130521_000600_LIVE".into())));
+    }
+
+    #[test]
+    fn live_autoplay_before_listing_stays_at_the_newest_scan_until_ready() {
+        let mut t = Timeline::default();
+        t.start_live_loop();
+        t.start_live_loop();
+        assert!(t.playing && t.starting_live_loop);
+        let frames = with_frames(6).frames;
+        let key = ("KTLX".into(), frames[0].date_time().unwrap().date_naive());
+        t.set_frames(frames, key);
+        assert_eq!(t.playhead, 5);
+        assert!(t.following && t.playing && t.starting_live_loop);
+        t.toggle_play();
+        t.append_head(Identifier::new("KTLX20130520_000600_V06".into()));
+        assert!(t.at_head() && !t.playing && !t.starting_live_loop);
+        t.go_begin();
+        t.start_live_loop();
+        assert!(!t.playing && !t.following);
     }
 
     #[test]

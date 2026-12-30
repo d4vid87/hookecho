@@ -68,7 +68,7 @@ impl Feed<'_> {
         match self.source {
             Source::Spotter(s) if s.youtube_url.is_none() => (ph::BROADCAST, fs::MUTED),
             Source::Spotter(_) => (ph::VIDEO_CAMERA, fs::GOLD),
-            Source::Road(_) => (ph::CAR, fs::MINT),
+            Source::Road(_) => (ph::CAR, crate::workspace_style::NEON_GREEN),
             Source::Sky(_) => (ph::CAMERA, fs::ACCENT),
             Source::Link(_) => (ph::VIDEO_CAMERA, fs::INK),
         }
@@ -143,6 +143,14 @@ impl HookEchoApp {
 
     pub(in crate::app) fn wants_highway_cameras(&self) -> bool {
         self.weather_layers.cameras.loading_roads
+    }
+
+    pub(in crate::app) fn open_camera_category(&mut self, ctx: &Context, chasers: bool) {
+        self.open_layer_controls(ctx, super::Layer::Cameras);
+        let state = &mut self.weather_layers.cameras;
+        state.filter = if chasers { Filter::Chasers } else { Filter::All };
+        state.page = 0;
+        self.sync_layers_cameras();
     }
 
     pub(super) fn sync_layers_cameras(&mut self) {

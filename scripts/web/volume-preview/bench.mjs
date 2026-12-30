@@ -32,7 +32,7 @@ try {
       const result = {};
       const state = { view: '3d', tilt: 0.51, zoom: 1, scale: 1, slice: 0 };
       result.decode = await median(() => { state.data = decode(meta, bytes); });
-      const filter = (floor, slice = null) => { state.visible = visibleCells(state.data, floor, slice); };
+      const filter = (floor, slice = null) => { state.floor = floor; state.visible = visibleCells(state.data, floor, slice); };
       result.filter = await median((i) => filter(15 + i % 30), 4, 13);
       result.section = await median((i) => filter(35, (i % 160 - 80) / 2), 16);
       state.selected = state.data.peak;

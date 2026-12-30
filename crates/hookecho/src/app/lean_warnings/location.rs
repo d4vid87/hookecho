@@ -9,7 +9,7 @@ use egui_phosphor::regular as ph;
 
 const SECONDARY: Color32 = Color32::from_rgb(181, 201, 219);
 const BORDER: Color32 = Color32::from_rgb(61, 83, 100);
-const PANEL: Color32 = Color32::from_rgb(17, 28, 39);
+const PANEL: Color32 = Color32::BLACK;
 const FIELD: &str = "Business, U.S. address, city or ZIP code";
 
 fn icon(glyph: &str) -> RichText {
@@ -23,7 +23,7 @@ fn input_frame(focused: bool) -> Frame {
             1.,
             if focused { glacier::ACCENT } else { BORDER },
         ))
-        .fill(Color32::from_rgb(9, 19, 29))
+        .fill(Color32::BLACK)
         .corner_radius(9)
 }
 
@@ -36,7 +36,7 @@ fn chip(label: &str, selected: bool) -> Button<'_> {
     .fill(if selected {
         glacier::SELECTED
     } else {
-        Color32::from_rgb(27, 42, 56)
+        Color32::BLACK
     })
     .stroke(Stroke::new(
         1.,

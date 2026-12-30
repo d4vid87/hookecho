@@ -118,16 +118,12 @@ impl HookEchoApp {
                 v.camera.set_orientation(perspective::DEFAULT_TILT_DEG, 0.);
                 v.moment = Moment::Reflectivity;
                 perspective::preset(ctx, l == Section);
-                #[cfg(all(feature = "experimental-volume", target_arch = "wasm32"))]
+                #[cfg(all(feature = "storm-volume", target_arch = "wasm32"))]
                 if let Some((site, lon, lat)) = self
                     .volume_focus()
                     .filter(|_| self.views[0].timeline.following)
                 {
-                    if l == Section {
-                        crate::storm_volume::section(site, lon, lat);
-                    } else {
-                        crate::storm_volume::open(site, lon, lat);
-                    }
+                    crate::storm_volume::open(&self.views[0], site, lon, lat, "", l == Section, 0.);
                 }
             }
             Fieldbook => self.layer_prefs_mut().obs = true,

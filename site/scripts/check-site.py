@@ -58,17 +58,17 @@ for filename, page in pages.items():
     if filename.startswith("directions/"):
         continue
     if filename in {"index.html", "weather/index.html", "download/index.html"}:
-        expected = "wall-cloud" if filename == "index.html" else "stormfront"
+        expected = "setup" if filename == "index.html" else "stormfront"
         assert page.design == expected, f"Missing {expected} design: {filename}"
         assert "noindex" not in getattr(page, "robots", ""), f"Page must be indexable: {filename}"
         assert not any(href.startswith("/designs/") for href in page.links), f"Preview navigation on {filename}"
         assert "/docs/storm-analysis/" in page.links, f"Missing analysis navigation: {filename}"
         if filename == "index.html":
-            assert {"storm", "sky", "stormVolume", "stormFragment", "skip", "motion", "enter", "site", "again"} <= page.ids, "Incomplete storm intro"
-            assert {"https://app.hookecho.io/", "https://github.com/d4vid87/hookecho", "#site",
-                    "/weather/#weather", "/download/", "/docs/install/"} <= set(page.links), "Missing homepage destinations"
-            assert "#download" in page.links[:page.links.index("#site")], "Missing download button in the storm intro"
-            assert len({link for link in page.links if link.startswith("/download-file/")}) == 4, "Missing platform download"
+            assert {"https://app.hookecho.io/?setup", "https://github.com/d4vid87/hookecho",
+                    "/download/"} <= set(page.links), "Missing setup fallback destinations"
+            entry = (dist / filename).read_text(encoding="utf-8")
+            assert "location.replace('https://app.hookecho.io/?setup'" in entry
+            assert "stormVolume" not in entry and "WebGL" not in entry
         if filename == "download/index.html":
             links = {href.removeprefix("/download-file/") for href in page.links if href.startswith("/download-file/")}
             assert links == download_files, "Download page must offer all supported packages"

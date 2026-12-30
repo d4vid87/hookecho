@@ -150,7 +150,7 @@ impl Monitor {
                     RichText::new(health)
                         .size(12.)
                         .color(if health == "Alerts current" {
-                            fs::MINT
+                            fs::ACCENT
                         } else {
                             fs::GOLD
                         }),

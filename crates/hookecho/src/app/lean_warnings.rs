@@ -205,6 +205,17 @@ impl HookEchoApp {
             .map(location::PlaceDraft::edit);
     }
 
+    // Leave Search to the user. A spoken place name stays local until they submit.
+    pub(super) fn prepare_place_search(&mut self, query: String) {
+        self.open_lean_location(None);
+        let state = &mut self.lean_warnings;
+        state.query = query;
+        state.search = None;
+        state.results = None;
+        state.locating = None;
+        state.location_unavailable = false;
+    }
+
     pub(super) fn new_lean_pin(&mut self, lon: f64, lat: f64) {
         self.open_lean_location(None);
         self.lean_warnings.focus_search = false;

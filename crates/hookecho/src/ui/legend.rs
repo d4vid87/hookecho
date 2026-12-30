@@ -8,7 +8,8 @@
 //! ticks from the table's `Step`. It samples the SAME table as the radar LUT, so legend and
 //! map never diverge.
 
-use crate::colormap::ColorTable;
+use crate::colormap::{ColorTable, PalStop};
+use std::sync::Arc;
 use egui::{Align2, Color32, FontId, Mesh, Rect, Shape, Stroke, Vec2};
 use wxdata::level2::Moment;
 
@@ -219,6 +220,34 @@ pub(crate) fn paint_scale(
         (Some(a), Some(b)) if b.value > a.value => (a.value, b.value),
         _ => moment.value_range(),
     };
+    let mesh = scale_mesh(painter.ctx(), bar, table, (lo, hi), bounds, vertical);
+    painter.add(Shape::mesh(mesh));
+    (lo, hi)
+}
+
+// Keep one immutable mesh per orientation. Never key the cache by a
+// continuously changing value (resize, filter drag, palette editor).
+struct CachedScale {
+    bar: Rect,
+    stops: Vec<PalStop>,
+    range: (f32, f32),
+    bounds: (Option<f32>, Option<f32>),
+    mesh: Arc<Mesh>,
+}
+
+fn scale_mesh(
+    ctx: &egui::Context, bar: Rect, table: &ColorTable, range: (f32, f32),
+    bounds: (Option<f32>, Option<f32>), vertical: bool,
+) -> Arc<Mesh> {
+    let id = egui::Id::new(("radar scale mesh", vertical));
+    if let Some(last) = ctx.data(|d| d.get_temp::<Arc<CachedScale>>(id)) {
+        if last.bar == bar && last.range == range && last.bounds == bounds
+            && last.stops == table.stops
+        {
+            return last.mesh.clone();
+        }
+    }
+    let (lo, hi) = range;
     // A single mesh avoids antialiased seams between subpixel swatches on small panes.
     let mut mesh = Mesh::default();
     mesh.reserve_vertices(256 * 4);
@@ -239,9 +268,12 @@ pub(crate) fn paint_scale(
         };
         mesh.add_colored_rect(swatch, Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]));
     }
-    painter.add(Shape::mesh(mesh));
-
-    (lo, hi)
+    let mesh = Arc::new(mesh);
+    let cached = CachedScale {
+        bar, stops: table.stops.clone(), range, bounds, mesh: mesh.clone(),
+    };
+    ctx.data_mut(|d| d.insert_temp(id, Arc::new(cached)));
+    mesh
 }
 
 pub(crate) fn round_step(span: f32, intervals: f32) -> f32 {
@@ -257,7 +289,7 @@ pub fn draw_horizontal(
     bounds: (Option<f32>, Option<f32>), (disp_factor, disp_label): (f32, &str),
 ) {
     let strip = Rect::from_min_size(rect.min, Vec2::new(rect.width(), HORIZONTAL_HEIGHT));
-    painter.rect_filled(strip, 0.0, Color32::from_rgb(16, 23, 30));
+    painter.rect_filled(strip, 0.0, Color32::BLACK);
     let font = FontId::proportional(12.0);
     let caption = if moment == Moment::Velocity && rect.width() >= 370. {
         format!("VEL {disp_label}   − Toward  /  + Away")
@@ -321,7 +353,7 @@ pub fn draw_field(
     settings: &crate::settings::Settings,
 ) -> f32 {
     match crate::render::field_ramps::ramp_for(layer) {
-        Some(r) => draw_ramp_units(painter, map_rect, r, y_offset, Some(settings)),
+        Some(r) => draw_ramp_units(painter, map_rect, r, y_offset, Some(settings), crate::colormap::layer_palette(layer, settings)),
         None => 0.0,
     }
 }
@@ -400,7 +432,40 @@ pub fn draw_ramp(
     r: &crate::render::field_ramps::FieldRamp,
     y_offset: f32,
 ) -> f32 {
-    draw_ramp_units(painter, map_rect, r, y_offset, None)
+    draw_ramp_units(painter, map_rect, r, y_offset, None, None)
+}
+
+type FieldPalette = Option<(&'static crate::colormap::LayerPalette, (f32, f32))>;
+
+pub(crate) fn paint_field_scale(
+    painter: &egui::Painter, bar: Rect, stops: &[(f32, [u8; 3])], palette: FieldPalette,
+) {
+    if let Some((p, range)) = palette {
+        painter.add(Shape::mesh(scale_mesh(painter.ctx(), bar, &p.table, range, (None, None), false)));
+        return;
+    }
+    // One quad per stop segment, per-vertex colors — same idiom as the moment legend.
+    let mut mesh = Mesh::default();
+    let col = |c: [u8; 3]| Color32::from_rgb(c[0], c[1], c[2]);
+    for w in stops.windows(2) {
+        let (t0, c0) = w[0];
+        let (t1, c1) = w[1];
+        let x0 = bar.left() + t0 * bar.width();
+        let x1 = bar.left() + t1 * bar.width();
+        let q = Rect::from_min_max(egui::pos2(x0, bar.top()), egui::pos2(x1, bar.bottom()));
+        let i = mesh.vertices.len() as u32;
+        for (p, c) in [
+            (q.left_top(), col(c0)),
+            (q.right_top(), col(c1)),
+            (q.right_bottom(), col(c1)),
+            (q.left_bottom(), col(c0)),
+        ] {
+            mesh.colored_vertex(p, c);
+        }
+        mesh.add_triangle(i, i + 1, i + 2);
+        mesh.add_triangle(i, i + 2, i + 3);
+    }
+    painter.add(Shape::mesh(mesh));
 }
 
 pub(crate) fn draw_ramp_units(
@@ -409,6 +474,7 @@ pub(crate) fn draw_ramp_units(
     r: &crate::render::field_ramps::FieldRamp,
     y_offset: f32,
     settings: Option<&crate::settings::Settings>,
+    palette: FieldPalette,
 ) -> f32 {
     use crate::render::field_ramps::FieldScale;
     let font = FontId::proportional(10.0);
@@ -423,28 +489,7 @@ pub(crate) fn draw_ramp_units(
                 Rect::from_min_size(panel.min + Vec2::new(PAD_X, 16.0), Vec2::new(width, BAR_H));
             card(painter, panel);
 
-            // One quad per stop segment, per-vertex colors — same idiom as the moment legend.
-            let mut mesh = Mesh::default();
-            let col = |c: [u8; 3]| Color32::from_rgb(c[0], c[1], c[2]);
-            for w in stops.windows(2) {
-                let (t0, c0) = w[0];
-                let (t1, c1) = w[1];
-                let x0 = bar.left() + t0 * bar.width();
-                let x1 = bar.left() + t1 * bar.width();
-                let q = Rect::from_min_max(egui::pos2(x0, bar.top()), egui::pos2(x1, bar.bottom()));
-                let i = mesh.vertices.len() as u32;
-                for (p, c) in [
-                    (q.left_top(), col(c0)),
-                    (q.right_top(), col(c1)),
-                    (q.right_bottom(), col(c1)),
-                    (q.left_bottom(), col(c0)),
-                ] {
-                    mesh.colored_vertex(p, c);
-                }
-                mesh.add_triangle(i, i + 1, i + 2);
-                mesh.add_triangle(i, i + 2, i + 3);
-            }
-            painter.add(Shape::mesh(mesh));
+            paint_field_scale(painter, bar, stops, palette);
             painter.rect_stroke(
                 bar,
                 0.0,
@@ -518,6 +563,38 @@ pub(crate) fn draw_ramp_units(
                 );
             }
             h + 6.0
+        }
+    }
+}
+
+#[cfg(test)]
+mod scale_tests {
+    use super::*;
+
+    #[test]
+    fn unchanged_scale_reuses_mesh_and_edits_invalidate_it() {
+        let ctx = egui::Context::default();
+        let rect = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(12., 200.));
+        let table = crate::colormap::default_table(Moment::Reflectivity);
+        let bounds = (Some(16.), None);
+        let range = (-10., 100.);
+        let build = |rect, table: &ColorTable, range, bounds, vertical| {
+            scale_mesh(&ctx, rect, table, range, bounds, vertical)
+        };
+        let a = build(rect, table, range, bounds, true);
+        let horizontal = build(rect, table, range, bounds, false);
+        assert!(!Arc::ptr_eq(&a, &horizontal));
+        assert!(Arc::ptr_eq(&a, &build(rect, table, range, bounds, true)));
+        let mut edited = table.clone();
+        edited.stops[0].rgba[0] ^= 1;
+        for changed in [
+            build(rect, &edited, range, bounds, true),
+            build(rect, table, range, (Some(20.), None), true),
+            build(rect, table, range, (Some(16.), Some(60.)), true),
+            build(rect, table, (-10., 90.), bounds, true),
+            build(rect.translate(Vec2::X), table, range, bounds, true),
+        ] {
+            assert!(!Arc::ptr_eq(&a, &changed));
         }
     }
 }

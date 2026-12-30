@@ -1,6 +1,6 @@
 Open live radar and see whether a warning covers your location. HookEcho is free and open source. No account or ads.
 
-• Choose from 20 workspace layouts and 10 themes, then pick a location to open live radar.
+• Choose from 20 workspace layouts and 12 themes, then pick a location to open live radar.
 • View NEXRAD rain intensity and velocity. Tap radar sites on the map to switch stations.
 • Choose Level II or Level III at live NEXRAD sites. Explore the available Level II elevations.
 • Read official weather warnings, see local expiration times, and follow storm motion when the bulletin reports it.

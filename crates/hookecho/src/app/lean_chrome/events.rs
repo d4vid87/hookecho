@@ -1,6 +1,6 @@
 use super::*;
 // Curated UTC bookmarks mirror site/src/content/storms. Scan availability is checked by the archive.
-type Event = (
+pub(super) type Event = (
     &'static str,
     &'static str,
     &'static str,
@@ -9,7 +9,7 @@ type Event = (
     f64,
     f64,
 );
-const EVENTS: &[Event] = &[
+pub(super) const EVENTS: &[Event] = &[
     (
         "Rolling Fork, 2023",
         "Mississippi MS tornado",
@@ -141,7 +141,7 @@ fn archive_target(date: &str, time: &str, now: DateTime<Utc>) -> Option<DateTime
 }
 
 impl HookEchoApp {
-    fn open_archive_scan(
+    pub(super) fn open_archive_scan(
         &mut self,
         ctx: &egui::Context,
         site: &str,

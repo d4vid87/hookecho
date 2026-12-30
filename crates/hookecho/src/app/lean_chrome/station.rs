@@ -2,6 +2,7 @@
 //! minimum reflectivity control, separate from the product's color legend.
 use super::{glacier, national, open_colors, HookEchoApp, Moment};
 use crate::{render::FieldLayer, ui::a11y::Named as _};
+use crate::workspace_style::SIGNAL_YELLOW as YELLOW;
 use chrono::Utc;
 
 mod console;
@@ -14,13 +15,12 @@ use egui_phosphor::regular as ph;
 pub(super) const INSET_WIDTH: f32 = 366.;
 const INK: Color32 = Color32::from_rgb(245, 249, 255);
 const SOFT: Color32 = Color32::from_rgb(177, 202, 223);
-const CYAN: Color32 = Color32::from_rgb(125, 227, 255);
 const AMBER: Color32 = Color32::from_rgb(255, 211, 129);
 const EDGE: Color32 = Color32::from_rgb(40, 69, 90);
 
 pub(super) fn surface(map_width: f32) -> egui::Frame {
     national::surface()
-        .fill(Color32::from_rgb(12, 25, 37))
+        .fill(Color32::BLACK)
         .stroke(Stroke::new(1., Color32::from_rgb(44, 76, 96)))
         .inner_margin(egui::Margin::symmetric(
             if map_width < 430. { 9 } else { 14 },
@@ -55,8 +55,8 @@ fn scale_bar(ui: &Ui, rail: Rect, cutoff: Option<f32>) {
     // These colors indicate increasing strength, not the user's REF palette.
     let mut mesh = egui::Mesh::default();
     for (t, color) in [
-        (0., Color32::from_rgb(12, 170, 162)),
-        (0.53, Color32::from_rgb(33, 196, 117)),
+        (0., Color32::from_rgb(22, 109, 14)),
+        (0.53, crate::workspace_style::NEON_GREEN),
         (0.87, Color32::from_rgb(229, 216, 84)),
         (1., Color32::from_rgb(255, 141, 80)),
     ] {
@@ -105,7 +105,7 @@ fn row(ui: &mut Ui, height: f32, name: &str, hint: &str) -> Response {
         .named_hint(name, hint)
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     if response.hovered() || response.has_focus() {
-        let focused = if response.has_focus() { CYAN } else { EDGE };
+        let focused = if response.has_focus() { YELLOW } else { EDGE };
         ui.painter().rect(
             r.expand2(vec2(5., 1.)),
             7,
@@ -140,14 +140,14 @@ fn filter(ui: &mut Ui, cutoff: Option<f32>, layered: bool, compact: bool) {
     if r.width() >= 150. {
         text(ui, line, Align2::LEFT_CENTER, title, 11., SOFT);
     }
-    text(ui, line, Align2::RIGHT_CENTER, ph::CARET_DOWN, 13., CYAN);
+    text(ui, line, Align2::RIGHT_CENTER, ph::CARET_DOWN, 13., YELLOW);
     text(
         ui,
         line.with_max_x(r.right() - 18.),
         Align2::RIGHT_CENTER,
         &value,
         if small { 13. } else { 15. },
-        CYAN,
+        YELLOW,
     );
     let y = r.top() + if compact { 32. } else { 35. };
     scale_bar(
@@ -236,7 +236,7 @@ impl HookEchoApp {
         self.console_controls(ui, self.scan_readout(false));
     }
 
-    fn scan_readout(&self, small: bool) -> Readout {
+    pub(super) fn scan_readout(&self, small: bool) -> Readout {
         let view = &self.views[self.active];
         let selected = view.site.as_deref().unwrap_or("Radar");
         let displayed = view
@@ -363,7 +363,7 @@ impl HookEchoApp {
         );
         let view = &self.views[self.active];
         if view.presented_time().is_none() && view.show_radar && view.loading {
-            egui::Spinner::new().size(13.).color(CYAN).paint_at(
+            egui::Spinner::new().size(13.).color(YELLOW).paint_at(
                 ui,
                 Rect::from_center_size(second.right_center() - vec2(7., 0.), vec2(13., 13.)),
             );

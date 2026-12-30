@@ -63,6 +63,23 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
 
+    // Standalone director for dedicated studio machines. Never bind the public API address.
+    if let Some(pos) = args.iter().position(|a| a == "--broadcast") {
+        let run = || -> anyhow::Result<()> {
+            let port = args.get(pos + 1).map(|raw| raw.parse::<u16>()).transpose()?
+                .unwrap_or(hookecho::director::PORT);
+            let rt = tokio::runtime::Runtime::new()?;
+            let desk = hookecho::director::Director::start(rt.handle(), port)?;
+            println!("Broadcast desk at http://127.0.0.1:{}/", desk.port);
+            rt.block_on(std::future::pending())
+        };
+        if let Err(e) = run() {
+            eprintln!("Broadcast Mode failed: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+
     // Terminal report: `hookecho --status [--json|--line] [LAT,LON]` — conditions and nearby
     // alerts for your markers, for a status bar, a cron job, or Home Assistant.
     if let Some(pos) = args.iter().position(|a| a == "--status") {
@@ -1201,7 +1218,7 @@ fn flag_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
 #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
 const CLI_OPTIONS: &[&str] = &[
     "--help", "-h", "--version", "-V", "--radar-workspace", "--decorated",
-    "--status", "--json", "--line", "--serve", "--bind", "--web-root", "--serve-token", "--public",
+    "--broadcast", "--status", "--json", "--line", "--serve", "--bind", "--web-root", "--serve-token", "--public",
     "--snapshot", "--size", "--zoom", "--moment", "--tilt", "--date", "--time", "--every",
     "--on-change", "--no-smooth", "--smooth", "--dealias", "--pal", "--basemap", "--srv",
     "--transparent", "--threshold", "--tray-test", "--chime",
@@ -1228,6 +1245,7 @@ fn print_help() {
     println!("HookEcho — NEXRAD weather radar
 Usage: hookecho [--radar-workspace] [hookecho://goto/…]
        hookecho --status [--json|--line] [LAT,LON]
+       hookecho --broadcast [PORT]  (local Broadcast Mode desk)
        hookecho --serve [PORT] [--bind ADDR] [--web-root DIR] [--serve-token TOKEN] [--public]
        hookecho --snapshot FILE [SITE] [--size WIDTHxHEIGHT] [--zoom Z] [--every SECS] [--on-change]
        hookecho --headless FILE [SITE] [--date YYYY-MM-DD] [--time HH:MM]

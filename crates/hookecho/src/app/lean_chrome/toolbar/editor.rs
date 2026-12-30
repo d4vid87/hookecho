@@ -1,5 +1,4 @@
-//! Shared editor for the first-run draft and the live interface picker.
-//! Only Done commits the draft. The live map remains independent of setup.
+//! Live top bar editor. Only Done commits the draft.
 use super::{paint, HookEchoApp, Key};
 use crate::{settings::ToolbarPrefs, ui::a11y::Named as _, workspace_style::Ink};
 use egui::{
@@ -15,15 +14,86 @@ pub(in crate::app::lean_chrome) fn request(ctx: &Context) {
 
 impl HookEchoApp {
     pub(in crate::app::lean_chrome) fn edit_toolbar(&mut self, ctx: &Context) -> bool {
+        if self.show_library(ctx) {
+            return true;
+        }
         let id = Id::new(EDITOR);
+        #[cfg(target_arch = "wasm32")]
+        if let Some((action, pins)) = super::super::react::take(ctx) {
+            match action.as_str() {
+                "save" if self.settings.toolbar.pins != pins => {
+                    self.settings.toolbar.pins = pins;
+                    self.settings_checked = None;
+                    self.request_settings_save();
+                }
+                "save" => (),
+                "touch" => self.edit_touch(ctx, false),
+                "library" => super::super::library::request(ctx),
+                "saved" => {
+                    let mut editor = Editor::new(&self.settings.toolbar);
+                    editor.saved = true;
+                    ctx.data_mut(|d| d.insert_temp(id, editor));
+                }
+                _ => self.edit_part(ctx, &action),
+            }
+            ctx.request_repaint();
+            return true;
+        }
         let mut editor = if ctx.data_mut(|d| d.remove_temp::<bool>(id)).is_some() {
+            #[cfg(target_arch = "wasm32")]
+            if super::super::react::open(
+                    &self.settings.toolbar,
+                    self.web_layout(ctx),
+                    self.settings.radar_layout.active.as_deref(),
+                )
+            {
+                return true;
+            }
             Editor::new(&self.settings.toolbar)
         } else if let Some(editor) = ctx.data_mut(|d| d.remove_temp::<Editor>(id)) {
             editor
         } else {
             return false;
         };
-        if let Some(save) = editor.show(ctx, paint()) {
+        let layout = self.can_edit_layout(ctx);
+        if editor.saved {
+            match saved_picker(ctx, &self.settings.radar_layout, layout) {
+                #[cfg(target_arch = "wasm32")]
+                Choice::Templates => super::super::react::browse_templates(),
+                Choice::Edit => self.begin_layout(),
+                Choice::Use(name) => {
+                    super::super::layout::panels::reset_focus(ctx);
+                    self.settings.radar_layout.active = name;
+                    self.settings_checked = None;
+                    self.request_settings_save();
+                }
+                Choice::Close => {}
+                Choice::Back => {
+                    request(ctx);
+                }
+                Choice::Stay => {
+                    ctx.data_mut(|d| d.insert_temp(id, editor));
+                    return true;
+                }
+            }
+            ctx.request_repaint();
+            return true;
+        }
+        let mut open = false;
+        if let Some(save) = editor.show_with_layout(
+            ctx,
+            paint(),
+            Some(editor.prefs == self.settings.toolbar),
+            layout.then_some((&mut open, editor.prefs == self.settings.toolbar)),
+        ) {
+            if ctx
+                .data_mut(|d| d.remove_temp::<bool>(id.with("touch")))
+                .unwrap_or(false)
+            {
+                self.edit_touch(ctx, false);
+            } else if open {
+                self.begin_layout();
+            }
             if save && self.settings.toolbar != editor.prefs {
                 self.settings.toolbar = editor.prefs;
                 self.settings_checked = None;
@@ -34,6 +104,107 @@ impl HookEchoApp {
             ctx.data_mut(|d| d.insert_temp(id, editor));
         }
         true
+    }
+}
+
+enum Choice {
+    #[cfg(target_arch = "wasm32")]
+    Templates,
+    Stay,
+    Back,
+    Close,
+    Edit,
+    Use(Option<String>),
+}
+
+fn saved_picker(
+    ctx: &Context,
+    profiles: &crate::settings::radar_layout::Profiles,
+    editable: bool,
+) -> Choice {
+    let mut choice = Choice::Stay;
+    let c = paint();
+    let modal = egui::Modal::new(Id::new(EDITOR).with("saved layouts"))
+        .frame(
+            egui::Frame::NONE
+                .fill(c.bg)
+                .stroke(Stroke::new(1., c.border))
+                .corner_radius(16)
+                .inner_margin(16),
+        )
+        .show(ctx, |ui| {
+            ui.set_width((ctx.content_rect().width() - 60.).clamp(210., 410.));
+            ui.spacing_mut().interact_size.y = 44.;
+            ui.vertical_centered(|ui| {
+                ui.heading("Saved layouts");
+                ui.label("Switch the desktop layout and keep your radar view.");
+            });
+            ui.add_space(8.);
+            let list_top = ui.cursor().top();
+            #[cfg(target_arch = "wasm32")]
+            if super::super::react::can_browse_templates() {
+                let button = egui::Button::new(
+                    egui::RichText::new("Browse 10 FlexLayout templates   →")
+                        .color(c.selection_green())
+                        .size(15.),
+                )
+                .fill(c.surface)
+                .min_size(vec2(ui.available_width(), 44.));
+                if ui.add(button).named("Browse templates").clicked() {
+                    choice = Choice::Templates;
+                }
+                ui.add_space(4.);
+            }
+            let height = (ctx.content_rect().height() - 205. - (ui.cursor().top() - list_top))
+                .clamp(88., 388.);
+            egui::ScrollArea::vertical()
+                .max_height(height)
+                .show(ui, |ui| {
+                    let mut row = |name: Option<&String>, label: &str| {
+                        let active = profiles.active.as_ref() == name;
+                        let caption = if active {
+                            format!("{}   {label}", ph::CHECK)
+                        } else {
+                            label.to_owned()
+                        };
+                        let color = if active { c.selection_green() } else { c.text };
+                        let action = name.map_or_else(
+                            || "Use Midnight".to_owned(),
+                            |key| format!("Use layout {key}"),
+                        );
+                        let button =
+                            egui::Button::new(egui::RichText::new(caption).color(color).size(15.))
+                                .fill(if active { c.selected() } else { c.surface })
+                                .min_size(vec2(ui.available_width(), 44.))
+                                .truncate();
+                        if ui.add(button).named_toggle(&action, active).clicked() {
+                            choice = Choice::Use(name.cloned());
+                        }
+                    };
+                    row(None, "Midnight  ·  Factory");
+                    for key in profiles.saved.keys() {
+                        row(Some(key), &super::super::layout::personal_label(key));
+                    }
+                });
+            if profiles.saved.is_empty() {
+                ui.add_space(6.);
+                ui.label("Choose Edit layout and Save as to add your own.");
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui.button("Back").named("Back to Customize").clicked() {
+                    choice = Choice::Back;
+                }
+                if editable && ui.button("Edit layout").named("Edit layout").clicked() {
+                    choice = Choice::Edit;
+                }
+            });
+        });
+
+    if modal.should_close() || crate::platform::take_back_pressed() {
+        Choice::Close
+    } else {
+        choice
     }
 }
 
@@ -71,6 +242,8 @@ impl Key {
             Self::Colors => (ph::PALETTE, "Map & colors"),
             Self::MapTools => (ph::PENCIL_RULER, "Map tools"),
             Self::Field => (ph::CROSSHAIR, "Field mode"),
+            #[cfg(target_arch = "wasm32")]
+            Self::Broadcast => (ph::MONITOR_PLAY, "Broadcast"),
         }
     }
 }
@@ -100,56 +273,26 @@ fn panel(ui: &Ui, rect: Rect, c: Ink, hot: bool) {
     );
 }
 
-pub(in crate::app::lean_chrome) fn shortcut(ui: &mut Ui, prefs: &ToolbarPrefs, c: Ink) -> bool {
-    let (_, r) = ui.allocate_space(vec2(ui.available_width(), 46.));
-    let name = "Customize top bar";
-    let response = hit(ui, r, ui.id().with(EDITOR)).named(name);
-    panel(ui, r, c, response.hovered() || response.has_focus());
-    let status = format!("{} / {} pinned", prefs.pins.len(), Key::PINNABLE.len());
-    text(
-        ui,
-        r.shrink(12.),
-        Align2::LEFT_CENTER,
-        ph::SLIDERS_HORIZONTAL,
-        20.,
-        c.secondary,
-    );
-    let right = r.right() - 32.;
-    let title = r.with_min_x(r.left() + 41.).with_max_x(right);
-    text(
-        ui,
-        title,
-        Align2::LEFT_CENTER,
-        name,
-        if r.width() < 310. { 13. } else { 15. },
-        c.text,
-    );
-    if r.width() > 278. {
-        text(ui, title, Align2::RIGHT_CENTER, &status, 12., c.secondary);
-    }
-    text(
-        ui,
-        r.shrink(11.),
-        Align2::RIGHT_CENTER,
-        ph::CARET_RIGHT,
-        15.,
-        c.accent,
-    );
-    response.clicked()
-}
-
 #[derive(Clone, Default)]
-pub(in crate::app::lean_chrome) struct Editor {
-    pub(in crate::app::lean_chrome) prefs: ToolbarPrefs,
+struct Editor {
+    prefs: ToolbarPrefs,
+    saved: bool,
 }
 impl Editor {
-    pub(in crate::app::lean_chrome) fn new(prefs: &ToolbarPrefs) -> Self {
+    fn new(prefs: &ToolbarPrefs) -> Self {
         Self {
             prefs: prefs.clone(),
+            saved: false,
         }
     }
 
-    pub(in crate::app::lean_chrome) fn show(&mut self, ctx: &Context, c: Ink) -> Option<bool> {
+    fn show_with_layout(
+        &mut self,
+        ctx: &Context,
+        c: Ink,
+        library: Option<bool>,
+        open: Option<(&mut bool, bool)>,
+    ) -> Option<bool> {
         let screen = ctx.content_rect();
         let pad = if screen.width() < 450. || screen.height() < 460. {
             10
@@ -157,7 +300,11 @@ impl Editor {
             18
         };
         let w = (screen.width() - (pad * 2 + 20) as f32).clamp(224., 446.);
-        let h = (screen.height() - (pad * 2 + 20) as f32).clamp(205., 620.);
+        // Leave room for every shortcut when the screen is tall enough.
+        // Short screens keep the same scrollable list and fixed footer.
+        let links = 3 * usize::from(library.is_some()) + usize::from(open.is_some());
+        let full_height = 80. + 48. * links as f32 + 52. * Key::PINNABLE.len() as f32 + 56.;
+        let h = (screen.height() - (pad * 2 + 20) as f32).clamp(205., full_height);
         let small = h < 425.;
         let mut result = None;
         let modal = egui::Modal::new(Id::new(EDITOR))
@@ -178,7 +325,11 @@ impl Editor {
                     ui,
                     heading,
                     Align2::LEFT_CENTER,
-                    "Customize shortcuts",
+                    if self.prefs.library.active.is_some() {
+                        "Midnight shortcuts"
+                    } else {
+                        "Customize shortcuts"
+                    },
                     if small { 20. } else { 24. },
                     c.text,
                 );
@@ -200,6 +351,151 @@ impl Editor {
                         13.,
                         c.muted(),
                     );
+                }
+                if let Some(enabled) = library {
+                    let (_, row) = ui.allocate_space(vec2(w, 48.));
+                    let r = row.with_max_y(row.bottom() - 6.);
+                    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r));
+                    if !enabled {
+                        child.disable();
+                    }
+                    let res = hit(&child, r, ui.id().with("library")).named("Tool library");
+                    panel(ui, r, c, res.hovered() || res.has_focus());
+                    text(
+                        ui,
+                        r.shrink(12.),
+                        Align2::LEFT_CENTER,
+                        "Tool library",
+                        15.,
+                        if enabled {
+                            c.selection_green()
+                        } else {
+                            c.muted()
+                        },
+                    );
+                    text(
+                        ui,
+                        r.shrink(12.),
+                        Align2::RIGHT_CENTER,
+                        "Search, sets & tabs  ›",
+                        13.,
+                        c.muted(),
+                    );
+                    if res.clicked() {
+                        super::super::library::request(ctx);
+                        result = Some(false);
+                    }
+                }
+                if let Some((open, enabled)) = open {
+                    let (_, row) = ui.allocate_space(vec2(w, 48.));
+                    let r = row.with_max_y(row.bottom() - 6.);
+                    let mut row_ui = ui.new_child(egui::UiBuilder::new().max_rect(r));
+                    if !enabled {
+                        row_ui.disable();
+                    }
+                    let res = hit(&row_ui, r, ui.id().with("layout")).named("Edit layout");
+                    panel(ui, r, c, res.hovered() || res.has_focus());
+                    text(
+                        ui,
+                        r.shrink(12.),
+                        Align2::LEFT_CENTER,
+                        "Edit layout",
+                        15.,
+                        if enabled {
+                            c.selection_green()
+                        } else {
+                            c.muted()
+                        },
+                    );
+                    text(
+                        ui,
+                        r.shrink(12.),
+                        Align2::RIGHT_CENTER,
+                        if enabled {
+                            "Controls, panes & charts  ›"
+                        } else {
+                            "Save or cancel shortcuts first"
+                        },
+                        13.,
+                        c.muted(),
+                    );
+                    if res.clicked() {
+                        *open = true;
+                        result = Some(false);
+                    }
+                }
+                if let Some(enabled) = library {
+                    if h >= 390. {
+                        let (_, row) = ui.allocate_space(vec2(w, 48.));
+                        let r = row.with_max_y(row.bottom() - 4.);
+                        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r));
+                        if !enabled {
+                            child.disable();
+                        }
+                        let res = hit(&child, r, ui.id().with("saved")).named("Saved layouts");
+                        panel(ui, r, c, res.hovered() || res.has_focus());
+                        text(
+                            ui,
+                            r.shrink(12.),
+                            Align2::LEFT_CENTER,
+                            "Saved layouts",
+                            15.,
+                            if enabled {
+                                c.selection_green()
+                            } else {
+                                c.muted()
+                            },
+                        );
+                        if r.width() > 300. {
+                            text(
+                                ui,
+                                r.shrink(12.),
+                                Align2::RIGHT_CENTER,
+                                "Switch or reset  ›",
+                                13.,
+                                c.muted(),
+                            );
+                        }
+                        if res.clicked() {
+                            self.saved = true;
+                            ctx.request_repaint();
+                        }
+                    }
+                    if h >= 340. {
+                        let (_, row) = ui.allocate_space(vec2(w, 48.));
+                        let r = row.with_max_y(row.bottom() - 6.);
+                        let res = hit(ui, r, ui.id().with("touch"));
+                        let res = if enabled {
+                            res.named("Touch layout")
+                        } else {
+                            res
+                        };
+                        panel(ui, r, c, enabled && (res.hovered() || res.has_focus()));
+                        text(
+                            ui,
+                            r.shrink(12.),
+                            Align2::LEFT_CENTER,
+                            "Touch layout",
+                            15.,
+                            if enabled {
+                                c.selection_green()
+                            } else {
+                                c.muted()
+                            },
+                        );
+                        text(
+                            ui,
+                            r.shrink(12.),
+                            Align2::RIGHT_CENTER,
+                            "Dock, Compass & 3D  ›",
+                            13.,
+                            c.muted(),
+                        );
+                        if enabled && res.clicked() {
+                            ctx.data_mut(|d| d.insert_temp(Id::new(EDITOR).with("touch"), true));
+                            result = Some(false);
+                        }
+                    }
                 }
                 let remain = ui.available_height() - 56.;
                 egui::ScrollArea::vertical()

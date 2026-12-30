@@ -48,23 +48,23 @@ pub(super) enum Layer {
 }
 
 impl Layer {
-    const ALL: [Self; 6] = [Self::Storm, Self::Obs, Self::Sat, Self::Tropical, Self::Cameras, Self::Models];
+    pub(super) const ALL: [Self; 6] = [Self::Storm, Self::Obs, Self::Sat, Self::Tropical, Self::Cameras, Self::Models];
 
-    fn appearance(self) -> (&'static str, &'static str, Color32, Color32) {
+    pub(super) fn appearance(self) -> (&'static str, &'static str, Color32, Color32) {
         match self {
-            Self::Models => ("Models", ph::CLOUD_RAIN, Color32::from_rgb(109, 226, 210), Color32::from_rgb(23, 65, 69)),
+            Self::Models => ("Models", ph::CLOUD_RAIN, fs::ACCENT, fs::PANEL),
             Self::Cameras => ("Cameras", ph::VIDEO_CAMERA, fs::ACCENT, glacier::TINT),
             Self::Storm => (
                 "Storm tracks",
                 ph::PATH,
-                Color32::from_rgb(134, 222, 247),
-                Color32::from_rgb(26, 71, 92),
+                crate::workspace_style::NEON_GREEN,
+                glacier::SELECTED,
             ),
             Self::Obs => (
                 "Surface obs",
                 ph::WIND,
-                fs::MINT,
-                Color32::from_rgb(20, 64, 61),
+                fs::ACCENT,
+                fs::PANEL,
             ),
             Self::Sat => (
                 "Satellite",
@@ -353,7 +353,11 @@ impl HookEchoApp {
                         scroller.show(ui, |ui| self.layer_menu(ui, phone));
                     });
             });
-        self.mobile_occlusion.push(area.response.rect);
+        #[cfg(target_arch = "wasm32")]
+        let bounds = super::lean_chrome::arrange::panel(ctx, "Layers panel", &area.response);
+        #[cfg(not(target_arch = "wasm32"))]
+        let bounds = area.response.rect;
+        self.mobile_occlusion.push(bounds);
         if close {
             self.weather_layers.open = false;
             self.weather_layers.restore_focus = true;
@@ -525,14 +529,14 @@ fn layer_control(
     let p = ui.painter_at(row);
     let hot = inspect.hovered() || toggle.as_ref().is_some_and(|t| t.hovered());
     let fill = if focused {
-        Color32::from_rgb(31, 61, 93)
+        glacier::SELECTED
     } else if hot {
-        fs::PANEL
+        Color32::from_gray(32)
     } else {
         Color32::TRANSPARENT
     };
     let edge = if focused {
-        Stroke::new(1., Color32::from_rgb(69, 114, 160))
+        Stroke::new(1., glacier::ACCENT)
     } else {
         Stroke::NONE
     };

@@ -64,8 +64,8 @@ pub(crate) fn sync_web_push_places(markers: &[Marker]) {
     });
 }
 
-const BG: Color32 = Color32::from_rgb(16, 36, 54);
-const CARD: Color32 = Color32::from_rgb(25, 52, 74);
+const BG: Color32 = Color32::BLACK;
+const CARD: Color32 = Color32::BLACK;
 const BLUE: Color32 = Color32::from_rgb(40, 107, 195);
 const BORDER: Color32 = Color32::from_rgb(66, 99, 122);
 const MUTED: Color32 = Color32::from_rgb(163, 191, 209);
@@ -170,7 +170,7 @@ impl MarkerWindow {
             ui.set_width(ui.available_width());
             ui.scope(|ui| {
                 ui.visuals_mut().widgets.noninteractive.bg_fill = BG;
-                ui.visuals_mut().widgets.inactive.bg_fill = Color32::from_rgb(29, 58, 80);
+                ui.visuals_mut().widgets.inactive.bg_fill = Color32::BLACK;
                 ui.painter().rect_filled(ui.max_rect(), 10.0, BG);
                 ui.vertical(|ui| {
                     ui.add_space(8.0);

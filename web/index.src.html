@@ -6,7 +6,7 @@
     <title>HookEcho</title>
     <meta name="description" content="Live NEXRAD Level II and III radar, warning polygons, national MRMS, SPC Day 1–3 outlooks, and linked four-pane storm analysis." />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#101014" />
+    <meta name="theme-color" content="#000000" />
     <link rel="icon" href="/icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <script>
@@ -32,7 +32,7 @@
         //
         // Radar and GOES decoding can freeze the map thread; the worker also handles vector tiles.
         // See web/decode-worker.js and crates/wxdata/src/wasm_worker.rs.
-        // Probe alongside compilation. Never delay the first frame on device discovery.
+        // Probe alongside compilation so most browsers already have a result at startup.
         const softwareGpu = (async () => {
           if (familyHub || !navigator.gpu) return false;
           const adapter = await navigator.gpu.requestAdapter();
@@ -84,13 +84,14 @@
       })().catch(error => ({error, stage: "loading scripts"}));
     </script>
     <style>
-      html, body { margin: 0; height: 100%; background: #101014; overflow: hidden; }
+      html, body { margin: 0; height: 100%; background: #000000; overflow: hidden; }
       #hookecho {
-        display: block; width: 100%; height: 100%;
+        display: block; width: calc(100% - var(--volume-width, 0px)); height: 100%;
         height: min(100%, 100dvh);
         max-height: var(--visible-height, 100%);
         max-height: calc(var(--visible-height, 100%) - env(safe-area-inset-bottom, 0px));
       }
+      body.rr-docked .rd-workspace { right: var(--volume-width, 0px); }
       #boot {
         position: absolute; inset: 0; display: grid; place-content: center;
         color: #8a8a95; font: 14px system-ui, sans-serif; text-align: center;
@@ -102,28 +103,28 @@
       #install-prompt {
         position: absolute; left: 12px; bottom: 132px; display: none;
         align-items: center; gap: 4px; padding: 4px; border-radius: 12px; z-index: 10;
-        background: #2b2b36; color: #e6e6ee; font: 13px system-ui, sans-serif;
+        background: #000000; color: #e6e6ee; font: 13px system-ui, sans-serif;
         box-shadow: 0 2px 10px #0008;
       }
       #install-prompt button { min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; cursor: pointer; background: transparent; color: inherit; font: inherit; }
       #dismiss-install { min-width: 44px; }
       #place-push {
         max-width: min(390px, calc(100vw - 60px)); padding: 20px; border: 1px solid #42637a;
-        border-radius: 12px; background: #102436; color: #f3f5fa; font: 15px system-ui, sans-serif;
+        border-radius: 12px; background: #000000; color: #f3f5fa; font: 15px system-ui, sans-serif;
       }
       #place-push::backdrop { background: #0009; }
       #place-push h2 { margin: 0 0 12px; font-size: 20px; }
-      #place-push-example { padding: 12px; border-radius: 8px; background: #19344a; overflow-wrap: anywhere; }
+      #place-push-example { padding: 12px; border-radius: 8px; background: #000000; overflow-wrap: anywhere; }
       #place-push button {
         min-height: 44px; margin: 4px 4px 0 0; padding: 6px 12px; border-radius: 8px;
-        border: 1px solid #7595b6; background: #19344a; color: inherit; font: inherit;
+        border: 1px solid #7595b6; background: #000000; color: inherit; font: inherit;
       }
-      #place-push-enable:not(:disabled) { background: #1956a1; }
+      #place-push-enable:not(:disabled) { background: #f8ea70; color: #000; }
       #place-push button:disabled { opacity: .6; }
       /* Narrow desktop: the centered transport reaches the left margin. Keep this transient
-         suggestion beneath the header instead of covering playback controls. */
+         suggestion between the analysis headers and playback controls. */
       @media (min-width: 601px) and (max-width: 1000px) {
-        #install-prompt { top: calc(88px + env(safe-area-inset-top)); bottom: auto; max-width: calc(100% - 24px); }
+        #install-prompt { top: min(260px, calc(50% - 26px)); bottom: auto; max-width: calc(100% - 24px); }
       }
       @media (max-width: 600px) { #install-prompt { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(264px + env(safe-area-inset-bottom)); max-width: calc(100% - 24px); } }
     </style>
@@ -136,6 +137,11 @@
       // the WebGL backing store and touch coordinates follow the same viewport.
       (function fitRadar() {
         const canvas = document.getElementById("hookecho");
+        // eframe records touchcancel without clearing the emulated pointer or
+        // scheduling a frame. Clear its pending click before the next tap.
+        canvas.addEventListener("touchcancel", () => {
+          canvas.dispatchEvent(new MouseEvent("mouseleave"));
+        }, { capture: true });
         const viewport = window.visualViewport;
         let scheduled = false;
         function fit() {
@@ -199,10 +205,59 @@
          boot and hot-adds them; see crates/hookecho/src/fonts.rs. -->
     <script>
       globalThis.__fontUrls = __FONT_URLS__;
+      // Rust publishes the palette both on startup and on preference changes.
+      // Keep CSS variables off the root for Midnight so its original styling wins.
+      addEventListener("hookecho-theme", () => {
+        const {current, themes} = globalThis.__hookechoTheme;
+        const row = themes.find(([key]) => key === current);
+        if (!row) return;
+        const root = document.documentElement;
+        root.dataset.colorway = current;
+        const colors = row[3];
+        const props = ["bg", "surface", "text", "accent", "line", "selection", "secondary"];
+        props.forEach((key, i) => root.style.setProperty("--he-" + key, current === "Midnight" ? "" : colors[i]));
+        document.querySelector('meta[name="theme-color"]').content = colors[0].slice(0,7);
+        // Standalone viewers share the active map style and chrome, without scene data.
+        const {ground} = globalThis.__hookechoTheme;
+        try { localStorage.setItem("hookecho-ui-ink", JSON.stringify({current, colors, ground})); } catch {}
+      });
       // Standalone volume previews omit the optional interface artwork.
       const interfaceUrls = '__INTERFACE_URLS__';
       globalThis.__interfaceUrls = interfaceUrls.startsWith("{") ? JSON.parse(interfaceUrls) : {};
       globalThis.__stormChimeUrl = "__STORM_CHIME_URL__";
+      // Show setup while the engine streams. Rust confirms the draft and owns
+      // the final commit. A missing optional chunk leaves the built-in form usable.
+      if ("__SETUP_ENABLED__" === "1") {
+        const query = new URLSearchParams(location.search);
+        const requested = location.search.slice(1).split("&").some(flag => flag === "setup" || flag === "tour");
+        let saved, ui, loading, failed = false;
+        try { saved = JSON.parse(localStorage.getItem("hookecho-settings")); } catch {}
+        const load = () => loading ??= import("./radar/setup.mjs").then(module => {
+          if (!failed) ui = module.mount(globalThis.__setup, globalThis.__interfaceUrls);
+        }).catch(error => {
+          failed = true;
+          console.warn("Using built-in workspace setup", error);
+          globalThis.__setup.repaint?.();
+        });
+        globalThis.__setup = {
+          open(state) {
+            if (failed) return false;
+            if (ui) ui.show(state);
+            else load().then(() => ui?.show(state));
+            return true;
+          },
+          take: () => failed ? "fallback" : ui?.take() ?? "",
+          close: () => ui?.close(),
+          error: message => ui?.error(message),
+          stop() { failed = true; ui?.close(false); },
+        };
+        if (!query.has("embed") && !query.has("obs-output") && !query.has("bulletin")
+            && (requested || (!saved?.setup_done && !familyHub))) {
+          load().then(() => ui?.preview(saved, familyHub));
+        }
+        saved = saved && {setup_done:saved.setup_done, phone_layout:saved.phone_layout,
+          colorway:saved.colorway, toolbar:{pins:saved.toolbar?.pins}, phone_on_desktop:saved.phone_on_desktop};
+      }
     </script>
     <script>
       globalThis.__geo = fetch("/geo.json").then((r) => r.text()).catch(() => null);
@@ -211,6 +266,7 @@
     <script>
       // Keep app shortcuts in the canvas: Escape otherwise blurs it and Space scrolls the page.
       addEventListener("keydown", (e) => {
+        if (e.target?.closest?.("#he-setup")) return;
         if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") e.preventDefault();
         if (e.key === "Escape" && !document.getElementById("place-push").open) e.preventDefault();
         if (e.key === " " && e.target?.id === "hookecho") e.preventDefault();
@@ -238,11 +294,23 @@
         const btn = document.getElementById("install");
         const banner = document.getElementById("install-prompt");
         banner.style.display = "flex";
-        document.getElementById("hookecho").addEventListener("pointerdown", () => { banner.style.display = "none"; }, {once:true});
-        document.getElementById("dismiss-install").onclick = () => { banner.style.display = "none"; };
-        setTimeout(() => (banner.style.display = "none"), 15000);
-        btn.onclick = async () => {
+        // React controls sit alongside the canvas. Clear the suggestion on
+        // the first interaction with either surface, including keyboard edits.
+        const listeners = new AbortController();
+        const dismiss = () => {
+          listeners.abort();
+          clearTimeout(timer);
           banner.style.display = "none";
+        };
+        const timer = setTimeout(dismiss, 15000);
+        const outside = event => {
+          if (!banner.contains(event.target) && event.key !== "Tab") dismiss();
+        };
+        for (const type of ["pointerdown", "keydown"])
+          document.addEventListener(type, outside, { capture: true, signal: listeners.signal });
+        document.getElementById("dismiss-install").onclick = dismiss;
+        btn.onclick = async () => {
+          dismiss();
           e.prompt();
           await e.userChoice;
         };
@@ -265,7 +333,7 @@
           stage = startup.stage;
           throw startup.error;
         }
-        const {assets: [module, { feedFetch }, { default: init, start, latest_storm_volume }, { makeBridge }], softwareGpu} = startup;
+        const {assets: [module, { feedFetch }, { default: init, start, latest_storm_volume, setup_search, radar_action, radar_customize, radar_view, radar_repaint, radar_dock }, { makeBridge }], softwareGpu} = startup;
         const glueUrl = new URL("./dist/hookecho.js?boot=2", import.meta.url).href;
         performance.mark("hookecho-engine-ready");
         globalThis.fetch = feedFetch(globalThis.fetch.bind(globalThis), location.origin);
@@ -322,6 +390,15 @@
         // The module is already compiled above — hand it over rather than fetching the wasm twice.
         stage = "initializing radar engine";
         await init({ module_or_path: module });
+        if (globalThis.__setup) Object.assign(globalThis.__setup, {search:setup_search, repaint:radar_repaint});
+        if (radar_action && radar_customize) {
+          globalThis.__loadRadar = () => {
+            delete globalThis.__loadRadar;
+            import("./radar/ui.mjs")
+              .then(({ mount }) => { globalThis.__radarUI = mount(radar_action, radar_customize, radar_view, radar_repaint, radar_dock); })
+              .catch(error => console.warn("Using built-in radar controls", error));
+          };
+        }
         if (latest_storm_volume) {
           // The 2D map can start independently of the optional 3D viewer.
           // Register before Rust restores Summit or Section, even on a cold cache.
@@ -331,13 +408,22 @@
         }
         stage = "starting graphics";
         performance.mark("hookecho-initialized");
-        globalThis.hookechoSoftwareGpu = await Promise.race([softwareGpu, Promise.resolve(false)]);
+        // A cold software adapter can resolve just after wasm compilation.
+        // Give it a bounded grace period. A hung probe must never block boot.
+        let probeTimer;
+        globalThis.hookechoSoftwareGpu = await Promise.race([
+          softwareGpu,
+          new Promise(resolve => { probeTimer = setTimeout(() => resolve(false), 150); }),
+        ]);
+        clearTimeout(probeTimer);
         await start("hookecho");
         // Some mobile WebViews report the device pixel content box in CSS pixels.
         // eframe already scales input by devicePixelRatio. Correct only a mismatched
         // backing store, after eframe's own resize handler, without changing CSS.
         const canvas = document.getElementById("hookecho");
-        if (window.ResizeObserver && window.devicePixelRatio > 1) {
+        // A window can start at 1× and move to a high-density display later.
+        // Check the current ratio in the callback, including after browser zoom.
+        if (window.ResizeObserver) {
           new ResizeObserver(([{contentRect: {width, height}}]) => {
             const ratio = window.devicePixelRatio;
             if (!width || !height || ratio <= 1) return;
@@ -363,6 +449,7 @@
         }
       } catch (e) {
         const reason = String(e?.message || e).split("\n")[0].slice(0, 180);
+        globalThis.__setup?.stop();
         boot.textContent = `HookEcho couldn't start (${stage}). ${reason}`;
         const retry = document.createElement("button");
         retry.textContent = "Retry";

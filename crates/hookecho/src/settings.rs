@@ -10,7 +10,10 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use wxdata::level2::Moment;
 
+pub(crate) mod radar_layout;
+pub(crate) mod touch_layout;
 mod toolbar;
+pub(crate) mod tool_library;
 pub use toolbar::{ToolbarKey, ToolbarPrefs};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -166,7 +169,6 @@ impl PriorityRules {
 /// egui theme preference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum Theme {
-    #[default]
     #[serde(alias = "Magma", alias = "Redline", alias = "AcidStorm")]
     Dark,
     #[serde(alias = "Glacier")]
@@ -178,6 +180,7 @@ pub enum Theme {
     Aurora,
     HighContrast,
     Oled,
+    #[default]
     Midnight,
     Pine,
     Plum,
@@ -187,8 +190,8 @@ pub enum Theme {
 impl Theme {
     /// All themes in menu order.
     pub const ALL: [Theme; 11] = [
-        Theme::Dark,
         Theme::Midnight,
+        Theme::Dark,
         Theme::Pine,
         Theme::Plum,
         Theme::Ember,
@@ -209,7 +212,7 @@ impl Theme {
             Theme::Aurora => "Aurora",
             Theme::HighContrast => "High contrast",
             Theme::Oled => "OLED black",
-            Theme::Midnight => "Midnight Blue",
+            Theme::Midnight => "Midnight",
             Theme::Pine => "Deep Pine",
             Theme::Plum => "Smoked Plum",
             Theme::Ember => "Warm Ember",
@@ -460,8 +463,12 @@ pub struct Settings {
     /// An empty list uses the selected phone layout's original shortcuts.
     #[serde(default)]
     pub phone_shortcuts: Vec<String>,
+    #[serde(default, deserialize_with = "touch_layout::Profiles::read", skip_serializing_if = "touch_layout::Profiles::empty")]
+    pub(crate) touch_layout: touch_layout::Profiles,
     pub colorway: crate::workspace_style::Colorway,
     pub toolbar: ToolbarPrefs,
+    #[serde(default, deserialize_with = "radar_layout::Profiles::read", skip_serializing_if = "radar_layout::Profiles::is_empty")]
+    pub(crate) radar_layout: radar_layout::Profiles,
     /// Desktop Radar Zeta layout; compact phone layouts use their responsive UI.
     pub radar_workspace: bool,
     /// Show TDWR station markers. Does not disable the selected station or its radar feed.
@@ -1694,13 +1701,15 @@ impl Default for Settings {
             poll_interval_secs: 30,
             radar_feed: RadarFeed::default(),
             radar_data_level: RadarDataLevel::default(),
-            theme: Theme::Dark,
+            theme: Theme::default(),
             layout: Default::default(),
             phone_layout: Default::default(),
             phone_on_desktop: false,
             phone_left_handed: false,
             phone_shortcuts: Vec::new(),
             colorway: Default::default(),
+            touch_layout: Default::default(),
+            radar_layout: Default::default(),
             toolbar: ToolbarPrefs::default(),
             radar_workspace: true,
             show_tdwr_sites: true,
@@ -1947,6 +1956,17 @@ impl Settings {
         local_storage()?.get_item(WEB_KEY).ok()?
     }
 
+    pub(crate) fn playback_end_hold(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(u64::from(self.playback_hold_ms.min(5_000)))
+    }
+
+    // Use the same typed JSON reader for merged, repaired and persisted settings.
+    // Instantiating a second visitor for every nested preference costs significant
+    // space on the web. Only sync and the malformed-profile path need this bridge.
+    pub(crate) fn from_json_object(value: &serde_json::Value) -> serde_json::Result<Self> {
+        serde_json::from_str(&serde_json::to_string(value)?)
+    }
+
     /// Load saved settings, falling back to defaults on any error (nothing saved, parse failure).
     /// Parse a settings file, keeping every field that reads and defaulting only the ones that
     /// do not.
@@ -1964,10 +1984,6 @@ impl Settings {
     ///
     /// ponytail: quadratic in the number of keys on the error path. It runs once, on a file that
     /// is already broken.
-    pub(crate) fn playback_end_hold(&self) -> std::time::Duration {
-        std::time::Duration::from_millis(u64::from(self.playback_hold_ms.min(5_000)))
-    }
-
     fn from_json_lossy(text: &str) -> Self {
         match serde_json::from_str::<Self>(text) {
             Ok(v) => return v,
@@ -1978,15 +1994,15 @@ impl Settings {
             log::warn!("settings file is not a JSON object; using defaults");
             return Self::default();
         };
-        let mut good = serde_json::Map::new();
+        let mut good = serde_json::json!({});
         for (k, v) in map {
-            good.insert(k.clone(), v);
-            if serde_json::from_value::<Self>(serde_json::Value::Object(good.clone())).is_err() {
-                good.remove(&k);
+            good[&k] = v;
+            if Self::from_json_object(&good).is_err() {
+                good.as_object_mut().expect("repair starts with an object").remove(&k);
                 log::warn!("settings: ignoring unreadable value for `{k}`");
             }
         }
-        serde_json::from_value(serde_json::Value::Object(good)).unwrap_or_default()
+        Self::from_json_object(&good).unwrap_or_default()
     }
 
     /// Apply launcher defaults only to a fresh profile. Saved choices always win.
@@ -1994,6 +2010,16 @@ impl Settings {
         match saved {
             Some(text) => {
                 let mut saved = Self::from_json_lossy(text);
+                #[cfg(target_arch = "wasm32")]
+                if !saved.toolbar.broadcast_seen {
+                    let pins = &mut saved.toolbar.pins;
+                    if let Some(i) = pins.iter().position(|&k| k == ToolbarKey::Field) {
+                        if !pins.contains(&ToolbarKey::Broadcast) {
+                            pins.insert(i + 1, ToolbarKey::Broadcast);
+                        }
+                    }
+                    saved.toolbar.broadcast_seen = true;
+                }
                 // The lightweight viewer persisted these old defaults even though it
                 // had no sound picker. Preserve profiles with customized warning sounds.
                 if cfg!(feature = "lightweight-viewer")
@@ -2874,6 +2900,8 @@ mod tests {
             phone_left_handed: true,
             phone_shortcuts: vec!["Layers".into(), "Places".into(), "Models".into()],
             colorway: Default::default(),
+            touch_layout: Default::default(),
+            radar_layout: Default::default(),
             toolbar: ToolbarPrefs {
                 hidden: true,
                 disabled: vec![ToolbarKey::Mrms, ToolbarKey::Spc],
@@ -3420,7 +3448,7 @@ mod standalone_profile_tests {
     fn phone_layout_survives_reload_independently_of_desktop_and_theme() {
         use crate::workspace_style::{Colorway, Layout, PhoneLayout};
         let mut saved = Settings::from_json_lossy(r#"{"layout":"Prism","colorway":"Dusk"}"#);
-        assert_eq!(saved.phone_layout, PhoneLayout::Cove);
+        assert_eq!(saved.phone_layout, PhoneLayout::Midnight);
         assert!(!saved.phone_on_desktop);
         saved.phone_on_desktop = true;
         assert!(!saved.phone_left_handed);

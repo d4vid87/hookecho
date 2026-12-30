@@ -19,13 +19,20 @@ fi
 # Keep the bundler isolated from the optional developer and Puppeteer installs.
 bundler=scripts/web/bundler
 esbuild="$bundler/node_modules/.bin/esbuild"
-if [[ "$("$esbuild" --version 2>/dev/null || true)" != "$(node -p "require('./$bundler/package.json').dependencies.esbuild")" ]]; then
+if [[ ! -x "$bundler/node_modules/.bin/tsc" ||
+      ! -d "$bundler/node_modules/flexlayout-react" ||
+      ! -d "$bundler/node_modules/lucide-react" ||
+      ! -d "$bundler/node_modules/@mapbox/vector-tile" ||
+      "$("$esbuild" --version 2>/dev/null || true)" != "$(node -p "require('./$bundler/package.json').dependencies.esbuild")" ]]; then
   npm ci --prefix "$bundler" --ignore-scripts --no-audit --no-fund
 fi
+npm run --prefix "$bundler" typecheck
 # Bundle each entry separately so worker, window and Lite keep independent scopes.
 bundle() {
   "$esbuild" --log-level=warning --bundle --format=esm --target=es2020 --minify "$@"
 }
+
+bash scripts/web/voice-build.sh
 
 # getrandom 0.3 needs this to pick its browser backend; the feature alone isn't enough.
 export RUSTFLAGS="${RUSTFLAGS:-} --cfg getrandom_backend=\"wasm_js\""
@@ -42,15 +49,20 @@ viewer_features=()
 # Compass, GPS and the offline picker add 22,651 B gzip (5,974,125 B total).
 # The illustrated toolbar and station panel add 2,223 B gzip (5,976,348 B total).
 # Clearline with Inset measures 5,945,692 B gzip. The offline shell caches
-# the station artwork and wordmark separately.
-viewer_budget=5980000
+# the station artwork and hook mark separately.
+# Personal tool sets use the existing radar commands and build the index on first use.
+# Binaryen 130 with pane layouts saves ~147 KB raw and ~4 KB gzip over -Os.
+viewer_opt=-Oz
+# Touch layout adds ~13 KB gzip. Storm volume arrangement stays on demand.
+viewer_budget=6030000
 if [ "${HOOKECHO_LIGHTWEIGHT:-1}" = 0 ]; then
   viewer_features+=(--no-default-features)
   # Shared scan handling, storm ranking and the site picker also ship in
   # the analyst viewer. Reserve ~9 KB over its measured 5.781 MB gzip.
+  viewer_opt=-Os
   viewer_budget=5790000
 fi
-cargo build --profile web --target wasm32-unknown-unknown -p hookecho --lib "${viewer_features[@]}"
+cargo build --locked --profile web --target wasm32-unknown-unknown -p hookecho --lib "${viewer_features[@]}"
 wasm-bindgen --target web --no-typescript \
   --out-dir web/dist --out-name hookecho \
   target/wasm32-unknown-unknown/web/hookecho.wasm
@@ -72,10 +84,22 @@ bundle "$glue" --outfile="$glue" --allow-overwrite
 # Binaryen feature let the optimizer introduce WebAssembly GC instructions that
 # Chromium 108 rejects before startup (unknown heap type -14).
 if command -v wasm-opt >/dev/null; then
-  wasm-opt -Os --converge "$wasm" -o "$wasm.opt"
+  wasm-opt "$viewer_opt" --converge "$wasm" -o "$wasm.opt"
   mv "$wasm.opt" "$wasm"
 else
   echo "warning: wasm-opt not found (install binaryen) — bundle is ~15% larger than a CI build" >&2
+fi
+
+# Check the actual shipping binary. The analyst build intentionally omits the viewer.
+if [ "${HOOKECHO_LIGHTWEIGHT:-1}" != 0 ]; then
+  node --input-type=module - "$wasm" <<'NODE'
+import { readFileSync } from 'node:fs';
+const binary = new WebAssembly.Module(readFileSync(process.argv[2]));
+const names = new Set(WebAssembly.Module.exports(binary).map(entry => entry.name));
+for (const name of ['setup_search', 'latest_storm_volume', 'measured_volume', 'radar_action', 'radar_customize', 'radar_view', 'radar_repaint', 'radar_dock']) {
+  if (!names.has(name)) throw Error('Default radar build is missing ' + name);
+}
+NODE
 fi
 
 # Rename generated files in place so /dist/ ships only the immutable, hashed versions.
@@ -119,12 +143,17 @@ done
 # Trailing comma trimmed: this is pasted into the page as a JS object literal.
 font_urls="{${font_urls%,}}"
 
-# Keep the layout gallery and Almanac art out of the startup wasm. The worker
+# Keep the layout gallery, setup samples and Almanac art out of the startup wasm. The worker
 # discovers these URLs in the generated page and caches them after load.
-find web/dist -maxdepth 1 -type f -name 'interface-*.jpg' -delete
-interface_urls=""
-for src in crates/hookecho/data/interfaces/*.jpg crates/hookecho/assets/almanac.jpg; do
+find web/dist -maxdepth 1 -type f \( -name 'interface-*.jpg' -o -name 'interface-mark-*.png' \) -delete
+mark=crates/hookecho/data/mark.png
+url="/dist/interface-mark-$(hash_of "$mark").png"
+cp "$mark" "web$url"
+interface_urls="\"mark\":\"$url\","
+for src in crates/hookecho/data/interfaces/*.jpg crates/hookecho/assets/almanac.jpg crates/hookecho/data/setup/{0,1}.jpg; do
   name="$(basename "$src" .jpg)"
+  if [[ "$name" == wordmark ]]; then continue; fi
+  if [[ "$src" == */setup/* ]]; then name="sample$name"; fi
   url="/dist/interface-$name-$(hash_of "$src").jpg"
   cp "$src" "web$url"
   interface_urls="$interface_urls\"$name\":\"$url\","
@@ -150,6 +179,17 @@ chunks="$(find "$voice_dir" -name 'model.part-*' -printf '%f\n' | sort | jq -R .
 jq -n --argjson chunks "$chunks" '{voice:"en_US-amy-medium", chunks:$chunks}' > "$voice_dir/manifest.json"
 
 rm -f web/dist/volume-*.{js,woff2}
+# Load the React workbench only when the full desktop ribbon appears.
+# Keep the dock off the default path. Both entries must share one React runtime.
+rm -f web/dist/radar-chunk-????????.js web/dist/radar-preview-*.webp
+bundle "radar-ui=$bundler/radar.tsx" "radar-setup=$bundler/startup.tsx" --jsx=automatic --loader:.css=text --legal-comments=inline \
+  --loader:.webp=file --asset-names='radar-preview-[name]-[hash]' \
+  --splitting --outdir=web/dist --entry-names='[name]' --chunk-names='radar-chunk-[hash]'
+radar_file="radar-ui-$(hash_of web/dist/radar-ui.js).js"
+startup_file="radar-setup-$(hash_of web/dist/radar-setup.js).js"
+rm -f web/dist/radar-{ui,setup}-????????.js
+mv web/dist/radar-setup.js "web/dist/$startup_file"
+mv web/dist/radar-ui.js "web/dist/$radar_file"
 volume_host="$(node scripts/web/volume-preview/build.mjs)"
 cp site/public/fonts/Inter-LICENSE.txt web/Inter-LICENSE.txt
 
@@ -159,6 +199,9 @@ test -s web/family-hub.js || { echo "build.sh: missing web/family-hub.js" >&2; e
 # web/index.html is generated (gitignored); web/index.src.html is the committed source. Generating
 # it rather than sed-ing in place keeps `git status` clean across builds.
 sed \
+  -e "s#radar/setup.mjs#dist/$startup_file#g" \
+  -e "s#__SETUP_ENABLED__#${HOOKECHO_LIGHTWEIGHT:-1}#g" \
+  -e "s#radar/ui.mjs#dist/$radar_file#g" \
   -e "s#volume/host\.mjs#dist/$volume_host#g" \
   -e "s#dist/hookecho\.js#dist/hookecho-$glue_hash.js#g" \
   -e "s#dist/hookecho_bg\.wasm#dist/hookecho_bg-$wasm_hash.wasm#g" \
@@ -202,7 +245,7 @@ fi
 # A second, much smaller wasm: canvas-2D radar for machines that cannot run the app above. It ships
 # from the same origin so it can use the same /proxy, and it is hashed into web/dist so the
 # `_headers` immutable rule covers it with no new entry.
-cargo build --profile web --target wasm32-unknown-unknown -p hookecho-lite --lib
+cargo build --locked --profile web --target wasm32-unknown-unknown -p hookecho-lite --lib
 wasm-bindgen --target web --no-typescript \
   --out-dir web/dist --out-name lite \
   target/wasm32-unknown-unknown/web/hookecho_lite.wasm

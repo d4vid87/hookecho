@@ -42,7 +42,7 @@ pub fn show(
         return open;
     };
     window.show(ctx, |ui| {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(format!(
                 "Length {:.0} km · top {:.0} km",
                 xs.length_km, xs.max_height_km
@@ -82,13 +82,13 @@ pub fn show(
             ui.weak("Updating cross-section…");
             return;
         }
-        // Draw the panel stretched to a readable size (distance wide, height tall).
+        // Preserve the sampled grid aspect ratio and keep missing gates unblended.
         let avail = ui.available_size();
         let w = avail.x.max(200.0);
-        let h = (w * 0.4).clamp(120.0, 260.0);
+        let h = w * xs.rows as f32 / xs.cols.max(1) as f32;
         let img = egui::Image::new(tex)
             .fit_to_exact_size(egui::vec2(w, h))
-            .texture_options(egui::TextureOptions::LINEAR);
+            .texture_options(egui::TextureOptions::NEAREST);
         let resp = ui.add(img);
         // Axis captions along the drawn rect.
         let rect = resp.rect;

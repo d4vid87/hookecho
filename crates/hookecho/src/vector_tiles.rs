@@ -463,12 +463,7 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
 
     // At national scale the highway network obscures state borders and echoes.
     // Omit geometry and route shields together, including on cached parent tiles.
-    use basemap_style::Palette;
-    let first_roads = match palette {
-        Palette::Tidal | Palette::Nocturne => 7.0,
-        _ if palette.radar_roads() => 6.0,
-        _ => 0.0,
-    };
+    let first_roads = if palette.radar_roads() { 6.0 } else { 0.0 };
     let draw_roads = details.show_city_roads && tess_zoom >= first_roads;
     // Both road passes share decoded geometry and properties.
     let mut stroke_features = Vec::new();
@@ -483,8 +478,8 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
             continue;
         };
         let extent = extent_of(i);
-        let obsidian_road = *layer == "transportation" && palette == Palette::Obsidian;
-        let regional_line = palette == Palette::Obsidian && tess_zoom < 12.0
+        let shared_road = *layer == "transportation" && palette.shared_roads();
+        let regional_line = palette.shared_roads() && tess_zoom < 12.0
             && matches!(*layer, "transportation" | "waterway");
         if stroke_layer != Some(i) {
             stroke_features = reader.get_features(i)?;
@@ -504,8 +499,6 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
             }
             if *layer == "transportation" {
                 let min_zoom = match (palette, cls.as_str()) {
-                    (Palette::Nocturne | Palette::Tidal, "primary") => 9.0,
-                    (Palette::Nocturne | Palette::Tidal, "secondary") => 10.0,
                     (p, "tertiary") if p.radar_roads() => 11.0,
                     (p, "secondary") if p.radar_roads() => 9.0,
                     (_, "service" | "track") => 14.0,
@@ -519,7 +512,7 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
                 if tess_zoom < min_zoom {
                     continue;
                 }
-                if obsidian_road && cls == "service" && matches!(
+                if shared_road && cls == "service" && matches!(
                     f.properties.as_ref().and_then(|p| p.get("service")),
                     Some(Value::String(kind)) if matches!(kind.as_str(), "parking_aisle" | "driveway")
                 ) {
@@ -530,11 +523,11 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
             if *layer == "boundary" && cls == "6" && z < 7 {
                 continue;
             }
-            let highway = if obsidian_road { obsidian_highway(&cls, &f.properties) } else { None };
+            let highway = if shared_road { obsidian_highway(&cls, &f.properties) } else { None };
             let interstate = highway == Some(RoadShield::Interstate);
             let styled = match pass {
                 StrokePass::Casing => basemap_style::casing_with_details(palette, layer, &cls, details),
-                StrokePass::Road if interstate => Some(basemap_style::OBSIDIAN_INTERSTATE),
+                StrokePass::Road if interstate => Some(basemap_style::interstate(palette)),
                 StrokePass::Road => basemap_style::stroke_with_details(palette, layer, &cls, details),
             };
             let Some((c, wpx)) = styled else {
@@ -558,7 +551,7 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
             let stroke = color(c);
             // Square caps close joins between the many short road segments without
             // tessellating two semicircles for each one.
-            let cap = if obsidian_road || regional_line {
+            let cap = if shared_road || regional_line {
                 lyon::path::LineCap::Square
             } else {
                 lyon::path::LineCap::Round
@@ -570,11 +563,9 @@ fn build_tile_detail(bytes: &[u8], id: TileId, palette: basemap_style::Palette,
                 .with_line_join(lyon::path::LineJoin::Round);
             // At regional scale the maps differ in which landmarks stay over the radar.
             let over_radar = match (*layer, palette) {
-                ("boundary", Palette::Obsidian) => true,
-                ("transportation", Palette::Obsidian) => (tess_zoom >= 12.0 && cls != "service")
+                ("boundary", p) if p.shared_roads() => true,
+                ("transportation", p) if p.shared_roads() => (tess_zoom >= 12.0 && cls != "service")
                     || highway.is_some(),
-                ("transportation", Palette::Tidal | Palette::Nocturne) => tess_zoom >= 12.0,
-                ("transportation", Palette::Copper) if cls == "primary" => true,
                 ("transportation", p) => !p.radar_roads() || tess_zoom >= 12.0 || matches!(cls.as_str(), "motorway" | "trunk"),
                 _ => false,
             };
@@ -842,7 +833,7 @@ fn extract_road_labels(
         .ok()
         .and_then(|m| m.get(i).map(|l| l.extent as f64))
         .unwrap_or(4096.0);
-    let obsidian = palette == basemap_style::Palette::Obsidian;
+    let shared = palette.shared_roads();
     let mut out = Vec::new();
     for f in reader.get_features(i).unwrap_or_default() {
         // Exit numbers are points, not roads. Skip them before copying names and refs.
@@ -850,7 +841,7 @@ fn extract_road_labels(
             continue;
         }
         let class = prop(&f.properties, "class");
-        if obsidian && basemap_style::stroke(palette, "transportation", &class).is_none() {
+        if shared && basemap_style::stroke(palette, "transportation", &class).is_none() {
             continue;
         }
         let name = {
@@ -869,7 +860,7 @@ fn extract_road_labels(
         ) else {
             continue;
         };
-        if obsidian && shield != RoadShield::None {
+        if shared && shield != RoadShield::None {
             if obsidian_highway(&class, &f.properties).is_some() {
                 // Through routes (including I-35E/W) get first choice over beltways.
                 if shield == RoadShield::Interstate && through_interstate(&name) {
@@ -879,12 +870,12 @@ fn extract_road_labels(
                 // A cached child tile can appear before the matching zoom level.
                 min_zoom = min_zoom.max(10.0);
             }
-        } else if obsidian && matches!(class.as_str(), "minor" | "street") {
+        } else if shared && matches!(class.as_str(), "minor" | "street") {
             min_zoom = 12.5;
         }
         // Quarter points on short segments would put all three candidates on top
         // of each other. Keep alternatives at least 12 nominal pixels apart.
-        let alternate_min = match (shield, obsidian) {
+        let alternate_min = match (shield, shared) {
             (RoadShield::None, _) => f32::INFINITY,
             (_, true) => extent as f32 * (48.0 / 256.0),
             _ => 0.0,
@@ -2109,22 +2100,33 @@ mod tests {
     }
 
     #[test]
-    fn obsidian_roads_follow_tile_detail_and_respect_visibility() {
-        let p = basemap_style::Palette::Obsidian;
+    fn all_themes_share_road_detail_and_respect_visibility() {
+        let reference = basemap_style::Palette::Obsidian;
         for (class, first) in [
             ("motorway", 6), ("trunk", 6), ("primary", 7), ("secondary", 9),
             ("tertiary", 11), ("minor", 12), ("street", 12), ("service", 14),
         ] {
             let bytes = map_fixture(&[(class, "us-highway", "77")]);
-            let c = color(basemap_style::stroke(p, "transportation", class).unwrap().0);
-            for (z, enabled) in [(first - 1, true), (first, true), (first, false)] {
-                let details = basemap_style::MapDetailStyle { show_city_roads: enabled, ..Default::default() };
-                let (base, _, front, _, labels) = build_tile_detail(&bytes, (z, 1, 1), p,
-                    f64::from(z), crate::settings::Theme::Dark, false, details).unwrap();
-                let shown = base.iter().chain(&front).any(|v| v.color == c);
-                assert_eq!(shown, enabled && z == first, "{class} at z{z}");
-                if !enabled { assert!(labels.is_empty()); }
-                if class == "service" { assert!(front.is_empty()); }
+            let width = basemap_style::stroke(reference, "transportation", class).unwrap().1;
+            let casing = |p| basemap_style::casing(p, "transportation", class).map(|(_, w)| w);
+            for theme in crate::workspace_style::Colorway::ALL {
+                let p = theme.basemap().vector_palette().unwrap();
+                let (ink, w) = basemap_style::stroke(p, "transportation", class).unwrap();
+                assert_eq!(w, width, "{theme:?} {class}");
+                assert_eq!(casing(p), casing(reference), "{theme:?} {class}");
+                for (z, enabled) in [(first - 1, true), (first, true), (first, false)] {
+                    let details = basemap_style::MapDetailStyle {
+                        show_city_roads: enabled,
+                        ..Default::default()
+                    };
+                    let (base, _, front, _, labels) = build_tile_detail(
+                        &bytes, (z, 1, 1), p, f64::from(z), crate::settings::Theme::Dark, false, details,
+                    ).unwrap();
+                    let shown = base.iter().chain(&front).any(|v| v.color == color(ink));
+                    assert_eq!(shown, enabled && z == first, "{theme:?} {class} at z{z}");
+                    if !enabled { assert!(labels.is_empty()); }
+                    if class == "service" { assert!(front.is_empty()); }
+                }
             }
         }
     }
@@ -2147,9 +2149,10 @@ mod tests {
 
     #[test]
     fn radar_maps_preserve_landmarks_at_each_zoom_and_across_workers() {
-        use basemap_style::Palette::*;
         let bytes = detail_fixture();
-        for p in [Obsidian, Nocturne, Copper, Tidal, Frost] {
+        for theme in crate::workspace_style::Colorway::ALL {
+            let p = theme.basemap().vector_palette().unwrap();
+            assert!(p.shared_roads());
             let national = build_tile(&bytes, (5, 8, 12), p, 5.0).unwrap();
             assert!(national.4.is_empty(), "{p:?} should hide national route labels");
             let road = color(basemap_style::stroke(p, "transportation", "motorway").unwrap().0);
@@ -2158,8 +2161,8 @@ mod tests {
                 crate::settings::Theme::Dark, false, basemap_style::MapDetailStyle::default())).unwrap();
             let regional: FetchedVector = postcard::from_bytes(&build_worker_tile(&payload).unwrap()).unwrap();
             let in_front = |c| regional.foreground_vertices.iter().any(|v| v.color == c);
-            assert_eq!(in_front(county), p == Obsidian, "{p:?}");
-            assert_eq!(in_front(road), matches!(p, Copper | Frost), "{p:?}");
+            assert!(in_front(county), "{p:?}");
+            assert!(!in_front(road), "{p:?}");
             assert_ne!(in_front(road), regional.vertices.iter().any(|v| v.color == road), "{p:?}");
             let close = build_tile(&bytes, (13, 8, 12), p, 13.0).unwrap();
             assert!(close.2.iter().any(|v| v.color == road), "{p:?} should restore streets");

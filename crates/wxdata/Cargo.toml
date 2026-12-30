@@ -7,8 +7,9 @@ license.workspace = true
 repository.workspace = true
 
 [features]
-# Research-only Level II sampling. No viewer enables this by default.
-experimental-volume = []
+# Measured Level II grids for the standard viewer and validation tools.
+storm-volume = []
+experimental-volume = ["storm-volume"]
 
 [dependencies]
 nexrad-level3 = { path = "../nexrad-level3" }
@@ -96,4 +97,4 @@ workspace = true
 
 [[example]]
 name = "volume_preview"
-required-features = ["experimental-volume"]
+required-features = ["storm-volume"]

@@ -56,7 +56,9 @@ jobs:
         working-directory: fuzz
         run: |
           mkdir -p corpus/${{ matrix.target }}
-          cp -n seeds/${{ matrix.target }}/* corpus/${{ matrix.target }}/ 2>/dev/null || true
+          if [[ -d seeds/${{ matrix.target }} ]]; then
+            cp -R seeds/${{ matrix.target }}/. corpus/${{ matrix.target }}/
+          fi
           cargo +nightly fuzz run ${{ matrix.target }} -- -max_total_time=120
 
       # The reproducer is the whole value of a failed run; without it the log says only that

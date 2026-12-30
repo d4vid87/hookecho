@@ -636,7 +636,7 @@ pub fn settings_snapshot(settings: &crate::settings::Settings) -> Result<(String
 /// Compute the destination's baseline, including local fallback assets, before delivery to UI.
 pub fn pulled_hash(local: &crate::settings::Settings, body: &str) -> Result<u64, String> {
     let local = serde_json::to_value(local).map_err(|e| e.to_string())?;
-    let settings = serde_json::from_value(merge_in(&local, body)?).map_err(|e| e.to_string())?;
+    let settings = crate::settings::Settings::from_json_object(&merge_in(&local, body)?).map_err(|e| e.to_string())?;
     settings_hash(&settings)
 }
 

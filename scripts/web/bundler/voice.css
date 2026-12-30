@@ -1,0 +1,216 @@
+#volumeApp header button.he-talk,
+#radar-desktop button.he-talk {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  min-width: 32px;
+  height: 34px;
+  padding: 0 10px;
+  background: var(--he-bg, #000);
+  color: var(--he-text, #fff);
+  border: 1px solid var(--he-edge, #333);
+  border-radius: 9px;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+  font:
+    500 13px Inter,
+    system-ui,
+    sans-serif;
+}
+.he-talk kbd {
+  margin-left: 2px;
+  padding: 1px 4px;
+  border: 1px solid var(--he-edge, #444);
+  border-radius: 4px;
+  font: 600 11px/1.2 system-ui, sans-serif;
+}
+.he-talk svg,
+.he-heading > svg,
+.he-record {
+  color: var(--he-green, #39ff14);
+}
+#volumeApp header button.he-talk[data-active="true"],
+#radar-desktop button.he-talk[data-active="true"] {
+  border-color: #39ff14;
+  background: #0d2608;
+  color: white;
+}
+#radar-desktop button.he-float {
+  width: 34px;
+  padding: 0;
+  border-radius: 50%;
+}
+#radar-desktop .he-float span {
+  display: none;
+}
+#radar-desktop .rr-voice {
+  position: fixed;
+  z-index: 5;
+}
+.he-speech {
+  --ptt: #39ff14;
+  position: fixed;
+  z-index: 100000;
+  top: calc(56px + env(safe-area-inset-top));
+  width: min(336px, calc(100vw - 20px));
+  max-height: calc(100dvh - 80px - env(safe-area-inset-top));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #050505;
+  color: #fafafa;
+  box-sizing: border-box;
+  border-radius: 15px;
+  border: 1px solid #393939;
+  box-shadow: 0 10px 38px #000a;
+  font:
+    13px/1.45 Inter,
+    system-ui,
+    sans-serif;
+  padding: 12px 16px 14px;
+  pointer-events: auto;
+}
+.he-heading,
+.he-local,
+.he-actions,
+.he-speech button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.he-heading {
+  font-size: 15px;
+  font-weight: 650;
+  margin-bottom: 10px;
+}
+.he-speech button {
+  cursor: pointer;
+  justify-content: center;
+  border-radius: 9px;
+  border: 1px solid #353535;
+  min-height: 36px;
+  padding: 0 12px;
+  background: #131313;
+  font: inherit;
+  font-weight: 550;
+  color: inherit;
+  user-select: none;
+  touch-action: none;
+}
+.he-speech .he-heading button {
+  margin-left: auto;
+  padding: 6px;
+  min-height: 30px;
+  background: none;
+  border: none;
+}
+.he-speech button:hover,
+.he-talk:hover {
+  filter: brightness(1.15);
+}
+.he-speech :focus-visible,
+.he-talk:focus-visible {
+  outline: 2px solid #ffe459;
+  outline-offset: 2px;
+}
+.he-actions {
+  margin: 12px 0;
+}
+.he-speech .yes {
+  background: var(--ptt);
+  color: black;
+  flex: 1;
+  border: none;
+  font-weight: 650;
+  min-height: 40px;
+}
+.he-speech p,
+.he-heard {
+  margin: 7px 0 10px;
+  color: #c6c6c6;
+}
+.he-result {
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.he-result.review {
+  font-size: 16px;
+}
+.he-result.error {
+  color: #ffda84;
+}
+.he-speech details {
+  border-top: 1px solid #262626;
+  padding: 12px 0 4px;
+}
+.he-speech summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.he-speech .he-delete {
+  color: #bbb;
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 26px;
+  font-size: 12px;
+}
+.he-local {
+  font-size: 11.5px;
+  color: #bcbcbc;
+  margin-top: 10px;
+  gap: 5px;
+}
+.he-local a {
+  color: inherit;
+  margin-left: auto;
+}
+.he-meter {
+  height: 5px;
+  background: #333;
+  border-radius: 10px;
+  margin-top: 12px;
+}
+.he-meter i {
+  display: block;
+  height: 100%;
+  background: var(--ptt);
+  border-radius: inherit;
+  transition: width 60ms;
+}
+.he-speech[data-compact="true"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px 10px 14px;
+}
+.he-speech[data-compact="true"] [role="status"] {
+  flex: 1;
+  min-width: 0;
+}
+.he-speech[data-compact="true"] .he-heard {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin: 0 0 2px;
+}
+.he-speech[data-compact="true"] .he-heading {
+  order: 1;
+  margin: 0;
+}
+.he-speech[data-compact="true"] .he-actions {
+  margin: 0;
+}
+@media (max-width: 1299px) {
+  .he-talk span {
+    display: none;
+  }
+  #volumeApp header button.he-talk {
+    padding: 0 6px;
+  }
+}

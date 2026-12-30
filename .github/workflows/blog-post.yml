@@ -24,8 +24,26 @@ jobs:
   post:
     name: Draft the post
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 105
     steps:
+      # A tag push starts packaging too. Do not announce a draft or a failed build.
+      - name: Require a published stable release before checking out main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" != *-* ]] || exit 0
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Expected a vX.Y.Z tag"; exit 1; }
+          for _ in $(seq 1 180); do
+            if [[ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '(.isDraft == false and .isPrerelease == false)')" == true ]]; then
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::Stable release $TAG unavailable after 90 minutes"
+          exit 1
+
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: main

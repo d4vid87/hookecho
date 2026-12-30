@@ -175,7 +175,7 @@ fn arrival_row(ui: &mut Ui, stop: &Stop, track: &Track, tz: Option<Tz>) -> bool 
         fmt_clock(end, tz, false)
     );
     let ink = match stop.icon {
-        ph::MAP_PIN => fs::MINT,
+        ph::MAP_PIN => crate::workspace_style::NEON_GREEN,
         ph::ROAD_HORIZON => fs::GOLD,
         _ => fs::ACCENT,
     };

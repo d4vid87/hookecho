@@ -91,6 +91,37 @@ fn gpu_station_gate_survives_analysis_and_radar_round_trip() {
 
 #[test]
 #[ignore = "requires a wgpu adapter"]
+fn gpu_theme_switch_preserves_composites_and_returns_to_the_selected_map() {
+    use crate::{tiles::BasemapStyle, workspace_style::Colorway};
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let ctx = egui::Context::default();
+    let mut creation = eframe::CreationContext::_new_kittest(ctx.clone());
+    creation.wgpu_render_state = Some(runtime.block_on(egui_wgpu::RenderState::create(
+        &egui_wgpu::WgpuConfiguration::default(),
+        &wgpu::Instance::default(),
+        None,
+        egui_wgpu::RendererOptions::default(),
+    )).unwrap());
+    let settings = Settings { setup_done: true, seeded_workspaces: true, ..Settings::default() };
+    let mut app = HookEchoApp::with_settings(&creation, settings);
+    app.views[0].camera = Camera::at_lonlat(-96.85, 32.85, 9.0);
+    for theme in Colorway::ALL {
+        let source = BasemapStyle::RainViewerGlobal;
+        app.select_worldwide_source(source);
+        app.set_workspace_theme(theme);
+        assert_eq!(app.views[0].basemap, source);
+        assert_eq!(app.settings.basemap, source.slug());
+        assert!(!app.views[0].show_radar);
+        app.return_to_radar(&ctx);
+        assert!(app.views[0].show_radar);
+        assert!(app.views[0].site.is_some());
+        assert_eq!(app.views[0].basemap, theme.basemap());
+        assert_eq!(app.settings.basemap, theme.basemap().slug());
+    }
+}
+
+#[test]
+#[ignore = "requires a wgpu adapter"]
 fn gpu_mrms_replay_only_exposes_native_measurement() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let ctx = egui::Context::default();

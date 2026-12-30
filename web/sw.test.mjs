@@ -65,6 +65,14 @@ function worker(fetch) {
   };
 }
 
+test('the Broadcast desk launch stays outside the cached radar shell', () => {
+  const w = worker(() => assert.fail('the browser should follow the desk redirect'));
+  w.listeners.fetch({
+    request: {url: 'https://app.test/broadcast/', method: 'GET', mode: 'navigate'},
+    respondWith: () => assert.fail('Broadcast navigation was intercepted'),
+  });
+});
+
 test('radar listings, live chunks, completed volumes and mutable latest products bypass the service worker', () => {
   const w = worker(() => { throw new Error('service worker must not fetch radar'); });
   for (const path of [
@@ -111,6 +119,20 @@ test('an install racing a deployment rejects its mixed shell and leaves the old 
   await assert.rejects(w.install(), /changed during installation/);
   assert.equal(w.stores.has('shell-test'), false);
   assert.equal(await (await old.match('/')).text(), 'older working app');
+});
+
+test('updating the shell keeps the optional TinyASR pack available offline', async () => {
+  const w = worker(async () => page());
+  w.caches.keys = async () => [...w.stores.keys()];
+  w.context.self.clients = {claim: async () => {}};
+  await w.caches.open('shell-previous');
+  const pack = await w.caches.open('voice-tinyasr-0b8ad96c');
+  await pack.put('/voice/part', new Response('cached model'));
+  await w.install();
+  await new Promise((resolve, reject) =>
+    w.listeners.activate({waitUntil: task => task.then(resolve, reject)}));
+  assert.equal(w.stores.has('shell-previous'), false);
+  assert.equal(await (await w.caches.match('/voice/part')).text(), 'cached model');
 });
 
 test('install waitUntil includes all precache writes', async () => {

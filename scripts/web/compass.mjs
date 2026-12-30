@@ -88,6 +88,12 @@ try {
   await click('Use field GPS');
   await wait(1);
   await fix(-97.5164, 35.4676, 60000); // Recent cached fix predating page navigation.
+  await click('Arrange Compass tools');
+  await click('Compass dock Right');
+  await click('Move Watch up');
+  await click('Save placement');
+  assert.equal(await page.evaluate(() => window.gpsCount()), 1);
+  assert((await targetPoint(page, 'Field Target')).x > 690);
   await click('Field Route');
   await click('Add reference');
   await fix(-97.4395, 35.2226);

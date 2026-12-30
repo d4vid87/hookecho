@@ -223,7 +223,7 @@ try {
         const {scale} = globalThis.__hookechoUiTargets.controls['Open weather alerts'][0];
         const mapHeight = globalThis.__hookechoMapTrace.frames.findLast(frame => frame[1] === 0)[7];
         const half = mapHeight / 2 * scale * rect.height / canvas.height;
-        // Cove starts at the top edge. Sweep ends one margin above the bottom.
+        // Midnight starts at the top edge. Sweep ends one margin above the bottom.
         return Math.floor(phone ? rect.top + half : rect.bottom - half - 8 * scale * rect.height / canvas.height);
       }, phone);
       const sample = (y = y0) => page.screenshot({clip: {x: x0 - 2, y: y - 2, width: 4, height: 4}, encoding: 'base64'});

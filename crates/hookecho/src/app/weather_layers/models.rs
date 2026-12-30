@@ -80,13 +80,13 @@ impl Model {
         }
     }
 
-    fn has_reflectivity(self) -> bool {
+    fn has_native_reflectivity(self) -> bool {
         matches!(self, Self::Hrrr | Self::Rrfs | Self::Gfs)
     }
 
     fn supports(self, product: Product, hour: u16) -> bool {
-        if (product == Product::Precipitation && hour == 0)
-            || (product == Product::Reflectivity && !self.has_reflectivity())
+        if hour == 0 && (product == Product::Precipitation
+            || (product == Product::Reflectivity && self == Self::GefsMean))
         {
             return false;
         }
@@ -144,14 +144,17 @@ struct Selection {
 }
 
 impl Selection {
+    fn estimated(self) -> bool {
+        self.product == Product::Reflectivity && !self.model.has_native_reflectivity()
+    }
+
+    fn label(self) -> &'static str {
+        if self.estimated() { "Estimated dBZ" } else { self.product.label() }
+    }
+
     fn new(prefs: &WeatherLayerPrefs) -> Self {
         let model = prefs.forecast_model;
-        // Keep an unsupported model selectable without inventing a dBZ field.
-        let product = if prefs.model_product == Product::Reflectivity && !model.has_reflectivity() {
-            Product::Precipitation
-        } else {
-            prefs.model_product
-        };
+        let product = prefs.model_product;
         let requested = prefs.model_hour;
         let hour = if model.supports(product, requested) {
             requested
@@ -182,6 +185,10 @@ impl Selection {
         let (grid, run, start) = match self.model.provider() {
             Provider::Regional(m) => {
                 hrrr::fetch_map_field(http, m, product, self.hour, pinned).await?
+            }
+            Provider::Global(m) if self.estimated() => {
+                let fc = global::fetch_estimated_reflectivity(http, m, self.hour, pinned).await?;
+                (fc.field, fc.run, None)
             }
             Provider::Global(m) => {
                 global::fetch_map_field(http, m, product, self.hour, pinned).await?
@@ -218,6 +225,9 @@ pub(super) struct State {
     selected: Option<Selection>,
     pending: Option<Job<Frame>>,
     playback: Option<Playback>,
+    // Arm only the requested lead and workspace. A late download must
+    // never start a loop after a seek, source change or workspace switch.
+    autoplay: Option<(Selection, usize)>,
     rate: playback::Rate,
     cache: Vec<Frame>,
     uploaded: Option<(Selection, Instant)>,
@@ -237,6 +247,15 @@ impl State {
         self.selected = key;
         self.failed = false;
         self.next = Some(now + SETTLE);
+    }
+
+    fn start_when_ready(&mut self, key: Selection, slot: usize, now: Instant) {
+        if self.autoplay != Some((key, slot)) {
+            self.autoplay = None;
+        } else if self.frame(key).is_some() && self.pending.is_none() {
+            self.autoplay = None;
+            self.toggle_play(key, slot, now);
+        }
     }
 
     fn frame(&self, key: Selection) -> Option<&Frame> {
@@ -275,10 +294,106 @@ impl HookEchoApp {
                 .is_some_and(|v| v.timeline.following && !v.timeline.cut_playback)
     }
 
+    // A retry refreshes the selected field in place. Keep any pending autoplay
+    // intent, but never restart a loop the user paused or scrubbed.
+    pub(in crate::app) fn retry_model_frame(&mut self) {
+        let state = &mut self.weather_layers.models;
+        if state.failed && state.pending.is_none() {
+            state.next = None;
+            state.failed = false;
+        }
+    }
+
     fn displayed_model(&self) -> Selection {
         self.weather_layers
             .models
             .displayed(Selection::new(self.layer_prefs()), self.layer_slot())
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(in crate::app) fn national_model(&mut self, name: &str) {
+        let model = match name {
+            "HRRR" => Model::Hrrr,
+            "Euro" => Model::Ecmwf,
+            "GFS" => Model::Gfs,
+            "RRFS" => Model::Rrfs,
+            "GEFS" => Model::GefsMean,
+            "EPS" => Model::EpsMean,
+            _ => return,
+        };
+        self.set_national_source(false);
+        let prefs = self.layer_prefs_mut();
+        prefs.models = true;
+        prefs.forecast_model = model;
+        // National shortcuts always compare reflectivity, even after a manual field change.
+        prefs.model_product = Product::Reflectivity;
+        prefs.model_hour = if model == Model::Hrrr { 3 } else { 6 };
+        if prefs.model_opacity == 0 { prefs.model_opacity = 100; }
+        let key = Selection::new(prefs);
+        let slot = self.layer_slot();
+        let state = &mut self.weather_layers.models;
+        state.cancel_loop();
+        state.select(Some(key), Instant::now());
+        state.next = None;
+        state.failed = false;
+        state.scrubbing = false;
+        state.autoplay = Some((key, slot));
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(in crate::app) fn national_model_play(&mut self) {
+        let key = self.displayed_model();
+        if self.weather_layers.models.autoplay.take().is_some() {
+            return;
+        }
+        if self.model_playing() || self.model_visible(key) {
+            self.toggle_model_loop();
+        } else {
+            let slot = self.layer_slot();
+            let state = &mut self.weather_layers.models;
+            state.autoplay = Some((key, slot));
+            state.next = None;
+            state.failed = false;
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(in crate::app) fn national_model_info(&self) -> serde_json::Value {
+        let key = self.displayed_model();
+        let state = &self.weather_layers.models;
+        let frame = state.frame(key);
+        let (hours, index) = self.phone_model_hours();
+        let ramp = key.product.ramp();
+        let FieldScale::Ramp { stops, .. } = ramp.scale else { unreachable!() };
+        let ticks = self.model_ticks(key.product).iter().map(|&raw| {
+            let (v, unit) = ramp.label_value(raw, &self.settings);
+            ((ramp.index(raw) as f32 - 2.) / 253., (v * 100.).round() / 100., unit)
+        }).collect::<Vec<_>>();
+        serde_json::json!({
+            "name": match key.model {
+                Model::Ecmwf => "Euro", Model::GefsMean => "GEFS",
+                Model::EpsMean => "EPS", m => m.label(),
+            },
+            "title": match key.product {
+                Product::Reflectivity if key.estimated() => "Estimated reflectivity",
+                Product::Reflectivity => "Simulated reflectivity",
+                Product::Temperature => "2 m temperature",
+                Product::Precipitation => "Precipitation",
+            },
+            "reflectivity": key.product == Product::Reflectivity,
+            "estimated": key.estimated(),
+            "label": key.model.label(),
+            "hours": hours, "index": index, "stops": stops, "ticks": ticks,
+            "window": state.playback.as_ref().map(|p| p.hours()),
+            "playing": self.model_playing() || state.autoplay.is_some(),
+            "status": if self.layer_prefs().model_opacity == 0 { "Forecast hidden".into() } else { self.model_time(key) },
+            "run": frame.map(|f| fmt_date_clock(f.run, self.active_tz())),
+            "interval": frame.and_then(|f| f.start).map(|start| key.hour - start),
+            "reading": frame.filter(|_| self.model_visible(key)).map(|f| self.model_reading(f)),
+            "radar": !self.model_only(self.active),
+            "loop": state.playback.as_ref().map(|p| p.status(state.pending.is_some())),
+            "failed": state.selected == Some(key) && state.failed,
+        })
     }
 
     pub(super) fn sync_layers_model(&mut self, ctx: &egui::Context) {
@@ -287,6 +402,7 @@ impl HookEchoApp {
             .then(|| Selection::new(self.layer_prefs()))
         else {
             let state = &mut self.weather_layers.models;
+            state.autoplay = None;
             if state.selected.is_some() {
                 let now = Instant::now();
                 state.select(None, now);
@@ -316,6 +432,7 @@ impl HookEchoApp {
                 state.accept(result, now);
             }
         }
+        state.start_when_ready(key, slot, now);
         if std::mem::take(&mut state.scrubbing) {
             state.next = Some(now + SETTLE);
             ctx.request_repaint_after(SETTLE);
@@ -471,7 +588,7 @@ impl HookEchoApp {
     pub(super) fn layers_models_subtitle(&self) -> String {
         let key = self.displayed_model();
         let prefix = if self.layer_model_on() {
-            key.product.label()
+            key.label()
         } else {
             "Paused"
         };
@@ -503,7 +620,7 @@ impl HookEchoApp {
     // The phone deck and the detailed Models card share one playhead and cache.
     pub(in crate::app) fn phone_model_label(&self) -> String {
         let key = self.displayed_model();
-        format!("{} · {}", key.model.label(), key.product.label())
+        format!("{} · {}", key.model.label(), key.label())
     }
 
     pub(in crate::app) fn phone_model_times(&self) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
@@ -588,6 +705,7 @@ impl HookEchoApp {
 
     pub(in crate::app) fn phone_seek_model(&mut self, hour: u16, dragging: bool) {
         self.weather_layers.models.cancel_loop();
+        self.weather_layers.models.autoplay = None;
         self.weather_layers.models.scrubbing = dragging;
         self.layer_prefs_mut().model_hour = hour;
     }
@@ -606,6 +724,7 @@ impl HookEchoApp {
     }
 
     pub(in crate::app) fn toggle_model_loop(&mut self) {
+        self.weather_layers.models.autoplay = None;
         let key = self.displayed_model();
         if self.layer_model_on() && (self.model_playing() || self.model_visible(key)) {
             let slot = self.layer_slot();
@@ -638,7 +757,7 @@ impl HookEchoApp {
             .corner_radius(9)
         };
         let button = button
-            .fill(if playing { fs::MINT } else { fs::ACCENT })
+            .fill(crate::workspace_style::playback_action_color(playing))
             .stroke(egui::Stroke::NONE);
         if ui
             .add_enabled(ready, button)
@@ -658,7 +777,7 @@ impl HookEchoApp {
         ui.visuals_mut().selection.bg_fill = fs::ACCENT;
         let mut key = self.displayed_model();
         egui::Frame::new()
-            .fill(egui::Color32::from_rgb(7, 16, 28))
+            .fill(egui::Color32::BLACK)
             .inner_margin(3)
             .corner_radius(10)
             .show(ui, |ui| {
@@ -672,8 +791,6 @@ impl HookEchoApp {
                         Product::Temperature,
                     ] {
                         let on = key.product == product;
-                        let available =
-                            product != Product::Reflectivity || key.model.has_reflectivity();
                         let label = RichText::new(product.label())
                             .strong()
                             .size(if width < 92. { 11.5 } else { 13. })
@@ -682,7 +799,7 @@ impl HookEchoApp {
                             .min_size(vec2(width, 36.))
                             .corner_radius(7)
                             .fill(if on {
-                                fs::MINT
+                                crate::workspace_style::NEON_GREEN
                             } else {
                                 egui::Color32::TRANSPARENT
                             });
@@ -692,7 +809,7 @@ impl HookEchoApp {
                             Product::Temperature => "Model temperature",
                         };
                         if ui
-                            .add_enabled(available, button)
+                            .add(button)
                             .named_toggle(name, on)
                             .clicked()
                         {
@@ -704,9 +821,6 @@ impl HookEchoApp {
                     }
                 });
             });
-        if !key.model.has_reflectivity() {
-            fs::caption(ui, "For reflectivity, choose HRRR, RRFS or GFS.");
-        }
         for row in MODELS.chunks(3) {
             let width = (ui.available_width() - 2. * ui.spacing().item_spacing.x) / 3.;
             ui.horizontal(|ui| {
@@ -734,6 +848,9 @@ impl HookEchoApp {
             });
         }
         fs::caption(ui, key.model.description(key.hour));
+        if key.estimated() {
+            fs::caption(ui, "Estimated dBZ from surface rain rate. May miss hail, snow and peak intensity.");
+        }
         if key.model == Model::EpsMean {
             let size = if key.product == Product::Precipitation {
                 "Large download · up to ~33 MB per hour"
@@ -754,7 +871,7 @@ impl HookEchoApp {
                 if let Some(p) = &state.playback {
                     let loading = state.playing() && state.pending.is_some();
                     if loading && ui.available_width() > 164. {
-                        ui.add(egui::Spinner::new().size(13.).color(fs::MINT));
+                        ui.add(egui::Spinner::new().size(13.).color(fs::ACCENT));
                     }
                     ui.label(RichText::new(p.status(loading)).size(12.5).color(fs::MUTED));
                 } else {
@@ -810,7 +927,7 @@ impl HookEchoApp {
             let label = ui.label(
                 RichText::new(self.model_time(key))
                     .strong()
-                    .color(if failed { fs::GOLD } else { fs::MINT }),
+                    .color(if failed { fs::GOLD } else { fs::ACCENT }),
             );
             crate::ui::a11y::record_target(
                 &label,
@@ -841,7 +958,7 @@ impl HookEchoApp {
                         state.pending.is_none(),
                     )
                 {
-                    self.weather_layers.models.next = None;
+                    self.retry_model_frame();
                 }
             }
             let frame = self
@@ -854,6 +971,7 @@ impl HookEchoApp {
                     Some(start) => {
                         format!("{} h total · +{start} to +{} h", key.hour - start, key.hour)
                     }
+                    None if key.estimated() => key.label().into(),
                     None => key.product.ramp().label.into(),
                 };
                 ui.label(RichText::new(title).size(13.).strong());
@@ -862,7 +980,7 @@ impl HookEchoApp {
                         ui.label(
                             RichText::new(self.model_reading(f))
                                 .size(13.)
-                                .color(fs::MINT),
+                                .color(fs::ACCENT),
                         );
                     });
                 }
@@ -891,6 +1009,16 @@ impl HookEchoApp {
         }
     }
 
+    fn model_ticks(&self, product: Product) -> &'static [f32] {
+        let imperial = self.settings.temp_unit == crate::settings::TempUnit::Fahrenheit;
+        match product {
+            Product::Temperature => &[233.15, 253.15, 273.15, 293.15, 308.15, 323.15],
+            Product::Reflectivity => &[5., 15., 25., 35., 45., 55., 75.],
+            Product::Precipitation if imperial => &[0.254, 1.27, 6.35, 25.4, 76.2, 254.],
+            Product::Precipitation => &[0.1, 0.5, 2., 10., 50., 500.],
+        }
+    }
+
     fn model_scale(&self, ui: &mut Ui, product: Product) {
         let ramp = product.ramp();
         let FieldScale::Ramp { stops, .. } = ramp.scale else {
@@ -899,12 +1027,7 @@ impl HookEchoApp {
         super::satellite::paint_ramp(ui, stops);
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 14.), Sense::hover());
         let imperial = self.settings.temp_unit == crate::settings::TempUnit::Fahrenheit;
-        let ticks: &[f32] = match product {
-            Product::Temperature => &[233.15, 253.15, 273.15, 293.15, 308.15, 323.15],
-            Product::Reflectivity => &[5., 15., 25., 35., 45., 55., 75.],
-            Product::Precipitation if imperial => &[0.254, 1.27, 6.35, 25.4, 76.2, 254.],
-            Product::Precipitation => &[0.1, 0.5, 2., 10., 50., 500.],
-        };
+        let ticks = self.model_ticks(product);
         for (i, &value) in ticks.iter().enumerate() {
             let t = (ramp.index(value) as f32 - 2.) / 253.;
             let (v, unit) = ramp.label_value(value, &self.settings);
@@ -935,6 +1058,10 @@ impl HookEchoApp {
     }
 
     pub(super) fn model_stamp(&mut self, ctx: &egui::Context, map: Rect, toolbar: Rect) {
+        #[cfg(target_arch = "wasm32")]
+        if ctx.data(|d| d.get_temp::<bool>(egui::Id::new("national react")).unwrap_or(false)) && self.lean_national_active() {
+            return;
+        }
         if !self.layer_model_on() || self.radar_only_active() || self.tour.open {
             return;
         }
@@ -966,6 +1093,7 @@ impl HookEchoApp {
                                 let frame = self.weather_layers.models.frame(key);
                                 let title = match frame.and_then(|f| f.start) {
                                     Some(start) => format!("{} h precip", key.hour - start),
+                                    None if key.estimated() => key.label().into(),
                                     None if key.product == Product::Reflectivity => {
                                         "Simulated radar".into()
                                     }
@@ -990,7 +1118,7 @@ impl HookEchoApp {
                                         &self.model_reading(f),
                                         94.,
                                         13.,
-                                        fs::MINT,
+                                        fs::ACCENT,
                                     );
                                 }
                                 let (line, _) =
@@ -1072,12 +1200,9 @@ mod tests {
         );
         for model in MODELS {
             let key = select(model, 0);
-            if matches!(model, Model::Hrrr | Model::Rrfs | Model::Gfs) {
-                assert_eq!((key.product, key.hour), (Product::Reflectivity, 0));
-            } else {
-                assert_eq!((key.product, key.hour), (Product::Precipitation, 3));
-                assert!(model.hours(Product::Reflectivity).is_empty());
-            }
+            let first = if model == Model::GefsMean { 3 } else { 0 };
+            assert_eq!((key.product, key.hour), (Product::Reflectivity, first));
+            assert_eq!(key.estimated(), matches!(model, Model::GefsMean | Model::Ecmwf | Model::EpsMean));
             let hours = model.hours(Product::Precipitation);
             assert!(!hours.is_empty() && hours[0] > 0);
             let p = Selection::new(&WeatherLayerPrefs {
@@ -1138,6 +1263,41 @@ mod tests {
         f.run = run;
         f.grid.time = run + chrono::Duration::hours(key.hour.into());
         f
+    }
+
+    #[test]
+    fn national_autoplay_waits_for_its_own_frame_and_workspace() {
+        let now = Instant::now();
+        let run = "2026-01-01T00:00:00Z".parse::<DateTime<Utc>>().unwrap();
+        for model in MODELS {
+            let key = Selection {
+                model,
+                product: Product::Reflectivity,
+                hour: if model == Model::Hrrr { 3 } else { 6 },
+            };
+            assert!(model.supports(key.product, key.hour));
+            let mut s = State::default();
+            s.select(Some(key), now);
+            s.autoplay = Some((key, 1));
+            s.start_when_ready(key, 1, now);
+            assert!(!s.playing());
+            s.accept(Ok(at_run(key, run)), now);
+            s.start_when_ready(key, 0, now);
+            assert!(!s.playing() && s.autoplay.is_none());
+            s.autoplay = Some((key, 1));
+            s.start_when_ready(key, 1, now);
+            assert!(s.playing() && s.autoplay.is_none());
+            let next = s.tick(key, now).unwrap_err();
+            assert_eq!(next.model, model);
+            assert_eq!(next.product, Product::Reflectivity);
+            assert!(next.hour > key.hour);
+            s.accept_step(Ok(at_run(next, run)));
+            s.tick(key, now + Duration::from_secs(2)).unwrap();
+            assert_eq!(s.displayed(key, 1), next);
+            s.toggle_play(next, 1, now);
+            s.start_when_ready(next, 1, now);
+            assert!(!s.playing());
+        }
     }
 
     #[test]

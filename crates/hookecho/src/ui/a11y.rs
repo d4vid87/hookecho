@@ -40,14 +40,14 @@ impl Named for Response {
         record_target(&self, name);
         let enabled = self.enabled();
         self.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, name));
-        self.on_hover_text(hint.to_owned())
+        self.on_hover_text(hint)
     }
 
     fn named_toggle_hint(self, name: &str, on: bool, hint: &str) -> Response {
         record_target(&self, name);
         let enabled = self.enabled();
         self.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, on, name));
-        self.on_hover_text(hint.to_owned())
+        self.on_hover_text(hint)
     }
 }
 
@@ -57,10 +57,17 @@ pub fn record_target(response: &Response, name: &str) {
     #[cfg(target_arch = "wasm32")]
     {
         use wasm_bindgen::prelude::*;
-        #[wasm_bindgen(inline_js = "export function ui_target(name, pass, x, y, w, h, scale) { globalThis.__hookechoUiTarget?.(name, pass, x, y, w, h, scale); }")]
+        #[wasm_bindgen(inline_js = r#"
+            export function ui_target_enabled() { return typeof globalThis.__hookechoUiTarget === "function"; }
+            export function ui_target(name, pass, x, y, w, h, scale) {
+                globalThis.__hookechoUiTarget?.(name, pass, x, y, w, h, scale);
+            }
+        "#)]
         extern "C" {
+            fn ui_target_enabled() -> bool;
             fn ui_target(name: &str, pass: f64, x: f32, y: f32, w: f32, h: f32, scale: f32);
         }
+        if !ui_target_enabled() { return; }
         let rect = response.ctx.layer_transform_to_global(response.layer_id)
             .map_or(response.interact_rect, |transform| transform * response.interact_rect);
         let size = if response.enabled() && rect.is_positive() { rect.size() } else { egui::Vec2::ZERO };

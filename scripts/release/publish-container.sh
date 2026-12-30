@@ -4,10 +4,10 @@ set -euo pipefail
 : "${IMAGE:?Container image required}"
 : "${GITHUB_SHA:?Commit SHA required}"
 : "${GITHUB_REF:?Git ref required}"
-case "$GITHUB_REF" in
-  refs/heads/main|refs/tags/v*) ;;
-  *) echo "Only main and version tags can publish" >&2; exit 1;;
-esac
+if [[ "$GITHUB_REF" != refs/heads/main && ! "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9_.-]+)?$ ]]; then
+  echo "Only main and version tags can publish" >&2
+  exit 1
+fi
 
 # Preserve immutable tags even when main has advanced during the build.
 docker push "$IMAGE:sha-$GITHUB_SHA"

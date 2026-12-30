@@ -26,7 +26,7 @@ The three comparison captures use a 1580 × 926 viewport. The [guide to switchin
 
 [Open setup](https://app.hookecho.io/?setup) in a phone browser to see the [five-layout picker](phone-setup.webp). The captures below use different themes. Tap the HookEcho logo to switch layouts while keeping the map in place.
 
-- [Replay the 3:29 p.m. CDT scan](https://app.hookecho.io/#goto=KTLX,-97.49,35.34,9.9,2013-05-20T20:31:10Z). [Cove](phone-cove.webp), [Arc](phone-arc.webp), [Beacon](phone-beacon.webp) and [Reel](phone-reel.webp) show KTLX reflectivity over Moore in a 393 × 852 phone viewport. Compare the player, shortcuts and alert placement.
+- [Replay the 3:29 p.m. CDT scan](https://app.hookecho.io/#goto=KTLX,-97.49,35.34,9.9,2013-05-20T20:31:10Z). [Midnight](phone-midnight.webp), [Arc](phone-arc.webp), [Beacon](phone-beacon.webp) and [Reel](phone-reel.webp) show KTLX reflectivity over Moore in a 393 × 852 phone viewport. Compare the player, shortcuts and alert placement.
 - [Replay the earlier comparison](https://app.hookecho.io/#goto=KTLX,-97.495,35.355,9.98,2013-05-20T20:25:30Z). Choose [Tandem](phone-tandem.webp) and check both clocks. The radar sampled reflectivity at 3:25:28 p.m. CDT and velocity at 3:25:43 p.m. CDT. The warning polygons belong to the May 20, 2013 archive.
 
 The [native Android screenshots](../../../android/README.md#native-viewer-preview) show first launch and the **Compare** menu in the installed app.

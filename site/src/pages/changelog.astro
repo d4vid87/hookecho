@@ -3,6 +3,10 @@ import { getCollection, render } from "astro:content";
 import Base from "../layouts/Base.astro";
 
 const [entry] = await getCollection("changelog");
+// CHANGELOG.md links are relative to the repository root.
+if (entry.rendered) entry.rendered.html = entry.rendered.html.replace(
+  /href="(docs|outputs)\//g, 'href="https://github.com/d4vid87/hookecho/blob/main/$1/'
+);
 const { Content, headings } = await render(entry);
 const releases = headings.filter(({ depth }) => depth === 2);
 const latest = releases[0];

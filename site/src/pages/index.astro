@@ -1,25 +1,9 @@
 ---
-import styles from '../landing/landing.css?raw'
-import noise from '../landing/noise.js?raw'
-import renderer from '../landing/renderer.js?raw'
-import shader from '../landing/wall-cloud.frag?raw'
-import intro from '../landing/intro.js?raw'
-
-// Set these destinations once for both the opening shot and the site below.
-const primaryURL = 'https://app.hookecho.io/'
-const primaryLabel = 'Open Live Radar'
-const githubURL = 'https://github.com/d4vid87/hookecho'
-const replayURL = 'https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z'
+// Enter the application on its own origin so setup can use the same saved
+// layouts, location permissions, service worker and account-free settings.
+const primaryURL = 'https://app.hookecho.io/?setup'
 const canonical = 'https://hookecho.io/'
 const image = canonical + 'stormfront/wall-cloud.webp'
-// Match the image preload to the exact crop and pixel density used by <picture>.
-const portrait = '(max-aspect-ratio: 4/5)'
-const phone = '/stormfront/intro/wall-cloud-portrait-896.avif 896w, /stormfront/intro/wall-cloud-portrait-1280.avif 1280w'
-const wide = '/stormfront/intro/wall-cloud-2048.avif 2048w, /stormfront/intro/wall-cloud-2880.avif 2880w'
-const phoneSize = 'max(100vw, 50vh)'
-const wideSize = 'max(100vw, 177.78vh)'
-const radarImage = '/stormfront/moore-radar.webp'
-const radarAlt = 'Moore storm with a red historical tornado warning outline'
 const title = 'HookEcho — Free, open-source NEXRAD weather radar'
 const description = 'Open live NEXRAD radar, follow storms, explore historical scans and compare four radar products. Free on the web, desktop and Android.'
 const jsonld = {
@@ -30,19 +14,32 @@ const jsonld = {
 }
 ---
 <!doctype html>
-<html lang="en" data-design="wall-cloud">
+<html lang="en" data-design="setup">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <link rel="preload" as="image" type="image/avif" media={portrait} imagesrcset={phone} imagesizes={phoneSize} fetchpriority="high" />
-  <link rel="preload" as="image" type="image/avif" media={`not all and ${portrait}`} imagesrcset={wide} imagesizes={wideSize} fetchpriority="high" />
+  <link rel="preconnect" href="https://app.hookecho.io" />
+  <script is:inline>
+    // Fragments are invisible to the edge. Preserve old weather and hardware
+    // bookmarks and pass explicit radar destinations through to the selector.
+    const hub = new URLSearchParams(location.search).get('hub')
+    if (['#weather','#radar','#forecast','#weather-alerts','#analyst','#ending','#week'].includes(location.hash)
+        || hub === '1' || hub === 'rf27') {
+      location.replace('/weather/' + location.search + location.hash)
+    } else if (location.hash === '#download') {
+      location.replace('/download/')
+    } else {
+      const hash = /^#(goto|scene)=/.test(location.hash) ? location.hash : ''
+      location.replace('https://app.hookecho.io/?setup' + hash)
+    }
+  </script>
   <title>{title}</title>
   <meta name="description" content={description} />
-  <meta name="theme-color" content="#071019" />
+  <meta name="theme-color" content="#020603" />
   <link rel="canonical" href={canonical} />
   <link rel="alternate" type="application/rss+xml" title="HookEcho" href="/rss.xml" />
   <link rel="icon" href="/stormfront/mark.svg" type="image/svg+xml" />
-  <style is:inline set:html={styles} />
+
   <meta property="og:type" content="website" />
   <meta property="og:title" content={title} />
   <meta property="og:description" content={description} />
@@ -51,146 +48,19 @@ const jsonld = {
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content={image} />
   <script type="application/ld+json" set:html={JSON.stringify(jsonld)} />
-  <script is:inline>
-    // Preserve bookmarks to dashboard controls and Family Hub displays.
-    function openDashboardBookmark() {
-      const hub = new URLSearchParams(location.search).get('hub')
-      if (['#weather','#radar','#forecast','#weather-alerts','#analyst','#ending','#week'].includes(location.hash)
-          || hub === '1' || hub === 'rf27') {
-        location.replace('/weather/' + location.search + location.hash)
-      }
-    }
-    openDashboardBookmark()
-    window.addEventListener('hashchange', openDashboardBookmark)
-    const HOOKECHO = Object.freeze({
-      introMs: 520,              // Start showing links independently of WebGL
-      liftMs: 950,               // The camera keeps moving behind the links
-      lightning: true            // Set false for constant twilight
-    })
-    document.documentElement.classList.add('js','cinema')
-  </script>
-  <noscript><style is:inline>#views button{cursor:default}#again,#example #screen{display:none}</style></noscript>
+  <style>
+    body { color: #dfffe7; background: #020603; font: 16px/1.7 monospace; padding: 2rem; }
+    a { color: #62ff74; margin-right: 1.5rem; }
+  </style>
 </head>
-<body id="top">
-  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
-    <defs>
-      <symbol id="git" viewBox="0 0 24 24">
-        <path fill="currentColor" stroke="none" d="M12 .65a11.6 11.6 0 0 0-3.67 22.6c.58.11.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.53-1.34-1.29-1.69-1.29-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.78 1.2 1.78 1.2 1.03 1.78 2.72 1.27 3.38.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.3 1.2-3.11-.12-.3-.52-1.48.11-3.08 0 0 .98-.31 3.2 1.19a11 11 0 0 1 5.83 0c2.22-1.5 3.2-1.19 3.2-1.19.63 1.6.23 2.78.11 3.08.75.81 1.2 1.84 1.2 3.11 0 4.46-2.72 5.44-5.31 5.73.42.36.79 1.07.79 2.15v3.16c0 .31.21.68.8.56A11.6 11.6 0 0 0 12 .65Z"/>
-      </symbol>
-      <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
-      <symbol id="ext" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
-      <symbol id="down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
-      <symbol id="stop" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></symbol>
-      <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.5 19.5 12 7 19.5Z" fill="currentColor"/></symbol>
-      <symbol id="download-icon" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
-      <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/></symbol>
-      <symbol id="windows" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 4.5 10.4 3.3V11H2zM12 3l10-1.5V11H12zM2 12.6h8.4v8.1L2 19.5zM12 12.6h10v9.9L12 21z"/></symbol>
-      <symbol id="linux" viewBox="0 0 24 24"><path d="M2 21c3-2 4-7 4-12a6 6 0 0 1 12 0c0 5 1 10 4 12M8 21q4-5 8 0m-7-9 3 1.5 3-1.5M10 9h.1M14 9h.1" stroke-width="1.9"/></symbol>
-      <symbol id="mac" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M16.6 1c.2 2.4-1.9 5.1-4.5 5 .1-2.5 2.1-4.7 4.5-5M20.7 8.5c-4-4.8-6.7-.8-9-.8C10 7.7 9 6 6.4 7 1 9.1 3.3 17.4 6.1 21c2.4 3.2 3.5 1 6 1 2.4 0 3.5 2 5.9-.6a15 15 0 0 0 3.2-5.3c-3.6-1.5-4.9-5.1-.5-7.6Z"/></symbol>
-      <symbol id="android" viewBox="0 0 24 24"><path d="M2 17a10 10 0 0 1 20 0ZM7 8 4.5 4M17 8l2.5-4M7.6 13h.1M16.3 13h.1" stroke-width="2"/></symbol>
-    </defs>
-  </svg>
-  <section id="storm" aria-label="HookEcho introduction">
-    <picture class="still">
-      <source media={portrait} type="image/avif" srcset={phone} sizes={phoneSize}>
-      <source media={portrait} srcset="/stormfront/wall-cloud-portrait.webp">
-      <source type="image/avif" srcset={wide} sizes={wideSize}>
-      <img src="/stormfront/wall-cloud.webp" alt="" fetchpriority="high">
-    </picture>
-    <canvas id="sky" aria-hidden="true"></canvas>
-    <div class="shade"></div>
-    <button type="button" id="skip" aria-label="Skip storm animation and show links"><span>Skip intro →</span></button>
-    <div class="invitation">
-      <div class="wordmark"><img src="/stormfront/mark.svg" width="48" height="48" alt="" />HookEcho</div>
-      <div class="actions">
-        <a class="btn live" data-primary href={primaryURL}><span>{primaryLabel}</span><svg class="ico" aria-hidden="true"><use href="#arrow"/></svg></a>
-        <a class="btn download" href="#download"><svg class="ico" aria-hidden="true"><use href="#download-icon"/></svg>Download HookEcho</a>
-        <a class="btn git" data-github href={githubURL} target="_blank" rel="noopener noreferrer"><svg class="ico" aria-hidden="true"><use href="#git"/></svg>Star on GitHub</a>
-      </div>
-      <a id="enter" href="#site">Enter site <svg class="ico" aria-hidden="true"><use href="#down"/></svg></a>
-    </div>
-    <button type="button" id="still-mode" hidden>Use still image</button>
-    <button type="button" id="motion" aria-label="Pause storm animation" title="Pause storm animation" hidden><svg class="ico" aria-hidden="true"><use href="#stop"/></svg></button>
-  </section>
-  <main id="site" tabindex="-1">
-    <header class="wrap">
-      <a href="#storm" class="wordmark" aria-label="HookEcho, back to storm"><img src="/stormfront/mark.svg" width="48" height="48" alt="" />HookEcho</a>
-      <nav aria-label="Main">
-        <a href="#views">Features</a><a href="/weather/#weather">Weather</a><a href="#download">Download</a><a href="/docs/">Docs</a>
-        <a class="repo" data-github href={githubURL} target="_blank" rel="noopener noreferrer" aria-label="HookEcho on GitHub"><svg class="ico" aria-hidden="true"><use href="#git"/></svg><span>GitHub</span></a>
-      </nav>
-    </header>
-    <section class="product wrap">
-      <div class="pitch">
-        <p class="tag">Open-source NEXRAD radar</p>
-        <h1>Follow the storm<span>.</span></h1>
-        <p>Check the rain on your street or study a supercell one scan at a time. HookEcho is free, with no ads or sign-up.</p>
-        <div class="actions">
-          <a class="btn live" data-primary href={primaryURL}><span>{primaryLabel}</span><svg class="ico" aria-hidden="true"><use href="#arrow"/></svg></a>
-          <a class="tour" href="https://app.hookecho.io/?setup"><svg class="ico" aria-hidden="true"><use href="#play"/></svg>Choose workspace</a>
-        </div>
-      </div>
-      <figure id="showcase">
-        <a id="example" href={replayURL} aria-label="Open Moore storm archive in HookEcho">
-          <img id="screen" width="1250" height="688" data-src={radarImage} alt={radarAlt}>
-          <noscript><img width="1250" height="688" src={radarImage} loading="lazy" alt={radarAlt}></noscript>
-        </a>
-        <figcaption><span>KTLX &nbsp; / &nbsp; Moore, Oklahoma &nbsp; · &nbsp; May 20, 2013</span><a id="replay" href={replayURL}>Replay storm <svg class="ico" aria-hidden="true"><use href="#ext"/></svg></a></figcaption>
-      </figure>
-    </section>
-    <section id="views" class="wrap" aria-label="Explore features" role="group">
-      <button type="button" aria-pressed="true" aria-controls="screen">
-        <span class="feature-title"><svg class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5"/><path d="m12 12 7-7"/></svg>Radar &amp; warnings</span>
-        <span>Watch scans in motion. Select a warning to read the bulletin or check a saved place.</span>
-      </button>
-      <button type="button" aria-pressed="false" aria-controls="screen" data-image="/stormfront/moore-analysis.webp" data-alt="Four linked radar views of the same storm over Moore">
-        <span class="feature-title"><svg class="ico" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Four-pane analysis</span>
-        <span>Pin one location and compare reflectivity, velocity, particle similarity and drop shape.</span>
-      </button>
-      <button type="button" aria-pressed="false" aria-controls="screen" data-image="/stormfront/moore-3d.webp" data-alt="Tilted view of radar intensity over Moore with 3D controls">
-        <span class="feature-title"><svg class="ico" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7Zm-10 10 10 5 10-5M2 17l10 5 10-5"/></svg>Tilted map</span>
-        <span>Optional peaks show echo strength on a single tilt. Open Storm profile to compare beam heights.</span>
-      </button>
-    </section>
-    <section class="install wrap" id="download" aria-labelledby="download-title">
-      <div class="section-title">
-        <h2 id="download-title">Download HookEcho</h2>
-        <a href="/docs/install/"><svg class="ico" aria-hidden="true"><use href="#book"/></svg>Installation guide <svg class="ico" aria-hidden="true"><use href="#ext"/></svg></a>
-      </div>
-      <div class="systems">
-        <a href="/download-file/HookEcho-setup-x86_64.exe">
-          <svg class="ico" aria-hidden="true"><use href="#windows"/></svg>
-          <span>Windows<small>EXE · Windows 10+ x64</small></span>
-          <svg class="ico" aria-hidden="true"><use href="#download-icon"/></svg>
-        </a>
-        <a href="/download-file/HookEcho-x86_64.AppImage">
-          <svg class="ico" aria-hidden="true"><use href="#linux"/></svg>
-          <span>Linux<small>AppImage · x86-64</small></span>
-          <svg class="ico" aria-hidden="true"><use href="#download-icon"/></svg>
-        </a>
-        <a href="/download-file/HookEcho-arm64-v8a.apk">
-          <svg class="ico" aria-hidden="true"><use href="#android"/></svg>
-          <span>Android<small>APK · Android 10+ ARM64</small></span>
-          <svg class="ico" aria-hidden="true"><use href="#download-icon"/></svg>
-        </a>
-        <a href="/download-file/HookEcho-macos.zip">
-          <svg class="ico" aria-hidden="true"><use href="#mac"/></svg>
-          <span>macOS<small>ZIP · Intel · Experimental</small></span>
-          <svg class="ico" aria-hidden="true"><use href="#download-icon"/></svg>
-        </a>
-      </div>
-    </section>
-    <footer class="wrap">
-      <p>HookEcho &nbsp; · &nbsp; GPL-3.0 &nbsp; · &nbsp; Maps © OpenMapTiles &amp; OpenStreetMap contributors</p>
-      <nav aria-label="Resources">
-        <a href="/docs/">Docs</a><a href="/docs/storm-analysis/">Analysis</a>
-        <a href="/download/">All downloads</a><a href="/privacy/">Privacy</a>
-        <a href="#storm" id="again">Replay intro <svg class="ico" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg></a>
-      </nav>
-    </footer>
-  </main>
-  <script is:inline id="stormVolume" type="text/plain" set:html={noise + '\n' + renderer} />
-  <script is:inline id="stormFragment" type="x-shader/x-fragment" set:html={shader} />
-  <script is:inline set:html={intro} />
+<body>
+  <noscript>
+    <h1>Welcome to HOOKECHO</h1>
+    <p>Enable JavaScript to choose a layout and open your radar, or download the desktop app.</p>
+    <a href={primaryURL}>Open radar setup</a>
+    <a href="/download/">Download</a>
+    <a href="/docs/storm-analysis/">Radar guide</a>
+    <a href="https://github.com/d4vid87/hookecho" target="_blank" rel="noopener noreferrer">Star on Github</a>
+  </noscript>
 </body>
 </html>

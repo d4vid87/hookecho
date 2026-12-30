@@ -289,7 +289,7 @@ impl HookEchoApp {
                 egui::Frame::NONE
             } else if split_library || settings_page == Some("Outlooks") {
                 egui::Frame::new()
-                    .fill(egui::Color32::from_rgba_unmultiplied(23, 38, 56, 246))
+                    .fill(egui::Color32::BLACK)
                     .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(89, 123, 152)))
                     .corner_radius(16)
                     .inner_margin(18)
@@ -752,7 +752,7 @@ impl HookEchoApp {
                     .fixed_pos(panel.response.rect.min)
                     .show(ctx, |ui| {
                         egui::Frame::new()
-                            .fill(egui::Color32::from_rgb(29, 36, 41))
+                            .fill(egui::Color32::BLACK)
                             .stroke(ui.visuals().window_stroke)
                             .inner_margin(egui::Margin::symmetric(12, 8))
                             .show(ui, |ui| {

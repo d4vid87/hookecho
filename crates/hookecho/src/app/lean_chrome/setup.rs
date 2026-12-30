@@ -1,5 +1,6 @@
 //! One draft, committed only on the last choice. No changes to alert radii or data palettes.
-use super::phone::preview_ink;
+#[cfg(target_arch = "wasm32")]
+mod web;
 use super::*;
 use crate::workspace_style::{Colorway, Ink, PhoneLayout};
 use egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Stroke, StrokeKind, Ui};
@@ -12,6 +13,7 @@ pub(super) use phone::phone_choices;
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen(inline_js = "
 export function workspaceStep(text,done) {
+ if(!text) globalThis.__setup?.close();
  const status=document.getElementById('radar-tour');
  if(status) status.textContent=text;
  if(done){
@@ -33,12 +35,13 @@ fn announce(text: &str, done: bool) {
 
 #[derive(Default)]
 pub(in crate::app) struct Setup {
+    #[cfg(target_arch = "wasm32")]
+    browser: Option<bool>,
     step: usize,
     mobile: bool,
     phone_layout: PhoneLayout,
     theme: Colorway,
-    toolbar: crate::settings::ToolbarPrefs,
-    editor: Option<toolbar::editor::Editor>,
+    theme_chosen: bool,
     query: String,
     gps: bool,
     search: Option<Receiver<Result<wxdata::geocode::SearchChoices, String>>>,
@@ -52,11 +55,6 @@ const HEADINGS: [&str; 3] = [
     "Choose your theme",
     "Choose your location",
 ];
-const IMAGES: [&[u8]; 2] = [
-    include_bytes!("../../../data/setup/0.jpg"),
-    include_bytes!("../../../data/setup/1.jpg"),
-];
-
 fn text(ui: &Ui, r: Rect, align: Align2, s: &str, size: f32, color: Color32) {
     let point = align.pos_in_rect(&r);
     ui.painter_at(r)
@@ -109,19 +107,10 @@ impl Setup {
         if !ui.is_rect_visible(r) {
             return;
         }
-        let texture = handle.get_or_insert_with(|| {
-            let image = image::load_from_memory(IMAGES[index])
-                .expect("bundled archive")
-                .to_rgb8();
-            ui.ctx().load_texture(
-                "Archive sample",
-                egui::ColorImage::from_rgb(
-                    [image.width() as usize, image.height() as usize],
-                    image.as_raw(),
-                ),
-                egui::TextureOptions::LINEAR,
-            )
-        });
+        if handle.is_none() {
+            *handle = super::artwork::image(ui, ["sample0", "sample1"][index]);
+        }
+        let Some(texture) = handle else { return };
         let a = r.aspect_ratio() / texture.aspect_ratio();
         let uv = Rect::from_center_size(pos2(0.5, 0.5), vec2(a.min(1.), (1. / a).min(1.)));
         ui.painter().add(
@@ -266,6 +255,7 @@ impl Setup {
                     }
                     if res.named_toggle_hint(name, on, detail).clicked() {
                         self.theme = t;
+                        self.theme_chosen = true;
                     }
                 }
             });
@@ -447,24 +437,16 @@ impl HookEchoApp {
         let allow_mobile = self.supports_phone_layouts();
         let handset = allow_mobile && Self::handset_screen(ctx);
         let mut d = self.setup.take().unwrap_or_else(|| Setup {
-            mobile: allow_mobile && self.settings.phone_on_desktop,
+            mobile: allow_mobile && (self.settings.phone_on_desktop || self.touch_prefs(ctx).dock),
             phone_layout: self.settings.phone_layout,
             theme: self.settings.colorway,
-            toolbar: self.settings.toolbar.clone(),
             ..Default::default()
         });
-        // Editing the bar is optional within either of the first two steps.
-        // The draft only becomes a preference when setup finishes.
-        if let Some(editor) = d.editor.as_mut() {
-            if let Some(save) = editor.show(ctx, d.theme.ink()) {
-                if save {
-                    d.toolbar = std::mem::take(&mut editor.prefs);
-                }
-                d.editor = None;
-                d.announced = None;
-                ctx.request_repaint();
+        #[cfg(target_arch = "wasm32")]
+        if self.web_setup(ctx, &mut d, linked, handset, allow_mobile) {
+            if self.tour.open {
+                self.setup = Some(d);
             }
-            self.setup = Some(d);
             return;
         }
         if d.announced != Some(d.step) {
@@ -481,11 +463,7 @@ impl HookEchoApp {
         // The viewport controls the picker geometry. The selected tab controls
         // which draft, theme samples and preview to use through all three steps.
         let phone = handset || d.mobile;
-        let c = if phone {
-            preview_ink(d.phone_layout, d.theme)
-        } else {
-            d.theme.ink()
-        };
+        let c = d.theme.ink();
         let wide = !handset && screen.width() >= 830. && screen.height() > 430.;
         let pad = if wide { 34. } else { 14. };
         let mut canvas = screen.shrink2(vec2(pad, pad * 0.7));
@@ -503,7 +481,7 @@ impl HookEchoApp {
                 ui.set_max_size(screen.size());
                 let title = canvas.with_max_y(canvas.top() + if short { 28. } else { 44. });
                 if wide {
-                    super::interfaces::logo(ui, title, c.text);
+                    super::interfaces::logo(ui, title);
                 }
                 let span = (canvas.width() / 3.).min(136.);
                 for (i, s) in ["Layout", "Theme", "Location"].iter().enumerate() {
@@ -560,7 +538,7 @@ impl HookEchoApp {
                             ui,
                             below,
                             Align2::LEFT_TOP,
-                            &format!("Inset   /   {}", d.theme.name()),
+                            &format!("Desktop radar   /   {}", d.theme.name()),
                             22.,
                             c.text,
                         );
@@ -635,7 +613,7 @@ impl HookEchoApp {
                                 .show(ui, |ui| {
                                     choice = self.setup_location(ui, &mut d, c, phone);
                                 });
-                        } else if handset || d.mobile {
+                        } else if phone && d.step == 0 {
                             if !handset && d.step == 0 {
                                 ui.label(
                                     RichText::new("Use phone controls on this screen.")
@@ -643,19 +621,12 @@ impl HookEchoApp {
                                 );
                             }
                             d.phone_list(ui, c);
+                        } else if d.step == 1 {
+                            d.list(ui, c);
                         } else {
-                            if toolbar::editor::shortcut(ui, &d.toolbar, c) {
-                                d.editor = Some(toolbar::editor::Editor::new(&d.toolbar));
-                                announce("Customize top bar", false);
-                                ctx.request_repaint();
-                            }
-                            if d.step == 1 {
-                                d.list(ui, c);
-                            } else {
-                                ui.add_space(8.);
-                                ui.label(RichText::new("Inset").size(18.).color(c.text));
-                                ui.label("Change station, product, source and tilt in the top left. Read the color scale on the right and control playback below the map.");
-                            }
+                            ui.add_space(8.);
+                            ui.label(RichText::new("Desktop radar").size(18.).color(c.text));
+                            ui.label("Change station, product, source and tilt in the top left. Read the color scale on the right and control playback below the map.");
                         }
                     },
                 );
@@ -717,6 +688,23 @@ impl HookEchoApp {
                 d.search = None;
             }
         }
+        self.finish_setup(ctx, &mut d, choice, apply, cancel);
+        if self.tour.open {
+            self.setup = Some(d);
+        }
+    }
+
+    fn finish_setup(
+        &mut self,
+        ctx: &egui::Context,
+        d: &mut Setup,
+        choice: Option<(String, [f64; 2])>,
+        mut apply: bool,
+        cancel: bool,
+    ) {
+        let allow_mobile = self.supports_phone_layouts();
+        let handset = allow_mobile && Self::handset_screen(ctx);
+        let phone = handset || d.mobile;
         let choice_made = choice.is_some();
         if let Some((name, [lon, lat])) = choice {
             if let Some(site) = crate::geo::nearest_nexrad_site_id(lon, lat) {
@@ -725,7 +713,6 @@ impl HookEchoApp {
                 self.views[0].moment = Moment::Reflectivity;
                 self.views[0].camera_motion.cancel();
                 self.views[0].recenter_on_ready = false;
-                self.autoplay_pending = true;
                 self.settings.default_site = site.clone();
                 let (x, y) = self.views[0].camera.center;
                 self.settings.last_view = Some(crate::settings::StartView {
@@ -746,28 +733,40 @@ impl HookEchoApp {
             announce("", true);
             crate::platform::set_back_consumed(false);
             if apply {
-                let reset = self.phone_active != phone || !self.settings.setup_done || choice_made;
-                self.settings.colorway = d.theme;
+                // On first use, accepting the linked station also counts as a location
+                // choice. Later "Keep current location" must preserve a manual pause.
+                let start_station = choice_made || !self.settings.setup_done;
+                let reset = self.phone_active != phone || start_station;
                 self.settings.setup_done = true;
                 self.settings.radar_lesson.clear();
                 if !handset && allow_mobile {
-                    self.settings.phone_on_desktop = phone;
+                    // A local dock must not turn into a global preference on setup save.
+                    let slot = &mut self.settings.touch_layout.slots[Self::touch_slot(ctx)];
+                    if !phone {
+                        slot.dock = false;
+                    }
+                    self.settings.phone_on_desktop = phone && !slot.dock;
                 }
                 if phone {
                     if reset || self.settings.phone_layout != d.phone_layout {
                         self.apply_phone_layout(ctx, d.phone_layout);
                     }
-                } else {
-                    self.settings.toolbar = d.toolbar;
-                    if reset {
-                        self.apply_layout(ctx);
-                    }
+                } else if reset {
+                    self.apply_layout(ctx);
+                }
+                if d.theme_chosen || self.settings.colorway != d.theme {
+                    self.set_workspace_theme(d.theme);
+                }
+                let view = &mut self.views[self.active];
+                if start_station && view.show_radar && view.site.is_some() && view.timeline.following {
+                    // Commit Play once, after the layout has restored its panes.
+                    // Pause during buffering must cancel the request for good.
+                    self.autoplay_pending = false;
+                    view.timeline.start_live_loop();
                 }
                 self.settings_checked = None;
                 self.request_settings_save();
             }
-        } else {
-            self.setup = Some(d);
         }
     }
 }

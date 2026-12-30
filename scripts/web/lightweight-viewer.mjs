@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer';
 import {fixtureHrrr, fixtureRadar} from './fixtures/radar.mjs';
-import {installUiTargets, targetPoint} from './fixtures/ui.mjs';
+import {installUiTargets, settledTarget, targetPoint} from './fixtures/ui.mjs';
 
 const base = process.env.HOOKECHO_BASE_URL ?? 'http://127.0.0.1:8773/';
 const archiveHash = 'goto=KTLX,-97.6,35.35,8,2013-05-20T20:38:33Z,bm:highway-spine';
@@ -172,17 +172,10 @@ try {
             && !await page.evaluate(name => !!globalThis.__hookechoUiTargets.controls[name], name)) {
           await click('Tools');
         }
-        let point = await targetPoint(page, name);
-        // A new dialog page can report its controls before the centered layout settles.
-        await new Promise(resolve => setTimeout(resolve, 150));
-        let stable = 0;
-        for (let sample = 0; sample < 16 && stable < 2; sample++) {
-          await afterPaint();
-          const next = await targetPoint(page, name);
-          stable = Math.hypot(next.x - point.x, next.y - point.y) < 0.5 ? stable + 1 : 0;
-          point = next;
-        }
-        assert.equal(stable, 2, `${name} did not settle before input`);
+        const point = await settledTarget(page, name);
+        if (name === '3D map' || name === '3D view')
+          assert.equal(await page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.id, point),
+            'hookecho', name + ' must receive the tap');
         await tap(point.x, point.y);
       };
       const where = async (fn, ...args) => page.waitForFunction(fn, {timeout: 30000}, ...args);
@@ -216,7 +209,7 @@ try {
             'Locate with GPS', targets['Go live'] ? 'Go live' : 'Live mode', 'Archive scans',
             'Hide shortcuts'],
           ['Layers', 'MRMS mosaic', 'SPC Outlook', 'Places', 'Map & colors',
-            'Forecast tools', 'Map controls', 'Quick map tools', ...(day ? ['Tools'] : ['Toggle Field mode']), 'Edit top bar'],
+            'Forecast tools', 'Map controls', 'Quick map tools', ...(day ? ['Tools'] : ['Toggle Field mode', 'Broadcast']), 'Edit top bar'],
         ];
         for (const [index, row] of rows.entries()) {
           let right = 0;
@@ -236,6 +229,7 @@ try {
           await click('Tools');
           await targetPoint(page, 'SPC outlook Day 3');
           await targetPoint(page, 'Toggle Field mode');
+          await targetPoint(page, 'Broadcast');
           await click('Tools');
           await where(() => !globalThis.__hookechoUiTargets.controls['SPC outlook Day 3']);
         }
@@ -408,6 +402,34 @@ try {
       };
       const flatPosition = await mapPosition();
       const archivedScan = await page.evaluate(() => readTestScene().radar_sources[0].object);
+      // The default viewer opens the archive volume over the old camera dock.
+      // This fixture has only one sweep, so verify the handoff and return path.
+      const returnFromVolume = async () => {
+        const frame = await page.waitForSelector('#storm-volume iframe');
+        assert.equal(await frame.evaluate(el => el.liveVolume.archive), archivedScan);
+        const viewer = await frame.contentFrame();
+        await viewer.waitForSelector('body.live #back', {visible: true});
+        // Check the shipped document, even with no multi-tilt data on this fixture.
+        const defaults = await viewer.evaluate(() => ({
+          layers: Array.from(document.querySelectorAll('#groundLayers input:checked'), el => el.id),
+          products: Array.from(document.querySelectorAll('#products #product option'), el => el.value),
+          modes: Array.from(document.querySelectorAll('#volumeApp [data-view]'), el => el.dataset.view),
+          stage: !!document.querySelector('#volumeWorkspace .flexlayout__layout [data-window="stage"] #scene'),
+          trends: !!document.querySelector('#trendOpen') && !!document.querySelector('#loadMetrics'),
+          altitude: !!document.querySelector('#heightMode') && !!document.querySelector('#levelPicker #level'),
+        }));
+        assert.deepEqual(defaults.layers.sort(), ['radarSite', 'roads', 'towns', 'tracks', 'warnings']);
+        assert.deepEqual(defaults.modes, ['3d', 'top', 'slice']);
+        assert(defaults.stage, 'Expected the radar canvas in the Storm volume workspace');
+        for (const key of ['ref', 'vel', 'cc', 'sw', 'srv', 'rot', 'zdr', 'kdp'])
+          assert(defaults.products.includes(key), 'Missing 3D product ' + key);
+        assert(defaults.trends && defaults.altitude, 'Missing 3D analysis controls');
+        if (phone) await viewer.tap('#back');
+        else await viewer.click('#back');
+        await page.waitForSelector('#storm-volume', {hidden: true});
+        await afterPaint();
+        assert.equal(await page.evaluate(() => readTestScene().radar_sources[0].object), archivedScan);
+      };
       if (phone) {
         // A phone has its own controls. Exercise real touch input on the dock,
         // sheets, and maps without assuming that the desktop toolbar exists.
@@ -437,7 +459,7 @@ try {
           'Choose radar product', 'Time details', 'Play radar loop', 'Scrub radar scans',
           'Layers', 'Models', 'Compare', 'More tools'];
         await checkTargets(primary);
-        assert(!(await controls())['Quick map tools'], 'Cove replaces the desktop toolbar on phones');
+        assert(!(await controls())['Quick map tools'], 'Midnight replaces the desktop toolbar on phones');
         await click('Time details');
         await targetPoint(page, 'Archive go live');
         await click('Close sheet');
@@ -464,6 +486,7 @@ try {
         assert(Object.keys(await controls()).some(label => label.startsWith('Select elevation ')));
         await click('Close controls');
         await click('3D view');
+        await returnFromVolume();
         await where(() => readTestScene().workspace.panes[0].pitch_deg === 45);
         await checkTargets(['GPS', '2D map', 'Storm profile', 'Expand 3D controls']);
         await click('Storm profile');
@@ -481,9 +504,9 @@ try {
         await click('Infrared');
         await click('Close Layers');
         await checkTargets(primary);
-        assert.deepEqual(await mapPosition(), flatPosition, 'Cove preserves the archive camera');
+        assert.deepEqual(await mapPosition(), flatPosition, 'Midnight preserves the archive camera');
         assert.equal(await page.evaluate(() => readTestScene().radar_sources[0].object), archivedScan);
-        console.log('Cove touch targets, product picker, gate filter, 3D profile and layers keep the archive intact');
+        console.log('Midnight touch targets, product picker, gate filter, 3D profile and layers keep the archive intact');
 
         await click('Switch interface');
         await click('Tandem');
@@ -545,14 +568,22 @@ try {
           return sources?.[0]?.object && [2, 3].every(i => sources[i]?.object === sources[0].object);
         });
         await click('Switch interface');
-        await click('Cove');
+        await click('Midnight');
         await where(() => readTestScene().workspace.panes.length === 1
           && readTestScene().workspace.panes[0].moment === 'CorrelationCoefficient');
-        await savedSetting('phone_layout', 'Cove');
+        await savedSetting('phone_layout', 'Midnight');
         await checkTargets(primary);
-        console.log('Tandem preserves the chosen product across swapping, focus, quad, pinch, scrub and return to Cove');
+        console.log('Tandem preserves the chosen product across swapping, focus, quad, pinch, scrub and return to Midnight');
 
         await more('Map & colors');
+        await click('Specific differential phase palette');
+        await targetPoint(page, 'Search radar palettes');
+        await click('Specific differential phase palette: CMRmap');
+        await where(() => JSON.parse(localStorage.getItem('hookecho-settings')).palettes.KDP === 'builtin:CMRmap');
+        assert.equal(await page.evaluate(() => readTestScene().workspace.panes[0].moment), 'CorrelationCoefficient');
+        await click('Specific differential phase palette: Default');
+        await where(() => !JSON.parse(localStorage.getItem('hookecho-settings')).palettes.KDP);
+        console.log('Phone WxTools selection and reset preserve the active product');
         await click('Basemap');
         await click('Basemap: Copper');
         await where(() => readTestScene().workspace.panes[0].basemap === 'copper');
@@ -592,7 +623,7 @@ try {
           }
           await click('Back to map controls');
         }
-        console.log('Cove opens Studio and Field mode from Controls');
+        console.log('Midnight opens Studio and Field mode from Controls');
         await click('Decrease Frames');
         await savedSetting('live_loop_frames', 5);
         await click('Increase Frames');
@@ -636,8 +667,9 @@ try {
       assert(angles.length > 0, 'the archived scan exposes its elevations from the station card');
       await click(angles[0]);
       await click('Close controls');
-      const projection = async pitch => {
+      const projection = async (pitch, singleArchive = false) => {
         await click(pitch ? '3D map' : '2D map');
+        if (pitch && singleArchive) await returnFromVolume();
         await where(pitch => readTestScene()?.workspace.panes.every(pane =>
           pane.pitch_deg === pitch && pane.bearing_deg === 0 && !pane.globe), pitch);
       };
@@ -648,7 +680,7 @@ try {
       assert.equal(await page.evaluate(() => readTestScene().workspace.panes[0].pitch_deg), 0,
         'a map without a saved orientation starts in 2D');
       for (const pitch of [45, 0]) {
-        await projection(pitch);
+        await projection(pitch, true);
         if (pitch) {
           // Flat is omitted from shared scenes. Explicit peak heights persist.
           const control = key => (readTestScene()?.workspace.panes[0].appearance.radar_relief ?? 0) === key;
@@ -665,7 +697,7 @@ try {
           await click('High rain peaks');
           await where(control, 2);
           await projection(0);
-          await projection(45);
+          await projection(45, true);
           assert(await page.evaluate(control, 2), 'returning to 3D keeps the chosen peak height');
           await click('Storm profile');
           await targetPoint(page, 'Storm profile at map center');
@@ -1072,6 +1104,7 @@ try {
       await where(() => !globalThis.__hookechoUiTargets.controls['Clear pinned readings']);
       console.log('Analysis expands and restores panes, changes one product and pins readings across the grid');
       await projection(45);
+      assert.equal(await page.$('#storm-volume'), null, 'linked panes stay on the tilted map');
       await projection(0);
       await drawer(true);
       for (const label of ['Analysis products', 'Analysis MRMS', 'Analysis radar tools']) {
@@ -1218,10 +1251,14 @@ try {
       await waitForNationalCamera();
       const nationalPosition = await mapPosition();
       await click('HRRR forecast');
+      await targetPoint(page, 'Pause loop');
+      await targetPoint(page, 'Retry national data');
+      await click('HRRR short loop');
       await expectNational(3);
       assert.deepEqual(await mapPosition(), nationalPosition, 'HRRR opens at +3h without recentering');
       await targetPoint(page, 'Retry national data');
-      assert.equal(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Jet stream'])),
+      assert.equal(await page.evaluate(() => Boolean(document.querySelector('[data-target="Jet stream"]') ||
+        globalThis.__hookechoUiTargets.controls['Jet stream'])),
         false, 'HRRR hides the live jet stream control');
       const attempts = hrrrRequests.length;
       assert(hrrrRequests.some(path => path.endsWith('wrfsfcf03.grib2.idx')), 'requested the selected HRRR grid');
@@ -1256,8 +1293,13 @@ try {
       await expectNational();
       assert.deepEqual(await mapPosition(), nationalPosition, 'returning to MRMS keeps the national camera');
       await click('HRRR forecast');
+      await targetPoint(page, 'Pause loop');
+      await click('HRRR short loop');
+      await targetPoint(page, 'Pause HRRR loop');
+      await click('Pause HRRR loop');
       await targetPoint(page, 'Play HRRR loop');
-      assert.equal(await page.evaluate(() => Boolean(globalThis.__hookechoUiTargets.controls['Retry national data'])),
+      assert.equal(await page.evaluate(() => Boolean(document.querySelector('[data-target="Retry national data"]') ||
+        globalThis.__hookechoUiTargets.controls['Retry national data'])),
         false, 'a successful loop clears the previous single-hour failure');
       await click('Live radar');
       await expectNational();
@@ -1328,6 +1370,14 @@ try {
       }
       await click('Basemap');
       for (const name of ['Obsidian', 'Nocturne', 'Copper', 'Tidal', 'Frost', 'Light', 'Highway Spine']) {
+        // The theme selector shares this scroll area with the manual maps.
+        // Scroll the actual picker without moving the radar underneath.
+        if (name === 'Light' || name === 'Highway Spine') {
+          const {x, y} = await targetPoint(page, 'Basemap: Copper');
+          await page.mouse.move(x, y);
+          await page.mouse.wheel({deltaY: name === 'Light' ? 130 : -130});
+          await afterPaint();
+        }
         await click(`Basemap: ${name}`);
         await where(slug => readTestScene()?.workspace.panes[0].basemap === slug
           && JSON.parse(localStorage.getItem('hookecho-settings')).basemap === slug,
@@ -1341,7 +1391,17 @@ try {
         const {x, y} = await targetPoint(page, 'Radar color scale');
         await afterPaint();
         const clip = {x: Math.round(x + 14), y: Math.round(y - 70), width: 4, height: 160};
-        const strip = await page.screenshot({clip, captureBeyondViewport: false, encoding: 'base64'});
+        // Closing the drawer recreates the egui Area. Its fade can still be
+        // running after the target is available, especially on software GPUs.
+        const sample = () => page.screenshot({clip, captureBeyondViewport: false, encoding: 'base64'});
+        let strip = await sample();
+        for (let i = 0; i < 10; i++) {
+          await afterPaint();
+          const next = await sample();
+          if (next === strip) break;
+          assert(i < 9, 'the radar color scale should settle after closing the drawer');
+          strip = next;
+        }
         await click('Map & colors');
         await targetPoint(page, 'Basemap');
         return strip;

@@ -11,16 +11,15 @@ const browser = await puppeteer.launch({
   args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'],
 });
 try {
-  for (const scenario of ['defaults', 'desktop', 'mobile tab', 'touch phone', 'saved place', 'GPS', 'homepage', 'embed', 'bulletin']) {
+  for (const scenario of ['station', 'defaults', 'desktop', 'mobile tab', 'touch phone', 'saved place', 'GPS', 'homepage', 'embed', 'bulletin']) {
     const phone = scenario === 'touch phone';
     const customize = scenario === 'desktop';
-    const defaults = ['Layers', 'Mrms', 'Spc', 'Places', 'Colors', 'Forecast', 'Controls', 'MapTools', 'Field'];
+    const defaults = ['Layers', 'Mrms', 'Spc', 'Places', 'Colors', 'Forecast', 'Controls', 'MapTools', 'Field', 'Broadcast'];
     const extras = ['SPC outlook', 'Map tools', 'Map & colors', 'Controls', 'MRMS'];
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
     if (scenario === 'GPS') {
       await context.overridePermissions(base.origin, ['geolocation']);
-      await page.setGeolocation({longitude: -97.29, latitude: 35.33});
     }
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -36,6 +35,13 @@ try {
     await page.setRequestInterception(true);
     page.on('request', request => {
       const url = new URL(request.url());
+      if (url.pathname === '/proxy/nominatim.openstreetmap.org/search') {
+        return request.respond({status: 200, contentType: 'application/json', body: JSON.stringify([{
+          name: 'Norman', lat:'35.2156', lon:'-97.4492',
+          display_name:'Norman, Oklahoma, United States',
+          address:{city:'Norman',state:'Oklahoma',country_code:'us'},
+        }])});
+      }
       if (url.pathname === '/geo.json') return request.respond({status: 200, body: 'null'});
       if (/^https?:$/.test(url.protocol) && (url.origin !== base.origin || url.pathname.startsWith('/proxy/'))) {
         return request.abort('internetdisconnected');
@@ -60,6 +66,14 @@ try {
       else await page.mouse.click(x, y, {delay: 50});
       await settle();
     };
+    // Toolbar and pin tests use Full map, available in the gallery after setup.
+    const openFullMap = async () => {
+      await page.waitForSelector('.rd-templates', {visible: true});
+      await page.click('.rd-templates');
+      await page.waitForSelector('.rt-full-map', {visible: true});
+      await page.click('.rt-full-map');
+      await page.waitForSelector('.rr-start', {visible: true});
+    };
     const expectMap = async (phoneMode = phone) => {
       await page.waitForFunction(() => document.getElementById('radar-tour')?.textContent === ''
         && !globalThis.__hookechoUiTargets.controls['Choose theme']);
@@ -77,17 +91,22 @@ try {
         return s?.setup_done && s.layout === l && s.colorway === t;
       }, {timeout: 20000}, layout, colorway);
     };
-    const phoneLayout = async (layout, colorway = 'Signal') => {
+    const phoneLayout = async (layout, colorway = 'Midnight') => {
       await page.waitForFunction((layout, colorway) => {
         const s = JSON.parse(localStorage.getItem('hookecho-settings'));
         return s?.setup_done && s.phone_layout === layout && s.layout === 'Sweep'
           && s.colorway === colorway && s.default_site === 'KTLX';
       }, {timeout: 20000}, layout, colorway);
     };
-    const choices = ['Cove', 'Arc', 'Beacon', 'Reel', 'Tandem'];
+    const choices = ['Midnight', 'Arc', 'Beacon', 'Reel', 'Tandem'];
     const start = async url => {
       await page.goto(url, {waitUntil: 'domcontentloaded'});
       await visible('Choose theme');
+      await page.waitForSelector('#he-setup[open]');
+      assert.equal(await page.$eval('.su-star', a => a.href + ' ' + a.target + ' ' + a.rel),
+        'https://github.com/d4vid87/hookecho _blank noopener noreferrer');
+      assert.equal(await page.$eval('#su-layout', el=>el.options.length),phone ? 5 : 10);
+      assert.equal(await page.$('.su-custom'), null);
       await settle();
     };
     const checkPins = async names => {
@@ -99,7 +118,7 @@ try {
       const tools = await visible('Edit top bar');
       const targets = {Layers: 'Layers', Forecast: 'Forecast tools', Places: 'Places',
         MapTools: 'Quick map tools', Colors: 'Map & colors', Controls: 'Map controls',
-        Mrms: 'MRMS mosaic', Spc: 'SPC Outlook', Field: 'Toggle Field mode'};
+        Mrms: 'MRMS mosaic', Spc: 'SPC Outlook', Field: 'Toggle Field mode', Broadcast: 'Broadcast'};
       assert((await visible('Quad Pane')).y < tools.y);
       let last = 0;
       for (const name of names) {
@@ -114,16 +133,36 @@ try {
       assert(product.y === source.y && source.y === tilt.y && Math.abs(product.y - tools.y) < 20,
         'Inset groups the product, source and tilt in the shortcut row');
     };
-    if (scenario === 'mobile tab') {
+    if (scenario === 'station') {
+      // Accept the defaults without a template URL or a change event on either selector.
+      await start(base.href);
+      assert.equal(await page.$eval('#su-layout', el => el.value), 'station');
+      await click('Choose theme');
+      await click('Choose location');
+      await click('KTLX');
+      const expectStation = async () => {
+        await page.waitForSelector('[data-mode="use"][data-template-id="station"] .rd-palettes', {visible:true});
+        await persisted('Sweep', 'Midnight');
+        assert.equal(await page.evaluate(() => document.documentElement.dataset.colorway), 'Midnight');
+        assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('hookecho-settings')).default_site), 'KTLX');
+        assert.equal(await page.$('#he-setup'), null);
+      };
+      await expectStation();
+      await page.waitForSelector('.rd-transport button[title="Pause loop"]:enabled', {visible:true});
+      await capture('-map');
+      await page.goto('about:blank');
+      await page.goto(base.href, {waitUntil:'domcontentloaded'});
+      await expectStation();
+    } else if (scenario === 'mobile tab') {
       await start(base.href + '?setup');
       await click('Mobile');
-      for (const name of choices) await visible(name);
-      const controls = await page.evaluate(() => Object.keys(globalThis.__hookechoUiTargets.controls));
+      assert.deepEqual(await page.$$eval('#su-layout option', nodes=>nodes.map(n=>n.value)),choices);
+      const controls = await page.$$eval('#he-setup [data-target]',nodes=>nodes.map(n=>n.dataset.target));
       for (const legacy of ['Pocket', 'Relay', 'Fieldbook', 'Customize top bar']) {
-        assert(!controls.includes(legacy), legacy + ' belongs in desktop setup');
+        assert(!controls.includes(legacy), legacy + ' should be absent from mobile setup');
       }
       for (const choice of choices) {
-        if (choice !== 'Cove') await click(choice);
+        await page.select('#su-layout',choice);
         const name = choice.toLowerCase();
         await page.waitForFunction(name => performance.getEntriesByType('resource')
           .some(r => r.name.includes('/dist/interface-' + name + '-') && r.decodedBodySize > 0), {}, name);
@@ -131,13 +170,19 @@ try {
         await capture('-' + name);
       }
       await click('Choose theme');
-      await click('Dusk');
+      await visible('Orbit');
       await click('Choose location');
-      const station = await page.waitForFunction(() => Object.keys(globalThis.__hookechoUiTargets.controls)
-        .find(s => s.startsWith('KTLX ')), {timeout:15000});
-      await click(await station.jsonValue());
+      await visible('Use my location');
+      await click('Back');
+      await visible('Ridge');
+      await click('Back');
+      await visible('Mobile');
+      await click('Choose theme');
+      await click('Choose location');
+      await click('KTLX');
       await expectMap(true);
-      await phoneLayout('Tandem', 'Dusk');
+      await visible('Pause radar loop');
+      await phoneLayout('Tandem');
       await visible('Swap panes');
       await capture('-map');
       await page.goto('about:blank');
@@ -151,10 +196,10 @@ try {
       await click('Map controls');
       await click('Layout & theme');
       await click('Mobile');
-      await click('Arc');
+      await page.select('#su-layout','Arc');
       await click('Cancel changes');
       await expectMap();
-      await phoneLayout('Tandem', 'Dusk');
+      await phoneLayout('Tandem');
     } else if (scenario === 'embed' || scenario === 'bulletin') {
       await page.goto(base.href + (scenario === 'embed' ? '?embed' : '?bulletin=fixture'), {waitUntil:'domcontentloaded'});
       await expectMap();
@@ -170,8 +215,9 @@ try {
       await click('Choose theme');
       await click('Choose location');
       await click('Use linked location');
+      await openFullMap();
       await expectMap();
-      await persisted('Sweep', 'Signal');
+      await persisted('Sweep', 'Midnight');
     } else {
       const saved = scenario === 'saved place';
       if (saved) await page.evaluateOnNewDocument(() => {
@@ -179,11 +225,18 @@ try {
         if (!localStorage.getItem('hookecho-settings')) localStorage.setItem('hookecho-settings',
           JSON.stringify({markers:[{id:'one',name:'Office',lon:-97.3,lat:35.33,home:false,alert_radius_mi:20}]}));
       });
+      // The setup wizard must leave existing shortcut choices untouched.
+      if (customize) await page.evaluateOnNewDocument(() => {
+        if (location.protocol !== 'about:' && !localStorage.getItem('hookecho-settings')) {
+          localStorage.setItem('hookecho-settings', JSON.stringify({toolbar: {pins: ['Places', 'Layers', 'Forecast']}}));
+        }
+      });
       await start(base.href);
       await capture('-layout');
       if (phone) {
-        for (const name of choices) await visible(name);
-        assert(!await page.evaluate(() => !!globalThis.__hookechoUiTargets.controls['Sweep']));
+        assert.deepEqual(await page.$$eval('#su-layout option', nodes=>nodes.map(n=>n.value)),choices);
+        await visible('Choose theme');
+        assert.equal(await page.$eval('.su-weather',el=>getComputedStyle(el).display),'none');
       }
       if (!phone) {
         const controls = await page.evaluate(() => Object.keys(globalThis.__hookechoUiTargets.controls));
@@ -191,57 +244,69 @@ try {
           assert(!controls.includes(name), name + ' should not be a desktop layout option');
         }
       }
-      if (customize) {
-        await click('Customize top bar');
-        await visible('Save pins');
-        await settle();
-        await capture('-editor');
-        const rows = ['Layers', 'MRMS', 'SPC outlook', 'Places', 'Map & colors', 'Forecast tools', 'Controls', 'Map tools', 'Field mode'];
-        let last = 0;
-        for (const name of rows) {
-          const {y} = await visible('Pin ' + name);
-          assert(y > last, name + ' in default pin order');
-          last = y;
-        }
-        for (const name of [...extras, 'Field mode']) await click('Pin ' + name);
-
-        await click('Move Places up');
-        assert((await visible('Pin Places')).y < (await visible('Pin Layers')).y);
-        await click('Save pins');
-      }
       await click('Choose theme');
-      await visible('Signal');
-      if (phone) {
-        for (const theme of ['Midnight', 'Dusk', 'Porcelain', 'Graphite', 'Tungsten',
-          'Glacier', 'Electric', 'Mist', 'Front Page']) await visible(theme);
-      }
-      await capture('-theme');
-      if (customize) {
-        await click('Customize top bar');
-        await click('Reset pins');
-        await click('Cancel pins');
-      }
+      await visible('Midnight');
+      for (const theme of ['Blue Hour', 'Dusk', 'Porcelain', 'Graphite', 'Tungsten',
+        'Glacier', 'Electric', 'Mist', 'Front Page', 'Ridge', 'Orbit']) await visible(theme);
+      if (!phone) await capture('-theme');
       if (saved) await click('Dusk');
       await click('Choose location');
       await visible('Use my location');
       await capture('-place');
-      if (saved) await click('Office');
-      else if (scenario === 'GPS') await click('Use my location');
+      if (customize) {
+        await click('Search workspace locations');
+        await page.keyboard.type('Norman OK');
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(()=>document.querySelector('.su-results button')?.textContent.includes('Norman'));
+        await page.click('.su-results button');
+        await page.waitForFunction(()=>JSON.parse(localStorage.getItem('hookecho-settings'))?.default_site==='KTLX');
+      }
+      else if (saved) await click('Office');
+      else if (scenario === 'GPS') {
+        // Set the fix after navigation. Mobile emulation can reset an earlier override.
+        await page.setGeolocation({longitude: 0, latitude: 0, accuracy: 10});
+        for (let attempt = 0; attempt < 2; attempt++) {
+          await click('Use my location');
+          await page.waitForFunction(() => document.querySelector('.su-error')?.textContent.includes('Outside NEXRAD')
+            && !document.querySelector('.su-cancel').disabled, {timeout: 6000});
+        }
+        await page.setGeolocation({longitude: -97.29, latitude: 35.33, accuracy: 10});
+        await click('Use my location');
+      }
       else {
         if (!phone) {
           await click('Search workspace locations');
           await page.keyboard.type('KTLX');
           await click('Search');
         }
-        const station = await page.waitForFunction(() => Object.keys(globalThis.__hookechoUiTargets.controls)
-          .find(s => s.startsWith('KTLX ')), {timeout:15000});
-        await click(await station.jsonValue());
+        await click('KTLX');
       }
+      if (!phone) await openFullMap();
       await expectMap();
-      await persisted('Sweep', saved ? 'Dusk' : 'Signal');
+      // The feeds are offline here. A location choice must arm playback
+      // immediately, and Pause must work even before the first scan arrives.
+      await visible('Pause radar loop');
+      await click('Pause radar loop');
+      await visible('Play radar loop');
+      await persisted('Sweep', saved ? 'Dusk' : 'Midnight');
+      if (scenario === 'defaults' || phone) {
+        assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('hookecho-settings')).theme),
+          'Midnight', 'fresh profiles persist Midnight for dialogs as well as the workspace');
+      }
       await capture('-map');
+      if (scenario === 'defaults') {
+        // Editing just the theme and layout must respect an explicit Pause.
+        await click('Map controls');
+        await click('Layout & theme');
+        await click('Choose theme');
+        await click('Choose location');
+        await click('Keep current location');
+        if (!phone) await openFullMap();
+        await expectMap();
+        await visible('Play radar loop');
+      }
       if (phone) {
-        await phoneLayout('Cove');
+        await phoneLayout('Midnight');
         for (const name of ['Arc', 'Beacon', 'Reel', 'Tandem']) {
           await click('Switch interface');
           for (const choice of choices) await visible(choice);
@@ -257,8 +322,8 @@ try {
       await page.goto(base.href, {waitUntil:'domcontentloaded'});
       await expectMap();
       if (scenario === 'defaults') {
-        // A clean install must reach the complete desktop header without a preview URL.
-        await persisted('Sweep', 'Signal');
+        // An explicit Full map choice must reopen with the complete desktop header.
+        await persisted('Sweep', 'Midnight');
         await checkPins(defaults);
         for (const name of ['Station replay date', 'Station previous scan', 'Station next scan',
           'Restart radar loop', 'Radar detail', 'Radar tilt', 'Adjust station gate filter']) {
@@ -288,18 +353,23 @@ try {
         await phoneLayout('Tandem');
         await visible('Swap panes');
         await click('Switch interface');
-        await click('Cove');
-        await phoneLayout('Cove');
+        await click('Midnight');
+        await phoneLayout('Midnight');
         await expectMap();
         await click('More tools');
         await click('Set up workspace');
-        await click('Beacon');
+        await page.waitForSelector('#su-layout');
+        await page.select('#su-layout','Beacon');
         await click('Choose theme');
-        await click('Dusk');
+        await click('Ridge');
         await click('Choose location');
         await click('Keep current location');
+        if (!phone) await openFullMap();
         await expectMap();
-        await phoneLayout('Beacon', 'Dusk');
+        await phoneLayout('Beacon', 'Ridge');
+        await page.waitForFunction(() => location.hash.startsWith('#scene=') &&
+          JSON.parse(atob(location.hash.slice(7).replaceAll('-', '+').replaceAll('_', '/')))
+            .workspace.panes.every(p => p.basemap === 'ridge'));
       }
       if (customize) {
         await checkPins(['Places', 'Layers', 'Forecast']);
@@ -308,9 +378,10 @@ try {
         await click('Edit top bar');
         for (const name of extras) await click('Pin ' + name);
         await click('Pin Field mode');
+        await click('Pin Broadcast');
         await capture('-all-pins');
         await click('Save pins');
-        const all = ['Places', 'Layers', 'Forecast', 'Spc', 'MapTools', 'Colors', 'Controls', 'Mrms', 'Field'];
+        const all = ['Places', 'Layers', 'Forecast', 'Spc', 'MapTools', 'Colors', 'Controls', 'Mrms', 'Field', 'Broadcast'];
         await page.waitForFunction(all => JSON.parse(localStorage.getItem('hookecho-settings'))
           ?.toolbar?.pins?.join() === all.join(), {timeout: 15000}, all);
         await visible('SPC Outlook');
@@ -332,11 +403,20 @@ try {
         const settings = await visible('Map controls');
         const mosaic = await visible('MRMS mosaic');
         const field = await visible('Toggle Field mode');
-        assert(settings.y < mosaic.y && mosaic.y < field.y, 'More must preserve the saved pin order');
+        const broadcast = await visible('Broadcast');
+        assert(settings.y < mosaic.y && mosaic.y < field.y && field.y < broadcast.y,
+          'More must preserve the saved pin order');
         await click('Toggle Field mode');
         await visible('Back to map controls');
         await click('Close controls');
         await page.setViewport(wide);
+        // Chromium can resize before egui publishes its next set of hit targets.
+        // Wait for the wide ribbon before reading positions from separate frames.
+        await page.waitForFunction(width => {
+          const controls = globalThis.__hookechoUiTargets.controls;
+          const edit = controls['Edit top bar']?.[0];
+          return edit && edit.x + edit.w > width - 24 && !controls.Tools;
+        }, {}, wide.width);
         await checkPins(all);
         await click('Toggle Field mode');
         await visible('Back to map controls');
@@ -357,11 +437,13 @@ try {
         await click('Toggle Field mode');
         await page.waitForFunction(() => !globalThis.__hookechoUiTargets.controls['Close controls']);
         await click('Edit top bar');
-        for (const name of ['Places', 'Layers', 'Forecast tools', ...extras, 'Field mode']) await click('Pin ' + name);
+        for (const name of ['Places', 'Layers', 'Forecast tools', ...extras, 'Field mode', 'Broadcast']) await click('Pin ' + name);
         await click('Save pins');
         await checkPins([]);
         await page.reload({waitUntil:'domcontentloaded'});
         await checkPins([]);
+        assert(!(await page.evaluate(() => globalThis.__hookechoUiTargets.controls.Broadcast)),
+          'hiding Broadcast persists across reloads');
         // On a cold reload the first geometry can precede an interactive canvas.
         const pass = await page.evaluate(() => globalThis.__hookechoUiTargets.pass);
         await page.waitForFunction(first => !document.getElementById('boot')
@@ -382,7 +464,7 @@ try {
         await click('Edit top bar');
         await visible('Save pins');
         await page.keyboard.press('Escape');
-        await page.waitForFunction(() => !globalThis.__hookechoUiTargets.controls['Save pins']);
+        await page.waitForFunction(() => !document.querySelector('[data-target="Save pins"]') && !globalThis.__hookechoUiTargets.controls['Save pins']);
         await settle();
         await page.keyboard.press('t');
         await click('Reset pins');
@@ -404,6 +486,7 @@ try {
         await click('Choose theme');
         await click('Choose location');
         await click('Keep current location');
+        if (!phone) await openFullMap();
         await expectMap();
         await start(base.href + '?tour');
       }

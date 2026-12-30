@@ -29,7 +29,7 @@ window.hookechoFamilyHub = window.hookechoRF27 || hubProfile === "1"
     if (notice || !visible() || lock) return;
     notice = document.createElement("div");
     notice.setAttribute("role", "status");
-    notice.style.cssText = "position:fixed;z-index:10000;bottom:12%;left:50%;transform:translateX(-50%);width:max-content;max-width:80%;padding:12px 18px;border-radius:10px;background:#102436;color:white;font:16px/1.4 system-ui;pointer-events:none";
+    notice.style.cssText = "position:fixed;z-index:10000;bottom:12%;left:50%;transform:translateX(-50%);width:max-content;max-width:80%;padding:12px 18px;border-radius:10px;background:#000;color:white;font:16px/1.4 system-ui;pointer-events:none";
     notice.textContent = state.screenWake === "unsupported"
       ? "This browser cannot keep the screen awake. Check the fridge’s display timeout."
       : "Screen wake lock unavailable. Tap the radar to retry.";

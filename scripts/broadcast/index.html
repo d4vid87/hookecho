@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Broadcast • HookEcho</title>
+    <link rel="icon" href="/icon" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/broadcast/main.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <a
+        id="back-to-radar"
+        href="https://app.hookecho.io/"
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Open regular radar in a new tab and keep Broadcast open"
+        aria-label="Back to radar (opens in a new tab)"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
+        Back to radar
+      </a>
+      <div class="brand">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M22 12a10 10 0 1 1-10-10m6 10a6 6 0 1 1-6-6m0 6 9-9m-5 0h5v5M13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0"
+          /></svg
+        ><strong>HookEcho /</strong><span>Broadcast</span>
+      </div>
+      <span id="mode">Dallas replay</span>
+      <div class="group layout">
+        <button data-layout="presenter" aria-pressed="true" class="on">Presenter</button
+        ><button data-layout="director" aria-pressed="false">Director</button>
+      </div>
+      <button id="editDesk" disabled aria-expanded="false" aria-controls="deskEditor">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <path d="M3 10h18M14 10v10" />
+        </svg>
+        Edit layout
+      </button>
+      <time id="clock"></time>
+      <button id="help" title="Keyboard shortcuts" aria-label="Help">?</button>
+      <button id="setup">
+        <i></i><span id="connection">Output off</span> <span class="dim">· OBS</span>
+      </button>
+      <button id="arm">Arm output</button>
+    </header>
+    <div id="deskControls"></div>
+    <main>
+      <section id="deskEditor" hidden aria-labelledby="deskHeading">
+        <div class="editBar">
+          <strong id="deskHeading"></strong>
+          <select id="savedDesk" aria-label="Saved layouts"></select>
+          <button id="undoDesk" title="Undo layout change">Undo</button>
+          <button id="redoDesk" title="Redo layout change">Redo</button>
+          <button id="resetDesk">Restore Midnight</button>
+          <div class="editActions">
+            <button id="cancelDesk">Cancel</button>
+            <button id="saveDesk" class="primary">Save layout</button>
+          </div>
+        </div>
+        <div class="editBar" id="editSections">
+          <button data-section="workspace">Workspace</button>
+          <button data-section="monitors">Monitors</button>
+          <button data-section="groups">Controls</button>
+          <button data-section="tabs">Panel tabs</button>
+          <button data-section="tools">Drawing tools</button>
+          <button data-section="products">Products</button>
+          <button data-section="files">Manage &amp; share</button>
+        </div>
+        <div id="deskOptions"></div>
+        <div id="deskNote" role="status"></div>
+      </section>
+      <dialog id="nameDesk" aria-labelledby="nameHeading">
+        <h2 id="nameHeading">Save layout</h2>
+        <p id="saveScope"></p>
+        <form id="nameForm">
+          <label
+            >Layout name <input id="deskName" required maxlength="40" autocomplete="off"
+          /></label>
+          <p id="nameError" role="alert"></p>
+          <div class="editBar">
+            <button type="button" id="nameCancel">Cancel</button>
+            <button type="submit" id="nameSave" class="primary">Save &amp; use</button>
+          </div>
+        </form>
+      </dialog>
+      <section class="screens">
+        <div class="preview">
+          <div class="bar"><b>Preview · Private</b><span id="pm"></span></div>
+          <div class="screen">
+            <canvas id="pv" width="1280" height="720" aria-label="Private radar preview"></canvas>
+            <div id="wait">Loading radar…</div>
+          </div>
+          <div class="meta">
+            <span id="ready">Preparing</span><span id="detail"></span
+            ><button id="refresh" title="Refresh Preview">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6" />
+              </svg>
+              Refresh
+            </button>
+          </div>
+          <div id="previewDock">
+            <div id="tools"></div>
+            <div id="productGroup"></div>
+            <div id="playback" class="line playback"></div>
+          </div>
+        </div>
+        <div
+          id="deskDivider"
+          role="separator"
+          aria-label="Preview width"
+          aria-orientation="vertical"
+          tabindex="0"
+          aria-valuemin="35"
+          aria-valuemax="75"
+          hidden
+        ></div>
+        <div class="program">
+          <div class="bar">
+            <b>Program · <span id="output">Local only</span></b
+            ><span id="gm">Standby</span>
+          </div>
+          <div class="screen">
+            <canvas id="pg" width="1280" height="720" aria-label="Program monitor"></canvas>
+          </div>
+          <div class="meta" id="held">Standby slate</div>
+          <div class="commands" id="commands"></div>
+          <div id="issue" role="alert" hidden>
+            <span id="reason"></span><button id="retry">Refresh</button>
+          </div>
+          <div id="programDock">
+            <aside id="panelGroup">
+              <div id="tabs"></div>
+              <div id="warnings"></div>
+              <div id="radar" hidden></div>
+              <div id="graphics" hidden></div>
+              <div id="depth" hidden></div>
+              <div id="media" hidden></div>
+              <div id="settings" hidden></div>
+            </aside>
+            <aside id="extraGroup" hidden><div id="extraTabs"></div></aside>
+          </div>
+        </div>
+      </section>
+      <div id="message" role="status"></div>
+      <div id="bottomDock">
+        <section class="shots" id="shots"></section>
+      </div>
+    </main>
+    <dialog id="obs">
+      <h2>Connect to OBS</h2>
+      <ol>
+        <li>
+          Add a <strong>Browser</strong> source in OBS. Set the size to <strong>1280 × 720</strong>.
+        </li>
+        <li>
+          Paste this URL into the source on this computer.
+          <input id="address" readonly aria-label="Clean feed URL" /><button id="copy">
+            Copy OBS address
+          </button>
+          <a href="/program" target="_blank" rel="noopener">Clean feed ↗</a>
+          <div role="status" id="copied"></div>
+        </li>
+        <li>
+          Check Program, then choose <strong>Arm output</strong> on the desk. Only Program goes to
+          the local feed.
+        </li>
+      </ol>
+      <p>A connected viewer can be OBS or a browser. Only OBS can confirm streaming.</p>
+      <div class="line">
+        <strong id="obsState">Output off</strong><button id="done">Done</button>
+      </div>
+    </dialog>
+    <dialog id="guide">
+      <h2>Broadcast shortcuts</h2>
+      <p>1–6 &nbsp; Radar products &nbsp; · &nbsp; ← → &nbsp; Step scan</p>
+      <p>
+        Space &nbsp; Take to Program &nbsp; · &nbsp; B &nbsp; Restore previous &nbsp; · &nbsp; Esc
+        &nbsp; Standby
+      </p>
+      <p>D &nbsp; Draw &nbsp; · &nbsp; P &nbsp; Pan &nbsp; · &nbsp; C &nbsp; Clear marks</p>
+      <p>
+        Scroll to zoom. In Motion, pick the same feature on two scans for a private estimate. Path
+        draws a manual illustration on the map.
+      </p>
+      <p>
+        Take copies the prepared scan to Program. Refresh and take again for new observations. Use
+        Settings for Stream Deck hotkeys.
+      </p>
+      <a href="/licenses" target="_blank" rel="noopener">Third-party licenses</a>
+      <button id="close">Done</button>
+    </dialog>
+  </body>
+</html>

@@ -143,3 +143,38 @@ fn rgb_upload_marks_direct_color_and_preserves_pixels() {
     assert_eq!(upload.data.as_slice(), [1, 2, 3, 255, 4, 5, 6, 0]);
     assert_eq!(upload.uniform[7], 1.0);
 }
+
+#[test]
+fn wxtools_layer_palettes_follow_grid_units_and_recolor_resident_frames() {
+    use super::FieldState;
+    use crate::{colormap, render::FieldLayer as FL, settings::Settings};
+    let grid = wxdata::mrms::MrmsField {
+        values: vec![30., f32::NAN], nx: 2, ny: 1,
+        lon_west: -98., lon_east: -96., lat_north: 35., lat_south: 34.,
+        time: chrono::Utc::now(),
+    };
+    let mut settings = Settings::default();
+    assert_eq!(colormap::LAYER_CODES.map(|k| colormap::layer_palettes(k).len()), [5, 5, 3, 7, 3]);
+    for layer in [FL::Vil, FL::VilLocal, FL::MrmsVil, FL::EchoTops, FL::MrmsEchoTop18,
+        FL::EtopLocal, FL::Mesh, FL::HailMehs, FL::HailSwath] {
+        let code = colormap::layer_code(layer).unwrap();
+        let mut state = FieldState::default();
+        let original = super::field_upload_indexed(layer, &grid);
+        state.queue_field_upload(layer, original.clone(), 0);
+        for palette in colormap::layer_palettes(code) {
+            settings.palettes.insert(code.into(), format!("builtin:{}", palette.name));
+            let changed = state.take_field_upload(layer, &settings).unwrap();
+            assert!(std::sync::Arc::ptr_eq(&original.data, &changed.data));
+            assert_eq!(&changed.lut[..8], &[0; 8]);
+            assert_ne!(changed.lut, original.lut);
+            assert!(changed.lut.as_chunks::<4>().0.iter().any(|c| c[3] != 0));
+            if code == "ET" {
+                let (_, (_, hi)) = colormap::layer_palette(layer, &settings).unwrap();
+                assert!((21.0..=21.34).contains(&hi));
+            }
+            assert!(state.take_field_upload(layer, &settings).is_none());
+        }
+        settings.palettes.remove(code);
+        assert_eq!(state.take_field_upload(layer, &settings).unwrap().lut, original.lut);
+    }
+}

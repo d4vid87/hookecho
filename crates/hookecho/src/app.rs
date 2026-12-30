@@ -76,6 +76,10 @@ mod lean_radar;
 mod site_marker;
 mod place_style;
 mod lean_chrome;
+#[cfg(target_arch = "wasm32")]
+pub(crate) use lean_chrome::arrange::placement as drawer_placement;
+#[cfg(target_arch = "wasm32")]
+pub(crate) use lean_chrome::arrange::dock_region;
 mod map_tools;
 mod lean_modes;
 mod analysis_reading;
@@ -101,7 +105,9 @@ pub(crate) use contours::ContourKind;
 pub(crate) use commands::{AppWindow, OverlayToggle, PaletteAction, PaletteEntry, radar_favorite_id};
 use feed_schedule::{accept_near_future_mrms_time, field_refresh_secs, field_time_tolerance, mrms_reference_time};
 use radar_feed::DataMsg;
-use pane_layout::{COMPARE_ORIENTATION, STORM_ANALYSIS_MOMENTS, analyst_preset, comparison_time_gap, pane_rects};
+use pane_layout::{COMPARE_ORIENTATION, STORM_ANALYSIS_MOMENTS, analyst_preset, comparison_time_gap};
+#[cfg(test)]
+use pane_layout::pane_rects;
 use notifications::quiet_summary;
 mod uploads;
 use uploads::{apply_coverage_range, mrms_upload, refl_sampler, rgb_upload, to_shared_upload};
@@ -1115,6 +1121,8 @@ pub(crate) struct FieldState {
     pub pending: Option<crate::render::MrmsUpload>,
     /// The displayed grid stays available for palette changes, including paused playback.
     reflectivity_upload: Option<uploads::ReflectivityUpload>,
+    /// Original LUT and shared grid for restoring derived-layer colors without a refetch.
+    palette_grid: Option<(Option<&'static str>, crate::render::MrmsUpload)>,
     /// Native values and provenance for registry-backed products. GPU uploads remain display-only.
     pub frame: Option<wxdata::field::FieldFrame>,
     /// Small common metadata retained for direct-color fields that have no scalar `FieldFrame`.
@@ -1195,7 +1203,7 @@ impl FieldState {
             return false;
         }
         if self.frame.is_none() && self.metadata.is_none() && self.pending.is_none()
-            && self.reflectivity_upload.is_none()
+            && self.reflectivity_upload.is_none() && self.palette_grid.is_none()
             && self.last_fetch.is_none() && self.mrms_measurement.is_none()
         {
             return false;
@@ -1211,6 +1219,7 @@ impl FieldState {
         self.mrms_measurement = None;
         self.pending = None;
         self.reflectivity_upload = None;
+        self.palette_grid = None;
         self.last_fetch = None;
         self.off_since = None;
         true
@@ -1222,6 +1231,7 @@ impl FieldState {
         self.metadata = None;
         self.mrms_measurement = None;
         self.pending = None;
+        self.palette_grid = None;
         self.last_fetch = None;
         self.requested_site = site.map(str::to_owned);
     }
@@ -2244,6 +2254,15 @@ impl PaneSession {
 
 const LIGHTWEIGHT_VIEWER: bool = cfg!(feature = "lightweight-viewer");
 
+#[derive(Clone, Copy, PartialEq)]
+struct AppliedTheme {
+    colorway: crate::workspace_style::Colorway,
+    menu: crate::settings::Theme,
+    system_dark: bool,
+    density: crate::ui::m3::Density,
+    accent: Option<[u8; 3]>,
+}
+
 pub struct HookEchoApp {
     compass: field::Compass,
     lean_warnings: lean_warnings::LeanWarnings,
@@ -2303,13 +2322,8 @@ pub struct HookEchoApp {
     pane_custom_input: std::collections::HashMap<usize, crate::custom_cache::Input<Scan>>,
     /// Last evaluated custom sweep per pane, retained for cursor sampling.
     pane_custom_sweep: std::collections::HashMap<usize, BinnedSweep>,
-    /// Last `(theme, system_dark, density, accent)` handed to `theme::apply`.
-    theme_applied: Option<(
-        crate::settings::Theme,
-        bool,
-        crate::ui::m3::Density,
-        Option<[u8; 3]>,
-    )>,
+    /// Last palette and accessibility settings applied to the interface.
+    theme_applied: Option<AppliedTheme>,
     /// When the settings tree was last diffed against the saved copy.
     settings_checked: Option<Instant>,
     /// Frame counter, only used to invalidate within-frame memos.
@@ -2346,6 +2360,8 @@ pub struct HookEchoApp {
     /// The optional spotlight tour, and where the chrome drew the things it points at this frame.
     tour: ui::tour::Tour,
     setup: Option<lean_chrome::setup::Setup>,
+    layout_draft: Option<lean_chrome::layout::Draft>,
+    instrument_plan: Option<lean_chrome::layout::Plan>,
     quick_start_offer: bool,
     tour_anchors: ui::tour::TourAnchors,
     settings_window: ui::settings_window::SettingsWindow,
@@ -2371,6 +2387,8 @@ pub struct HookEchoApp {
     /// and the one after that, without bound. The age-out survives as a backstop for a task that
     /// is genuinely gone.
     prefetching: Arc<Mutex<PrefetchBook>>,
+    voice: lean_chrome::voice::Controller,
+    map_keys: pane_input::MapKeys,
     /// Browser only: the opening loop has not started yet. Cleared the moment it does, or when a
     /// deep link says the visitor asked for one specific moment rather than "show me now".
     autoplay_pending: bool,
@@ -3976,13 +3994,22 @@ impl eframe::App for HookEchoApp {
 
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ui_started = Instant::now();
-        self.settings.colorway.activate();
         let (was_muted, warnings_were_spoken) = (self.settings.mute_alerts, self.settings.speak_warnings);
         crate::profiling::new_frame();
         crate::prof_scope!("ui");
         let ctx = root.ctx().clone();
         let ctx = &ctx;
         self.phone_active = self.phone_mode(ctx);
+        #[cfg(target_arch = "wasm32")]
+        if LIGHTWEIGHT_VIEWER && !self.embed && lean_chrome::react::wants_scan() {
+            self.phone_active = false;
+        }
+        #[cfg(target_arch = "wasm32")]
+        if let Some(theme) = lean_chrome::react::take_theme(ctx) {
+            self.set_workspace_theme(theme);
+        }
+        self.settings.colorway.activate();
+        self.drawer.phone = self.phone_active;
         if std::mem::take(&mut self.initial_layout_pending) {
             self.restore_initial_layout(ctx);
         }
@@ -3995,6 +4022,7 @@ impl eframe::App for HookEchoApp {
         self.frame_nr = self.frame_nr.wrapping_add(1);
         for (view, token) in self.views.iter_mut().zip(crate::gpu_metrics::painted_tokens()) {
             view.acknowledge_presentation(token);
+            view.expire_storm_motion();
         }
         wxdata::stats::bump(wxdata::stats::Counter::FramesDrawn);
         self.map_input_active = !(LIGHTWEIGHT_VIEWER && self.tour.open)
@@ -4197,20 +4225,30 @@ impl eframe::App for HookEchoApp {
         // or the system light/dark preference changes — it rebuilds and installs a whole
         // `egui::Style`, which is wasted work on every other frame.
         let system_dark = ctx.input(|i| i.raw.system_theme) != Some(egui::Theme::Light);
-        let theme_key = (
-            self.settings.theme,
+        // Use the workspace palette for default dialogs too. Preserve explicit
+        // accessibility choices and the independent radar/map theme.
+        let menu_theme = match (self.settings.colorway, self.settings.theme) {
+            (crate::workspace_style::Colorway::Midnight, crate::settings::Theme::Dark) =>
+                crate::settings::Theme::Midnight,
+            (_, theme) => theme,
+        };
+        let theme_key = AppliedTheme {
+            colorway: self.settings.colorway,
+            menu: menu_theme,
             system_dark,
-            self.settings.density,
-            self.settings.accent,
-        );
+            density: self.settings.density,
+            accent: self.settings.accent,
+        };
         if self.theme_applied != Some(theme_key) {
             crate::theme::apply(
                 ctx,
-                self.settings.theme,
-                system_dark,
-                self.settings.density,
-                self.settings.accent,
+                theme_key.menu,
+                theme_key.system_dark,
+                theme_key.density,
+                theme_key.accent,
             );
+            #[cfg(target_arch = "wasm32")]
+            lean_chrome::react::sync_theme(theme_key.colorway);
             self.theme_applied = Some(theme_key);
         }
 
@@ -4278,6 +4316,8 @@ impl eframe::App for HookEchoApp {
             || egui::Popup::is_any_open(ctx)
             || chrome::open_history_menu(ctx).is_some()
             || (self.settings.radar_workspace && Self::station_inspector_open(ctx));
+        self.voice_tick(ctx, blocking_surface);
+        self.navigate_with_keys(ctx, blocking_surface);
         if !blocking_surface {
             self.handle_product_lens_keys(ctx);
             self.close_radar_comparison_on_escape(ctx);
@@ -4303,6 +4343,13 @@ impl eframe::App for HookEchoApp {
         }
         if !LIGHTWEIGHT_VIEWER && !blocking_surface && hotkeys::search_requested(ctx) {
             self.apply_action(BindableAction::CommandSearch, ctx);
+        }
+        if LIGHTWEIGHT_VIEWER && !self.phone_active && !self.embed && !blocking_surface
+            && self.monitor.is_none() && self.site_dialog.is_none() && self.layout_draft.is_none()
+            && !self.capture_key && !ctx.text_edit_focused()
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K))
+        {
+            lean_chrome::library::request(ctx);
         }
         if !self.capture_key && !blocking_surface {
             // Space mirrors the transport button. A focused editor owns its spaces. Escape
@@ -4375,6 +4422,17 @@ impl eframe::App for HookEchoApp {
         // no product menu, and an iframe is exactly where a user can't reach those any other way.
         // `embed` still buys the idle heartbeat and the state postMessage.
         let bare = self.obs_mode;
+        // Canvas panels and radar share a single WebGL context. Keep the map's
+        // camera and hit testing within its FlexLayout tab.
+        #[cfg(target_arch = "wasm32")]
+        let mut map_ui;
+        #[cfg(target_arch = "wasm32")]
+        let root = if let Some(rect) = lean_chrome::react::map_rect(ctx) {
+            map_ui = root.new_child(egui::UiBuilder::new().max_rect(rect));
+            &mut map_ui
+        } else {
+            root
+        };
         #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
         self.tick_broadcast_program(root.ctx());
 
@@ -4406,7 +4464,6 @@ impl eframe::App for HookEchoApp {
         self.compass.active = false;
         if LIGHTWEIGHT_VIEWER && !bare {
             if !self.tour.open {
-                self.alert_margin(root);
                 self.lean_chrome(ctx, root);
                 self.sync_permalink();
             } else {
@@ -4637,6 +4694,7 @@ impl eframe::App for HookEchoApp {
         self.labels.begin();
         let central = egui::CentralPanel::default();
         let central = if self.phone_active { central.frame(egui::Frame::NONE) } else { central };
+        let mut layout_bounds = self.chrome_rect;
         central.show(root, |ui| {
             let mut full = ui.available_rect_before_wrap();
             let n = self.views.len();
@@ -4656,12 +4714,13 @@ impl eframe::App for HookEchoApp {
                 vec![full; n]
             } else if analysis && self.phone_active {
                 self.phone_pane_rects(ctx, full)
-            } else if analysis && n==2 && self.settings.layout==crate::workspace_style::Layout::Atlas && self.views[0].fields_on.contains(&crate::render::FieldLayer::Mrms) {
+            } else if analysis && n==2 && self.desktop_grid().is_none() && self.settings.layout==crate::workspace_style::Layout::Atlas && self.views[0].fields_on.contains(&crate::render::FieldLayer::Mrms) {
                 lean_chrome::presets::atlas_rects(full)
             } else {
-                pane_rects(full, n, ctx.data(|d| d.get_temp(egui::Id::new(COMPARE_ORIENTATION))))
+                self.desktop_rects(ctx, full)
             };
             self.pane_bounds = rects.clone();
+            layout_bounds = full;
 
             // If cameras are linked, mirror the active pane's camera to the others.
             if self.link_cameras {
@@ -4794,7 +4853,12 @@ impl eframe::App for HookEchoApp {
                 }
             }
         });
-        if LIGHTWEIGHT_VIEWER { self.workspace_setup(ctx); }
+        if LIGHTWEIGHT_VIEWER {
+            if self.layout_draft.is_some() {
+                self.layout_modal(ctx, self.chrome_rect, layout_bounds);
+            }
+            self.workspace_setup(ctx);
+        }
         let map_ms = map_started.elapsed().as_secs_f32() * 1000.0;
         let tail_started = Instant::now();
 
@@ -4924,6 +4988,8 @@ impl eframe::App for HookEchoApp {
         self.mini_loop_viewport(ctx);
 
         self.crash_report_window(ctx);
+        #[cfg(target_arch = "wasm32")]
+        lean_chrome::react::finish(ctx);
 
         // Idle heartbeat so clocks (volume age, countdowns) tick without input. Data arrivals and
         // animations (pulse, banners) request faster repaints on their own. Slower on Android to

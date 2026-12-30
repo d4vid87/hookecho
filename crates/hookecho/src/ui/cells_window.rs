@@ -166,7 +166,7 @@ pub fn show(
     }
     let width = (ctx.content_rect().width() - 24.0).clamp(280.0, 390.0);
     let height = (ctx.content_rect().height() - 88.0).clamp(360.0, 690.0);
-    let ink = egui::Color32::from_rgb(17, 38, 58);
+    let ink = egui::Color32::BLACK;
     let border = egui::Color32::from_rgb(97, 132, 160);
     let muted = egui::Color32::from_rgb(158, 184, 203);
     let blue = egui::Color32::from_rgb(130, 196, 255);
@@ -230,7 +230,7 @@ pub fn show(
                             let c = &cells[i];
                             let dbz = c.max_dbz.map(|v| format!("{v:.0} dBZ")).unwrap_or_else(|| "—".into());
                             let active = w.selected.as_ref() == Some(&c.id);
-                            let fill = if active { egui::Color32::from_rgb(40, 83, 133) } else { egui::Color32::from_rgb(32, 58, 80) };
+                            let fill = if active { egui::Color32::from_rgb(40, 83, 133) } else { egui::Color32::BLACK };
                             let button = egui::Button::new(format!("{}\n{dbz}", c.id))
                                 .fill(fill)
                                 .stroke(egui::Stroke::new(1.0, if active { blue } else { egui::Color32::from_rgb(62, 96, 122) }))
@@ -285,7 +285,7 @@ pub fn show(
 
 fn metric_card(ui: &mut egui::Ui, title: &str, value: String, color: egui::Color32) {
     egui::Frame::new()
-        .fill(egui::Color32::from_rgb(32, 59, 82))
+        .fill(egui::Color32::BLACK)
         .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(62, 96, 121)))
         .corner_radius(10.0)
         .inner_margin(egui::Margin::same(10))

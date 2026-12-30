@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
+import {clickTarget, installUiTargets, openRadarPalettes} from './fixtures/ui.mjs';
 
 const root = path.resolve('web');
 let failNavigation = false;
-const types = {'.html': 'text/html', '.js': 'application/javascript', '.wasm': 'application/wasm', '.ttf': 'font/ttf', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json'};
+const types = {'.html': 'text/html', '.js': 'application/javascript', '.wasm': 'application/wasm', '.ttf': 'font/ttf', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json', '.webmanifest': 'application/manifest+json'};
 const server = createServer(async (request, response) => {
   const pathname = new URL(request.url, 'http://local.test').pathname;
   if (pathname === '/test/1/2/3.pbf') {
@@ -58,13 +59,15 @@ try {
     .filter(entry => entry.name.endsWith('.wasm')).map(entry => [entry.encodedBodySize, entry.decodedBodySize]));
   assert.equal(engines.length, 1, 'only download the engine once');
   assert(engines[0][0] > 0 && engines[0][0] < engines[0][1], 'browser should receive a compressed engine');
-  await online.evaluate(() => navigator.serviceWorker.ready);
-  await online.waitForFunction(() => !!navigator.serviceWorker.controller);
+  // ready can stay pending forever if an asset is missing during precache.
+  // The worker claims this page only after installing the entire shell.
+  await online.waitForFunction(() => !!navigator.serviceWorker.controller, {timeout: 30000});
   const shellKeys = await online.evaluate(async () => {
     const name = (await caches.keys()).find(name => name.startsWith('shell-'));
     return (await (await caches.open(name)).keys()).map(request => new URL(request.url).pathname);
   });
   assert(shellKeys.some(path => /^\/dist\/hookecho-[a-f0-9]+\.js$/.test(path)), 'missing engine glue');
+  assert(!shellKeys.some(path => path.startsWith('/voice/tinyasr-')), 'never precache speech recognition');
   assert(!shellKeys.some(path => path.includes('/snippets/')), 'engine must include all inline modules');
   assert(!shellKeys.some(path => path.endsWith('.br')), 'alternate encodings must not add offline cache entries');
   // A real Cache Storage round trip checks that the key carries the size on
@@ -88,13 +91,14 @@ try {
   await online.close();
   await new Promise(resolve => server.close(resolve));
   const offline = await open();
+  await installUiTargets(offline);
   await offline.setOfflineMode(true);
   await offline.goto(base, {waitUntil: 'load'});
   await offline.waitForFunction(() => !document.getElementById('boot'), {timeout: 90000});
   assert(await offline.$('#hookecho'));
   assert.equal(await offline.evaluate(() => typeof globalThis.__decodeVolume), 'function');
   for (const [name, dimensions] of Object.entries({
-    console: [784, 336], wordmark: [480, 180], live: [300, 102], archive: [300, 102],
+    console: [784, 336], mark: [128, 128], live: [300, 102], archive: [300, 102],
   })) {
     const artwork = await offline.evaluate(async key => {
       const image = new Image();
@@ -103,6 +107,129 @@ try {
       return [image.naturalWidth, image.naturalHeight];
     }, name);
     assert.deepEqual(artwork, dimensions, name + ' must decode offline');
+  }
+  // Load the dock for the first time after the network has gone away.
+  // Release checks must also catch a missing or still-loading React entry point.
+  if (process.argv.includes('--lightweight') ||
+      await offline.evaluate(() => typeof globalThis.__loadRadar === 'function' || !!globalThis.__radarUI)) {
+    await offline.setViewport({width: 1320, height: 840});
+    await offline.goto(base + '?setup', {waitUntil: 'domcontentloaded'});
+    await offline.waitForSelector('#he-setup[open]');
+    await offline.waitForFunction(() => {
+      const preview = document.querySelector('.su-monitor img');
+      return preview?.naturalWidth > 0 && preview.src.includes('station-thumb');
+    });
+    await offline.select('#su-layout', 'focus');
+    await offline.waitForFunction(() => {
+      const preview = document.querySelector('.su-monitor img');
+      return preview?.naturalWidth > 0 && preview.src.includes('focus-thumb');
+    });
+    await offline.click('.su-cancel');
+    await offline.waitForFunction(()=>!document.querySelector('#he-setup'));
+    await offline.waitForSelector('[aria-label="Choose theme"]', {visible: true});
+    await offline.click('[aria-label="Choose theme"]');
+    await offline.waitForSelector('.rr-theme-picker[open]');
+    assert.equal(await offline.$$eval('.rr-samples img', async images => {
+      await Promise.all(images.map(image => image.decode()));
+      return new Set(images.map(image => image.currentSrc)).size;
+    }), 12, 'every theme should have its own preview offline');
+    await offline.click('[aria-label="Close themes"]');
+    await offline.waitForSelector('.rr-bar [aria-haspopup]');
+    await offline.click('.rr-bar [aria-haspopup]');
+    await offline.waitForSelector('[data-target="Dock panels"]');
+    await offline.click('[data-target="Dock panels"]');
+    await offline.waitForSelector('.rd-layout .rd-map');
+    await offline.waitForSelector('.rd-layout [data-control="Site"] button');
+    await offline.waitForSelector('.rd-layout [data-control="Loop"] button');
+    await offline.click('.rd-templates');
+    await offline.waitForSelector('.rt-compact[open]');
+    assert.equal((await offline.$$('.rt-maps [data-template] .rt-map')).length, 10);
+    await offline.click('.rt-previews');
+    await offline.waitForSelector('.rt-grid');
+    assert.equal(await offline.$$eval('[data-template] img', async images => {
+      await Promise.all(images.map(image => image.decode()));
+      return images.length;
+    }), 10);
+    const previews = shellKeys.filter(path => path.startsWith('/dist/radar-preview-'));
+    assert.equal(previews.length, 22, 'ten desktop layouts plus twelve theme thumbnails');
+    assert(previews.every(path => path.includes('-thumb-')), 'keep full screenshots out of the offline install');
+    await offline.click('[aria-label="Enlarge Open sky"]');
+    await offline.waitForFunction(() => {
+      const image = document.querySelector('.rt-preview[open] img');
+      return image?.naturalWidth > 0 && image.currentSrc === document.querySelector('[data-template="focus"] img').currentSrc;
+    });
+    await offline.click('.rt-use');
+    await offline.waitForSelector('[data-mode="use"][data-template-id="focus"]');
+    // The catalog and stop definitions must be usable on first open without a network.
+    await openRadarPalettes(offline);
+    await clickTarget(offline, 'Search radar palettes');
+    await offline.keyboard.type('x-ray', {delay: 60});
+    await clickTarget(offline, 'Rain intensity palette: X-Ray');
+    await offline.waitForFunction(() => JSON.parse(localStorage.getItem('hookecho-settings')).palettes?.REF === 'builtin:X-Ray');
+    await clickTarget(offline, 'Close controls');
+    await offline.waitForSelector('.rd-region[data-panel="Colors panel"]', {hidden:true});
+    console.log('Offline WxTools search and selection passed');
+    await offline.waitForSelector('.rd-layout .rd-map');
+    await offline.waitForSelector('.rd-layout [data-control="Loop"] button');
+    await offline.click('.rd-templates');
+    await offline.waitForSelector('.rt-flex');
+    await offline.click('.rt-flex');
+    await offline.waitForSelector('[data-template-id="flex"][data-mode="edit"] .rd-map');
+    await offline.waitForSelector('[data-add="Tilt"]');
+    await offline.click('[aria-label="Collapse editor"]');
+    await offline.click('.rd-finish');
+    await offline.waitForSelector('[data-template-id="flex"][data-mode="use"] .rd-map');
+    await offline.click('.rd-templates');
+    await offline.waitForSelector('.rt-full-map');
+    await offline.click('.rt-full-map');
+    await offline.waitForSelector('.rd-layout', {hidden: true});
+    await offline.goto(base + '?setup', {waitUntil: 'domcontentloaded'});
+    await offline.waitForSelector('#he-setup[open]');
+    await offline.waitForFunction(() => document.querySelector('.su-monitor img')?.naturalWidth > 0);
+    await offline.select('#su-layout', 'station');
+    await offline.waitForFunction(() => {
+      const preview = document.querySelector('.su-monitor img');
+      return preview?.naturalWidth > 0 && preview.src.includes('station-thumb');
+    });
+    await offline.click('.su-cancel');
+    await offline.waitForFunction(()=>!document.querySelector('#he-setup'));
+    await offline.waitForSelector('.rr-bar [aria-haspopup]');
+    console.log('Offline FlexLayout and template gallery passed');
+  }
+  // The default build carries the 3D viewer in the shell, even when scan data is offline.
+  const hasVolume = await offline.evaluate(() => typeof globalThis.__openStormVolume === 'function');
+  if (process.argv.includes('--lightweight')) assert(hasVolume, 'The shipping viewer must include Storm volume');
+  if (hasVolume) {
+    await offline.setViewport({width: 1320, height: 840});
+    await offline.evaluate(() => globalThis.__openStormVolume('KDMX', -93.72, 41.73));
+    const frame = await (await offline.waitForSelector('#storm-volume iframe')).contentFrame();
+    await frame.waitForSelector('body.live #back', {visible: true});
+    const scene = await frame.waitForSelector('#volumeWorkspace [data-window="stage"] #scene', {visible: true});
+    assert.equal(await frame.$eval('#station', el => el.textContent), 'KDMX');
+    assert.equal(await scene.evaluate(el => el.dataset.basemap), 'obsidian');
+    // Voice UI ships with the workstation even without the optional English pack.
+    await frame.focus('.he-talk');
+    await offline.keyboard.press('m');
+    await frame.waitForSelector('.he-speech .he-actions .yes', {visible: true});
+    assert.match(await frame.$eval('.he-speech', el => el.innerText), /Download English/);
+    await offline.keyboard.press('Escape');
+    await frame.waitForSelector('.he-speech', {hidden: true});
+    assert.equal(await offline.$('.he-speech'), null);
+    // Exercise the separately cached React/FlexLayout bundle before any scan has arrived.
+    await frame.click('#editVolume');
+    await frame.waitForSelector('.wf-edit .flexlayout__tab_button', {visible: true});
+    await frame.select('#moveGroup', 'camera');
+    await frame.select('#moveTo', 'left');
+    await frame.waitForFunction(() => {
+      const camera = document.querySelector('[data-window="camera"] .zoom');
+      return camera && camera.getBoundingClientRect().right <= document.querySelector('#scene').getBoundingClientRect().left;
+    });
+    await frame.click('#volumeCancel');
+    await frame.waitForSelector('#stage .zoom', {visible: true});
+    assert(await scene.evaluate(el => el === document.querySelector('#scene')), 'Docking must preserve the canvas');
+    await frame.click('#back');
+    await offline.waitForSelector('#storm-volume', {hidden: true});
+    console.log('Offline Storm volume workspace, docking and return to radar passed');
   }
   assert.deepEqual(errors, []);
   console.log('Cold offline boot passed with HTTP cache cleared, local server stopped, and Cache Storage retained');

@@ -199,6 +199,13 @@ pub enum BasemapStyle {
     Copper,
     Tidal,
     Frost,
+    Dusk,
+    Graphite,
+    Electric,
+    Mist,
+    Newsprint,
+    Ridge,
+    Orbit,
 }
 
 /// Only these regional grids are colored locally by world_tiles::render_rows.
@@ -217,7 +224,7 @@ impl BasemapStyle {
     }
 
     /// Cycle order for the `z` hotkey; provider styles trail the built-ins.
-    pub const ALL: [BasemapStyle; 87] = [
+    pub const ALL: [BasemapStyle; 94] = [
         BasemapStyle::Dark,
         BasemapStyle::Light,
         BasemapStyle::Satellite,
@@ -306,6 +313,13 @@ impl BasemapStyle {
         BasemapStyle::Copper,
         BasemapStyle::Tidal,
         BasemapStyle::Frost,
+        BasemapStyle::Dusk,
+        BasemapStyle::Graphite,
+        BasemapStyle::Electric,
+        BasemapStyle::Mist,
+        BasemapStyle::Newsprint,
+        BasemapStyle::Ridge,
+        BasemapStyle::Orbit,
     ];
 
     /// The handful worth a one-tap chip on a phone: two vector styles, three ways of seeing the
@@ -354,6 +368,13 @@ impl BasemapStyle {
             BasemapStyle::Copper => "Copper",
             BasemapStyle::Tidal => "Tidal",
             BasemapStyle::Frost => "Frost",
+            BasemapStyle::Dusk => "Dusk",
+            BasemapStyle::Graphite => "Graphite",
+            BasemapStyle::Electric => "Electric",
+            BasemapStyle::Mist => "Mist",
+            BasemapStyle::Newsprint => "Newsprint",
+            BasemapStyle::Ridge => "Ridge",
+            BasemapStyle::Orbit => "Orbit",
             BasemapStyle::Light => "Light",
             BasemapStyle::Satellite => "USGS Imagery",
             BasemapStyle::None => "None",
@@ -447,6 +468,13 @@ impl BasemapStyle {
             BasemapStyle::Copper => "copper",
             BasemapStyle::Tidal => "tidal",
             BasemapStyle::Frost => "frost",
+            BasemapStyle::Dusk => "dusk",
+            BasemapStyle::Graphite => "graphite",
+            BasemapStyle::Electric => "electric",
+            BasemapStyle::Mist => "mist",
+            BasemapStyle::Newsprint => "newsprint",
+            BasemapStyle::Ridge => "ridge",
+            BasemapStyle::Orbit => "orbit",
             BasemapStyle::Light => "light",
             BasemapStyle::Satellite => "satellite",
             BasemapStyle::None => "none",
@@ -569,6 +597,7 @@ impl BasemapStyle {
             Provider::Mapbox => "© Mapbox © OpenStreetMap",
             Provider::MapTiler => "© MapTiler © OpenStreetMap",
             Provider::Builtin => match self {
+                BasemapStyle::Ridge | BasemapStyle::Orbit => "USGS The National Map · © OpenMapTiles © OpenStreetMap",
                 BasemapStyle::Satellite | BasemapStyle::UsgsTopo => "USGS The National Map",
                 BasemapStyle::OsmStandard | BasemapStyle::OsmHot | BasemapStyle::CyclOsm => {
                     "© OpenStreetMap contributors"
@@ -764,6 +793,11 @@ impl BasemapStyle {
                 | BasemapStyle::Copper
                 | BasemapStyle::Tidal
                 | BasemapStyle::Frost
+                | BasemapStyle::Dusk
+                | BasemapStyle::Graphite
+                | BasemapStyle::Electric
+                | BasemapStyle::Mist
+                | BasemapStyle::Newsprint
                 | BasemapStyle::Auto
                 | BasemapStyle::VectorLiberty
                 | BasemapStyle::VectorBright
@@ -800,7 +834,7 @@ impl BasemapStyle {
         }
         match self {
             // USGS ArcGIS services (imagery and topo alike) stop at 16.
-            BasemapStyle::Satellite | BasemapStyle::UsgsTopo => 16,
+            BasemapStyle::Satellite | BasemapStyle::UsgsTopo | BasemapStyle::Orbit | BasemapStyle::Ridge => 16,
             BasemapStyle::OpenTopoMap => 17,
             // Measured over Dallas: the Canvas and NatGeo services hand back a fixed 2521-byte
             // placeholder from 17 up, and the ocean base does the same from 11.
@@ -824,8 +858,14 @@ impl BasemapStyle {
         }
     }
 
+    /// USGS shaded relief has broad holes at level 9 (including KFWS). Use
+    /// the continuous parent relief there, keeping the vector overlay independent.
+    fn raster_level(self, z: u8) -> u8 {
+        if self == Self::Ridge && z == 9 { 8 } else { z }
+    }
+
     pub(crate) fn offline_raster_max_zoom(self) -> Option<u8> {
-        matches!(self, Self::Satellite | Self::UsgsTopo)
+        matches!(self, Self::Satellite | Self::UsgsTopo | Self::Orbit | Self::Ridge)
             .then(|| self.max_raster_z())
     }
 
@@ -909,15 +949,20 @@ impl BasemapStyle {
             | BasemapStyle::Nocturne
             | BasemapStyle::Copper
             | BasemapStyle::Tidal
-            | BasemapStyle::Frost => Category::Vector,
-            BasemapStyle::Satellite
+            | BasemapStyle::Frost
+            | BasemapStyle::Dusk
+            | BasemapStyle::Graphite
+            | BasemapStyle::Electric
+            | BasemapStyle::Mist
+            | BasemapStyle::Newsprint => Category::Vector,
+            BasemapStyle::Satellite | BasemapStyle::Orbit
             | BasemapStyle::EsriImagery
             | BasemapStyle::HybridSatellite
             | BasemapStyle::MapboxSatellite
             | BasemapStyle::MapboxSatelliteStreets
             | BasemapStyle::MapTilerSatellite => Category::Satellite,
             BasemapStyle::OpenTopoMap
-            | BasemapStyle::UsgsTopo
+            | BasemapStyle::UsgsTopo | BasemapStyle::Ridge
             | BasemapStyle::EsriTopo
             | BasemapStyle::MapboxOutdoors
             | BasemapStyle::MapTilerOutdoor
@@ -965,6 +1010,12 @@ impl BasemapStyle {
             BasemapStyle::Copper => Some(crate::basemap_style::Palette::Copper),
             BasemapStyle::Tidal => Some(crate::basemap_style::Palette::Tidal),
             BasemapStyle::Frost => Some(crate::basemap_style::Palette::Frost),
+            BasemapStyle::Dusk => Some(crate::basemap_style::Palette::Dusk),
+            BasemapStyle::Graphite => Some(crate::basemap_style::Palette::Graphite),
+            BasemapStyle::Electric => Some(crate::basemap_style::Palette::Electric),
+            BasemapStyle::Mist => Some(crate::basemap_style::Palette::Mist),
+            BasemapStyle::Newsprint => Some(crate::basemap_style::Palette::Newsprint),
+            BasemapStyle::Ridge | BasemapStyle::Orbit => Some(crate::basemap_style::Palette::TerrainOverlay),
             BasemapStyle::HybridSatellite => Some(crate::basemap_style::Palette::HybridOverlay),
             _ if self.worldwide_radar() => Some(crate::basemap_style::Palette::Dark),
             _ if self.ndfd_layer().is_some() => Some(crate::basemap_style::Palette::HybridOverlay),
@@ -1041,7 +1092,10 @@ impl BasemapStyle {
         match self.provider_kind() {
             Provider::Builtin => match self {
                 // ArcGIS MapServer tiles (public). All use `{z}/{y}/{x}` order and serve JPEG.
-                BasemapStyle::Satellite => Some(format!(
+                BasemapStyle::Ridge => Some(format!(
+                    "https://basemap.nationalmap.gov/arcgis/rest/services/USGSShadedReliefOnly/MapServer/tile/{z}/{y}/{x}"
+                )),
+                BasemapStyle::Satellite | BasemapStyle::Orbit => Some(format!(
                     "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"
                 )),
                 BasemapStyle::UsgsTopo => Some(format!(
@@ -1213,13 +1267,22 @@ pub fn tile_cover(
 pub struct DetailLevel { level: Option<u8> }
 impl DetailLevel {
     pub fn cover(&mut self, cam: &Camera, viewport: (f32, f32), max: u8, bias: f64) -> Vec<VisibleTile> {
+        tile_cover_at_level(cam, viewport, self.level_for(cam, max, bias))
+    }
+
+    pub(crate) fn raster_cover(&mut self, style: BasemapStyle, cam: &Camera, viewport: (f32, f32), max: u8, bias: f64) -> Vec<VisibleTile> {
+        let level = style.raster_level(self.level_for(cam, max, bias));
+        tile_cover_at_level(cam, viewport, level)
+    }
+
+    fn level_for(&mut self, cam: &Camera, max: u8, bias: f64) -> u8 {
         let min = max.min(2);
         let q = (cam.zoom + bias).clamp(f64::from(min), f64::from(max));
         let mut z = self.level.unwrap_or(q.round() as u8).clamp(min, max);
         while z < max && q > z as f64 + 0.65 { z += 1; }
         while z > min && q < z as f64 - 0.65 { z -= 1; }
         self.level = Some(z);
-        tile_cover_at_level(cam, viewport, z)
+        z
     }
 }
 
@@ -1951,7 +2014,7 @@ impl TileManager {
         let ctx2 = self.ctx.clone();
         let generation = self.generation;
         self.spawner.spawn(async move {
-            let decoded = load_raster_tile(&client, &url, path.as_deref()).await.ok().map(|rgba| {
+            let decoded = load_raster_tile(&client, style, &url, path.as_deref()).await.ok().map(|rgba| {
                 let (width, height) = rgba.dimensions();
                 FetchedTile { id: (6, 14, 24), style: u64::from(key), rgba: rgba.into_raw(), width, height }
             });
@@ -2083,7 +2146,7 @@ impl TileManager {
             self.spawner.spawn(async move {
                 let decoded = wxdata::task::timeout(
                     TILE_TIMEOUT + BACKSTOP,
-                    load_raster_tile(&client, &url, path.as_deref()),
+                    load_raster_tile(&client, style, &url, path.as_deref()),
                 ).await.ok().and_then(Result::ok).map(|rgba| {
                     let (width, height) = rgba.dimensions();
                     FetchedTile { id: (z, x, y), style: skey, rgba: rgba.into_raw(), width, height }
@@ -2140,8 +2203,9 @@ impl TileManager {
         let dir = root
             .join(style.provider(false, &self.custom_template))
             .join("default");
-        pack_tile_ids(min_lon, min_lat, max_lon, max_lat, z_lo, z_hi)
+        pack_tile_ids(min_lon, min_lat, max_lon, max_lat, style.raster_level(z_lo), z_hi)
             .into_iter()
+            .filter(|&(z, _, _)| style.raster_level(z) == z)
             .filter_map(|(z, x, y)| {
                 let url = style.url(
                     z,
@@ -2386,7 +2450,7 @@ pub async fn fetch_visible(
         if let Some(time) = latest.filter(|_| style.wms_layer().is_some()) {
             url.push_str(&format!("&TIME={}", time.format("%Y-%m-%dT%H:%M:%SZ")));
         }
-        match load_raster_tile(client, &url, None).await {
+        match load_raster_tile(client, style, &url, None).await {
             Ok(rgba) => {
                 let (width, height) = rgba.dimensions();
                 out.push(PendingTile { id: v.id, style: u64::from(style.key()), rgba: rgba.into_raw(), width, height });
@@ -2521,10 +2585,28 @@ where
     unreachable!()
 }
 
-async fn load_raster_tile(client: &reqwest::Client, url: &str, path: Option<&std::path::Path>) -> anyhow::Result<image::RgbaImage> {
+async fn load_raster_tile(client: &reqwest::Client, style: BasemapStyle, url: &str, path: Option<&std::path::Path>) -> anyhow::Result<image::RgbaImage> {
     if url.starts_with("world-radar:") { return crate::world_tiles::load_tile(client, url).await; }
     load_tile_decoded(client, url, path, |bytes| async move {
-        wxdata::task::blocking(move || crate::image_load::decode_tile(&bytes)).await?
+        wxdata::task::blocking(move || {
+            let mut rgba = crate::image_load::decode_tile(&bytes)?;
+            // Tone the ground once, before upload. Never tint roads, labels or radar pixels.
+            if matches!(style, BasemapStyle::Ridge | BasemapStyle::Orbit) {
+                for pixel in rgba.pixels_mut() {
+                    if style == BasemapStyle::Ridge {
+                        let shade = (i16::from(pixel[0]) - 180).clamp(-42, 60);
+                        for (ch, base) in pixel.0[..3].iter_mut().zip([51, 70, 49]) {
+                            *ch = (base + shade) as u8;
+                        }
+                    } else {
+                        for ch in &mut pixel.0[..3] {
+                            *ch = (u16::from(*ch) * 3 / 4) as u8;
+                        }
+                    }
+                }
+            }
+            Ok(rgba)
+        }).await?
     }).await
 }
 
@@ -3667,7 +3749,7 @@ mod tests {
             let both = s.is_raster() && s.vector_palette().is_some();
             assert_eq!(
                 both,
-                s == BasemapStyle::HybridSatellite || s.worldwide_radar()
+                matches!(s, BasemapStyle::HybridSatellite | BasemapStyle::Ridge | BasemapStyle::Orbit) || s.worldwide_radar()
                     || s.ndfd_layer().is_some(),
                 "{s:?} raster+vector should be an intentional hybrid"
             );
@@ -3971,6 +4053,20 @@ mod goes_window_tests {
 mod detail_transition_tests {
     use super::*;
     #[test]
+    fn ridge_uses_parent_relief_without_changing_roads_or_other_imagery() {
+        let mut detail = DetailLevel::default();
+        let mut cam = Camera::at_lonlat(-96.85, 32.85, 9.);
+        let viewport = (1468., 950.);
+        for (style, level) in [(BasemapStyle::Ridge, 8), (BasemapStyle::Orbit, 9)] {
+            let cover = detail.raster_cover(style, &cam, viewport, 16, 0.);
+            assert!(!cover.is_empty() && cover.iter().all(|tile| tile.id.0 == level));
+        }
+        assert_eq!(detail.cover(&cam, viewport, 16, 0.)[0].id.0, 9);
+        cam.zoom = 10.;
+        assert_eq!(detail.raster_cover(BasemapStyle::Ridge, &cam, viewport, 16, 0.)[0].id.0, 10);
+    }
+
+    #[test]
     fn small_boundary_reversals_do_not_thrash_and_large_moves_still_switch() {
         let mut level = DetailLevel::default();
         let mut cam = Camera::at_lonlat(-97.0, 35.0, 6.4);
@@ -4131,11 +4227,12 @@ mod eccc_availability_tests {
             let frames = wms_advertised_frame_times(
                 &xml,
                 layer,
-                instant("2026-10-14T23:00:00Z"),
-                instant("2026-10-15T00:00:00Z"),
+                // The advertised window moves with each capture.
+                chrono::DateTime::<chrono::Utc>::MIN_UTC,
+                chrono::DateTime::<chrono::Utc>::MAX_UTC,
                 48,
             );
-            assert!(!frames.is_empty(), "{layer} has no advertised frames");
+            assert!(frames.len() >= 2, "{layer} needs two frames to check cadence");
             assert!(frames.windows(2).all(|pair| pair[1] - pair[0] == chrono::Duration::minutes(5)));
         }
     }
@@ -4195,7 +4292,7 @@ mod regional_feed_contracts {
             };
             // Production paths check OPERA file time, parse CWA's physical grid, and decode
             // JMA/GeoMet PNG samples. Dry weather may legitimately produce a transparent tile.
-            let image = load_raster_tile(&client, &url, None).await.unwrap_or_else(|error| {
+            let image = load_raster_tile(&client, style, &url, None).await.unwrap_or_else(|error| {
                 panic!("{} frame {time} sample decode failed: {error}", style.slug())
             });
             assert_eq!(image.dimensions(), (256, 256), "{} sample dimensions", style.slug());

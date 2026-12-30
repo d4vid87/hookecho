@@ -15,6 +15,8 @@ pub(super) fn available(
     use Key::*;
     match key {
         Field => false, // Studio shortcut only
+        #[cfg(target_arch = "wasm32")]
+        Broadcast => false,
         Detail => !national,
         Previous | Next => analysis,
         Play => analysis || (!national && !player),

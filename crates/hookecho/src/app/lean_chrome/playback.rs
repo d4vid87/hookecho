@@ -34,7 +34,7 @@ impl HookEchoApp {
                             RichText::new(icon).size(17.).color(glacier::ON_ACCENT),
                             RichText::new(label).size(14.).color(glacier::ON_ACCENT),
                         ))
-                        .fill(style::ACCENT)
+                        .fill(crate::workspace_style::playback_action_color(self.views[self.active].timeline.playing))
                         .stroke(Stroke::NONE)
                         .corner_radius(10);
                         if ui.add_sized([94., 44.], button).named(name).clicked() {

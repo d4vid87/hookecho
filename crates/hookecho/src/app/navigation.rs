@@ -297,7 +297,7 @@ impl HookEchoApp {
         }
         let zoom = self.views[self.active].camera.zoom.max(8.0);
         if let Some(site) = crate::geo::nearest_site_id(lon, lat) {
-            if self.worldwide_view() { self.set_basemap(crate::tiles::BasemapStyle::default()); }
+            if self.worldwide_view() { self.set_basemap(self.settings.colorway.basemap()); }
             self.views[self.active].show_radar = true;
             self.goto_view(&site, lon, lat, zoom, None);
         } else {

@@ -229,10 +229,9 @@ impl HookEchoApp {
         };
         let mut view = MapView::new((!start.is_empty()).then_some(start.clone()), camera);
         view.smooth = settings.smooth_radar;
-        // Restore the persisted basemap (empty slug = keep the default; from_slug("") = None).
-        if !settings.basemap.is_empty() {
-            view.basemap = crate::tiles::BasemapStyle::from_slug(&settings.basemap);
-        }
+        // Honor a manual map override, including an intentionally blank map.
+        view.basemap = crate::tiles::BasemapStyle::lookup(&settings.basemap)
+            .unwrap_or_else(|| settings.colorway.basemap());
         if view.basemap.weather_product_kind().is_some() {
             let style = view.basemap;
             configure_composite_view(&mut view, style);
@@ -312,6 +311,8 @@ impl HookEchoApp {
             },
             tour: Default::default(),
             setup: None,
+            layout_draft: None,
+            instrument_plan: None,
             quick_start_offer: false,
             tour_anchors: Default::default(),
             settings_window: Default::default(),
@@ -327,6 +328,8 @@ impl HookEchoApp {
             // loop missed on every frame and re-downloaded the whole thing, forever. It has to
             // hold the window plus the head and the frame being fetched.
             prefetching: Arc::new(Mutex::new(PrefetchBook::new())),
+            voice: Default::default(),
+            map_keys: Default::default(),
             autoplay_pending: cfg!(target_arch = "wasm32"),
             boot_at: Instant::now(),
             scan_loads: Default::default(),

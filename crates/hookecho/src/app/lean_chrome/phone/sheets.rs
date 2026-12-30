@@ -4,7 +4,7 @@ use crate::app::weather_layers::Layer;
 use crate::render::FieldLayer;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub(super) enum Sheet {
+pub(in crate::app::lean_chrome) enum Sheet {
     Switch,
     More,
     Product,
@@ -17,7 +17,7 @@ pub(super) enum Sheet {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Action {
+pub(in crate::app::lean_chrome) enum Action {
     Show(Sheet),
     Layers,
     Models,
@@ -41,11 +41,13 @@ pub(super) enum Action {
     ModelToggle,
     Center,
     Hand,
+    Compass,
+    Arrange,
 }
 
 use Action::*;
 
-const TOOLS: &[Action] = &[
+pub(in crate::app::lean_chrome) const TOOLS: [Action; 20] = [
     Layers,
     Models,
     Show(Sheet::Compare),
@@ -65,10 +67,11 @@ const TOOLS: &[Action] = &[
     Controls,
     Playback,
     Show(Sheet::Station),
+    Compass,
 ];
 
 impl Action {
-    pub(super) fn info(self) -> (&'static str, &'static str) {
+    pub(in crate::app::lean_chrome) fn info(self) -> (&'static str, &'static str) {
         match self {
             Show(Sheet::Switch) => (ph::LAYOUT, "Switch interface"),
             Show(Sheet::More) => (ph::DOTS_THREE, "More tools"),
@@ -100,18 +103,24 @@ impl Action {
             GoLive => (ph::BROADCAST, "Go live"),
             ModelToggle => (ph::CLOUD_RAIN, "Forecast"),
             Hand => (ph::ARROWS_LEFT_RIGHT, "Switch hand"),
+            Compass => (ph::COMPASS, "Compass"),
+            Arrange => (ph::LAYOUT, "Touch layout"),
         }
     }
 }
 
 fn defaults(layout: Phone) -> [Action; 3] {
     match layout {
-        Phone::Cove => [Layers, Models, Show(Sheet::Compare)],
+        Phone::Midnight => [Layers, Models, Show(Sheet::Compare)],
         Phone::Arc => [Layers, Models, View],
         Phone::Beacon => [Show(Sheet::Product), Layers, Radius],
         Phone::Reel => [Layers, Gps, View],
         Phone::Tandem => [Center, Layers, View],
     }
+}
+
+fn shortcut_offset(layout: Phone) -> usize {
+    Phone::ALL.iter().position(|p| *p == layout).unwrap_or_default() * 3
 }
 
 fn shortcut_set(layout: Phone, stored: &[String]) -> [Action; 3] {
@@ -178,43 +187,34 @@ fn row(ui: &mut Ui, icon: &str, title: &str, selected: bool) -> bool {
 }
 
 impl HookEchoApp {
-    pub(super) fn shortcuts(&self) -> [Action; 3] {
-        let layout = if self.analysis_grid() {
-            Phone::Tandem
-        } else {
-            self.settings.phone_layout
-        };
-        let offset = Phone::ALL
-            .iter()
-            .position(|p| *p == layout)
-            .unwrap_or_default()
-            * 3;
-        shortcut_set(
-            layout,
-            self.settings
-                .phone_shortcuts
-                .get(offset..)
-                .unwrap_or_default(),
-        )
+    fn shortcut_layout(&self) -> Phone {
+        if self.analysis_grid() { Phone::Tandem } else { self.settings.phone_layout }
+    }
+
+    pub(super) fn shortcuts(&self, ctx: &Context) -> [Action; 3] {
+        let actions = self.base_shortcuts();
+        self.touch_prefs(ctx).shortcuts.map(|i| actions[i])
+    }
+
+    pub(in crate::app::lean_chrome) fn base_shortcuts(&self) -> [Action; 3] {
+        let layout = self.shortcut_layout();
+        let saved = &self.settings.phone_shortcuts;
+        shortcut_set(layout, saved.get(shortcut_offset(layout)..).unwrap_or_default())
     }
 
     fn edit_shortcut(&mut self, ctx: &Context, index: usize, action: Action) {
-        let layout = if self.analysis_grid() {
-            Phone::Tandem
-        } else {
-            self.settings.phone_layout
-        };
-        let offset = Phone::ALL
-            .iter()
-            .position(|p| *p == layout)
-            .unwrap_or_default()
-            * 3;
-        let mut set = self.shortcuts();
+        let index = self.touch_prefs(ctx).shortcuts[index];
+        let mut set = self.base_shortcuts();
         if let Some(old) = set.iter().position(|a| *a == action) {
             set.swap(old, index);
         } else {
             set[index] = action;
         }
+        self.save_shortcuts(ctx, set);
+    }
+
+    fn save_shortcuts(&mut self, ctx: &Context, set: [Action; 3]) {
+        let offset = shortcut_offset(self.shortcut_layout());
         let saved = &mut self.settings.phone_shortcuts;
         saved.resize(Phone::ALL.len() * 3, String::new());
         for (i, entry) in set.iter().enumerate() {
@@ -284,6 +284,8 @@ impl HookEchoApp {
             Playback => *page = Some(ControlsPage::Playback),
             Setup => self.tour.start(),
             GoLive => self.apply_palette(PaletteAction::GoLive, ctx),
+            Compass => *page = Some(ControlsPage::Field),
+            Arrange => self.edit_touch(ctx, false),
             Hand => {
                 self.settings.phone_left_handed = !self.settings.phone_left_handed;
                 self.request_settings_save();
@@ -358,12 +360,14 @@ impl HookEchoApp {
                     .show(ui, |ui| {
                         match sheet {
                             Sheet::Switch => {
-                                if self.settings.phone_on_desktop
+                                if row(ui, ph::SLIDERS_HORIZONTAL, "Touch layout", false) { choice = Some(Arrange); }
+                                if (self.settings.phone_on_desktop || self.touch_prefs(ctx).dock)
                                     && !Self::handset_screen(ctx)
                                     && row(ui, ph::LAYOUT, "Return to desktop", false)
                                 {
                                     self.settings.phone_on_desktop = false;
-                                    self.apply_layout(ctx);
+                                    self.settings.touch_layout.slots[Self::touch_slot(ctx)].dock = false;
+                                    // Return to the same active map and split panes.
                                     self.sync_weather_layers(ctx);
                                     self.request_settings_save();
                                     close = true;
@@ -377,12 +381,13 @@ impl HookEchoApp {
                             }
                             Sheet::More | Sheet::Assign(_) => {
                                 let assigning = matches!(sheet, Sheet::Assign(_));
-                                let visible = self.shortcuts();
+                                if !assigning && row(ui, ph::LAYOUT, "Touch layout", false) { choice = Some(Arrange); }
+                                let visible = self.shortcuts(ctx);
                                 let external =
                                     self.lean_national_active() || self.comparing_forecast();
-                                let list: Vec<_> = TOOLS
-                                    .iter()
-                                    .copied()
+                                let list: Vec<_> = self.touch_prefs(ctx).tools
+                                    .into_iter()
+                                    .map(|index| TOOLS[index])
                                     .filter(|a| {
                                         if external {
                                             return matches!(
@@ -409,7 +414,11 @@ impl HookEchoApp {
                                     let r = ui.allocate_space(vec2(ui.available_width(), 66.)).1;
                                     for (i, &a) in chunk.iter().enumerate() {
                                         let key = cells(r, i, n).shrink2(vec2(2., 0.));
-                                        let (icon, name) = a.info();
+                                        let (icon, name) = if a == View && sheet == Sheet::More {
+                                            self.key_title(a)
+                                        } else {
+                                            a.info()
+                                        };
                                         let res = hit(ui, key, name);
                                         let on = match a {
                                             Mrms => self.views[self.active]
@@ -429,23 +438,27 @@ impl HookEchoApp {
                                                 theme.bg
                                             },
                                         );
-                                        label(
-                                            ui,
-                                            key.with_max_y(key.top() + 40.),
-                                            Align2::CENTER_CENTER,
-                                            icon,
-                                            21.,
-                                            theme.accent,
-                                        );
-                                        label(
-                                            ui,
-                                            key.with_min_y(key.top() + 34.)
-                                                .with_max_y(key.bottom() - 6.),
-                                            Align2::CENTER_CENTER,
-                                            name,
-                                            13.,
-                                            theme.text,
-                                        );
+                                        if a == View && sheet == Sheet::More {
+                                            label(ui, key, Align2::CENTER_CENTER, icon, 15., theme.text);
+                                        } else {
+                                            label(
+                                                ui,
+                                                key.with_max_y(key.top() + 40.),
+                                                Align2::CENTER_CENTER,
+                                                icon,
+                                                21.,
+                                                theme.accent,
+                                            );
+                                            label(
+                                                ui,
+                                                key.with_min_y(key.top() + 34.)
+                                                    .with_max_y(key.bottom() - 6.),
+                                                Align2::CENTER_CENTER,
+                                                name,
+                                                13.,
+                                                theme.text,
+                                            );
+                                        }
                                         if res.clicked() {
                                             if let Sheet::Assign(index) = sheet {
                                                 self.edit_shortcut(ctx, index, a);
@@ -473,21 +486,14 @@ impl HookEchoApp {
                                 }
                             }
                             Sheet::Edit => {
-                                for (i, a) in self.shortcuts().into_iter().enumerate() {
+                                for (i, a) in self.shortcuts(ctx).into_iter().enumerate() {
                                     let (icon, name) = a.info();
                                     if row(ui, icon, &format!("{}    {name}", i + 1), false) {
                                         choice = Some(Show(Sheet::Assign(i)));
                                     }
                                 }
                                 if row(ui, ph::ARROW_CLOCKWISE, "Restore layout shortcuts", false) {
-                                    let layout = if self.analysis_grid() {
-                                        Phone::Tandem
-                                    } else {
-                                        self.settings.phone_layout
-                                    };
-                                    for (i, a) in defaults(layout).into_iter().enumerate() {
-                                        self.edit_shortcut(ctx, i, a);
-                                    }
+                                    self.save_shortcuts(ctx, defaults(self.shortcut_layout()));
                                 }
                             }
                             Sheet::Compare => {

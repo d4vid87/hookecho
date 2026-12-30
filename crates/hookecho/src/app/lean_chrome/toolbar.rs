@@ -28,6 +28,8 @@ impl Key {
             Self::Forecast => (52., 96.),
             Self::Colors => (56., 88.),
             Self::MapTools | Self::Field => (44., 70.),
+            #[cfg(target_arch = "wasm32")]
+            Self::Broadcast => (44., 70.),
             Self::Layers => (44., 58.),
             Self::Places => (44., 54.),
             Self::Day | Self::Spc | Self::Next => (44., 56.),
@@ -246,7 +248,9 @@ fn icon_button(ui: &Ui, key: Key, rect: Rect, icon: &str, label: &str, selected:
     let center = rect.center();
     let (symbol, ink) = if key == Key::Live || (selected && (key == Key::Layers || VIEWS.contains(&key))) {
         (paint().bg, paint().bg)
-    } else if selected || key==Key::Play || response.hovered() {
+    } else if key == Key::Play {
+        (crate::workspace_style::playback_action_color(icon == ph::PAUSE), paint().text)
+    } else if selected || response.hovered() {
         (paint().accent, paint().text)
     } else {
         (paint().muted(), paint().text)
@@ -411,6 +415,8 @@ impl HookEchoApp {
                         switch = Some(key);
                     }
                 }
+                #[cfg(target_arch = "wasm32")]
+                Key::Broadcast => unreachable!("Broadcast is only available on the Studio bar"),
                 Key::Field => unreachable!("Field mode is only available on the Studio bar"),
                 Key::Controls => {
                     if inline {

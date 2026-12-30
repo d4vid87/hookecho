@@ -4,10 +4,10 @@ HookEcho has one shared radar engine for desktop, Android and the web. Start wit
 
 ## Choose the right build
 
-The standard `hookecho` build enables `lightweight-viewer` and `experimental-volume`.
-It starts with **Sweep** and **Signal**. The [interface switcher](docs/GUIDE.md#choose-your-workspace)
-changes how users inspect a storm. The bottom bar switches between Radar, National
-Overview and Analysis. The [live storm volume](#live-storm-volume) runs in the
+The standard `hookecho` build enables `lightweight-viewer` and `storm-volume`.
+Desktop browsers start with **Station console**, native desktop with **Inset** and phones with the **Midnight** layout. All use the
+OLED black **Midnight** theme. The [Clearline toolbar](docs/GUIDE.md#choose-your-workspace)
+switches between Radar, National, Dual and Quad. The [live storm volume](#live-storm-volume) runs in the
 standard WebAssembly build. Native apps have map tilt and a Level II profile.
 
 The optional full workbench uses `--no-default-features` or `HOOKECHO_LIGHTWEIGHT=0`
@@ -95,22 +95,24 @@ pass:
 ### Live storm volume
 
 The standard web viewer opens a separate measured volume from **3D** on a
-single flat map following live NEXRAD Reflectivity. `app/lean_chrome.rs` keeps
-the tilted map ready underneath. Archive playback and linked comparisons stay
-on that map. Its optional peaks encode the strength of one sweep.
+single flat NEXRAD reflectivity map. The default `storm-volume` feature
+supports live scans and replay frames with a named, complete Level II file.
+`app/lean_chrome.rs` keeps the tilted map ready underneath. Partial replays
+and linked comparisons use the tilted map directly.
 
 1. `storm_volume.rs` passes the station and map center to the browser.
    `web/index.src.html` loads the [host](scripts/web/volume-preview/host.mjs)
-   on demand. The host requests the latest published Level II object through
-   the shared catalog and sends it to the decode worker.
+   on demand. The host sends the latest published Level II object or the
+   exact replay file to the decode worker.
 2. The worker calls `measured_volume`. The [snapshot builder](crates/wxdata/src/volume3d/native/snapshot.rs)
    checks station, timing and volume boundaries. Each 500 m cell keeps its
    strongest reflectivity gate and source information. Empty cells remain empty.
 3. [The live viewer](scripts/web/volume-preview/live.mjs) checks the snapshot’s
    identity and time before replacing the previous view. A failed refresh leaves
-   the last good scan available. The [CPU renderer](scripts/web/volume-preview/render.mjs)
-   uses the same depth buffer for visible cells and selection, so a click
-   identifies the source gate behind the displayed color.
+   the last good scan available. The [renderer](scripts/web/volume-preview/render.mjs)
+   starts in Lit volume mode. It uses WebGL 2 for unsigned products when
+   available and CPU ray marching otherwise. Picking traces a single ray
+   on the CPU to identify a contributing measured gate.
 
 For test cases, see the [volume validation report](docs/VOLUME_VALIDATION.md)
 and [renderer benchmarks](docs/radar-performance.md#web-volume-viewer).

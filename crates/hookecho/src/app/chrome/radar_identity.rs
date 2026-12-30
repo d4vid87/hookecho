@@ -446,14 +446,16 @@ impl HookEchoApp {
                     .insert(key.clone(), crate::colormap::default_table(moment).clone());
                 ui.close();
             }
-            for name in crate::colormap::alt_names(moment) {
-                if ui.button(name).clicked() {
-                    if let Some(table) = crate::colormap::builtin_alt(moment, name) {
-                        pane.appearance.palettes.insert(key.clone(), table);
+            egui::ScrollArea::vertical().max_height(300.).show(ui, |ui| {
+                for name in crate::colormap::alt_names(moment) {
+                    if ui.button(name).clicked() {
+                        if let Some(table) = crate::colormap::builtin_alt(moment, name) {
+                            pane.appearance.palettes.insert(key.clone(), table);
+                        }
+                        ui.close();
                     }
-                    ui.close();
                 }
-            }
+            });
         });
         if ui.add_enabled(pane.appearance.palettes.contains_key(&key), egui::Button::new("Reset palette"))
             .named("Reset active product palette")
@@ -490,7 +492,7 @@ fn reset_value<T: Copy + PartialEq>(ui: &mut egui::Ui, value: &mut T, default: T
 
 fn aurora_frame() -> egui::Frame {
     egui::Frame::new()
-        .fill(egui::Color32::from_rgba_unmultiplied(39, 28, 55, 235))
+        .fill(egui::Color32::BLACK)
         .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(187, 134, 255)))
         .corner_radius(20.0)
         .inner_margin(16)

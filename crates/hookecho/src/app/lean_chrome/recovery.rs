@@ -32,13 +32,24 @@ impl HookEchoApp {
         Some((index+1,end-start+1))
     }
 
+    // A stationary playhead can still be following fresh live scans with looping off.
+    pub(super) fn at_live_scan(&self) -> bool {
+        let v = &self.views[self.active];
+        v.timeline.following && !v.timeline.cut_playback && v.timeline.at_head()
+            && v.fetch_failures == 0 && v.presented_as_live()
+            && v.presented_time() == v.displayed_time()
+            && v.presented_time().is_some_and(|time| wxdata::level3::base_time_is_fresh(Utc::now(), time))
+    }
+
     pub(super) fn scan_state(&self) -> String {
         let v = &self.views[self.active];
         let t = &v.timeline;
         if t.following && (v.fetch_failures > 0 || self.lightweight_waiting_for_fresh_radar(self.active)) {
             return "Delayed".into();
         }
-        if t.starting_live_loop { return "Buffering".into(); }
+        if t.starting_live_loop {
+            return if t.live_start_frames().len() == 1 { "One scan" } else { "Buffering" }.into();
+        }
         if !t.following && !t.playing { return "Replay paused".into(); }
         if t.playing {
             let label = if t.following { "Loop" } else { "Replay" };
@@ -50,8 +61,7 @@ impl HookEchoApp {
             }
             return if v.loading { "Buffering".into() } else { label.into() };
         }
-        if v.presented_as_live() && t.at_head() && v.presented_time() == v.displayed_time()
-            && v.presented_time().is_some_and(|time| wxdata::level3::base_time_is_fresh(Utc::now(), time)) {
+        if self.at_live_scan() {
             "LIVE · Loop off".into()
         } else { "Paused".into() }
     }

@@ -346,7 +346,7 @@ impl Lab {
                             RichText::new(format!("{:.0}%", p * 100.))
                                 .size(17.)
                                 .strong()
-                                .color(fs::MINT),
+                                .color(crate::workspace_style::NEON_GREEN),
                         );
                     });
                 });
@@ -357,7 +357,7 @@ impl Lab {
                     ui.painter().rect_filled(
                         egui::Rect::from_min_size(bar.min, vec2(bar.width() * p, bar.height())),
                         3.,
-                        fs::MINT,
+                        crate::workspace_style::NEON_GREEN,
                     );
                 }
                 fs::caption(

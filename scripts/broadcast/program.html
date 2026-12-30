@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>HookEcho • Clean feed</title
+  ><style>
+    body {
+      margin: 0;
+      background: black;
+      cursor: none;
+      overflow: hidden;
+    }
+    canvas {
+      width: 100vw;
+      height: 100vh;
+      object-fit: contain;
+    }</style
+  ><canvas width="1280" height="720"></canvas>
+  <script type="module">
+    const c = document.querySelector('canvas').getContext('2d');
+    let last = 0,
+      id = '';
+    function slate() {
+      id = '';
+      c.fillStyle = '#000';
+      c.fillRect(0, 0, 1280, 720);
+      c.fillStyle = '#fff';
+      c.font = '600 36px sans-serif';
+      c.textAlign = 'center';
+      c.fillText('Weather coverage', 640, 345);
+      c.font = '24px sans-serif';
+      c.fillText('Standing by', 640, 395);
+    }
+    slate();
+    setInterval(() => {
+      if (id && Date.now() - last > 4500) slate();
+    }, 400);
+    async function update() {
+      try {
+        const r = await fetch('/frame?id=' + id, { signal: AbortSignal.timeout(1800) });
+        if (r.status === 204) {
+          if (id) slate();
+        } else if (r.status === 200) {
+          const image = await createImageBitmap(await r.blob());
+          c.drawImage(image, 0, 0);
+          image.close();
+          id = r.headers.get('X-Revision');
+          last = Date.now();
+          fetch('/seen?id=' + id, { method: 'POST', headers: { 'X-Director': 'monitor' } }).catch(
+            () => {},
+          );
+        }
+      } catch {}
+      setTimeout(update, id ? 70 : 350);
+    }
+    update();
+  </script>
+</html>

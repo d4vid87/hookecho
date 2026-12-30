@@ -86,7 +86,7 @@ impl<T> Drop for Job<T> {
 
 #[derive(Default)]
 pub(super) struct BriefingUi {
-    open: bool,
+    pub(super) open: bool,
     selected: Option<City>,
     query: String,
     search_job: Option<Job<Vec<City>>>,

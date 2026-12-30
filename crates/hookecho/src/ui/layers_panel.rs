@@ -647,7 +647,7 @@ pub(crate) fn body(
             ui.vertical(|ui| {
                 ui.set_width(194.0);
                 if ui.add_sized([194.0, 38.0], egui::Button::new(format!("Active layers · {}", entries.iter().filter(|e| active_layer(e)).count()))
-                    .fill(if active_only { Color32::from_rgb(40, 85, 155) } else { Color32::from_rgb(32, 52, 71) })).clicked() {
+                    .fill(if active_only { Color32::from_rgb(40, 85, 155) } else { Color32::BLACK })).clicked() {
                     active_only = !active_only;
                 }
                 ui.add_space(8.0);
@@ -659,7 +659,7 @@ pub(crate) fn body(
                             ui.label(RichText::new("MORE CONTROLS").size(10.0).color(Color32::from_rgb(140, 172, 204)));
                         }
                         if ui.add_sized([194.0, 38.0], egui::Button::new(format!("{}  {}", category_glyph(cat), category_name(cat)))
-                            .fill(if !active_only && selected == cat { Color32::from_rgb(40, 85, 155) } else { Color32::from_rgb(32, 52, 71) }))
+                            .fill(if !active_only && selected == cat { Color32::from_rgb(40, 85, 155) } else { Color32::BLACK }))
                             .clicked() {
                             category = Some(cat.to_string());
                             active_only = false;

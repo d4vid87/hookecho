@@ -130,7 +130,7 @@ impl HookEchoApp {
         let timed = pane_style.timed();
         let visible = if is_raster && (!timed || selected_time.is_some()
             || self.goes[idx].displayed.is_some()) {
-            let cover = self.views[idx].tile_detail.cover(&cam, vp, self.tiles.max_z(pane_style), raster_bias);
+            let cover = self.views[idx].tile_detail.raster_cover(pane_style, &cam, vp, self.tiles.max_z(pane_style), raster_bias);
             let controller = if self.settings.link_satellite_times { self.active } else { idx };
             let canada_transition = pane_style.is_canada_radar() && self.goes[idx].displayed != selected_time;
             if timed && (canada_transition || self.goes.get(controller).is_some_and(|catalog| catalog.playing)) {
@@ -198,7 +198,7 @@ impl HookEchoApp {
             if stale && (!self.gesture_live || self.vlabel_cache[idx].is_none()) {
                 let labels = crate::labelplace::BasemapLabels::new(
                     self.pane_vtiles[idx].labels_for_view(&vis),
-                    (pane_style == BasemapStyle::Obsidian).then_some(cam.center),
+                    palette.shared_roads().then_some(cam.center),
                 );
                 self.vlabel_cache[idx] = Some(((vis.clone(), gen), Arc::new(labels)));
             }
@@ -307,13 +307,13 @@ impl HookEchoApp {
         let mut field_uploads: Vec<(crate::render::FieldLayer, crate::render::MrmsUpload)> = if first {
             self.fields
                 .iter_mut()
-                .filter_map(|(k, s)| s.pending.take().map(|u| (*k, u)))
+                .filter_map(|(k, s)| s.take_field_upload(*k, &self.settings).map(|u| (*k, u)))
                 .collect()
         } else {
             Vec::new()
         };
         field_uploads.extend(self.pane_fields.iter_mut().filter_map(|((pane, layer), state)| {
-            (*pane == idx).then(|| state.pending.take().map(|upload| (*layer, upload))).flatten()
+            (*pane == idx).then(|| state.take_field_upload(*layer, &self.settings).map(|upload| (*layer, upload))).flatten()
         }));
         let mut field_draws: Vec<_> = self.views[idx].fields_on.iter().filter_map(|&layer| {
             self.enabled_field_opacity(idx, layer).map(|opacity| (layer, opacity))
@@ -371,6 +371,9 @@ impl HookEchoApp {
         let cam = self.views[idx].camera;
         let map_hover = response.hover_pos().filter(|_| !box_claimed && self.tool != MapTool::BoxZoom).filter(|pos| cam.pick_world((pos.x - prect.left(), pos.y - prect.top()), vp).is_some());
         let (center, scale) = cam.world_to_clip_uniform(vp);
+        if !cam.globe && matches!(pane_style, BasemapStyle::Ridge | BasemapStyle::Orbit) {
+            ui.painter().rect_filled(prect, 0.0, egui::Color32::from_rgb(24, 32, 24));
+        }
         if pane_style == BasemapStyle::BlankWhite {
             ui.painter().rect_filled(prect, 0.0, egui::Color32::WHITE);
         }
@@ -411,7 +414,7 @@ impl HookEchoApp {
             new_tiles,
             visible,
             basemap_key: self.tiles.frame_key(pane_style),
-            vector_over_raster: pane_style == BasemapStyle::HybridSatellite,
+            vector_over_raster: matches!(pane_style, BasemapStyle::HybridSatellite | BasemapStyle::Ridge | BasemapStyle::Orbit),
             radar_upload,
             radar_preload,
             draw_radar: draw_station,
@@ -564,6 +567,11 @@ impl HookEchoApp {
                 });
         }
 
+        let site_overlay = if self.show_radar_sites {
+            radar_sites::project_sites(&self.settings, cam, prect, map_hover)
+        } else {
+            radar_sites::SiteOverlay::default()
+        };
         if idx == self.active
             && self.show_radar_sites
             && !self.settings.radar_workspace
@@ -574,22 +582,15 @@ impl HookEchoApp {
             && prect.width() > 700.0
             && !chrome::compact(ctx)
         {
-            let focused = map_hover.and_then(|pos| {
-                sites_in_world().iter().filter_map(|(s, w)| {
-                    if !self.settings.radar_site_marker_visible(wxdata::sites::network(s.id)) { return None; }
-                    let (x, y) = cam.world_to_screen(*w, vp);
-                    let d = pos.distance_sq(egui::pos2(prect.left() + x, prect.top() + y));
-                    (d <= 16.0 * 16.0).then_some((s, d))
-                }).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(s, _)| *s)
-            }).or_else(|| sites_in_world().iter()
-                .find(|(s, _)| self.views[idx].site.as_deref() == Some(s.id))
-                .map(|(s, _)| *s));
+            let focused = site_overlay.hovered.or_else(|| sites_in_world().iter()
+                .find(|(s, _, _)| self.views[idx].site.as_deref() == Some(s.id))
+                .map(|(s, _, _)| *s));
             egui::Area::new(egui::Id::new("radar_lens"))
                 .order(egui::Order::Foreground)
                 .fixed_pos(egui::pos2(prect.right() - 267.0, prect.top() + 76.0))
                 .show(ctx, |ui| {
                     egui::Frame::popup(ui.style())
-                        .fill(egui::Color32::from_rgb(16, 41, 62))
+                        .fill(egui::Color32::BLACK)
                         .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(101, 151, 189)))
                         .show(ui, |ui| {
                             ui.label(egui::RichText::new("RADAR LENS").small().strong().color(egui::Color32::from_rgb(128, 200, 255)));
@@ -866,24 +867,16 @@ impl HookEchoApp {
             let z = cam.zoom;
             let highway_spine = basemap == BasemapStyle::HighwaySpine;
             let radar_roads = palette.radar_roads();
-            let obsidian = basemap == BasemapStyle::Obsidian;
-            let regional_shields = if obsidian {
+            let shared_roads = palette.shared_roads();
+            let regional_shields = if shared_roads {
                 ((vp.0 * vp.1 / 46_000.0) as usize).clamp(7, 34)
             } else if vp.0 < 600.0 { 5 } else { 8 };
             // At regional zoom many through routes pass directly under a radar
             // mast. Try another anchor before spending a text layout on a shield.
-            let mut mast_positions = Vec::new();
-            if obsidian && self.show_radar_sites && z >= 6.0 {
-                for (site, world) in sites_in_world() {
-                    if !self.settings.radar_site_marker_visible(wxdata::sites::network(site.id)) { continue; }
-                    let (x, y) = cam.world_to_screen(*world, vp);
-                    let pos = prect.min + egui::vec2(x, y);
-                    if map_clip.contains(pos) { mast_positions.push(pos); }
-                }
-            }
+            let avoid_masts = shared_roads && z >= 6.0;
             let mut marker_bounds = Vec::new();
             let mut place_rings = Vec::new();
-            if obsidian && !self.settings.markers.is_empty() {
+            if shared_roads && !self.settings.markers.is_empty() {
                 let project = place_style::place_projection(&cam, prect);
                 for m in &self.settings.markers {
                     let p = project(m.lon, m.lat);
@@ -899,8 +892,6 @@ impl HookEchoApp {
                     }
                 }
             }
-            let towns = basemap == BasemapStyle::Nocturne;
-            let quiet = matches!(basemap, BasemapStyle::Obsidian | BasemapStyle::Tidal | BasemapStyle::Nocturne);
             let blue_regional = basemap.vector_palette() == Some(crate::basemap_style::Palette::Blue)
                 && z < 9.0;
             let moving_auto = self.gesture_live && self.settings.map_quality == crate::settings::MapQuality::Auto;
@@ -913,7 +904,7 @@ impl HookEchoApp {
                 egui::vec2(-1.0, 1.0),
                 egui::vec2(-1.0, -1.0),
             ];
-            // Only Obsidian enforces spacing between different route names.
+            // The shared road layer enforces spacing between different route names.
             // Other palettes can skip every unrelated road when trying another anchor.
             type Shield<'a> = (&'a str, RoadShield, egui::Pos2);
             let mut all_shields: Vec<Shield<'_>> = Vec::new();
@@ -928,13 +919,13 @@ impl HookEchoApp {
                 if place_label_budget.exhausted() { break; }
                 let is_shield = l.shield != RoadShield::None;
                 let major_route = matches!(l.shield, RoadShield::Interstate | RoadShield::Us);
-                let obsidian_route = obsidian && z >= 6.0 && major_route;
+                let shared_roads_route = shared_roads && z >= 6.0 && major_route;
                 // Reject ineligible anchors before parsing route numbers, looking up
                 // previous-frame visibility or projecting them through the camera.
-                if !is_focus && ((quiet && !l.city && !obsidian_route && z < if towns { 11.5 } else { 10.5 })
+                if !is_focus && ((shared_roads && !l.city && !shared_roads_route && z < 10.5)
                     || (blue_regional && is_shield)
                     || (moving_auto && !returning && !l.city && l.priority() > 1)
-                    || (vp.0 < 600.0 && !obsidian_route && l.priority() > 2 && z < 12.0))
+                    || (vp.0 < 600.0 && !shared_roads_route && l.priority() > 2 && z < 12.0))
                 {
                     continue;
                 }
@@ -943,7 +934,7 @@ impl HookEchoApp {
                 {
                     continue;
                 }
-                let visible = if obsidian_route && l.min_zoom == 6.0 && z < 7.0 {
+                let visible = if shared_roads_route && l.min_zoom == 6.0 && z < 7.0 {
                     // The first interstate shields appear with the road network at z6.
                     l.visible_at(z)
                 } else {
@@ -958,7 +949,7 @@ impl HookEchoApp {
                     continue;
                 }
                 if is_shield {
-                    let nearby = if obsidian {
+                    let nearby = if shared_roads {
                         all_shields.as_slice()
                     } else {
                         route_shields.get(l.name.as_str()).map_or(&[][..], Vec::as_slice)
@@ -967,8 +958,9 @@ impl HookEchoApp {
                         let gap = crate::labelplace::shield_spacing(palette, z, (name, shield), (&l.name, l.shield));
                         position.distance_sq(p) < gap * gap
                     }) { continue; }
-                    if obsidian && (!map_clip.shrink(18.0).contains(p)
-                        || mast_positions.iter().any(|m| m.distance_sq(p) < 26.0 * 26.0)
+                    if shared_roads && (!map_clip.shrink(18.0).contains(p)
+                        || (avoid_masts && site_overlay.markers.iter().any(|pin|
+                            map_clip.contains(pin.pos) && pin.pos.distance_sq(p) < 26.0 * 26.0))
                         || place_rings.iter().any(|&(center, radius)| (center.distance(p) - radius).abs() < 22.)
                         || marker_bounds.iter().any(|bounds| bounds.contains(p)))
                     {
@@ -979,14 +971,14 @@ impl HookEchoApp {
                 place_label_work += 1;
                 if is_shield {
                     let (height, pad, text_color) = match l.shield {
-                        RoadShield::Interstate if obsidian => (25.0, 11.0, egui::Color32::WHITE),
+                        RoadShield::Interstate if shared_roads => (25.0, 11.0, egui::Color32::WHITE),
                         RoadShield::Interstate => (21.0, 8.0, egui::Color32::WHITE),
                         RoadShield::Us => (19.0, 9.0, egui::Color32::BLACK),
                         RoadShield::State => (17.0, 7.0, egui::Color32::BLACK),
                         RoadShield::Other => (16.0, 6.0, egui::Color32::BLACK),
                         RoadShield::None => unreachable!(),
                     };
-                    let font_size = if obsidian && l.shield == RoadShield::Interstate { 13.0 } else { big - 2.5 };
+                    let font_size = if shared_roads && l.shield == RoadShield::Interstate { 13.0 } else { big - 2.5 };
                     let galley = painter.layout_no_wrap(
                         l.name.clone(),
                         egui::FontId::proportional(font_size),
@@ -1004,7 +996,7 @@ impl HookEchoApp {
                         continue;
                     }
                     shield_count += 1;
-                    let group = if obsidian {
+                    let group = if shared_roads {
                         &mut all_shields
                     } else {
                         route_shields.entry(l.name.as_str()).or_default()
@@ -1012,7 +1004,7 @@ impl HookEchoApp {
                     group.push((&l.name, l.shield, p));
                     match l.shield {
                         RoadShield::Interstate => {
-                            let (red, blue) = if obsidian {
+                            let (red, blue) = if shared_roads {
                                 (egui::Color32::from_rgb(190, 51, 69), egui::Color32::from_rgb(29, 77, 145))
                             } else if highway_spine {
                                 (egui::Color32::from_rgb(183, 48, 67), egui::Color32::from_rgb(26, 90, 152))
@@ -1033,7 +1025,7 @@ impl HookEchoApp {
                                     egui::pos2(rect.left(), rect.top() + 7.0),
                                 ]
                             };
-                            if obsidian {
+                            if shared_roads {
                                 painter.add(egui::Shape::convex_polygon(
                                     shield(r.expand(1.5)),
                                     egui::Color32::from_black_alpha(220),
@@ -1122,25 +1114,16 @@ impl HookEchoApp {
                     );
                     continue;
                 }
-                let town_marker = towns && l.city && z < 12.0;
-                let font = egui::FontId::proportional(if town_marker {
-                    big + if l.priority() == 0 { 3.0 } else { 1.0 }
-                } else if l.city { big } else { big - 2.5 });
+                let font = egui::FontId::proportional(if l.city { big } else { big - 2.5 });
                 let galley = painter.layout_no_wrap(l.name.clone(), font, text_col);
-                let anchor = p;
-                let p = if town_marker { p + egui::vec2(7.0, -galley.size().y * 0.5) } else { p };
                 let r = egui::Rect::from_min_size(p, galley.size())
-                    .expand(if town_marker { 15.0 } else if radar_roads && z < 10.0 { 12.0 } else { 4.0 });
+                    .expand(if radar_roads && z < 10.0 { 12.0 } else { 4.0 });
                 if !self.labels.place(
                     key,
                     r,
                     crate::labelplace::Priority::Place,
                 ) {
                     continue;
-                }
-                if town_marker {
-                    painter.circle_filled(anchor, 4.0, halo_col);
-                    painter.circle_filled(anchor, 2.5, egui::Color32::from_rgb(173, 198, 255));
                 }
                 // One layout per label, reused for all nine draws. `painter.text` would lay the
                 // string out again every time, which at eight halo offsets meant ten text
@@ -1151,14 +1134,16 @@ impl HookEchoApp {
                 }
                 painter.galley_with_override_text_color(p, galley, text_col);
             }
-            // OpenMapTiles/OpenStreetMap credit for the label data (raster imagery is credited below).
-            painter.text(
-                egui::pos2(prect.left() + 6.0, credit_bottom - 18.0),
-                egui::Align2::LEFT_BOTTOM,
-                "© OpenMapTiles © OpenStreetMap",
-                egui::FontId::proportional(10.0),
-                egui::Color32::from_gray(200).gamma_multiply(0.55),
-            );
+            // Terrain and imagery themes already include the vector credit below.
+            if !matches!(pane_style, BasemapStyle::Ridge | BasemapStyle::Orbit) {
+                painter.text(
+                    egui::pos2(prect.left() + 6.0, credit_bottom - 18.0),
+                    egui::Align2::LEFT_BOTTOM,
+                    "© OpenMapTiles © OpenStreetMap",
+                    egui::FontId::proportional(10.0),
+                    if text_col.r() < 128 { text_col } else { egui::Color32::from_gray(200).gamma_multiply(0.55) },
+                );
+            }
         }
 
         // Raster basemap attribution (provider styles + USGS satellite).
@@ -2971,46 +2956,16 @@ impl HookEchoApp {
         if self.show_radar_sites {
             let status_now = Utc::now();
             let current = source.or(view.site.as_deref());
-            let hovered = map_hover.and_then(|pos| {
-                sites_in_world().iter().filter_map(|(s, w)| {
-                    if !self.settings.radar_site_marker_visible(wxdata::sites::network(s.id)) { return None; }
-                    let (x, y) = cam.world_to_screen(*w, vp);
-                    let d = pos.distance_sq(egui::pos2(prect.left() + x, prect.top() + y));
-                    (d <= 16.0 * 16.0).then_some((s.id, d))
-                }).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(id, _)| id)
-            });
-            let focus = hovered.or(current);
-            // At continental scale a full set of masts can hide whole cities.
-            // Keep the same hit areas, and omit the cell ranking pass for uniform dots.
+            let focus = site_overlay.hovered.map(|site| site.id).or(current);
             let distant = LIGHTWEIGHT_VIEWER && cam.zoom < 6.0;
-            let spacing = 110.0;
-            let mut cells = std::collections::HashMap::new();
-            let ranked_sites = if distant { &[][..] } else { sites_in_world() };
-            for (s, w) in ranked_sites {
-                if !self.settings.radar_site_marker_visible(wxdata::sites::network(s.id)) { continue; }
-                if !s.id.starts_with('K') || !(-126.0..-66.0).contains(&s.longitude)
-                    || !(24.0..50.0).contains(&s.latitude) { continue; }
-                let (sx, sy) = cam.world_to_screen(*w, vp);
-                let p = egui::pos2(prect.left() + sx, prect.top() + sy);
-                if !prect.contains(p) { continue; }
-                let cell = ((sx / spacing).floor() as i32, (sy / spacing).floor() as i32);
-                let center = egui::pos2((cell.0 as f32 + 0.5) * spacing, (cell.1 as f32 + 0.5) * spacing);
-                let score = center.distance_sq(egui::pos2(sx, sy));
-                let entry = cells.entry(cell).or_insert((s.id, score));
-                if score < entry.1 { *entry = (s.id, score); }
-            }
-            let strong: std::collections::HashSet<&str> = cells.values().map(|(id, _)| *id).collect();
-            for (s, w) in sites_in_world() {
-                if !self.settings.radar_site_marker_visible(wxdata::sites::network(s.id)) { continue; }
-                let (sx, sy) = cam.world_to_screen(*w, vp);
-                let p = egui::pos2(prect.left() + sx, prect.top() + sy);
-                if !prect.contains(p) { continue; }
+            for pin in &site_overlay.markers {
+                let (s, p) = (pin.site, pin.pos);
                 let selected = current == Some(s.id);
                 let focused = focus == Some(s.id);
-                let bright = selected || focused || strong.contains(s.id);
+                let bright = selected || focused || pin.strong;
                 // TDWR sites are omitted from the wide-area NEXRAD spacing pass above. At a
                 // city-scale zoom, do not leave their opt-in map layer as almost invisible dots.
-                let tdwr = wxdata::sites::network(s.id) == wxdata::sites::Network::Tdwr;
+                let tdwr = pin.network == wxdata::sites::Network::Tdwr;
                 let prominent = bright || (tdwr && cam.zoom >= 8.0);
                 let availability = self.radar_site_status.as_ref().map_or(
                     wxdata::radar_status::Availability::Unknown,
@@ -3565,18 +3520,19 @@ impl HookEchoApp {
             // keeps the pixels; the field/wind ramps still need their cards.
             if show_scale {
                 let (df, dl) = display_units(view.moment, &self.settings);
-                let draw_scale = if LIGHTWEIGHT_VIEWER || (self.settings.radar_workspace && !chrome::compact(ctx)) { ui::legend::draw_horizontal } else { ui::legend::draw_vertical };
+                let vertical = analysis && !phone && self.desktop_grid().is_some_and(|grid| grid.vertical_scale[idx]);
+                let draw_scale = if vertical { ui::legend::draw_vertical } else if LIGHTWEIGHT_VIEWER || (self.settings.radar_workspace && !chrome::compact(ctx)) { ui::legend::draw_horizontal } else { ui::legend::draw_vertical };
                 let scale_rect = if let Some(strip) = bottom_scale {
                     // Keep the top panel's legend clear of the floating swap control,
                     // including after a user has reversed the two panes.
                     if self.pane_bounds.len() == 2 && self.pane_bounds[1 - idx].top() > prect.bottom() {
-                        painter.rect_filled(strip, 0., egui::Color32::from_rgb(16, 23, 30));
+                        painter.rect_filled(strip, 0., egui::Color32::BLACK);
                         strip.with_max_x(strip.right() - 62.)
                     } else {
                         strip
                     }
                 } else if analysis {
-                    prect.intersect(ui.clip_rect()).translate(egui::vec2(0., lean_chrome::analysis::HEADER_HEIGHT))
+                    prect.intersect(ui.clip_rect()).with_min_y(prect.top() + lean_chrome::analysis::HEADER_HEIGHT)
                 } else {
                     prect
                 };
@@ -3610,7 +3566,7 @@ impl HookEchoApp {
             // Wind particles carry their own scale — it isn't a FieldLayer, so it needs its own
             // call rather than a slot in DRAW_ORDER.
             if self.show_wind && !radar_only && self.wind.is_some() {
-                y += ui::legend::draw_ramp_units(&painter, prect, &crate::render::field_ramps::WIND, y, Some(&self.settings));
+                y += ui::legend::draw_ramp_units(&painter, prect, &crate::render::field_ramps::WIND, y, Some(&self.settings), None);
             }
         }
         if view.show_legend && view.basemap.ndfd_layer().is_some() && satellite_time.is_some() {

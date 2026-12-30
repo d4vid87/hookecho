@@ -310,7 +310,7 @@ impl HookEchoApp {
             .weather_product_kind()
             .is_some()
         {
-            pane.basemap = crate::tiles::BasemapStyle::default().slug().into();
+            pane.basemap = self.settings.colorway.basemap().slug().into();
         }
         let mut pair = original.workspace.clone();
         pair.name = COMPARISON.into();

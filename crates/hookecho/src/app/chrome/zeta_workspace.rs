@@ -150,7 +150,7 @@ fn regional_mrms_camera(action: PaletteAction) -> Option<crate::render::mercator
     Some(crate::render::mercator::Camera::at_lonlat(lon, lat, zoom))
 }
 
-const MINT: egui::Color32 = egui::Color32::from_rgb(167, 223, 204);
+use crate::workspace_style::NEON_GREEN;
 const MUTED: egui::Color32 = egui::Color32::from_rgb(172, 193, 202);
 
 #[path = "station_pages.rs"]
@@ -186,9 +186,9 @@ fn inspector_style(ui: &mut egui::Ui, compact: bool) {
     // This dark map surface is also used over the light basemap.
     *ui.visuals_mut() = egui::Visuals::dark();
     ui.visuals_mut().override_text_color = Some(egui::Color32::from_rgb(237, 245, 245));
-    ui.visuals_mut().selection.bg_fill = egui::Color32::from_rgb(44, 72, 72);
-    ui.visuals_mut().selection.stroke = egui::Stroke::new(1.0, MINT);
-    ui.visuals_mut().widgets.inactive.bg_fill = egui::Color32::from_rgb(28, 48, 62);
+    ui.visuals_mut().selection.bg_fill = crate::theme::glacier::SELECTED;
+    ui.visuals_mut().selection.stroke = egui::Stroke::new(1.0, NEON_GREEN);
+    ui.visuals_mut().widgets.inactive.bg_fill = egui::Color32::BLACK;
     ui.visuals_mut().widgets.hovered.bg_fill = egui::Color32::from_rgb(40, 62, 75);
     ui.spacing_mut().interact_size.y = if compact { 44.0 } else { 34.0 };
     ui.spacing_mut().button_padding = egui::vec2(7.0, 4.0);
@@ -197,7 +197,7 @@ fn inspector_style(ui: &mut egui::Ui, compact: bool) {
 
 fn menu_row(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
     let text = egui::RichText::new(label).size(14.0);
-    let text = if label == "Station radar" { text.color(MINT).strong() } else { text };
+    let text = if label == "Station radar" { text.color(NEON_GREEN).strong() } else { text };
     let button = egui::Button::new(text)
         .right_text(if selected { egui_phosphor::regular::CHECK } else { egui_phosphor::regular::CARET_RIGHT })
         .wrap()
@@ -608,7 +608,7 @@ impl HookEchoApp {
                     .set(previous, self.views[self.active].timeline.speed);
             }
             if self.views[self.active].basemap.ndfd_layer().is_some() || self.worldwide_view() {
-                self.set_basemap(crate::tiles::BasemapStyle::default());
+                self.set_basemap(self.settings.colorway.basemap());
             }
             let changes = source_field_changes(&self.views[self.active].fields_on, source);
             for field in changes {
@@ -778,7 +778,7 @@ impl HookEchoApp {
                 let inset: i8 = if compact { 14 } else { 12 };
                 let body = panel.size() - egui::vec2(2.0, 2.0) * (f32::from(inset) + 1.0);
                 let frame = egui::Frame::new()
-                    .fill(egui::Color32::from_rgb(20, 36, 49))
+                    .fill(egui::Color32::BLACK)
                     .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(65, 84, 98)))
                     .corner_radius(if compact { 3 } else { 10 })
                     .shadow(egui::Shadow { offset: [0, 4], blur: 14, spread: 0, color: egui::Color32::from_black_alpha(92) })
@@ -816,9 +816,9 @@ impl HookEchoApp {
                                     ui.horizontal(|ui| {
                                         let (r, _) = ui.allocate_exact_size(egui::vec2(36.0, 40.0), egui::Sense::hover());
                                         for radius in [15.0, 7.0] {
-                                            ui.painter().circle_stroke(r.center(), radius, egui::Stroke::new(1.0, MINT.gamma_multiply(0.65)));
+                                            ui.painter().circle_stroke(r.center(), radius, egui::Stroke::new(1.0, NEON_GREEN.gamma_multiply(0.65)));
                                         }
-                                        ui.painter().circle_filled(r.center(), 2.2, MINT);
+                                        ui.painter().circle_filled(r.center(), 2.2, NEON_GREEN);
                                         ui.vertical(|ui| {
                                             ui.label(egui::RichText::new("SELECTED STATION").size(10.0).strong().color(MUTED));
                                             ui.label(egui::RichText::new(station.unwrap_or("Choose a station")).size(if station.is_some() { 27.0 } else { 19.0 }).strong());
@@ -834,9 +834,9 @@ impl HookEchoApp {
                             });
                     }).response.rect;
                 if compact {
-                    ui.painter().hline(frame.x_range().shrink(4.0), frame.top()+1.0, egui::Stroke::new(2.0, MINT));
+                    ui.painter().hline(frame.x_range().shrink(4.0), frame.top()+1.0, egui::Stroke::new(2.0, NEON_GREEN));
                 } else {
-                    ui.painter().vline(frame.left()+1.5, frame.y_range().shrink(7.0), egui::Stroke::new(2.5, MINT));
+                    ui.painter().vline(frame.left()+1.5, frame.y_range().shrink(7.0), egui::Stroke::new(2.5, NEON_GREEN));
                 }
             });
         self.mobile_occlusion.push(area.response.rect);

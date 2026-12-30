@@ -8,7 +8,7 @@
       name="description"
       content="A lightweight NEXRAD radar loop: reflectivity and velocity, animated, on any machine. No WebGL, no account, no telemetry."
     />
-    <meta name="theme-color" content="#101014" />
+    <meta name="theme-color" content="#000000" />
     <link rel="icon" href="/icon-192.png" type="image/png" />
     <link rel="preconnect" href="https://unidata-nexrad-level3.s3.amazonaws.com" crossorigin />
     <style>
@@ -16,7 +16,7 @@
       [hidden] { display: none !important; }
       #viewer-choice { margin: 20vh auto; padding: 24px; max-width: 30em; font-size: 18px; }
       #viewer-choice a { display: block; padding: 12px 0; }
-      html, body { margin: 0; height: 100%; background: #101014; color: #e6e6ee;
+      html, body { margin: 0; height: 100%; background: #000000; color: #e6e6ee;
         font: 14px system-ui, sans-serif; }
       /* The canvases are capped below the window on a big screen (a CPU raster of a 4K canvas is
          not what this page is for), so the layers live in a centered box of exactly their size —
@@ -29,10 +29,20 @@
       #tiles img { position: absolute; width: 256px; height: 256px; }
       canvas { position: absolute; left: 0; top: 0; }
       #bar { display: flex; gap: 8px; align-items: center; height: 46px; padding: 0 10px;
-        background: #1a1a22; border-bottom: 1px solid #2b2b36; overflow-x: auto; }
-      #bar select, #bar button { background: #2b2b36; color: #e6e6ee; border: 0;
+        background: #000; border-bottom: 1px solid #2b2b36; overflow-x: auto; }
+      #bar select, #bar button { background: #000; color: #fff; border: 1px solid #58636a;
         border-radius: 6px; padding: 6px 10px; font: inherit; cursor: pointer; }
-      #bar button[aria-pressed="true"] { background: #3d6fd6; }
+      #bar button[aria-pressed="true"] { background: #10340f; color: #39ff14; border-color: #39ff14; }
+      body.bottom-dock { display: flex; flex-direction: column-reverse; }
+      #bar { box-sizing: border-box; flex: 0 0 46px; }
+      #bar > * { flex-shrink: 0; }
+      #bar #site { max-width: 56vw; }
+      #bar #dock { min-width: 44px; min-height: 42px; }
+      @media (pointer: coarse) {
+        #bar button, #bar select { min-height: 44px; min-width: 44px; }
+      }
+      #bar #play { background: #ff4343; color: #000; border-color: transparent; }
+      #bar #play[aria-pressed="true"] { background: #39ff14; }
       #time { color: #8a8a95; white-space: nowrap; }
       #range { color: #8a8a95; white-space: nowrap; min-width: 5.5em; text-align: center; }
       #warns { margin-left: auto; white-space: nowrap; color: #d8d8e2; }
@@ -42,13 +52,13 @@
       #markers { position: absolute; inset: 0; pointer-events: none; }
       #markers button { position: absolute; transform: translate(-50%, -50%);
         pointer-events: auto; display: flex; align-items: center; gap: 4px;
-        background: #101014c0; color: #e6e6ee; border: 1px solid #6f7080; border-radius: 999px;
+        background: #000; color: #e6e6ee; border: 1px solid #6f7080; border-radius: 999px;
         padding: 2px 8px 2px 4px; font: 11px system-ui, sans-serif; cursor: pointer; }
       #markers button:hover, #markers button:focus { background: #3d6fd6; border-color: #8fb3ff; }
       #markers button::before { content: ""; width: 6px; height: 6px; border-radius: 50%;
         background: #8fb3ff; }
       #attrib { position: absolute; right: 4px; bottom: 2px; font-size: 11px; color: #9aa;
-        background: #101014b0; padding: 1px 5px; border-radius: 4px; }
+        background: #000; padding: 1px 5px; border-radius: 4px; }
       #attrib a { color: inherit; }
       a { color: #8fb3ff; }
       /* Hero mode (?hero=1): the site embeds this as its landing backdrop, so only the map and
@@ -72,6 +82,7 @@
       <span id="range" title="Width of the view">—</span>
       <button id="in" type="button" aria-label="Zoom in" title="Zoom in">+</button>
       <button id="play" type="button" aria-pressed="true">Pause</button>
+      <button id="dock" type="button" title="Move toolbar to bottom" aria-label="Move toolbar to bottom">↓</button>
       <button id="full" type="button" aria-pressed="false">Full screen</button>
       <span id="warns"></span>
       <span id="time">Loading…</span>

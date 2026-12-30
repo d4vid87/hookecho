@@ -37,7 +37,12 @@ fn gate_index(slant: f64, center: f64, spacing: f64, count: u16) -> Option<usize
 }
 
 impl<'a> Cut<'a> {
+    #[cfg(test)]
     fn new(sweep: &'a Sweep, start_ms: i64, end_ms: i64) -> Self {
+        Self::for_product(sweep, start_ms, end_ms, Moment::Reflectivity)
+    }
+
+    fn for_product(sweep: &'a Sweep, start_ms: i64, end_ms: i64, moment: Moment) -> Self {
         let number = sweep.elevation_number();
         let mut rays = Vec::new();
         let mut sectors = vec![Vec::new(); 360];
@@ -47,7 +52,7 @@ impl<'a> Cut<'a> {
             let el = ray.elevation_angle_degrees();
             if ray.elevation_number() != number
                 || !(start_ms..=end_ms).contains(&ray.collection_timestamp())
-                || ray.reflectivity().is_none()
+                || moment.select(ray).is_none()
                 || !(0.0..=360.0).contains(&az)
                 || !(-90.0..90.0).contains(&el)
                 || !matches!(width, 0.5 | 1.0)
@@ -122,6 +127,16 @@ pub struct NativeVolume<'a> {
 
 impl<'a> NativeVolume<'a> {
     pub fn new(scan: &'a Scan, start_ms: i64, end_ms: i64) -> Option<Self> {
+        Self::for_product(scan, start_ms, end_ms, Moment::Reflectivity, false)
+    }
+
+    fn for_product(
+        scan: &'a Scan,
+        start_ms: i64,
+        end_ms: i64,
+        moment: Moment,
+        legacy: bool,
+    ) -> Option<Self> {
         if start_ms > end_ms {
             return None;
         }
@@ -134,6 +149,12 @@ impl<'a> NativeVolume<'a> {
         let mut eligible = Vec::new();
         for sweep in scan.sweeps() {
             let n = sweep.elevation_number();
+            // WSR-88D Archive II message 1 has no transmitted VCP table.
+            // Retain each actual sweep independently, including split cuts.
+            if legacy && plan.is_empty() {
+                eligible.push((f64::from(n), false, 0, sweep));
+                continue;
+            }
             let entry = plan.get(usize::from(n.checked_sub(1)?))?;
             let angle = entry.elevation_angle_degrees();
             if !angle.is_finite() || entry.waveform_type() == Unknown {
@@ -144,7 +165,7 @@ impl<'a> NativeVolume<'a> {
                 .iter()
                 .filter(|r| {
                     r.elevation_number() == n
-                        && r.reflectivity().is_some()
+                        && moment.select(r).is_some()
                         && (start_ms..=end_ms).contains(&r.collection_timestamp())
                 })
                 .map(|r| r.collection_timestamp())
@@ -155,13 +176,14 @@ impl<'a> NativeVolume<'a> {
             // Prefer the longer-range surveillance member of a split cut.
             // At Doppler-only tilts keep the newest available REF.
             let doppler = matches!(entry.waveform_type(), CDW | CDWO);
-            eligible.push((angle, doppler, last, sweep));
+            let prefer_doppler = matches!(moment, Moment::Velocity | Moment::SpectrumWidth);
+            eligible.push((angle, doppler != prefer_doppler, last, sweep));
         }
         eligible.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(b.2.cmp(&a.2)));
         eligible.dedup_by(|a, b| a.0 == b.0);
         let cuts: Vec<_> = eligible
             .into_iter()
-            .map(|(_, _, _, s)| Cut::new(s, start_ms, end_ms))
+            .map(|(_, _, _, s)| Cut::for_product(s, start_ms, end_ms, moment))
             .filter(|cut| !cut.rays.is_empty())
             .collect();
         (!cuts.is_empty()).then_some(Self {
@@ -236,6 +258,15 @@ struct Winner {
     dbz: f32,
 }
 
+// Rank only for aggregation. Preserve the signed native value and source gate.
+fn stronger(moment: Moment, value: f32, previous: f32) -> bool {
+    match moment {
+        Moment::Velocity => value.abs() > previous.abs(),
+        Moment::CorrelationCoefficient => value < previous,
+        _ => value > previous,
+    }
+}
+
 struct Source {
     cut: u8,
     collected_ms: i64,
@@ -301,6 +332,18 @@ impl NativeVolume<'_> {
         half_km: f64,
         top_km: f64,
     ) -> Option<MeasuredGrid> {
+        self.product_window(center_km, n, nz, half_km, top_km, Moment::Reflectivity)
+    }
+
+    fn product_window(
+        &self,
+        center_km: [f64; 2],
+        n: usize,
+        nz: usize,
+        half_km: f64,
+        top_km: f64,
+        moment: Moment,
+    ) -> Option<MeasuredGrid> {
         if !center_km.iter().all(|v| v.is_finite()) {
             return None;
         }
@@ -312,7 +355,7 @@ impl NativeVolume<'_> {
         let horizontal = |km: f64| ((km / half_km + 1.) * 0.5 * (n - 1) as f64).round() as usize;
         for cut in &self.cuts {
             for &ray in &cut.rays {
-                let data = ray.reflectivity()?;
+                let data = moment.select(ray)?;
                 let first = data.first_gate_range_km();
                 let spacing = data.gate_interval_km();
                 if !(first.is_finite() && spacing.is_finite() && spacing > 0.) {
@@ -331,7 +374,99 @@ impl NativeVolume<'_> {
                     spacing,
                 });
                 let id = std::num::NonZeroU16::try_from(sources.len() as u16).ok()?;
+                // Align the quality mask by physical range rather than assuming
+                // the three moments have identical first gates and spacings.
+                let dual = matches!(
+                    moment,
+                    Moment::DifferentialReflectivity | Moment::SpecificDifferentialPhase
+                );
+                let mut filtered = Vec::new();
+                if dual {
+                    let (Some(cc), Some(z)) = (ray.correlation_coefficient(), ray.reflectivity())
+                    else {
+                        continue;
+                    };
+                    let valid = |m: &nexrad_model::data::MomentData, min: f32| {
+                        let gates: Vec<_> = m
+                            .iter()
+                            .map(|v| matches!(v,MomentValue::Value(x) if x.is_finite() && x >= min))
+                            .collect();
+                        let start = m.first_gate_range_km();
+                        let delta = m.gate_interval_km();
+                        let count = m.gate_count();
+                        move |range| {
+                            gate_index(range, start, delta, count)
+                                .and_then(|i| gates.get(i))
+                                .copied()
+                                .unwrap_or(false)
+                        }
+                    };
+                    let good_cc = valid(cc, 0.8);
+                    let echo = valid(z, 10.);
+                    filtered = data
+                        .iter()
+                        .enumerate()
+                        .map(|(i, v)| {
+                            let range = first + i as f64 * spacing;
+                            match v {
+                                MomentValue::Value(x)
+                                    if x.is_finite() && good_cc(range) && echo(range) =>
+                                {
+                                    Some(x)
+                                }
+                                _ => None,
+                            }
+                        })
+                        .collect();
+                    if moment == Moment::SpecificDifferentialPhase {
+                        let mut kdp = crate::kdp::from_differential_phase(
+                            &filtered,
+                            1,
+                            filtered.len(),
+                            spacing as f32,
+                        );
+                        for (i, v) in kdp.iter_mut().enumerate() {
+                            // A fitted slope may exist across a missing gate. Do
+                            // not give that hole the provenance of a real sample.
+                            let Some(rate) = *v else { continue };
+                            // Reject discontinuities and noisy phase fits before
+                            // maximum aggregation. Never clamp a spike into a peak.
+                            let Some(center) = filtered[i] else {
+                                *v = None;
+                                continue;
+                            };
+                            let mut n = 0;
+                            let mut sum = 0.;
+                            let mut squares = 0.;
+                            for (j, phase) in filtered[i - 4..=i + 4].iter().enumerate() {
+                                let Some(phi) = phase else { continue };
+                                let expected = 2. * rate * spacing as f32 * (j as f32 - 4.);
+                                let residual =
+                                    (phi - center - expected + 180.).rem_euclid(360.) - 180.;
+                                n += 1;
+                                sum += residual;
+                                squares += residual * residual;
+                            }
+                            let count = n as f32;
+                            if n < 7
+                                || squares / count - (sum / count).powi(2) > 25.
+                                || !(-10.0..=15.0).contains(&rate)
+                            {
+                                *v = None;
+                            }
+                        }
+                        filtered = kdp;
+                    }
+                }
                 for (gate, reflectivity) in data.iter().take(data.gate_count().into()).enumerate() {
+                    let reflectivity = if dual {
+                        let Some(value) = filtered[gate] else {
+                            continue;
+                        };
+                        MomentValue::Value(value)
+                    } else {
+                        reflectivity
+                    };
                     let MomentValue::Value(dbz) = reflectivity else {
                         continue;
                     };
@@ -353,7 +488,7 @@ impl NativeVolume<'_> {
                     }
                     let k = (height_km / top_km * (nz - 1) as f64).round() as usize;
                     let slot = &mut winners[(k * n + horizontal(y)) * n + horizontal(x)];
-                    if slot.is_none_or(|prev| dbz > prev.dbz) {
+                    if slot.is_none_or(|prev| stronger(moment, dbz, prev.dbz)) {
                         // Iteration is capped at the transmitted u16 gate count.
                         *slot = Some(Winner {
                             ray: id,

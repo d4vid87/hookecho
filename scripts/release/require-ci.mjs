@@ -1,5 +1,6 @@
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
+import {releasePlan} from './publish.mjs';
 
 export function ciState(runs, sha) {
   const run = runs.filter(run => run.head_sha === sha && run.head_branch === 'main' && run.event === 'push')
@@ -11,8 +12,8 @@ export function ciState(runs, sha) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const {GITHUB_REPOSITORY: repo, GITHUB_SHA: sha} = process.env;
   if (!repo || !/^[a-f0-9]{40}$/.test(sha ?? '')) throw new Error('Repository and full commit SHA are required');
-  const ref = process.env.GITHUB_REF;
-  if (ref && ref !== 'refs/heads/main' && !ref.startsWith('refs/tags/v')) throw new Error('Publishing is limited to main and version tags');
+  // Reject malformed tags before any packaging job can publish an image.
+  releasePlan(process.env.GITHUB_REF, sha);
   for (let attempt = 0; attempt < 120; attempt++) {
     const result = JSON.parse(execFileSync('gh', ['api', `repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${sha}&event=push&per_page=100`], {encoding: 'utf8'}));
     const state = ciState(result.workflow_runs, sha);

@@ -257,7 +257,7 @@ impl Hazards {
                     let (status, color) = if card.empty {
                         ("No outlook areas returned".to_owned(), fs::MUTED)
                     } else if card.matches.is_empty() {
-                        ("Outside the published areas".to_owned(), fs::MINT)
+                        ("Outside the published areas".to_owned(), crate::workspace_style::NEON_GREEN)
                     } else {
                         (card.matches.join(" · "), fs::GOLD)
                     };

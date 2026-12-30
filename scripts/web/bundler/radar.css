@@ -1,0 +1,949 @@
+/* The dock and template gallery are React portals outside #radar-desktop. */
+:where(#radar-desktop, .rd-workspace, .rt-dialog) {
+  --midnight-surface: linear-gradient(#12161a, #0a0d10);
+  --midnight-active: linear-gradient(#163916, #0b230b);
+  --midnight-edge: var(--he-edge, #34762e);
+  --midnight-ring: inset 0 0 0 1px var(--midnight-edge);
+  --midnight-radius: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(#radar-desktop, .rd-workspace, .rt-dialog) :is(button, a, .flexlayout__tab_button) {
+    transition:
+      color 120ms,
+      border-color 120ms,
+      box-shadow 120ms;
+  }
+}
+#radar-desktop {
+  --line: var(--he-line, #2b2d30);
+  --green: var(--he-selection, #39ff14);
+  --muted: var(--he-muted, #abb0b6);
+  font:
+    14px/1.35 system-ui,
+    sans-serif;
+  color: var(--he-text, #f7f8fa);
+  user-select: none;
+  color-scheme: dark;
+}
+#radar-desktop * {
+  box-sizing: border-box;
+}
+#radar-desktop :is(button, a) {
+  font: inherit;
+  background: none;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  text-decoration: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+}
+#radar-desktop button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+#radar-desktop :is(button, a):focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
+}
+#radar-desktop :is(button:enabled, a):hover {
+  background: var(--he-selected, #1b1d1f);
+}
+#radar-desktop svg {
+  flex: none;
+  stroke-width: 1.65;
+}
+.rr-bar {
+  background: var(--he-bg, black);
+  position: fixed;
+  z-index: 2;
+  display: flex;
+  padding-block: 4px;
+}
+#radar-desktop .rr-bar :is(button, a) {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  font:
+    500 12px/1.2 system-ui,
+    sans-serif;
+  letter-spacing: -0.015em;
+  border-radius: var(--midnight-radius);
+  white-space: nowrap;
+  touch-action: none;
+  margin-inline: 3px;
+}
+.rr-bar .split:before {
+  content: "";
+  position: absolute;
+  width: 1px;
+  inset: 16% auto 16% -3px;
+  background: linear-gradient(transparent, #41474d, transparent);
+}
+.rr-bar i {
+  position: absolute;
+  right: 6px;
+  top: 4px;
+  background: var(--he-accent, #ffe760);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+#radar-desktop :is(.rr-bar, .rr-views) button[aria-pressed="true"] {
+  color: var(--green);
+  background: var(--midnight-active);
+  box-shadow: var(--midnight-ring);
+}
+#radar-desktop :is(.rr-bar, .rr-views) button[aria-pressed="true"]:hover {
+  box-shadow: inset 0 0 0 1px var(--green);
+}
+.rr-dialog {
+  background: var(--he-bg, #000);
+  color: inherit;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  border: 1px solid var(--he-line, #393c3e);
+  border-radius: 22px;
+  width: min(756px, 96vw);
+  max-height: 94dvh;
+  padding: 0;
+  box-shadow: 0 16px 80px #000b;
+  overflow: hidden;
+}
+.rr-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.rr-dialog::backdrop {
+  background: #000b;
+}
+.rr-dialog header,
+.rr-dialog footer,
+.rr-heading,
+.rr-row,
+.rr-handle {
+  display: flex;
+  align-items: center;
+}
+.rr-dialog header,
+.rr-dialog footer {
+  padding: 16px 22px;
+  gap: 10px;
+  flex: none;
+}
+.rr-dialog header {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.rr-dialog :is(h2, h3, p) {
+  margin: 0;
+}
+.rr-dialog h2 {
+  font-size: 21px;
+  letter-spacing: -0.5px;
+  font-weight: 630;
+}
+.rr-dialog header span,
+.rr-dialog p,
+.rr-dialog small,
+.rr-dialog h3 span {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.rr-dialog header span {
+  display: block;
+  margin-top: 4px;
+}
+.rr-dialog p {
+  line-height: 1.5;
+}
+.rr-dialog h3 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 34px;
+  margin-right: auto;
+}
+.rr-dialog h3 span {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.rr-dialog svg {
+  width: 17px;
+  height: 17px;
+}
+#radar-desktop .rr-dialog button {
+  min-width: 34px;
+  min-height: 34px;
+  gap: 8px;
+}
+.rr-body {
+  display: grid;
+  grid-template-columns: 42% 58%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #464749 var(--he-bg, #000);
+}
+.rr-body section {
+  padding: 14px 22px 20px;
+}
+.rr-work {
+  border-right: 1px solid var(--line);
+}
+#radar-desktop .rr-work > button {
+  width: 100%;
+  padding: 14px 12px;
+  border: 1px solid var(--line);
+  text-align: left;
+  gap: 12px;
+  justify-content: flex-start;
+  margin: 9px 0;
+  font-weight: 550;
+  border-radius: 14px;
+}
+#radar-desktop .rr-work > button:first-of-type:enabled {
+  border-color: #32512a;
+  background: #0b1c08;
+}
+.rr-work > button:first-of-type:enabled svg:first-child {
+  color: var(--green);
+}
+.rr-work > button svg:first-child {
+  width: 21px;
+  height: 21px;
+}
+.rr-work > button svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+.rr-work small {
+  display: block;
+  margin-top: 4px;
+}
+.rr-work p {
+  margin-top: 18px;
+}
+.rr-list {
+  margin-top: 10px;
+}
+.rr-row {
+  height: 42px;
+  border-bottom: 1px solid var(--he-selected, #1b1d1f);
+  gap: 2px;
+}
+.rr-row:last-child {
+  border-bottom: none;
+}
+.rr-handle {
+  flex: 1;
+  gap: 11px;
+  cursor: grab;
+  height: 100%;
+  touch-action: none;
+}
+.rr-handle svg:first-child {
+  color: #898e94;
+}
+.rr-row.hidden .rr-handle {
+  color: var(--muted);
+  cursor: default;
+}
+.rr-row.hidden .rr-handle svg:first-child {
+  visibility: hidden;
+}
+#radar-desktop .rr-row button {
+  color: #c7cbd0;
+}
+#radar-desktop .rr-row:not(.hidden) button:last-child {
+  color: var(--green);
+}
+#radar-desktop .moving {
+  opacity: 0.5;
+  cursor: grabbing;
+}
+#radar-desktop .target {
+  outline: 1px solid var(--green);
+  outline-offset: -1px;
+  background: #10200f;
+}
+.rr-dialog footer {
+  border-top: 1px solid var(--line);
+}
+#radar-desktop .rr-dialog footer button {
+  padding: 10px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 550;
+}
+#radar-desktop .rr-dialog footer button:first-child {
+  margin-right: auto;
+  color: #d5d7db;
+}
+#radar-desktop .rr-dialog .rr-save {
+  background: var(--green);
+  color: var(--he-bg, #000);
+  font-weight: 650;
+}
+#radar-desktop .rr-dialog .rr-save:hover {
+  background: #7eff63;
+}
+@media (max-height: 760px) {
+  .rr-dialog header,
+  .rr-dialog footer {
+    padding: 9px 18px;
+  }
+  .rr-body section {
+    padding: 8px 18px;
+  }
+  .rr-row {
+    height: 36px;
+  }
+  .rr-dialog header span {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .rr-body {
+    grid-template-columns: 1fr;
+  }
+  .rr-work {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .rr-dialog footer {
+    gap: 4px;
+    padding: 8px;
+    flex-wrap: wrap;
+  }
+  #radar-desktop .rr-dialog footer button {
+    font-size: 12px;
+    padding: 8px;
+  }
+}
+
+.rr-views {
+  position: fixed;
+  z-index: 2;
+  display: flex;
+  padding-block: 3px;
+  background: var(--he-bg, #000);
+}
+/* Keep the original button slots for dragging and for stacked labels. */
+.rr-views:not(:has([style*="transform"]))::before {
+  content: "";
+  position: absolute;
+  inset: 4px 0;
+  border-radius: 999px;
+  background: var(--he-bg, #000);
+  box-shadow: inset 0 0 0 1px #292e34;
+  pointer-events: none;
+}
+#radar-desktop .rr-views:not(:has([style*="transform"])) button {
+  margin-block: 4px;
+}
+#radar-desktop .rr-views button {
+  touch-action: none;
+  position: relative;
+  margin-inline: 3px;
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+  font:
+    550 13px/1.15 system-ui,
+    sans-serif;
+  border-radius: 999px;
+  letter-spacing: -0.015em;
+}
+.rr-parts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-top: 12px;
+}
+.rr-parts h3 {
+  grid-column: 1/-1;
+}
+#radar-desktop .rr-parts button {
+  justify-content: start;
+  font-size: 12px;
+  padding-inline: 8px;
+  background: #0f1011;
+}
+#radar-desktop .rr-parts button:enabled:hover {
+  background: #172516;
+  color: var(--green);
+}
+.rr-parts svg {
+  width: 15px;
+  height: 15px;
+}
+
+#radar-desktop .rr-logo {
+  position: fixed;
+  pointer-events: none;
+}
+/* Let another widget occupy an emptied slot, including its pointer events. */
+#radar-desktop :is(.rr-views, .rr-bar):has([style*="transform"]) {
+  background: transparent;
+  pointer-events: none;
+}
+#radar-desktop :is(.rr-views, .rr-bar) :is(button, a) {
+  pointer-events: auto;
+}
+#radar-desktop
+  :is(.rr-views, .rr-bar):has([style*="transform"])
+  :is(button, a):not([style*="transform"]):not([aria-pressed="true"]):not(:hover) {
+  background: var(--he-bg, black);
+}
+#radar-desktop :is(.rr-views, .rr-bar) [style*="transform"]:before {
+  display: none;
+}
+#radar-desktop :is(.rr-views, .rr-bar) [style*="transform"][aria-pressed="true"] {
+  background-color: var(--he-selected, #0a2b07) !important;
+}
+.rr-quick {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+.rr-quick .rr-zone {
+  pointer-events: auto;
+}
+.rr-arrange {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  isolation: isolate;
+  background: rgba(0, 0, 0, 0.07);
+  touch-action: none;
+}
+.rr-zone {
+  position: absolute;
+  cursor: grab;
+  touch-action: none;
+  border: 1px dashed #b9c3ca99;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px #0007;
+}
+.rr-zone:is(:hover, .selected) {
+  background: #39ff140e;
+  border-color: var(--green);
+}
+.rr-zone.selected {
+  z-index: 2;
+  border: 2px solid var(--green);
+  box-shadow:
+    0 0 0 1px #000,
+    0 0 10px #39ff1426;
+}
+.rr-zone:active {
+  cursor: grabbing;
+}
+.rr-zone i {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.rr-zone i:before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  border: 1px solid #030502;
+  background: var(--green);
+}
+.rr-zone [data-corner="nw"] {
+  left: -10px;
+  top: -10px;
+}
+.rr-zone [data-corner="ne"] {
+  right: -10px;
+  top: -10px;
+  cursor: nesw-resize;
+}
+.rr-zone [data-corner="se"] {
+  right: -10px;
+  bottom: -10px;
+}
+.rr-zone [data-corner="sw"] {
+  left: -10px;
+  bottom: -10px;
+  cursor: nesw-resize;
+}
+.rr-guide {
+  pointer-events: none;
+  position: absolute;
+  z-index: 3;
+  background: #9aff82;
+  width: 1px;
+  height: 1px;
+}
+.rr-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 10%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  background: var(--he-bg, #000);
+  border: 1px solid #494d50;
+  border-radius: 20px;
+  box-shadow:
+    0 12px 45px #000a,
+    0 1px 4px #000;
+  padding: 10px 14px 12px 0;
+  font-size: 13px;
+  outline: none;
+  max-width: calc(100vw - 16px);
+}
+.rr-grip {
+  width: 32px;
+  display: grid;
+  place-items: center;
+  color: #81878c;
+  cursor: move;
+  touch-action: none;
+}
+.rr-arrange-title,
+.rr-arrange-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.rr-arrange-content {
+  min-width: 0;
+}
+.rr-arrange-title {
+  font-size: 14px;
+  font-weight: 600;
+  gap: 7px;
+  padding-bottom: 7px;
+}
+.rr-arrange-title > svg {
+  color: var(--green);
+}
+.rr-arrange-title span {
+  font-size: 12px;
+  color: #b2b6bc;
+  margin: 0 auto 0 7px;
+  font-weight: 400;
+}
+#radar-desktop .rr-dock button {
+  height: 34px;
+  min-width: 31px;
+  background: var(--midnight-surface);
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 0 8px;
+  border: 1px solid #303235;
+}
+#radar-desktop .rr-dock button:hover:enabled {
+  background: #292a2c;
+}
+#radar-desktop .rr-dock .rr-arrange-title button {
+  height: 27px;
+  background: none;
+  border: 0;
+  font-size: 12px;
+  color: #d1d4d7;
+}
+#radar-desktop .rr-dock button[aria-pressed="true"] {
+  background: var(--he-selected, #122a0d);
+  color: var(--green);
+  border-color: #264f1b;
+}
+#radar-desktop .rr-dock button.rr-done {
+  background: var(--green);
+  color: var(--he-bg, #000);
+  border: 0;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-weight: 650;
+}
+#radar-desktop .rr-dock button.rr-done:hover {
+  background: #7cff64;
+}
+.rr-dock svg {
+  width: 16px;
+  height: 16px;
+}
+.rr-dock output {
+  width: 42px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.rr-dock select {
+  height: 34px;
+  border-radius: 10px;
+  appearance: none;
+  padding: 0 28px 0 10px;
+  cursor: pointer;
+  color: var(--he-text, white);
+  font: inherit;
+  font-weight: 530;
+  background: #0e0f10;
+  border: 1px solid #383a3e;
+  width: 183px;
+  text-overflow: ellipsis;
+}
+.rr-dock label {
+  position: relative;
+  margin-right: 4px;
+}
+.rr-dock label svg {
+  position: absolute;
+  right: 8px;
+  top: 9px;
+  pointer-events: none;
+}
+@media (max-width: 760px) {
+  .rr-arrange-title,
+  .rr-arrange-actions {
+    flex-wrap: wrap;
+  }
+  .rr-dock {
+    width: 95vw;
+  }
+}
+
+/* Layout editing stays on the working map. No separate preview canvas. */
+#radar-desktop :is(.rr-start, .rr-themes, .rr-drawer) {
+  position: fixed;
+  z-index: 4;
+  pointer-events: auto;
+  height: 33px;
+  gap: 7px;
+  padding: 0 11px;
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: var(--midnight-surface);
+  border: 1px solid var(--he-line, #40474d);
+}
+#radar-desktop :is(.rr-start, .rr-themes).compact {
+  width: 34px;
+  padding: 0;
+}
+#radar-desktop :is(.rr-start, .rr-themes, .rr-drawer) svg {
+  color: var(--green);
+}
+#radar-desktop :is(.rr-start, .rr-themes):hover {
+  border-color: var(--midnight-edge);
+  background: var(--midnight-active);
+}
+.rr-start kbd {
+  border: 1px solid #4b5259;
+  border-radius: 5px;
+  font: 11px system-ui;
+  color: var(--he-muted, #c9cfd4);
+  padding: 0 4px;
+}
+#radar-desktop .rr-drawer {
+  height: 28px;
+  font-size: 12px;
+  padding: 0 7px;
+  max-width: 140px;
+  overflow: hidden;
+}
+.rr-zone small {
+  display: none;
+  pointer-events: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  border-radius: 7px;
+  background: var(--he-bg, #000);
+  color: var(--green);
+  padding: 4px 8px;
+  gap: 4px;
+  align-items: center;
+}
+.rr-zone:hover:not(.selected) {
+  z-index: 3;
+  border-style: solid;
+  box-shadow:
+    0 0 0 1px var(--green),
+    0 0 18px #39ff1422;
+}
+.rr-zone:hover:not(.selected) small,
+.rr-zone[data-hidden] small,
+.rr-zone[data-locked] small {
+  display: flex;
+}
+.rr-zone[data-hidden] {
+  background: repeating-linear-gradient(135deg, #000a, #000a 4px, #3338 4px, #3338 6px);
+}
+.rr-zone[data-locked] {
+  cursor: default;
+}
+.rr-zone :is([data-corner="n"], [data-corner="s"]) {
+  left: calc(50% - 11px);
+  cursor: ns-resize;
+}
+.rr-zone :is([data-corner="e"], [data-corner="w"]) {
+  top: calc(50% - 11px);
+  cursor: ew-resize;
+}
+.rr-zone [data-corner="n"] {
+  top: -11px;
+}
+.rr-zone [data-corner="s"] {
+  bottom: -11px;
+}
+.rr-zone [data-corner="e"] {
+  right: -11px;
+}
+.rr-zone [data-corner="w"] {
+  left: -11px;
+}
+.rr-drop {
+  position: absolute;
+  pointer-events: none;
+  border: 1px solid var(--green);
+  color: var(--he-text, white);
+  background: #123c15ca;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  font-weight: 600;
+}
+.rr-drop.left,
+.rr-drop.right {
+  top: 22%;
+  bottom: 22%;
+  width: 100px;
+}
+.rr-drop.top,
+.rr-drop.bottom {
+  left: 25%;
+  right: 25%;
+  height: 60px;
+}
+.rr-drop.left {
+  left: 6px;
+}
+.rr-drop.right {
+  right: 6px;
+}
+.rr-drop.top {
+  top: 6px;
+}
+.rr-drop.bottom {
+  bottom: 6px;
+}
+.rr-dock {
+  min-width: min(570px, 95vw);
+  border-color: #51585d;
+  background: #030405;
+}
+.rr-dock:not(.rr-inspector) {
+  bottom: auto;
+  top: var(--rr-strip);
+}
+.rr-arrange-content {
+  flex: 1;
+}
+.rr-cancel {
+  margin-left: auto;
+}
+.rr-inspector {
+  padding: 7px;
+  display: grid;
+  gap: 5px;
+  transform: none;
+  bottom: auto;
+  min-width: 0;
+  border-radius: 16px;
+}
+.rr-inspector select {
+  width: 174px;
+}
+.rr-inspector .rr-arrange-actions {
+  justify-content: space-between;
+  gap: 3px;
+}
+.rr-inspector .rr-rule {
+  width: 1px;
+  height: 20px;
+  background: var(--he-line, #333);
+}
+#radar-desktop .rr-inspector button {
+  height: 31px;
+  font-size: 12px;
+  padding: 0 7px;
+}
+#radar-desktop .rr-inspector .rr-move {
+  touch-action: none;
+  cursor: grab;
+  color: var(--green);
+}
+.rr-inspector label {
+  flex: 1;
+}
+.rr-inspector label select {
+  width: 100%;
+}
+#radar-desktop .rr-inspector button[aria-label] {
+  position: relative;
+}
+.rr-inspector button[aria-label]:is(:hover, :focus-visible):after {
+  position: absolute;
+  content: attr(aria-label);
+  background: #050607;
+  border: 1px solid var(--he-line, #40474d);
+  z-index: 8;
+  border-radius: 8px;
+  padding: 5px 8px;
+  bottom: calc(100% + 6px);
+  white-space: nowrap;
+  pointer-events: none;
+  font-size: 12px;
+  color: var(--he-text, white);
+  box-shadow: 0 5px 12px #000b;
+}
+.rr-inspector button[aria-label]:first-child:after {
+  left: 0;
+}
+.rr-inspector button[aria-label]:last-child:after {
+  right: 0;
+}
+.rr-zone:is([data-locked], [data-hidden]) small {
+  z-index: 1;
+}
+.rr-arrange:has(.rr-zone:active) .rr-dock:not(.rr-inspector) {
+  opacity: 0.32;
+  pointer-events: none;
+}
+
+#radar-desktop :is(.rr-views, .rr-bar):has([style*="translate:"]) {
+  z-index: 5;
+}
+#radar-desktop :is(.rr-views, .rr-bar) [style*="translate:"] {
+  z-index: 1;
+  cursor: grabbing;
+  background: var(--he-bg, black);
+  box-shadow: 0 0 0 1px var(--green);
+}
+#radar-desktop .rr-phone-edit {
+  position: fixed;
+  display: flex;
+  gap: 4px;
+  top: calc(92px + env(safe-area-inset-top));
+  right: calc(10px + env(safe-area-inset-right));
+  z-index: 5;
+}
+#radar-desktop .rr-phone-edit :is(.rr-start.compact, button.he-float) {
+  position: static;
+  width: 40px;
+  min-height: 40px;
+}
+
+.rr-theme-picker {
+  width: min(1000px, 95vw);
+  max-height: 94dvh;
+  overflow: auto;
+  margin: auto;
+  padding: 0;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--he-bg, #050505);
+  color: inherit;
+  overscroll-behavior: contain;
+  box-shadow: 0 18px 64px #0008;
+}
+.rr-theme-picker::backdrop { background: #000a; }
+.rr-theme-picker section { padding: clamp(14px, 2vw, 26px); }
+.rr-theme-picker header, .rr-theme-picker footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.rr-theme-picker h2 { margin: 0; font-size: 22px; letter-spacing: -0.025em; }
+.rr-theme-picker p { margin: 6px 0 20px; color: var(--muted); }
+#radar-desktop .rr-theme-picker header button {
+  min-width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+}
+.rr-samples {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  gap: 12px;
+}
+#radar-desktop .rr-samples button {
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+#radar-desktop .rr-samples button:is(:focus-visible, :hover, [aria-pressed=true]) {
+  outline: 2px solid var(--green);
+  outline-offset: 1px;
+}
+.rr-samples img {
+  width: 100%;
+  aspect-ratio: 1.8;
+  object-fit: cover;
+}
+.rr-samples span {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 10px;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.rr-samples small { font-weight: 400; opacity: .8; }
+.rr-samples i { border-radius: 50%; height: 10px; width: 10px; }
+.rr-samples svg { margin-left: auto; }
+.rr-theme-picker footer {
+  margin-top: 18px;
+  font-size: 12px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+@media (max-width: 820px) {
+  .rr-samples { grid-template-columns: repeat(3, minmax(0,1fr)); }
+}
+@media (max-width: 620px) {
+  .rr-samples { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 9px; }
+  .rr-samples small { display: none; }
+  .rr-samples span { padding: 8px; font-size: 12px; }
+}
+
+/* The default is deliberately unmodified, including keyboard focus and warning colors. */
+html[data-colorway]:not([data-colorway="Midnight"]) {
+  --he-muted: color-mix(in srgb, var(--he-text) 75%, var(--he-bg));
+  --he-selected: color-mix(in srgb, var(--he-selection) 14%, var(--he-surface));
+  --he-edge: color-mix(in srgb, var(--he-selection) 48%, var(--he-surface));
+}
+html[data-colorway]:not([data-colorway="Midnight"]) :is(#radar-desktop, .rd-workspace, .rt-dialog) {
+  --midnight-surface: var(--he-surface);
+  --midnight-active: var(--he-selected);
+  --midnight-edge: var(--he-edge);
+  --flexlayout-color-base: var(--he-bg);
+  --flexlayout-color-text: var(--he-text);
+  --flexlayout-color-background: var(--he-bg);
+  --flexlayout-color-tabset-background: var(--he-bg);
+  --flexlayout-color-splitter: var(--he-line);
+  --flexlayout-color-tabset-background-selected: var(--he-surface);
+}
+html:is([data-colorway="Porcelain"], [data-colorway="FrontPage"]) :is(#radar-desktop, .rd-workspace, .rt-dialog) {
+  color-scheme: light;
+}

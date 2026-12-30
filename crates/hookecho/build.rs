@@ -36,6 +36,18 @@ fn main() {
         .collect::<Vec<_>>().join("\n");
     let out_dir = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("Cargo output directory"));
     std::fs::write(out_dir.join("whats-new.md"), current_notes).expect("write current release notes");
+    // Bundle the text with wasm-bindgen's hashed, offline-cached JS module.
+    // Only the viewer that asks for the catalog copies it into linear memory.
+    if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("wasm32") {
+        let path = "data/colortables/wxtools/catalog.txt";
+        println!("cargo:rerun-if-changed={path}");
+        let catalog = std::fs::read_to_string(path).expect("read radar palettes");
+        let data = serde_json::to_string(&catalog).unwrap();
+        let js = format!("export function radar_palette_catalog() {{ return {data}; }}");
+        let binding = format!(r#"#[wasm_bindgen::prelude::wasm_bindgen(inline_js = {js:?})]
+            extern "C" {{ fn radar_palette_catalog() -> String; }}"#);
+        std::fs::write(out_dir.join("palette_catalog.rs"), binding).expect("write palette binding");
+    }
     // oboe (rodio's Android audio backend) compiles C++, but nothing in the dependency graph
     // links the C++ runtime — the Android linker happily defers the unresolved symbols to
     // dlopen, which then aborts app startup on-device (`cannot locate symbol

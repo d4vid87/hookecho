@@ -146,13 +146,20 @@ impl HookEchoApp {
             ui.painter()
                 .rect_filled(r.shrink(2.), 12, c.bg.lerp_to_gamma(c.accent, 0.10));
         }
+        if a == View {
+            label(ui, r, Align2::CENTER_CENTER, icon, 15., c.ink);
+            if res.clicked() {
+                *action = Some(a);
+            }
+            return;
+        }
         let top = r.center().y - 24.;
         label(
             ui,
             r.with_min_y(top).with_max_y(top + 29.),
             Align2::CENTER_CENTER,
             icon,
-            22.,
+            if r.height() > 65. { 26. } else { 22. },
             c.accent,
         );
         label(
@@ -168,9 +175,10 @@ impl HookEchoApp {
         }
     }
 
-    fn key_title(&self, a: Action) -> (&'static str, &'static str) {
+    pub(super) fn key_title(&self, a: Action) -> (&'static str, &'static str) {
         match a {
-            View if self.views[self.active].camera.pitch_deg > 0. => (ph::MAP_TRIFOLD, "2D map"),
+            View if self.views[self.active].camera.pitch_deg > 0. => ("2D", "2D map"),
+            View => ("3D", "3D view"),
             Show(Sheet::Product) => (ph::BROADCAST, self.views[self.active].moment.short_name()),
             _ => a.info(),
         }
@@ -271,7 +279,7 @@ impl HookEchoApp {
         let middle = r.with_min_x(logo.right() + 5.).with_max_x(end.left() - 6.);
         if !grid && !external && layout == Phone::Reel {
             ui.painter()
-                .rect_filled(middle, 16, Color32::from_rgb(37, 43, 70));
+                .rect_filled(middle, 16, Color32::BLACK);
             let model = self.phone_model_active();
             for (i, name) in ["Radar", "Forecast"].into_iter().enumerate() {
                 let tab = cells(middle, i, 2);
@@ -400,20 +408,22 @@ impl HookEchoApp {
         r: Rect,
         c: Paint,
         compact: bool,
+        side: bool,
         action: &mut Option<Action>,
     ) {
+        let prefs = self.touch_prefs(ui.ctx());
         let layout = self.settings.phone_layout;
         let more = Show(Sheet::More);
         let grid = self.analysis_grid();
         if self.lean_national_active() || self.comparing_forecast() {
             for (i, a) in [Local, Layers, Places, more].into_iter().enumerate() {
-                self.phone_key(ui, cells(r, i, 4), c, a, action);
+                self.phone_key(ui, cells(r, if prefs.left { (i+1)%4 } else { i }, 4), c, a, action);
             }
             return;
         }
         if compact || (!grid && layout == Phone::Arc) {
-            let end = r.with_min_x(r.right() - 46.);
-            let mut track = r.with_max_x(end.left() - 4.);
+            let end = if prefs.left { r.with_max_x(r.left()+46.) } else { r.with_min_x(r.right()-46.) };
+            let mut track = if prefs.left { r.with_min_x(end.right()+4.) } else { r.with_max_x(end.left()-4.) };
             let key = if self.views[self.active].camera.pitch_deg > 0. {
                 View
             } else if grid {
@@ -424,13 +434,13 @@ impl HookEchoApp {
                 Show(Sheet::Product)
             };
             if r.width() >= 282. {
-                let first = r.with_max_x(r.left() + if r.width() > 380. { 88. } else { 60. });
+                let first = track.with_max_x(track.left() + if r.width() > 380. { 88. } else { 60. });
                 self.phone_key(ui, first, c, key, action);
                 track.min.x = first.right() + 3.;
             }
             self.phone_transport(
                 ui,
-                part(track, 2., 52.),
+                part(track, (r.height()-52.) * 0.5, 52.),
                 c.accent,
                 compact && track.width() > 232.,
             );
@@ -445,7 +455,7 @@ impl HookEchoApp {
             self.reel_deck(ui, part(r, 22., 187.), c.accent);
             return;
         }
-        let nav = r.with_min_y(r.bottom() - 55.);
+        let nav = r.with_min_y(r.bottom() - if prefs.large { 71. } else { 55. });
         let playback = part(r, nav.top() - r.top() - 57., 52.);
         if grid || layout == Phone::Beacon {
             self.phone_transport(ui, playback, c.accent, true);
@@ -455,18 +465,23 @@ impl HookEchoApp {
         } else {
             let grip = Rect::from_center_size(pos2(r.center().x, r.top() + 4.), vec2(34., 4.));
             ui.painter().rect_filled(grip, 2, c.line);
-            let drag = ui.interact(part(r, 0., 48.), ui.id().with("pull up"), Sense::drag());
+            let drag = ui.interact(part(r, if prefs.playback_first && layout == Phone::Midnight { 59. } else { 0. }, 44.), ui.id().with("pull up"), Sense::drag());
             if drag.dragged() && drag.drag_delta().y < -14. {
                 *action = Some(more);
             }
-            self.product_line(ui, part(r, 7., 44.), c, action);
-            self.phone_transport(ui, part(r, 51., 52.), c.accent, false);
-            self.phone_scale(ui, part(r, 104., 26.), action);
+            if prefs.playback_first && layout == Phone::Midnight {
+                self.phone_transport(ui, part(r, 7., 52.), c.accent, false);
+                self.product_line(ui, part(r, 59., 44.), c, action);
+            } else {
+                self.product_line(ui, part(r, 7., 44.), c, action);
+                self.phone_transport(ui, part(r, 51., 52.), c.accent, false);
+            }
+            if !side { self.phone_scale(ui, part(r, 104., 26.), action); }
         }
         ui.painter()
             .hline(nav.x_range(), nav.top(), Stroke::new(1., c.line));
-        for (i, a) in self.shortcuts().into_iter().chain([more]).enumerate() {
-            self.phone_key(ui, cells(nav, i, 4), c, a, action);
+        for (i, a) in self.shortcuts(ui.ctx()).into_iter().chain([more]).enumerate() {
+            self.phone_key(ui, cells(nav, if prefs.left {(i+1)%4} else {i}, 4), c, a, action);
         }
     }
 
@@ -564,7 +579,7 @@ impl HookEchoApp {
             vec2((map.width() - 136.).clamp(122., 260.), 46.),
         );
         self.floating(ctx, rect, "pin", |app, ui, r| {
-            plate(ui, r, paint(Phone::Cove, Colorway::Signal));
+            plate(ui, r, paint());
             let text = r.shrink2(vec2(12., 0.)).with_max_x(r.right() - 35.);
             label(
                 ui,
@@ -605,6 +620,7 @@ impl HookEchoApp {
         action: &mut Option<Action>,
     ) {
         let (icon, name) = self.key_title(a);
+        let rect = if self.touch_prefs(ctx).large { rect.expand(3.) } else { rect };
         self.floating(ctx, rect, name, |_, ui, r| {
             ui.painter()
                 .rect(r, 25, c.bg, Stroke::new(1., c.line), StrokeKind::Inside);
@@ -619,7 +635,7 @@ impl HookEchoApp {
                 icon_box,
                 Align2::CENTER_CENTER,
                 icon,
-                22.,
+                if a == View { 15. } else { 22. },
                 if wide { c.accent } else { c.ink },
             );
             if wide {
@@ -647,7 +663,7 @@ impl HookEchoApp {
         c: Paint,
         action: &mut Option<Action>,
     ) {
-        let dock = self.shortcuts();
+        let dock = self.shortcuts(ctx);
         for key in [Gps, View] {
             if !dock.contains(&key) {
                 self.float_key(ctx, Rect::from_min_size(at, vec2(48., 48.)), c, key, action);
@@ -734,9 +750,10 @@ impl HookEchoApp {
         let square = |x: f32, y: f32| Rect::from_min_size(pos2(x, y), vec2(48., 48.));
         let right = map.right() - 59.;
         let bottom = map.bottom() - 66.;
+        let reach = if self.touch_prefs(ctx).left { map.left()+11. } else { right };
         if compact {
             if self.views[self.active].camera.pitch_deg <= 0. && map.height() > 145. {
-                self.float_key(ctx, square(right, bottom), c, Gps, action);
+                self.float_key(ctx, square(reach, bottom), c, Gps, action);
             }
             return;
         }
@@ -748,7 +765,7 @@ impl HookEchoApp {
                 let hub = if left { start } else { right };
                 let id = Id::new("arc expanded");
                 let expanded = ctx.data(|d| d.get_temp(id).unwrap_or(true));
-                let gps_in_fan = expanded && self.shortcuts().contains(&Gps);
+                let gps_in_fan = expanded && self.shortcuts(ctx).contains(&Gps);
                 if !gps_in_fan {
                     self.float_key(ctx, square(hand, bottom), c, Gps, action);
                 }
@@ -776,7 +793,7 @@ impl HookEchoApp {
                     }
                 });
                 if expanded {
-                    for (i, a) in self.shortcuts().into_iter().enumerate() {
+                    for (i, a) in self.shortcuts(ctx).into_iter().enumerate() {
                         let offset = [0., 48., 70.][i];
                         let x = if left {
                             start + offset
@@ -837,12 +854,12 @@ impl HookEchoApp {
                         }
                     },
                 );
-                for (i, a) in self.shortcuts().into_iter().rev().enumerate() {
-                    self.float_key(ctx, square(right, bottom - 55. * i as f32), c, a, action);
+                for (i, a) in self.shortcuts(ctx).into_iter().rev().enumerate() {
+                    self.float_key(ctx, square(reach, bottom - 55. * i as f32), c, a, action);
                 }
             }
             Phone::Beacon => {
-                self.map_keys(ctx, map.right_top() + vec2(-59., 12.), 56., c, action);
+                self.map_keys(ctx, pos2(reach, map.top()+12.), 56., c, action);
                 self.floating(
                     ctx,
                     Rect::from_min_size(
@@ -857,7 +874,7 @@ impl HookEchoApp {
                 );
             }
             _ => {
-                self.map_keys(ctx, pos2(right, bottom), -56., c, action);
+                self.map_keys(ctx, pos2(reach, bottom), -56., c, action);
             }
         }
     }

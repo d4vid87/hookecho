@@ -8,8 +8,10 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <header>
-      <div class="brand">
+    <div id="volumeApp"></div>
+    <!-- Single instances of the renderer, chart and settings, mounted into React slots. -->
+    <div id="volumeParts" hidden>
+      <div id="mark">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 352">
           <!-- 1999-05-03 23:56:21 UTC, KTLX base reflectivity. Generalized contours, enlarged hook for small sizes. -->
           <path
@@ -38,182 +40,292 @@
             d="M99 318C112 318 131 309 135 295C138 285 130 281 123 288C112 299 103 302 96 304C83 307 85 318 99 318Z"
           />
         </svg>
-        Storm volume
       </div>
-      <div class="seg" id="views" aria-label="View">
-        <button data-view="3d" aria-pressed="true">
-          <svg viewBox="0 0 24 24">
-            <path d="M12 2 22 7.5V17L12 22 2 17V7.5ZM2 7.5 12 13 22 7.5M12 13V22" /></svg
-          >3D
-        </button>
-        <button data-view="top" aria-pressed="false">
-          <svg viewBox="0 0 24 24">
-            <path d="M2 12 12 5 22 12 12 19Z" />
-            <circle cx="12" cy="12" r="2" /></svg
-          >Top
-        </button>
-        <button data-view="slice" aria-pressed="false">
-          <svg viewBox="0 0 24 24"><path d="M2 6H22V18H2ZM12 2V22" /></svg>Slice
-        </button>
-      </div>
-
-      <nav>
-        <button id="about" title="How to read this volume" aria-label="Reading this view">?</button>
-        <button id="back" hidden>← Map</button>
-      </nav>
-    </header>
-    <main>
-      <section class="meta">
-        <div class="stationRow">
-          <div id="location" hidden><strong id="station"></strong></div>
-          <label
-            ><select id="scan" aria-label="Archived Level II volume">
-              <option value="KTLX">Moore, Oklahoma</option>
-              <option value="KBMX">Central Alabama</option>
-              <option value="KTLH">Tallahassee, Florida</option>
-            </select></label
-          >
-
-          <span class="archive" role="status">Archive</span>
-          <button id="refresh">Refresh</button>
-          <button id="replay" hidden disabled>Loop scans</button>
+      <section id="trends" aria-label="Storm evolution" hidden>
+        <div class="trendHead">
+          <b>Storm evolution</b><button id="trendClose" aria-label="Close storm evolution">✕</button>
         </div>
-        <div id="period"></div>
-        <div class="context">Level II · <span id="date"></span> <span id="history"></span></div>
+        <p id="trendNotice" role="status"></p>
+        <div id="cellData" hidden>
+          <div class="trendHead">
+            <select id="stormId" aria-label="Tracked cell"></select
+            ><strong id="trendSummary"></strong>
+          </div>
+          <div class="trendHead">
+            <span id="timeStart"></span><output id="timePoint"></output><span id="timeEnd"></span>
+          </div>
+          <input id="timeSlider" aria-label="Inspect storm history" type="range" min="0" step="1" />
+          <div id="plots"></div>
+          <button id="loadMetrics">Load rotation &amp; CC</button>
+          <p id="metricStatus" role="status"></p>
+          <details>
+            <summary>How to read these trends</summary>
+            <p>
+              Scrub to compare readings without moving the volume. Each graph uses its own scale. Gaps
+              indicate missing data. Direction is toward true north at 0°.
+            </p>
+            <p>
+              IEM storm attributes use the volume start minute. Cell IDs can change or split. The trend
+              compares maximum reflectivity with two reports earlier (±3 dBZ). Hail is an estimate. VIL is
+              vertically integrated liquid.
+            </p>
+            <p>
+              Optional Level II history uses the lowest tilt. Rotation shows the largest detected rotational
+              velocity within 5 km of the cell center, 15–150 km from radar. CC samples the center. A missing
+              detection cannot rule out rotation.
+            </p>
+          </details>
+        </div>
+      </section>
+      <section id="looks" hidden aria-label="Display settings">
+        <div class="profilehead"><b>Display</b><button id="done">Done</button></div>
+        <details id="arrange">
+          <summary>Control positions</summary>
+          <p id="layoutScope"></p>
+          <div id="placement"></div>
+          <div class="layoutActions">
+            <button id="layoutReset">Reset</button>
+            <button id="layoutCancel">Cancel</button>
+            <button id="layoutSave">Save</button>
+          </div>
+          <small id="layoutStatus" role="status"></small>
+        </details>
+        <label
+          >3D rendering
+          <select id="mode">
+            <option value="lit">Lit volume</option>
+            <option value="iso">Isosurface</option>
+          </select></label
+        >
+        <label
+          >Storm view
+          <select id="preset">
+            <option value="" disabled>Custom</option>
+            <option value="20">Light · 20 dBZ</option>
+            <option value="35">Storm · 35 dBZ</option>
+            <option value="45">Stronger · 45 dBZ</option>
+            <option value="50">Intense · 50 dBZ</option>
+            <option value="55">Core · 55 dBZ</option>
+          </select></label
+        >
+        <label
+          >Palette
+          <select id="palette">
+            <option>Classic</option>
+            <option>Contrast</option>
+          </select></label
+        >
+        <label
+          >Lighting <input id="light" type="range" min="0" max="200" value="100" /><output id="lighting"
+            >100%</output
+          ></label
+        >
+        <details id="advanced">
+          <summary>Light direction &amp; opacity</summary>
+          <label
+            >Light angle<input type="range" id="azimuth" min="-180" max="180" value="-42" /><output
+              id="azimuthOut"
+              >−42°</output
+            ></label
+          >
+          <label
+            >Light tilt<input type="range" id="elevation" min="-90" max="90" value="48" /><output
+              id="elevationOut"
+              >48°</output
+            ></label
+          >
+          <div id="transfer">
+            <p>Drag the line to set opacity by value. Higher means more opaque.</p>
+            <canvas id="curve" width="512" height="168" aria-label="Opacity by radar value"></canvas>
+            <div class="curveLabels">
+              <span id="low"></span><span id="probe"></span><span id="high"></span>
+            </div>
+            <div id="curveActions">
+              <button id="clearCurve">Reset</button><button id="saveCurve">Save</button
+              ><button id="loadCurve">Load</button>
+            </div>
+          </div>
+        </details>
+        <label
+          >Shell opacity <input id="opacity" type="range" min="5" max="80" value="30" /><output id="alpha"
+            >30%</output
+          ></label
+        >
+        <label>Low-level echoes <input id="footprint" type="checkbox" checked /></label>
+        <details id="groundLayers">
+          <summary>Ground layers</summary>
+          <label>Major roads <input type="checkbox" checked id="roads" /></label>
+          <label>Towns and cities <input type="checkbox" checked id="towns" /></label>
+          <label>State and county lines <input type="checkbox" id="borders" /></label>
+          <label>Radar site <input type="checkbox" checked id="radarSite" /></label>
+          <label>Scan-time warnings <input type="checkbox" checked id="warnings" /></label>
+          <label>Cell tracks · 15 min estimate <input type="checkbox" checked id="tracks" /></label>
+          <small id="coverage"></small>
+          <p>
+            Dashed arrows extend reported motion. Outlines show tornado (red), severe thunderstorm (yellow),
+            flash flood (green) and other warnings (white) at scan completion. Coverage can be incomplete.
+          </p>
+        </details>
+        <label
+          >Basemap
+          <select id="basemap">
+            <option value="radar">Radar · Midnight</option>
+            <option value="aerial">USGS aerial</option>
+            <option value="plain">Plain</option>
+          </select>
+        </label>
+        <label>Height guides <input id="grid" type="checkbox" checked /></label>
+        <details id="levels">
+          <summary>Temperature guides</summary>
+          <p>Enter known heights in thousands of feet above radar. Leave blank to hide.</p>
+          <label
+            >0 °C<input type="number" min="0" max="59" step="0.1" id="freezing" placeholder="kft"
+          /></label>
+          <label>−20 °C<input type="number" min="0" max="59" step="0.1" id="ice" placeholder="kft" /></label>
+        </details>
+        <label>Selection marker <input id="marker" type="checkbox" /></label>
+        <details id="motion" hidden>
+          <summary>Storm motion</summary>
+          <p id="motionSource">Example · enter the direction of travel and speed.</p>
+          <label
+            >Moving toward (° true)<input
+              type="number"
+              id="toward"
+              step="any"
+              min="0"
+              max="360"
+              value="60"
+              required
+          /></label>
+          <label
+            >Speed (knots)<input type="number" id="knots" step="any" min="0" max="200" value="25" required
+          /></label>
+          <button id="applyMotion">Apply storm motion</button>
+        </details>
+        <button id="saveImage" disabled>Save image</button>
+        <p class="muted">
+          The base shows the lowest return up to 2 km above radar. It follows the main radar theme. Aerial and
+          Plain apply only to this viewer. Heights are above radar level.
+        </p>
       </section>
       <div id="stage">
+        <small id="mapSource" hidden></small>
+        <small id="credits" hidden>© OpenStreetMap · OpenFreeMap · IEM</small>
         <canvas
           id="scene"
           tabindex="0"
           aria-label="Radar volume. Drag or use arrows to orbit. Tap to inspect. Pinch or use plus and minus to zoom."
         ></canvas>
         <div id="loading" role="status">Loading Level II archive…</div>
-        <div class="zoom">
-          <button id="peak" aria-label="Focus strongest return" title="Focus strongest return">
-            <svg viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="7" />
-              <circle cx="12" cy="12" r="2" />
-              <path d="M12 2v3m10 7h-3M12 22v-3M2 12h3" />
-            </svg>
-            Peak
-          </button>
-          <button id="plus" aria-label="Zoom in">+</button>
-          <button id="minus" aria-label="Zoom out">−</button>
-          <button id="reset" title="Fit full scan" aria-label="Fit full scan">
-            <svg viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5" /></svg>
-            Fit
-          </button>
-        </div>
         <div id="hint"></div>
       </div>
-      <aside>
-        <div id="empty" hidden>No returns here. Lower the minimum or move the slice.</div>
-        <div id="selection" hidden>
-          <div class="metric">
-            <div id="status"></div>
-            <strong id="dbz"></strong> dBZ
-          </div>
-          <div class="metric">Beam height<strong id="height"></strong></div>
-          <button id="profileToggle" aria-expanded="false" aria-controls="inspector">
-            Profile <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
-          </button>
-          <section id="inspector" hidden>
-            <div class="profilehead">Ray time · UTC <b id="time"></b></div>
-            <div class="profilehead"><b>Vertical profile</b><span>km</span></div>
-            <canvas
-              id="profile"
-              tabindex="0"
-              aria-label="Peak reflectivity by height in selected grid column. Select a bar or use up and down arrows."
-            ></canvas>
-            <p class="muted">
-              <span id="spread"></span> Select a bar to inspect its gate. Gaps have no measured return.
-            </p>
-            <details id="details">
-              <summary>Source ray</summary>
-              <dl id="source"></dl>
-            </details>
+      <aside id="inspector" aria-label="Profile" hidden>
+        <div class="profilehead">
+          <b>Profile</b><button id="profileClose" aria-label="Close profile">✕</button>
+        </div>
+        <div id="profileBody" hidden>
+          <button id="through">Slice through this echo</button>
+          <div class="profilehead">Ray time · UTC <b id="time"></b></div>
+          <div class="profilehead"><b>Vertical profile</b><span>km</span></div>
+          <small id="profileField"></small>
+          <canvas
+            id="profile"
+            tabindex="0"
+            aria-label="Peak reflectivity by height in selected grid column. Select a bar or use up and down arrows."
+          ></canvas>
+          <p class="muted">
+            <span id="spread"></span> Select a bar to inspect its gate. Gaps have no measured return.
+          </p>
+          <details id="details">
+            <summary>Source ray</summary>
+            <dl id="source"></dl>
+          </details>
 
-            <div class="notes">
-              <span id="stats"></span>
-              <p>
-                Each cell shows its strongest measured return. Heights are estimates above radar level. Scans
-                span several minutes.
-              </p>
-            </div>
-          </section>
+          <div class="notes">
+            <span id="stats"></span>
+            <p>
+              <span id="aggregation"></span> Heights are estimates above radar level. Scans span several
+              minutes.
+            </p>
+          </div>
         </div>
+        <p id="noProfile">Select an echo to see its profile.</p>
       </aside>
-      <div id="controls">
-        <div class="tools">
-          <button id="cut" aria-pressed="false">Draw slice</button>
-          <button id="shell" aria-pressed="false" title="Show faint echoes up to 15 dBZ below the minimum">
-            Outer shell
-          </button>
-        </div>
-        <div class="slider" id="section" hidden>
-          <label for="slice">North–south position</label
-          ><input id="slice" type="range" min="-40" max="40" step=".5" value="0" /><output
-            for="slice"
-            id="distance"
-          ></output>
-        </div>
-        <div class="settings">
-          <div class="slider">
-            <label for="floor">Minimum return</label
-            ><input id="floor" type="range" min="-32" max="65" value="35" step=".5" /><output
-              for="floor"
-              id="threshold"
-            ></output>
-          </div>
-          <div class="scale">
-            Height
-            <div class="seg" id="scales">
-              <button data-scale="1" aria-pressed="true">1×</button
-              ><button data-scale="2" aria-pressed="false">2×</button
-              ><button data-scale="3" aria-pressed="false">3×</button>
-            </div>
-          </div>
-        </div>
-        <div class="legend">
-          <span>dBZ</span>
-          <div>
-            <div id="ramp"></div>
-            <div id="ticks"></div>
-          </div>
-        </div>
-      </div>
-    </main>
+    </div>
     <dialog id="guide">
       <form method="dialog"><button aria-label="Close guide">×</button></form>
       <div class="kicker">Level II · Archive</div>
       <h2>Reading a storm in 3D</h2>
       <p>
         Drag to orbit the storm. Pinch, scroll or use + and − to zoom. Peak centers the strongest return. Fit
-        restores the full view. Select an echo to see the radar ray that measured it. The marker identifies
-        the selected grid cell.
+        restores the full view. Right-drag or hold Shift and drag to pan the 3D view. The distance scale
+        applies at the focus point. Select an echo to see the radar ray that measured it. The optional marker
+        identifies the selected grid cell.
       </p>
       <p>
-        <b>Top</b> looks down from above. <b>Slice</b> shows one east–west row through the storm. Use the
-        position slider to move it north or south of the window center. A slice starts at your selection.
-        Choose Draw slice, then drag a line or tap two points at least 1 km apart in Top view. A–B follows
-        those endpoints without interpolation. Outer shell shows measured returns up to 15 dBZ below the
-        threshold at 30% opacity. Stronger cells stay in front. Loop scans becomes available after two
-        completed volumes arrive at the same location. Check the displayed UTC time.
+        <b>Lit volume</b> blends nearby echoes for a smooth view. Fainter edges let you see stronger returns
+        inside. Small gaps can look connected. Tap a return for the original sample and use Profile to check
+        for gaps. Use Display to isolate the storm core or change the lighting.
       </p>
       <p>
-        <b>Minimum return</b> hides weaker cells. The profile keeps them dimmed for context. Color shows
-        reflectivity. Lighter and darker faces help show depth.
+        <b>Isosurface</b> traces the boundary of the filtered echo field. Move the threshold to isolate a
+        core. Lit volume lets you see through it. In Display, open Light direction &amp; opacity to shape the
+        curve. Save and Load keep one curve per product on this device. Aerial imagery may be from another
+        date.
+      </p>
+      <p>
+        <b>Storm relative</b> subtracts your chosen storm motion from base radial velocity. Set direction of
+        travel and speed in Display. Use motion from a warning or tracked cell on the map. Check its time in
+        Display. Without a match, the starting motion is an example. <b>Spectrum width</b> measures the spread
+        of radial velocities. <b>Rotation</b> estimates local azimuthal shear from nearby velocity gates on
+        the same tilt. Velocity folding can produce spurious values. Check base velocity and official
+        warnings.
+      </p>
+      <p>
+        <b>Top</b> looks down from above. Choose <b>Altitude</b> to see one 500 m layer at a time. Heights are
+        above radar level. Choose Altitude again for the highest visible samples. <b>Slice</b> shows one
+        east–west row through the storm. Use the position slider to move it north or south of the window
+        center. A slice starts at your selection. Choose Draw slice, then drag a line or tap two points at
+        least 1 km apart in Top view. A–B follows those endpoints using only the columns it crosses. Move the
+        offset slider to sweep parallel to your line. Swing rotates the cut around its original midpoint.
+        Orbit slice rotates the measured cells in that section. Outer shell adds fainter echoes within 15 dBZ
+        of the minimum. Stronger cells stay in front. Loop scans becomes available after two completed volumes
+        arrive at the same location. Check the displayed UTC time.
+      </p>
+      <p>
+        <b>Reflectivity</b> shows the strongest measured return in each cell. <b>Velocity</b> keeps the
+        largest absolute radial speed and its sign. Negative is toward the radar and positive is away. It may
+        wrap at the radar’s unambiguous speed. <b>Correlation</b> keeps the lowest measured coefficient. Lower
+        the maximum to isolate lower values. The profile keeps filtered samples dimmed.
+      </p>
+      <p>
+        <b>ZDR</b> compares horizontal and vertical reflectivity. <b>KDP</b> estimates how differential phase
+        changes along the radar beam. These views keep the highest value in each cell and use gates with
+        reflectivity ≥10 dBZ and correlation ≥0.80. Try lowering the threshold to see negative values.
+      </p>
+      <p>
+        <b>Display → Ground layers</b> controls road, town, boundary, radar, warning and track overlays in 3D
+        and Top. Streets and imagery may be newer than a replay. Arrows extend cell motion 15 minutes. Choose
+        <b>Trends</b> to compare reports for one tracked cell. Scrub the charts independently of the radar
+        volume.
+      </p>
+      <p>
+        Compare products at the same location. Different rays may win a cell. Low correlation alone cannot
+        confirm debris or a tornado. These are radar measurements, not a picture of a funnel. Older scans may
+        lack dual polarization.
       </p>
       <p>
         <b>1×</b> uses equal horizontal and vertical scale. 2× and 3× stretch heights for inspection. The 80
-        km window uses a 500 m grid with no interpolation. A single strong gate can color an entire cell.
+        km window stores measurements on a 500 m grid. Only the display is smoothed. A single strong gate can
+        color an entire cell.
       </p>
       <p>
-        A dashed marker labeled <b>Inside</b> locates a selected cell behind the surface. Choose Slice to see
-        its layer. Heights use a 4/3 Earth-radius model. Source ray shows how height would change using a 1×
-        Earth radius at the same slant range. This is a sensitivity check, not an uncertainty bound. The
-        topmost colored cell is the highest displayed sample, not a measured cloud top. Different tilts can be
-        minutes apart. The profile time span covers the displayed gates, including dimmed levels.
+        Enable the marker in Display. A dashed marker labeled <b>Inside</b> locates a selected cell behind the
+        surface. Choose Slice to see its layer. Heights use a 4/3 Earth-radius model. Source ray shows how
+        height would change using a 1× Earth radius at the same slant range. This is a sensitivity check, not
+        an uncertainty bound. The topmost colored cell is the highest displayed sample, not a measured cloud
+        top. Different tilts can be minutes apart. The profile time span covers the displayed gates, including
+        dimmed levels.
       </p>
       <p>
         Beam depth estimates the vertical distance between the edges of a nominal 0.95° half-power beam at the

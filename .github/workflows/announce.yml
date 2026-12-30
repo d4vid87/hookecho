@@ -27,20 +27,8 @@ env:
   GITHUB_TOKEN: ${{ github.token }}
   DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
   PROMOTION_PAUSES: ${{ vars.PROMOTION_PAUSES }}
-  BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}
-  BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
-  MASTODON_URL: ${{ secrets.MASTODON_URL }}
-  MASTODON_TOKEN: ${{ secrets.MASTODON_TOKEN }}
-  DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-  GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
-  GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
-  YOUTUBE_HOOKECHO_REFRESH_TOKEN: ${{ secrets.YOUTUBE_HOOKECHO_REFRESH_TOKEN }}
   YOUTUBE_PUBLIC_UPLOADS: ${{ vars.YOUTUBE_PUBLIC_UPLOADS }}
   META_GRAPH_VERSION: ${{ vars.META_GRAPH_VERSION }}
-  META_HOOKECHO_PAGE_ID: ${{ secrets.META_HOOKECHO_PAGE_ID }}
-  META_HOOKECHO_PAGE_TOKEN: ${{ secrets.META_HOOKECHO_PAGE_TOKEN }}
-  META_HOOKECHO_IG_USER_ID: ${{ secrets.META_HOOKECHO_IG_USER_ID }}
-  META_HOOKECHO_IG_TOKEN: ${{ secrets.META_HOOKECHO_IG_TOKEN }}
 
 jobs:
   prepare:
@@ -110,6 +98,19 @@ jobs:
       - id: post
         if: github.event_name == 'workflow_dispatch' || vars.HOOKECHO_EDUCATION_ENABLED != 'true' || !contains(fromJSON('["bluesky","mastodon"]'), matrix.channel)
         continue-on-error: true
+        env:
+          BSKY_HANDLE: ${{ matrix.channel == 'bluesky' && secrets.BSKY_HANDLE || '' }}
+          BSKY_APP_PASSWORD: ${{ matrix.channel == 'bluesky' && secrets.BSKY_APP_PASSWORD || '' }}
+          MASTODON_URL: ${{ matrix.channel == 'mastodon' && secrets.MASTODON_URL || '' }}
+          MASTODON_TOKEN: ${{ matrix.channel == 'mastodon' && secrets.MASTODON_TOKEN || '' }}
+          DISCORD_WEBHOOK_URL: ${{ matrix.channel == 'discord' && secrets.DISCORD_WEBHOOK_URL || '' }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ matrix.channel == 'youtube' && secrets.GOOGLE_OAUTH_CLIENT_ID || '' }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ matrix.channel == 'youtube' && secrets.GOOGLE_OAUTH_CLIENT_SECRET || '' }}
+          YOUTUBE_HOOKECHO_REFRESH_TOKEN: ${{ matrix.channel == 'youtube' && secrets.YOUTUBE_HOOKECHO_REFRESH_TOKEN || '' }}
+          META_HOOKECHO_PAGE_ID: ${{ matrix.channel == 'facebook' && secrets.META_HOOKECHO_PAGE_ID || '' }}
+          META_HOOKECHO_PAGE_TOKEN: ${{ (matrix.channel == 'facebook' || matrix.channel == 'instagram') && secrets.META_HOOKECHO_PAGE_TOKEN || '' }}
+          META_HOOKECHO_IG_USER_ID: ${{ matrix.channel == 'instagram' && secrets.META_HOOKECHO_IG_USER_ID || '' }}
+          META_HOOKECHO_IG_TOKEN: ${{ matrix.channel == 'instagram' && secrets.META_HOOKECHO_IG_TOKEN || '' }}
         run: node scripts/announce/post.mjs publish campaign.json "${{ matrix.channel }}" social.mp4
       - name: Save success marker
         if: steps.post.outputs.posted == 'true'
@@ -127,6 +128,8 @@ jobs:
           path: promotion-failure.txt
           retention-days: 14
       - name: Notify and fail
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         if: steps.post.outcome == 'failure'
         run: |
           node scripts/announce/post.mjs notify "Release announcement failed for ${{ matrix.channel }}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

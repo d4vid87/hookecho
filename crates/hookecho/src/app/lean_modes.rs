@@ -120,12 +120,12 @@ impl HookEchoApp {
     }
 
     pub(in crate::app) fn national_fronts_visible(&self) -> bool {
-        self.show_fronts && self.active_workspace.as_deref() == Some(NATIONAL)
+        self.show_fronts && self.active_workspace.as_deref() == Some(NATIONAL) && !self.layer_model_on()
             && !self.national_forecast() && !self.national_timeline.previewing()
     }
 
     pub(in crate::app) fn national_jet_visible(&self) -> bool {
-        self.show_jet_stream && self.lean_national_active() && !self.national_forecast()
+        self.show_jet_stream && self.lean_national_active() && !self.national_forecast() && !self.layer_model_on()
             && !self.national_timeline.previewing()
     }
 
@@ -198,7 +198,7 @@ impl HookEchoApp {
         view.srv = false;
         view.fields_on.clear();
         if view.basemap.weather_product_kind().is_some() {
-            view.basemap = crate::tiles::BasemapStyle::default();
+            view.basemap = self.settings.colorway.basemap();
         }
         if view.site.is_none() {
             let (lon, lat) = crate::render::mercator::world_to_lonlat(view.camera.center.0, view.camera.center.1);
@@ -215,6 +215,9 @@ impl HookEchoApp {
         if self.analyst_open && self.views.len() == STORM_ANALYSIS_MOMENTS.len() { return; }
         self.open_lean_radar(ctx);
         let source = &self.views[0];
+        // The Compare template can open just after setup. PaneSession restores
+        // paused, so carry the running live loop onto the linked leader.
+        let playing_live = source.timeline.following && source.timeline.playing;
         let pane = crate::workspace::PaneSnap::capture(source);
         let mut session = PaneSession::capture(source);
         session.cut = None;
@@ -241,6 +244,9 @@ impl HookEchoApp {
         self.analyst_inspector_open = false;
         self.warning_popup = None;
         self.autoplay_pending = false;
+        if playing_live {
+            self.views[self.active].timeline.start_live_loop();
+        }
         self.pane_shown.clear();
     }
 
@@ -306,18 +312,36 @@ impl HookEchoApp {
         self.rebuild_overlays();
     }
 
+    pub(super) fn set_workspace_theme(&mut self, theme: crate::workspace_style::Colorway) {
+        self.settings.colorway = theme;
+        self.apply_workspace_map(theme.basemap(), true);
+    }
+
     pub(super) fn set_lean_basemap(&mut self, style: crate::tiles::BasemapStyle) {
-        self.set_basemap(style);
+        self.apply_workspace_map(style, false);
+    }
+
+    fn apply_workspace_map(&mut self, style: crate::tiles::BasemapStyle, keep_weather: bool) {
+        use crate::tiles::BasemapStyle;
+        // Satellite and regional observations can themselves occupy the map slot.
+        let replace = |map: BasemapStyle| !keep_weather ||
+            (!map.timed() && map.weather_product_kind().is_none());
+        if replace(BasemapStyle::from_slug(&self.settings.basemap)) {
+            style.slug().clone_into(&mut self.settings.basemap);
+        }
+        self.request_settings_save();
         self.settings_checked = None;
         for view in &mut self.views {
-            view.basemap = style;
+            if replace(view.basemap) { view.basemap = style; }
         }
         // Keep the preference when a mode switch restores a previous view.
         for session in [&mut self.radar_session, &mut self.analyst_session, &mut self.workspace_return_session]
             .into_iter().flatten()
         {
             for pane in &mut session.workspace.panes {
-                style.slug().clone_into(&mut pane.basemap);
+                if replace(BasemapStyle::from_slug(&pane.basemap)) {
+                    style.slug().clone_into(&mut pane.basemap);
+                }
             }
         }
     }
@@ -367,22 +391,53 @@ impl HookEchoApp {
             detail::hint(ui, "No elevations available for this product on this scan.");
             return;
         }
+        let latest = |moment, index| {
+            let cut = if moment == view.moment && index == view.tilt { view.selected_cut_ms() } else { None };
+            volume.observation_time(moment, index, cut).map(|time| time.newest_radial_ms)
+        };
+        let clock = |time: Option<i64>| time.and_then(DateTime::<Utc>::from_timestamp_millis)
+            .map_or_else(|| "—".to_string(), |t| t.format("%H:%M:%S").to_string());
+        let newest = tilts.iter().filter_map(|&i| latest(view.moment, i)).max();
+        if let Some(status) = volume.live_status.as_ref().filter(|s| s.stream_active) {
+            let angle = status.current_elevation_deg.map_or(String::new(), |a| format!(" · receiving {a:.1}°"));
+            let expected = if status.cuts_expected > 0 { format!("/{}", status.cuts_expected) } else { String::new() };
+            detail::hint(ui, &format!("VCP {} · {}{expected} cuts{angle}", status.vcp, status.cuts_received));
+        }
+        detail::hint(ui, "Last radial · UTC · newest in green");
         let mut pick = None;
         let space = ui.spacing().item_spacing.x;
-        let columns = ((ui.available_width() + space) / (59.0 + space)).floor().clamp(1.0, 6.0) as usize;
+        let columns = ((ui.available_width() + space) / (61.0 + space)).floor().clamp(1.0, 6.0) as usize;
         let width = (ui.available_width() + space) / columns as f32 - space;
         for row in tilts.chunks(columns) {
             ui.horizontal(|ui| {
                 for &index in row {
                     let label = format!("{:.1}°", volume.elevations[index]);
-                    if detail::option(ui, width, index == view.tilt, &format!("Select elevation {label}"), &label) {
-                        pick = Some(index);
+                    let time = latest(view.moment, index);
+                    if detail::timed_tilt(ui, width, index == view.tilt, &label, &clock(time), time.is_some() && time == newest) {
+                        pick = Some(volume.elevations[index]);
                     }
                 }
             });
         }
-        if let Some(tilt) = pick {
+        let newest_for = |moment| clock(if view.moment == moment { newest } else {
+            volume.available_tilts(moment).into_iter().filter_map(|i| latest(moment, i)).max()
+        });
+        detail::hint(ui, &format!("REF {}  ·  VEL {}  UTC", newest_for(Moment::Reflectivity), newest_for(Moment::Velocity)));
+        if let Some(hint) = self.next_velocity_cut_hint(self.active, ui.ctx()) {
+            detail::hint(ui, &hint);
+        }
+        if let Some(angle) = pick {
+            self.apply_elevation(angle);
+        }
+    }
+
+    pub(super) fn apply_elevation(&mut self, angle: f32) {
             for view in &mut self.views {
+                // Multi-pane stations may use different scan strategies. Match angles, not indices.
+                let Some(tilt) = elevation_volume(view).and_then(|v| v.available_tilts(view.moment)
+                    .into_iter().min_by(|&a, &b| (v.elevations[a] - angle).abs()
+                        .total_cmp(&(v.elevations[b] - angle).abs()))
+                    .filter(|&i| (v.elevations[i] - angle).abs() < 0.15)) else { continue; };
                 view.follow_low_cut = false;
                 view.cut_selection = None;
                 if view.timeline.cut_playback { view.timeline.enable_cut_playback(false); }
@@ -390,7 +445,6 @@ impl HookEchoApp {
                 view.clamp_tilt();
                 view.clamp_tilt_to_moment();
             }
-        }
     }
 
     pub(in crate::app) fn lean_analysis_controls(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {

@@ -61,7 +61,7 @@ pub(crate) fn preview(ui: &egui::Ui, tiles: &mut TileManager, rect: egui::Rect, 
             at(0.04, 0.17), at(0.24, 0.06), at(0.31, 0.43), at(0.09, 0.57),
         ], color(park), Stroke::NONE));
     }
-    let quiet = matches!(palette, map::Palette::Obsidian | map::Palette::Nocturne | map::Palette::Tidal);
+    let quiet = palette.shared_roads();
     if let Some((minor, width)) = map::stroke(palette, "transportation", "minor").filter(|_| !quiet) {
         let street = Stroke::new((width * 0.55).max(0.8), color(minor));
         for i in 1..=10 {
@@ -91,18 +91,12 @@ pub(crate) fn preview(ui: &egui::Ui, tiles: &mut TileManager, rect: egui::Rect, 
             painter.add(Shape::line(path.to_vec(), Stroke::new(width * 0.85, color(ink))));
         }
     }
-    if palette == map::Palette::Obsidian {
+    if palette.shared_roads() {
         if let Some((county, width)) = map::stroke(palette, "boundary", "6") {
             for x in [0.16, 0.48, 0.88] {
                 painter.line_segment([at(x, 0.0), at(x, 1.0)], Stroke::new(width, color(county)));
             }
             painter.line_segment([at(0.0, 0.36), at(1.0, 0.36)], Stroke::new(width, color(county)));
-        }
-    } else if palette == map::Palette::Nocturne {
-        let style = map::style(palette);
-        for point in [at(0.14, 0.71), at(0.33, 0.56), at(0.79, 0.51)] {
-            painter.circle_filled(point, 4.0, color(style.label_halo));
-            painter.circle_filled(point, 2.4, color(style.label));
         }
     }
 }

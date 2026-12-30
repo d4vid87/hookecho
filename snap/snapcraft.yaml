@@ -29,6 +29,7 @@ apps:
       - network
       - opengl
       - audio-playback
+      - audio-record
       - home
 
 parts:

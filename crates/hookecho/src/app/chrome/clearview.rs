@@ -29,10 +29,10 @@ pub(super) fn launch_cards(ui: &mut egui::Ui) -> Option<PanelSection> {
     use egui_phosphor::regular as ph;
     let mut selected = None;
     let cards = [
-        ("Radar", "Site & products", ph::BROADCAST, PanelSection::Radar, [44, 78, 133], [169, 207, 255]),
-        ("Layers", "Weather on your map", ph::STACK, PanelSection::Overlays, [35, 80, 82], [157, 231, 219]),
-        ("Alerts", "Warnings & watches", ph::WARNING, PanelSection::Alerts, [91, 65, 48], [255, 207, 161]),
-        ("Tools", "Measure & inspect", ph::WRENCH, PanelSection::Tools, [68, 55, 96], [218, 195, 255]),
+        ("Radar", "Site & products", ph::BROADCAST, PanelSection::Radar, egui::Color32::from_rgb(44, 78, 133), egui::Color32::from_rgb(169, 207, 255)),
+        ("Layers", "Weather on your map", ph::STACK, PanelSection::Overlays, crate::theme::glacier::SELECTED, crate::workspace_style::NEON_GREEN),
+        ("Alerts", "Warnings & watches", ph::WARNING, PanelSection::Alerts, egui::Color32::from_rgb(91, 65, 48), egui::Color32::from_rgb(255, 207, 161)),
+        ("Tools", "Measure & inspect", ph::WRENCH, PanelSection::Tools, egui::Color32::from_rgb(68, 55, 96), egui::Color32::from_rgb(218, 195, 255)),
     ];
     let width = (ui.available_width() - 10.0) / 2.0;
     for pair in cards.chunks(2) {
@@ -41,7 +41,7 @@ pub(super) fn launch_cards(ui: &mut egui::Ui) -> Option<PanelSection> {
             for &(label, subtitle, icon, section, fill, tint) in pair {
                 let mut text = egui::text::LayoutJob::default();
                 for (line, size, color) in [
-                    (format!("{icon}\n"), 25.0, egui::Color32::from_rgb(tint[0], tint[1], tint[2])),
+                    (format!("{icon}\n"), 25.0, tint),
                     (format!("{label}\n"), 17.0, egui::Color32::WHITE),
                     (subtitle.to_owned(), 11.0, egui::Color32::from_rgb(218, 229, 239)),
                 ] {
@@ -50,8 +50,8 @@ pub(super) fn launch_cards(ui: &mut egui::Ui) -> Option<PanelSection> {
                     });
                 }
                 if ui.add_sized([width, 112.0], egui::Button::new(text)
-                    .fill(egui::Color32::from_rgb(fill[0], fill[1], fill[2]))
-                    .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(tint[0], tint[1], tint[2]).gamma_multiply(0.5)))
+                    .fill(fill)
+                    .stroke(egui::Stroke::new(1.0, tint.gamma_multiply(0.5)))
                     .corner_radius(11.0))
                     .named(label).on_hover_text(subtitle).clicked() {
                     selected = Some(section);
@@ -94,7 +94,7 @@ impl HookEchoApp {
                     else { format!("{site} · {code} · {elevation}") };
                 let full_name = self.pane_identity(self.active);
                 egui::Frame::new()
-                    .fill(egui::Color32::from_rgba_unmultiplied(18, 37, 56, 240))
+                    .fill(egui::Color32::BLACK)
                     .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(82, 117, 143)))
                     .inner_margin(egui::Margin::symmetric(6, 4))
                     .corner_radius(10.0)
@@ -103,7 +103,7 @@ impl HookEchoApp {
                         ui.spacing_mut().item_spacing = egui::vec2(5.0, 4.0);
                         ui.spacing_mut().button_padding = egui::vec2(7.0, 4.0);
                         let widgets = &mut ui.visuals_mut().widgets;
-                        widgets.inactive.bg_fill = egui::Color32::from_rgb(20, 49, 72);
+                        widgets.inactive.bg_fill = egui::Color32::BLACK;
                         widgets.inactive.weak_bg_fill = widgets.inactive.bg_fill;
                         widgets.hovered.bg_fill = egui::Color32::from_rgb(32, 76, 113);
                         widgets.hovered.weak_bg_fill = widgets.hovered.bg_fill;
@@ -143,7 +143,7 @@ impl HookEchoApp {
             .anchor(egui::Align2::LEFT_TOP, egui::vec2(16.0, toolbar.response.rect.bottom() - self.chrome_rect.top() + 8.0))
             .show(ctx, |ui| {
                 egui::Frame::new()
-                    .fill(egui::Color32::from_rgba_unmultiplied(18, 37, 56, 240))
+                    .fill(egui::Color32::BLACK)
                     .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(82, 117, 143)))
                     .corner_radius(15.0)
                     .inner_margin(egui::Margin::same(8))

@@ -32,7 +32,6 @@ pub(crate) struct PlaceView<'a> {
 const MUTED: Color32 = Color32::from_rgb(176, 195, 215);
 const BLUE: Color32 = glacier::ACCENT;
 const GOLD: Color32 = Color32::from_rgb(255, 208, 107);
-const MINT: Color32 = Color32::from_rgb(129, 224, 199);
 const CORAL: Color32 = Color32::from_rgb(255, 158, 128);
 fn hint(ui: &mut egui::Ui, text: impl Into<String>) {
     ui.label(RichText::new(text.into()).size(12.).color(MUTED));
@@ -73,7 +72,7 @@ pub(crate) fn show(
     window
         .frame(
             egui::Frame::new()
-                .fill(Color32::from_rgb(16, 27, 40))
+                .fill(Color32::BLACK)
                 .stroke(Stroke::new(1., glacier::EDGE))
                 .corner_radius(16)
                 .inner_margin(14),
@@ -427,7 +426,7 @@ fn today(
             totals.iter().copied().reduce(f32::max).unwrap()
         ),
     };
-    ui.label(RichText::new(summary).color(MINT).size(19.).strong());
+    ui.label(RichText::new(summary).color(glacier::ACCENT).size(19.).strong());
     if !f.models.is_empty() {
         hint(
             ui,

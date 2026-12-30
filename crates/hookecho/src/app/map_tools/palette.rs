@@ -6,16 +6,16 @@ use egui::{Align2, Button, FontId, Sense, Stroke, StrokeKind};
 const GAP: f32 = m3::SP_1;
 const HIT: f32 = glacier::TARGET;
 
-struct Choice {
-    name: &'static str,
+pub(in crate::app) struct Choice {
+    pub(in crate::app) name: &'static str,
     label: &'static str,
-    icon: &'static str,
-    hint: &'static str,
+    pub(in crate::app) icon: &'static str,
+    pub(in crate::app) hint: &'static str,
     tool: MapTool,
     shape: Shape,
 }
 
-const CHOICES: [Choice; 6] = [
+pub(in crate::app) const CHOICES: [Choice; 6] = [
     Choice {
         name: "Pen",
         label: "Pen",
@@ -89,7 +89,6 @@ impl Choice {
         );
         let tint = match self.tool {
             MapTool::Measure => fs::GOLD,
-            MapTool::StormTrack | MapTool::Interrogate => fs::MINT,
             _ => fs::ACCENT,
         };
         let p = ui.painter();
@@ -129,6 +128,27 @@ impl Choice {
 }
 
 impl HookEchoApp {
+    pub(in crate::app) fn map_choice_selected(&self, choice: &Choice) -> bool {
+        match choice.tool {
+            MapTool::Interrogate => self.map_tools.identifying(),
+            MapTool::Draw => self.tool == MapTool::Draw && self.map_tools.shape == choice.shape,
+            _ => self.tool == choice.tool,
+        }
+    }
+    pub(in crate::app) fn choose_map_tool(&mut self, choice: &Choice) {
+        let selected = self.map_choice_selected(choice);
+        self.finish_map_tools();
+        if !selected && choice.tool == MapTool::Interrogate {
+            self.start_identifying();
+        } else {
+            self.map_tools.open = true;
+            if !selected {
+                self.tool = choice.tool;
+                self.map_tools.shape = choice.shape;
+            }
+        }
+    }
+
     pub(super) fn map_tool_palette(&mut self, ui: &mut Ui, arrival: f32) {
         ui.spacing_mut().item_spacing = vec2(GAP, glacier::GAP);
         ui.spacing_mut().button_padding.x = 3.;
@@ -143,27 +163,39 @@ impl HookEchoApp {
             for (i, choice) in row.iter().enumerate() {
                 let at = strip.min + vec2(step * i as f32, 0.);
                 let rect = Rect::from_min_size(at, vec2(step - GAP, strip.height()));
-                let selected = match choice.tool {
-                    MapTool::Interrogate => self.map_tools.identifying(),
-                    MapTool::Draw => {
-                        self.tool == MapTool::Draw && self.map_tools.shape == choice.shape
-                    }
-                    _ => self.tool == choice.tool,
-                };
+                let selected = self.map_choice_selected(choice);
                 let progress = (arrival - i as f32 * 0.07) / 0.65;
                 if choice.button(ui, rect, selected, progress) {
-                    self.finish_map_tools();
-                    if !selected && choice.tool == MapTool::Interrogate {
-                        self.start_identifying();
-                    } else {
-                        self.map_tools.open = true;
-                        if !selected {
-                            self.tool = choice.tool;
-                            self.map_tools.shape = choice.shape;
-                        }
-                    }
+                    self.choose_map_tool(choice);
                 }
             }
+        }
+        #[cfg(all(feature = "storm-volume", target_arch = "wasm32"))]
+        if self.views.len() == 1
+            && self.views[self.active]
+                .site
+                .as_deref()
+                .is_some_and(wxdata::sites::is_nexrad)
+            && self.volume_object().is_some()
+            && crate::storm_volume::available()
+            && !self.lean_national_active()
+            && ui
+                .add_sized(
+                    [ui.available_width(), 36.],
+                    Button::new((ph::CUBE, "Draw 3D area")),
+                )
+                .named("Draw 3D area")
+                .clicked()
+        {
+            self.finish_map_tools();
+            self.tool = MapTool::BoxZoom;
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(egui::Id::new("draw_volume"), true));
+            return;
+        }
+        if self.views[self.active].moment == Moment::Velocity && self.velocity_pin_menu(ui) {
+            self.finish_map_tools();
+            return;
         }
         if self.map_tools.identifying() {
             self.identify_readout(ui);
@@ -229,7 +261,7 @@ impl HookEchoApp {
                             track.bearing_deg,
                             crate::geo::compass(track.bearing_deg as f32)
                         ))
-                        .color(fs::MINT)
+                        .color(fs::ACCENT)
                         .strong(),
                     );
                 } else if track.origin.is_some() {
