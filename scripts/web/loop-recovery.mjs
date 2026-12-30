@@ -52,7 +52,7 @@ async function setupPlayback({layout, phone = false, linked = false, archive = f
   await page.goto(new URL(path, base).href, {waitUntil: 'domcontentloaded'});
   await page.waitForSelector('#su-layout');
   if (layout !== undefined) await page.select('#su-layout', layout);
-  const selected = phone ? 'Midnight' : layout ?? 'station';
+  const selected = phone ? 'Midnight' : layout ?? 'focus';
   assert.equal(await page.$eval('#su-layout', el => el.value), selected);
   for (const label of ['Choose theme', 'Choose location']) {
     const action = '[data-target="' + label + '"]';
@@ -96,7 +96,7 @@ async function setupPlayback({layout, phone = false, linked = false, archive = f
 
 try {
   await setupPlayback();
-  await setupPlayback({layout: 'focus'});
+  await setupPlayback({layout: 'station'});
   await setupPlayback({phone: true});
   await setupPlayback({layout: 'compare'});
   await setupPlayback({linked: true, archive: true});

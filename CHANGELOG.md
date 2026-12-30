@@ -20,7 +20,7 @@ Release notes for the browser, desktop, and Android apps. See the
 
 - All ten radar templates now use a [movable 3D toolbar](docs/GUIDE.md#switch-between-2d-and-the-tilted-map). Drag the six-dot handle to keep a storm in view. Each template remembers the position. Camera settings and profiles can still open in a docked panel.
 
-- New desktop browsers start in **Station console** with the **Midnight** theme. Returning users keep their saved layout. Choose **Layouts** to browse ten redesigned [FlexLayout templates](docs/GUIDE.md#dock-radar-panels). Filter by task, enlarge the Dallas replay screenshots and use the arrow keys to compare them. Choose a layout to start using it immediately. Each layout remembers its own changes. **Layouts → Full map** returns to the regular radar.
+- New desktop browsers start in **Open sky** with the **Midnight** theme. Returning users keep their saved layout. Choose **Layouts** to browse ten redesigned [FlexLayout templates](docs/GUIDE.md#dock-radar-panels). Filter by task, enlarge the Dallas replay screenshots and use the arrow keys to compare them. Choose a layout to start using it immediately. Each layout remembers its own changes. **Layouts → Full map** returns to the regular radar.
 
 - **[Edit layout](docs/GUIDE.md#edit-a-radar-workspace)** or **E** opens one editor across the regular web radar and all ten templates. Choose a panel, a target and a side, or drag tabs and controls into place. Resize splits, pin tabs, add drawers and float controls. National Overview’s controls and timeline can dock too. **Save & finish** keeps your changes. Switching layouts or opening **Radar controls** prompts you to save or discard pending edits.
 

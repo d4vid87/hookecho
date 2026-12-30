@@ -66,7 +66,7 @@ export const templates = [
     thumb: new URL(stationThumb, import.meta.url).href,
     screenshot: new URL(stationShot, import.meta.url).href,
     name: "Station console",
-    hint: "Default layout with station and product controls on the left.",
+    hint: "Station and product controls on the left, playback below the map.",
     category: "Analysis",
     tiles: [
       split(22, pane(33, "Station", "Places"), pane(48, "Products", "Tools"), pane(19, "Scale", "Colors")),

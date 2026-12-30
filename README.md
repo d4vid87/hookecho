@@ -8,7 +8,7 @@
 <p align="center">
   <a name="get-hookecho"></a>
   <a href="https://app.hookecho.io/"><img src="docs/downloads/live-radar.svg" width="360" alt="Open live radar"></a>
-  <a href="https://app.hookecho.io/?setup"><img src="docs/downloads/workspace.svg" width="360" alt="Choose a workspace from Station console on desktop, 5 phone layouts and 12 themes"></a><br>
+  <a href="https://app.hookecho.io/?setup"><img src="docs/downloads/workspace.svg" width="360" alt="Choose from 10 desktop layouts, 5 phone layouts and 12 themes"></a><br>
   <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-setup-x86_64.exe"><img src="docs/downloads/windows.svg" width="360" alt="Download HookEcho for Windows (EXE, Windows 10+ x64)"></a>
   <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-x86_64.AppImage"><img src="docs/downloads/linux.svg" width="360" alt="Download HookEcho for Linux (AppImage, x86-64)"></a><br>
   <a href="https://github.com/d4vid87/hookecho/releases/latest/download/HookEcho-arm64-v8a.apk"><img src="docs/downloads/android.svg" width="360" alt="Download HookEcho for Android (APK, Android 10+ ARM64)"></a>
@@ -48,7 +48,7 @@
 
 ## Start with a place
 
-**[Choose a layout and location](https://app.hookecho.io/?setup)** to start the local radar loop automatically. The desktop web app starts in **Station console**. Choose a product on the left, then open **Palettes** to [change its colors](docs/GUIDE.md#change-the-map-and-radar-colors). Browse the [ten radar templates](docs/GUIDE.md#dock-radar-panels) or choose **[Edit layout](docs/GUIDE.md#edit-a-radar-workspace)** to move and resize panels. On desktop, press **E** to open the editor. Choose from [12 map themes](docs/GUIDE.md#change-the-map-and-radar-colors) on desktop or mobile. **Midnight** is the default.
+**[Choose a layout and location](https://app.hookecho.io/?setup)** to start the local radar loop automatically. The desktop web app starts in **Open sky**. Open **Products** below the map to choose a product, then open **Palettes** to [change its colors](docs/GUIDE.md#change-the-map-and-radar-colors). Browse the [ten radar templates](docs/GUIDE.md#dock-radar-panels) or choose **[Edit layout](docs/GUIDE.md#edit-a-radar-workspace)** to move and resize panels. On desktop, press **E** to open the editor. Choose from [12 map themes](docs/GUIDE.md#change-the-map-and-radar-colors) on desktop or mobile. **Midnight** is the default.
 
 On station radar, choose **[Voice](docs/voice-commands.md)** to install the optional English pack. Hold **M** or the mic, say “velocity” and release. Products and views switch immediately. Try “dual view”, “3D” or “save this place as School”. Review the coordinates before saving. Use **W A S D** to pan the map. Tap **Z** to zoom in or **X** to zoom out. Hold either key to keep zooming. Say “zoom in” or “zoom out” for one level, or add “all the way” to reach the limit. Recognition runs on your device.
 

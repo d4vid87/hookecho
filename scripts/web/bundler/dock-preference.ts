@@ -1,4 +1,4 @@
-export const defaultDesktopLayout = "station";
+export const defaultDesktopLayout = "focus";
 
 // Remember which view to launch separately from the last dock visited.
 // Full map should opt out without losing the saved template or its edits.

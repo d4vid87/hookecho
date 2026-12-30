@@ -122,12 +122,12 @@ try {
     await offline.waitForSelector('#he-setup[open]');
     await offline.waitForFunction(() => {
       const preview = document.querySelector('.su-monitor img');
-      return preview?.naturalWidth > 0 && preview.src.includes('station-thumb');
+      return preview?.naturalWidth > 0 && preview.src.includes('focus-thumb');
     });
-    await offline.select('#su-layout', 'focus');
+    await offline.select('#su-layout', 'station');
     await offline.waitForFunction(() => {
       const preview = document.querySelector('.su-monitor img');
-      return preview?.naturalWidth > 0 && preview.src.includes('focus-thumb');
+      return preview?.naturalWidth > 0 && preview.src.includes('station-thumb');
     });
     await offline.click('.su-cancel');
     await offline.waitForFunction(()=>!document.querySelector('#he-setup'));

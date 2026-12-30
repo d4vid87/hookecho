@@ -2,7 +2,7 @@
 
 [Open radar](https://app.hookecho.io/) · [Install](https://hookecho.io/docs/install/) · [Choose your workspace](https://app.hookecho.io/?setup) · [Troubleshoot](https://hookecho.io/docs/troubleshooting/)
 
-Choose a layout, theme and location to open live radar. On a phone, start in **Midnight** and tap the HookEcho logo to [switch layouts](GUIDE.md#phone-interfaces). The desktop web app opens in **Station console**. Use **Layouts** to switch workspaces. Both start with the **Midnight** theme.
+Choose a layout, theme and location to open live radar. On a phone, start in **Midnight** and tap the HookEcho logo to [switch layouts](GUIDE.md#phone-interfaces). The desktop web app opens in **Open sky**. Use **Layouts** to switch workspaces. Both start with the **Midnight** theme.
 
 ## Pick a starting point
 

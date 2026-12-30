@@ -334,7 +334,7 @@ try {
       const cards = await page.$$eval(".rt-maps [data-template]", (buttons) =>
         buttons.map((b) => [b.dataset.template, { name: b.innerText.trim(), icon: b.querySelector(".rt-map").innerHTML }]),
       );
-      assert.equal(cards[0][0], "station");
+      assert.equal(cards[0][0], "focus");
       assert.deepEqual(new Set(cards.map(([id]) => id)), new Set(ids));
       assert.equal(new Set(cards.map(([, item]) => item.icon)).size, 10);
       for (const [id, item] of cards) diagrams.set(id, item);

@@ -10,7 +10,7 @@ In [Midnight](shots/showcase/phone-midnight.webp), tap **Rain intensity** to swi
 
 ### Larger screens
 
-The desktop web app starts with **Station console** and the **Midnight** theme. Choose a station or product on the left and control playback below the map. Choose **Radar palettes** in the header to change the colors for each radar product.
+The desktop web app starts with **Open sky** and the **Midnight** theme. Use the **Station**, **Products** and **Playback** tabs below the map. Choose **Radar palettes** in the header to change the colors for each radar product.
 
 The **Layout map** icon beside **HOOKECHO** shows the current template. Hover to see its name, or open the icon to choose one of ten layouts. A check marks the active template. Use the arrow keys and **Enter** to switch, or choose **Previews** to compare screenshots.
 
@@ -25,7 +25,7 @@ The **Inset** layout uses the Clearline toolbar. Select **Radar**, **National**,
 
 ![Top bar editor with pinned tools and shortcut order controls](shots/showcase/shortcuts.webp)
 
-The [desktop setup](https://app.hookecho.io/?setup) starts with **Station console** and **Midnight**. Use **Themes** to switch between 12 basemaps with matching controls. Choose **Keep current location** to stay in the same area. To change pinned shortcuts after setup, choose **Edit layout → Shortcuts**.
+The [desktop setup](https://app.hookecho.io/?setup) starts with **Open sky** and **Midnight**. Use **Themes** to switch between 12 basemaps with matching controls. Choose **Keep current location** to stay in the same area. To change pinned shortcuts after setup, choose **Edit layout → Shortcuts**.
 
 These positions assume the default pins. Look in **More** for unpinned shortcuts or pins that no longer fit the window.
 

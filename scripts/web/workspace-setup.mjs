@@ -11,7 +11,7 @@ const browser = await puppeteer.launch({
   args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'],
 });
 try {
-  for (const scenario of ['station', 'defaults', 'desktop', 'mobile tab', 'touch phone', 'saved place', 'GPS', 'homepage', 'embed', 'bulletin']) {
+  for (const scenario of ['focus', 'defaults', 'desktop', 'mobile tab', 'touch phone', 'saved place', 'GPS', 'homepage', 'embed', 'bulletin']) {
     const phone = scenario === 'touch phone';
     const customize = scenario === 'desktop';
     const defaults = ['Layers', 'Mrms', 'Spc', 'Places', 'Colors', 'Forecast', 'Controls', 'MapTools', 'Field', 'Broadcast'];
@@ -133,26 +133,26 @@ try {
       assert(product.y === source.y && source.y === tilt.y && Math.abs(product.y - tools.y) < 20,
         'Inset groups the product, source and tilt in the shortcut row');
     };
-    if (scenario === 'station') {
+    if (scenario === 'focus') {
       // Accept the defaults without a template URL or a change event on either selector.
       await start(base.href);
-      assert.equal(await page.$eval('#su-layout', el => el.value), 'station');
+      assert.equal(await page.$eval('#su-layout', el => el.value), 'focus');
       await click('Choose theme');
       await click('Choose location');
       await click('KTLX');
-      const expectStation = async () => {
-        await page.waitForSelector('[data-mode="use"][data-template-id="station"] .rd-palettes', {visible:true});
+      const expectOpenSky = async () => {
+        await page.waitForSelector('[data-mode="use"][data-template-id="focus"] .rd-palettes', {visible:true});
         await persisted('Sweep', 'Midnight');
         assert.equal(await page.evaluate(() => document.documentElement.dataset.colorway), 'Midnight');
         assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('hookecho-settings')).default_site), 'KTLX');
         assert.equal(await page.$('#he-setup'), null);
       };
-      await expectStation();
+      await expectOpenSky();
       await page.waitForSelector('.rd-transport button[title="Pause loop"]:enabled', {visible:true});
       await capture('-map');
       await page.goto('about:blank');
       await page.goto(base.href, {waitUntil:'domcontentloaded'});
-      await expectStation();
+      await expectOpenSky();
     } else if (scenario === 'mobile tab') {
       await start(base.href + '?setup');
       await click('Mobile');

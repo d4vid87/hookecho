@@ -12,11 +12,11 @@ Start in **Radar** for a single station, **National Overview** for the national 
 
 On desktop, choose **Radar**, **National**, **Dual** or **Quad** in Clearline at the top of the map. The active view has a neon green underline. Choose **Customize** or press **T** to customize your shortcuts.
 
-In **Station console**, choose a product on the left and open **Scale** to see its colors. Use **Places** beside **Station** to find a location.
+In **Open sky**, select **Products** or **Scale** below the map. In **Station console**, choose a product on the left and open **Scale** to see its colors. Use **Places** beside **Station** to find a location.
 
 In **Inset**, choose a product below the station code and read its scale on the right. Tap **Places** to search or manage saved locations. **Controls → Settings** groups **Playback**, **Display**, and **Warning preferences**.
 
-In Station console and Inset, the station card has **Source** and **Tilt** controls. On live NEXRAD radar, choose **Auto**, **Level II**, or **Level III** under **Source**. Auto starts with Level III and switches to Level II as you zoom in and the volume becomes available. On Samsung Family Hub, Auto stays on Level III to limit memory use. You can still select Level II manually. The map status shows the source of the displayed scan.
+In Open sky, select **Station** below the map. In Open sky, Station console and Inset, the station card has **Source** and **Tilt** controls. On live NEXRAD radar, choose **Auto**, **Level II**, or **Level III** under **Source**. Auto starts with Level III and switches to Level II as you zoom in and the volume becomes available. On Samsung Family Hub, Auto stays on Level III to limit memory use. You can still select Level II manually. The map status shows the source of the displayed scan.
 
 Under **Tilt**, tap an available elevation in the grid. Choose Level II for higher elevations or Level III to stay on base reflectivity and velocity. Archived radar uses recorded Level II scans.
 

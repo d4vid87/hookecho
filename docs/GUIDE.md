@@ -16,7 +16,7 @@ For the local Presenter and Director desks and clean feed, see [Broadcast Mode](
 
 [Open workspace setup](https://app.hookecho.io/?setup) or follow these steps the first time you open HookEcho on a device or browser profile.
 
-1. **Layout.** Phones start with **Midnight**. Desktop browsers start with **Station console**. For controls across the top, open the layout icon beside **HOOKECHO** and choose **Full map** after setup.
+1. **Layout.** Phones start with **Midnight**. Desktop browsers start with **Open sky**. For controls across the top, open the layout icon beside **HOOKECHO** and choose **Full map** after setup.
 2. **Theme.** Keep **Midnight** or choose one of twelve maps with matching controls. On desktop and mobile, use **Compare to Midnight** to check the same Dallas scan against the default map.
 3. **Location.** Search for an address, city, ZIP code or radar ID, use GPS, or select a saved place or station. The local radar opens and loops recent scans automatically as they load. HookEcho remembers your choices.
 
@@ -64,7 +64,7 @@ The default order is **Layers**, **MRMS**, **SPC**, **Places**, **Map & colors**
 
 #### Dock radar panels
 
-**Station console** is the starting desktop layout. Its left column keeps station controls and products in view while you play scans below the map.
+**Open sky** is the default layout in desktop browsers. The map spans the window. Use the tabs below it for **Playback**, **Products**, **Station**, **Scale**, **Views** and **Tools**.
 
 The layout icon at the top left shows a diagram of your current template. Hover to see its name. Click the icon to open **Radar layouts**. A check marks the active template. Choose a diagram to switch immediately, or use the arrow keys and press **Enter**. Press **Escape** to close without switching.
 

@@ -2252,7 +2252,7 @@ html:is([data-colorway="Porcelain"], [data-colorway="FrontPage"]) .rd-workspace 
     display: none;
   }
 }
-@media (max-width: 410px) {
+@media (max-width: 450px) {
   .rd-workspace header .rd-archive > span > span {
     display: none;
   }
@@ -2260,7 +2260,7 @@ html:is([data-colorway="Porcelain"], [data-colorway="FrontPage"]) .rd-workspace 
     text-transform: uppercase;
   }
 }
-@media (max-width: 374px) {
+@media (max-width: 400px) {
   .rd-workspace[data-mode="use"] header {
     gap: 1px;
   }
@@ -2272,7 +2272,7 @@ html:is([data-colorway="Porcelain"], [data-colorway="FrontPage"]) .rd-workspace 
     width: 28px;
   }
 }
-@media (max-width: 349px) {
+@media (max-width: 365px) {
   .rd-workspace[data-mode="use"] header,
   .rd-workspace[data-mode="use"] header > button {
     padding-inline: 2px;
@@ -2282,5 +2282,14 @@ html:is([data-colorway="Porcelain"], [data-colorway="FrontPage"]) .rd-workspace 
   }
   .rd-workspace[data-mode] header .rd-actions > button {
     width: 30px;
+  }
+}
+/* Reserve space for Warnings when the Station tab is closed. */
+@media (max-width: 339px) {
+  .rd-workspace[data-mode="use"] header .rd-archive > span {
+    display: none;
+  }
+  .rd-workspace[data-mode="use"] header .rd-archive svg {
+    display: block;
   }
 }

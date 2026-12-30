@@ -126,7 +126,7 @@ try {
   }
   assert.equal(await page.evaluate(() => document.documentElement.dataset.colorway), 'Midnight');
   // In live mode the longer archive label must leave room for every action.
-  for (const width of [411, 390, 375, 365, 350, 320, 1468]) {
+  for (const width of [451, 411, 401, 390, 375, 366, 365, 350, 340, 320, 1468]) {
     await page.setViewport({width, height:950});
     await page.waitForFunction(width => {
       const header = document.querySelector('.rd-workspace header');

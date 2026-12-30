@@ -45,18 +45,18 @@ try {
   await page.click('[aria-label="Previous layout"]');
   assert.equal(await page.$eval("#su-layout", el => el.value), ids.at(-1));
   await page.click('[aria-label="Next layout"]');
-  assert.equal(await page.$eval("#su-layout", el => el.value), "station");
-  assert.equal(ids[0], "station");
+  assert.equal(await page.$eval("#su-layout", el => el.value), "focus");
+  assert.equal(ids[0], "focus");
   assert(await page.$("#boot"));
   const firstShot = await page.$eval(".su-monitor img", async (image) => {
     await image.decode();
     return [image.currentSrc, image.naturalWidth, image.naturalHeight, image.alt];
   });
-  assert.match(firstShot[0], /radar-preview-station-[A-Z0-9]{8}\.webp$/);
-  assert.deepEqual(firstShot.slice(1), [1468, 950, "Station console radar layout, KFWS archived scan"]);
-  assert.equal(await page.$eval("#su-layout", (el) => el.selectedOptions[0].text), "Station console");
+  assert.match(firstShot[0], /radar-preview-focus-[A-Z0-9]{8}\.webp$/);
+  assert.deepEqual(firstShot.slice(1), [1468, 950, "Open sky radar layout, KFWS archived scan"]);
+  assert.equal(await page.$eval("#su-layout", (el) => el.selectedOptions[0].text), "Open sky");
   assert.match(await page.$eval('label[for="su-layout"]', el => el.textContent), /Default/);
-  assert.match(await page.$eval(".su-preview figcaption", (el) => el.textContent), /Station console \/ Midnight/);
+  assert.match(await page.$eval(".su-preview figcaption", (el) => el.textContent), /Open sky \/ Midnight/);
   assert.equal(await page.$eval(".su-bar b", (el) => el.textContent), "KFWS");
   assert.equal(await page.$(".su-instruments"), null);
   await page.click('[aria-label="Enlarge preview"]');
@@ -65,7 +65,7 @@ try {
   await page.waitForSelector(".su-zoom:not([open])");
   await page.focus('[aria-label="Next layout"]');
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => document.querySelector("#su-layout").value === "focus");
+  await page.waitForFunction(() => document.querySelector("#su-layout").value === "station");
   await page.click('[aria-label="Enlarge preview"]');
   await page.keyboard.press("Escape");
   await page.waitForSelector(".su-zoom:not([open])");
@@ -81,7 +81,7 @@ try {
   );
   assert(!(await page.evaluate(() => JSON.parse(localStorage.getItem("hookecho-settings"))?.setup_done)));
   // Skipping on the first visit still lands on the desktop default.
-  await page.waitForSelector('[data-mode="use"][data-template-id="station"]');
+  await page.waitForSelector('[data-mode="use"][data-template-id="focus"]');
   await page.waitForFunction(() => !!window.__hookechoTheme?.ground);
   assert.deepEqual(
     await page.evaluate(() => [document.documentElement.dataset.colorway, window.__hookechoTheme.ground.slug]),
@@ -90,27 +90,10 @@ try {
   );
   const stationAlert = '.rd-station [data-control="Warnings"] .rd-alert';
   const headerAlert = 'header .rd-alert';
-  await page.waitForSelector(stationAlert, { visible: true });
-  assert.equal(await page.$(headerAlert), null);
-  assert(await page.$eval(stationAlert, (button) => {
-    const station = button.closest(".rd-station");
-    const rect = button.getBoundingClientRect();
-    return rect.top >= station.querySelector('[data-control="Site"]').getBoundingClientRect().bottom &&
-      rect.bottom <= station.querySelector('[data-control="Source"]').getBoundingClientRect().top &&
-      button.querySelector(".rd-feed").textContent.length > 0;
-  }), "Warnings and feed status sit immediately under the station");
-  await page.click("#flexlayout-tabbutton-dock-Places");
   await page.waitForSelector(headerAlert, { visible: true });
-  await page.click("#flexlayout-tabbutton-dock-Station");
-  await page.waitForSelector(stationAlert, { visible: true });
-  assert.equal(await page.$(headerAlert), null);
-  await page.click(stationAlert);
-  await page.waitForSelector(stationAlert + '[aria-pressed="true"]', { timeout: 5000 });
-  await page.click(stationAlert);
-  await page.waitForSelector(stationAlert + '[aria-pressed="false"]', { timeout: 5000 });
   for (const id of ids) {
     await open();
-    if (id === "station") {
+    if (id === "focus") {
       assert.equal(await page.$eval("#su-layout", el => el.value), id);
     } else {
       await page.select("#su-layout", id);
@@ -140,6 +123,24 @@ try {
       await page.waitForSelector('.rd-transport button[title="Play loop"]:disabled', {visible: true});
     }
     if (id === "station") {
+      await page.waitForSelector(stationAlert, { visible: true });
+      assert.equal(await page.$(headerAlert), null);
+      assert(await page.$eval(stationAlert, (button) => {
+        const station = button.closest(".rd-station");
+        const rect = button.getBoundingClientRect();
+        return rect.top >= station.querySelector('[data-control="Site"]').getBoundingClientRect().bottom &&
+          rect.bottom <= station.querySelector('[data-control="Source"]').getBoundingClientRect().top &&
+          button.querySelector(".rd-feed").textContent.length > 0;
+      }), "Warnings and feed status sit immediately under the station");
+      await page.click("#flexlayout-tabbutton-dock-Places");
+      await page.waitForSelector(headerAlert, { visible: true });
+      await page.click("#flexlayout-tabbutton-dock-Station");
+      await page.waitForSelector(stationAlert, { visible: true });
+      assert.equal(await page.$(headerAlert), null);
+      await page.click(stationAlert);
+      await page.waitForSelector(stationAlert + '[aria-pressed="true"]', { timeout: 5000 });
+      await page.click(stationAlert);
+      await page.waitForSelector(stationAlert + '[aria-pressed="false"]', { timeout: 5000 });
       await page.reload({ waitUntil: "domcontentloaded" });
       await page.waitForSelector('[data-mode="use"][data-template-id="station"]');
       assert.equal(await page.$("#he-setup"), null, "Setup must stay closed on a returning visit");
@@ -147,7 +148,7 @@ try {
         await page.evaluate(() => JSON.parse(localStorage.getItem("hookecho-settings")).colorway),
         "Dusk",
       );
-      await page.click(themePicker);
+      await page.locator(themePicker).click();
       await page.waitForSelector(".rr-theme-picker[open]");
       const active = '.rr-samples [aria-pressed="true"]';
       assert.equal(await page.$eval(active, b => b.textContent.trim()), "Dusk");
@@ -165,7 +166,7 @@ try {
   await page.click(".rt-full-map");
   await page.waitForSelector(".rr-start");
   await open();
-  assert.equal(await page.$eval("#su-layout", el => el.value), "station");
+  assert.equal(await page.$eval("#su-layout", el => el.value), "focus");
   await page.click(".su-cancel");
   await page.waitForSelector(".rr-start");
   assert.equal(await page.evaluate(() => localStorage.getItem("hookecho-use-template-v1:")), null);
@@ -175,7 +176,7 @@ try {
   await page.click(".su-primary");
   await page.waitForSelector("[data-target=KTLX]");
   await page.click("[data-target=KTLX]");
-  await page.waitForSelector('[data-mode="use"][data-template-id="station"]');
+  await page.waitForSelector('[data-mode="use"][data-template-id="focus"]');
   assert.equal(await page.evaluate(() => localStorage.getItem("hookecho-use-template-v1:")), "1");
   assert.deepEqual(errors, []);
 } finally {

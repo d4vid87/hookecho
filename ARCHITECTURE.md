@@ -5,7 +5,7 @@ HookEcho has one shared radar engine for desktop, Android and the web. Start wit
 ## Choose the right build
 
 The standard `hookecho` build enables `lightweight-viewer` and `storm-volume`.
-Desktop browsers start with **Station console**, native desktop with **Inset** and phones with the **Midnight** layout. All use the
+Desktop browsers start with **Open sky**, native desktop with **Inset** and phones with the **Midnight** layout. All use the
 OLED black **Midnight** theme. The [Clearline toolbar](docs/GUIDE.md#choose-your-workspace)
 switches between Radar, National, Dual and Quad. The [live storm volume](#live-storm-volume) runs in the
 standard WebAssembly build. Native apps have map tilt and a Level II profile.
