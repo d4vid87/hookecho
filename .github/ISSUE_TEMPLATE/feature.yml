@@ -1,38 +1,33 @@
-name: Feature request
-description: Suggest a weather product, a layer or an improvement to the viewer.
-labels: ["enhancement"]
+name: Suggest an improvement
+description: Propose a radar tool, data source or change to a workflow.
+labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [roadmap](https://github.com/d4vid87/hookecho/blob/main/ROADMAP.md#project-boundaries) and [open requests](https://github.com/d4vid87/hookecho/issues?q=is%3Aissue%20is%3Aopen%20label%3Aenhancement) for related work.
   - type: textarea
     id: need
     attributes:
-      label: What you're trying to do
-      description: >
-        Describe a time when this would help. For example, how would you check
-        whether a storm might reach your destination before dark?
+      label: What weather question are you trying to answer?
+      description: Tell us what you do today and where it gets difficult.
+      placeholder: I compare velocity and reflectivity on a phone while stepping through archived scans…
     validations:
       required: true
+  - type: input
+    id: context
+    attributes:
+      label: Device and workspace
+      placeholder: Android, Tandem in landscape
   - type: textarea
     id: proposal
     attributes:
-      label: What you'd like it to do
+      label: What should change?
+      description: Describe a concrete interaction and what you would see if it worked. Remove personal details from any mockups.
     validations:
       required: true
   - type: input
     id: source
     attributes:
-      label: Data source
-      description: >
-        If this needs a new feed, where does it come from, and does it need an
-        API key? Keyless sources are strongly preferred.
-      placeholder: https://…
-  - type: textarea
-    id: prior_art
-    attributes:
-      label: Prior art
-      description: Another app or site that does this well, if there is one.
-  - type: checkboxes
-    id: roadmap
-    attributes:
-      label: Checked the roadmap
-      options:
-        - label: I've read ROADMAP.md, including "Project boundaries".
+      label: Data or example link
+      description: For a new feed, link to the provider’s documentation. Never paste an API key.

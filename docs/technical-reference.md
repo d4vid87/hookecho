@@ -14,7 +14,7 @@ This reference covers the 0.13.0 source tree. Start with the [interface guide](I
 
 <a id="screenshots"></a>
 
-See [annotated capture details and replay links](shots/showcase/README.md) to reproduce the examples.
+See [the case files and UTC scan times](tour/README.md#capture-record) to reproduce the examples.
 
 ## Install
 
@@ -36,12 +36,9 @@ Main builds use `build-<commit>` release tags. Publication depends on CI and suc
 
 ## The interface
 
-On first launch, choose a layout, theme and location. [Phones](#on-your-phone)
-start in **Midnight** and larger screens in **Inset**. Both use the **Midnight** theme.
+On desktop web, the first-run defaults are **Open sky** and the **Midnight** theme. [Layout map](tour/workspace.md) switches among ten docked templates. The pencil opens the panel editor, the paint palette changes the theme and the swatches control the radar colors. All twelve themes share a road renderer.
 
-On larger screens, **Controls → Layout & theme** opens 27 layouts and 10
-themes. The [interface switcher](GUIDE.md#desktop-interfaces) in the top bar
-offers seven interfaces plus **Original** (Harbor) without repeating setup.
+[Phones](#on-your-phone) start in the **Midnight** layout. Native desktop uses **Inset**. For controls in other interfaces, see the [user guide](GUIDE.md#desktop-interfaces).
 
 - **Follow a point.** In **Sweep**, tap an empty spot on the map. Switch to **Pulse** to scrub through recent reflectivity at the pin or **Ascent** to compare Level II elevations. **Prism** opens four linked products and offers a draggable **Wipe** comparison.
 - **Choose shortcuts.** Use [Customize](GUIDE.md#customize-the-top-bar) or press **T** to pin and reorder up to nine shortcuts in Clearline, including **Field mode**. Unpinned tools stay in **More**.
@@ -385,11 +382,11 @@ In **Tandem**, rotate the phone to compare two products side by side or tap the
 grid for four panes. Each product has its own scan time.
 
 <p align="center">
-  <a href="shots/showcase/phone-midnight.webp"><img src="shots/showcase/phone-midnight.webp" alt="Midnight with rain intensity above the player and Compare on the bottom row" width="265"></a>
-  <a href="shots/showcase/phone-tandem.webp"><img src="shots/showcase/phone-tandem.webp" alt="Tandem displaying reflectivity and velocity over Moore at different scan times" width="265"></a>
+  <a href="tour/phone-midnight.webp"><img src="tour/phone-midnight.webp" alt="Midnight with rain intensity above the player and Compare on the bottom row" width="265"></a>
+  <a href="tour/phone-tandem.webp"><img src="tour/phone-tandem.webp" alt="Tandem displaying reflectivity and velocity over Dallas at different scan times" width="265"></a>
 </p>
 
-These [mobile browser examples](shots/showcase/README.md#phone-layouts) show the May 20, 2013 KTLX archive. Select a warning to open the bulletin in a bottom sheet.
+These [mobile browser captures](tour/workspace.md#fit-the-controls-to-your-hand) show the October 20, 2019 Dallas storm at KFWS. Select a warning to open the bulletin in a bottom sheet.
 
 <a id="native-android-captures"></a>
 
@@ -863,7 +860,7 @@ reflectivity and a blue/orange velocity scale.
 - `vendor/gribberish` — vendored GRIB2 decoder (PNG-packing and MRMS
   local-parameter fixes; grep `hookecho patch:`).
 - `scripts/shots` — capture tools for the scientific gallery.
-- `docs/shots/showcase` — current viewer examples and [replay links](shots/showcase/README.md).
+- `docs/tour` — [replay walkthrough and capture details](tour/README.md).
 
 See the [documentation index](README.md) for feature guides and the [architecture](../ARCHITECTURE.md), [contribution guide](../CONTRIBUTING.md) and [roadmap](../ROADMAP.md) for development.
 

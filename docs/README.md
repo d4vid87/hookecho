@@ -1,54 +1,58 @@
 # HookEcho field guide
 
-[Open radar](https://app.hookecho.io/) · [Install](https://hookecho.io/docs/install/) · [Choose your workspace](https://app.hookecho.io/?setup) · [Troubleshoot](https://hookecho.io/docs/troubleshooting/)
+[Open the app](https://app.hookecho.io/) · [Get an installer](../README.md#get-hookecho) · [Control reference](INTERFACE.md) · [Troubleshooting](https://hookecho.io/docs/troubleshooting/)
 
-Choose a layout, theme and location to open live radar. On a phone, start in **Midnight** and tap the HookEcho logo to [switch layouts](GUIDE.md#phone-interfaces). The desktop web app opens in **Open sky**. Use **Layouts** to switch workspaces. Both start with the **Midnight** theme.
+## Start with local weather
 
-## Pick a starting point
+In [setup](https://app.hookecho.io/?setup), choose a layout and a theme, then enter a city, ZIP code or radar ID. Recent scans play as they arrive. Check the station code and time before reading the map.
 
-| I want to… | Start here | Then try |
-| --- | --- | --- |
-| Set up my phone | [See the five layouts](../README.md#on-your-phone) | [Edit shortcuts](GUIDE.md#phone-interfaces) · [Android setup](../android/README.md#native-viewer-preview) |
-| Use voice commands | [Set up push-to-talk](voice-commands.md) | [Check microphone and download settings](voice-commands.md#privacy-and-troubleshooting) |
-| Set up a larger screen | [Compare desktop interfaces](GUIDE.md#desktop-interfaces) | [Choose your pinned tools](GUIDE.md#customize-the-top-bar) |
-| See what’s near home | [Find a place and play recent scans](GUIDE.md#watch-a-storm-near-a-place) | [Set a watch radius](GUIDE.md#save-and-edit-places) |
-| Understand a warning | [Read the bulletin and timing](GUIDE.md#read-warning-information) | [Adjust the shading](GUIDE.md#adjust-alert-polygons) |
-| Learn to read radar | [Replay the Moore storm](https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z) | [Compare rain, wind and dual-pol measurements](https://hookecho.io/docs/reading-the-radar/) |
-| Track a cell in the field | [Turn on tracks and station plots](GUIDE.md#follow-a-cell-and-check-its-surroundings) | [Measure a distance or sketch a track](GUIDE.md#use-map-tools) |
-| Plan around rain | [Compare hourly forecasts](GUIDE.md#plan-with-forecast-tools) | [Check model spread and storm trends](https://hookecho.io/docs/forecast-tools/) |
-| Study a storm | [Pin readings in four panes](GUIDE.md#compare-four-radar-products) | [Compare sampled heights](GUIDE.md#check-how-a-storm-changes-with-height) |
-| Look inside a storm | [Orbit a live Level II volume on the web](GUIDE.md#explore-a-live-storm-volume) | [Inspect a vertical slice and its source measurements](INTERFACE.md#live-storm-volume-controls) |
-| Replay a case | [Open archived radar](GUIDE.md#open-archived-radar) | [Verify source, scan time, units and tilt](https://hookecho.io/docs/storm-analysis/#verify-the-scan) |
+[![Open sky desktop web layout with the Dallas replay paused. A full-width radar map sits above six tabs and playback controls.](tour/open-sky.webp)](tour/README.md)
 
-## Viewer reference
+*Open sky on desktop web • Dallas, October 20, 2019. [Recreate this screen](tour/README.md#locate-the-band).*
 
-- [Voice commands](voice-commands.md) explains optional on-device push-to-talk, supported phrases and microphone permissions.
-- [Replay the screenshots](shots/showcase/README.md) opens the archived Moore and Hurricane Ian examples.
-- [User guide](GUIDE.md) walks through the default viewer on the web, desktop and Android.
-- [Interface guide](INTERFACE.md) maps controls to tasks and explains the optional workbench separately.
-- [Data sources](DATA.md) lists providers, time stamps, coverage and credentials. [Worldwide radar](worldwide-radar.md) covers regional differences.
-- [How 3D uses radar data](DATA.md#live-storm-volumes) explains scan age, gaps and estimated heights. [Validation results](VOLUME_VALIDATION.md) document the measurement and rendering checks.
-- [Mobile controls](https://hookecho.io/docs/on-your-phone/), [browser options](https://hookecho.io/docs/in-your-browser/) and [notification delivery](https://hookecho.io/docs/alerts-and-notifications/) cover platform differences.
-- [Radar glossary](https://hookecho.io/glossary/) explains the abbreviations used on the maps.
+- **Desktop browser** · Open sky places the controls underneath the map. Try **Products → Velocity** or **Views → Dual**. The diagram next to the logo switches layouts.
+- **Phone** · Midnight puts playback within thumb reach. Tap the logo to [compare five layouts](tour/workspace.md#fit-the-controls-to-your-hand).
+- **Installed desktop app** · In Inset, use the station and product selectors in the upper left. [Find a control](INTERFACE.md#find-a-control) or [inspect a vertical profile](GUIDE.md#check-how-a-storm-changes-with-height).
 
-## Build and integrate
+## Learn by doing
 
-Start with the [technical reference](technical-reference.md) for installation, build options, commands, keyboard shortcuts and the repository layout. Some integrations require the [optional full workbench](INTERFACE.md#optional-full-workbench).
-
-| Task | Reference |
+| Start here | What you’ll do |
 | --- | --- |
-| Host a local viewer or consume data | [HTTP API](local-api.md) · [Browser builds](technical-reference.md#in-a-browser) · [Deep links](technical-reference.md#deep-links) |
-| Connect a dashboard | [Home Assistant warning light and wall card](home-assistant/README.md) · [MQTT](technical-reference.md#over-mqtt) |
-| Extend a workstation | [Placefile plugins](plugins.md) · [Settings sync](sync.md) · [Camera replay](camera-replay.md) |
-| Add or inspect a field | [Field registry](field-registry.md) · [Source contracts](source-contracts.md) |
-| Test a change | [Verification](technical-reference.md#verification) · [Map motion](map-motion-refinements.md) · [Device release checks](device-release-checks.md) |
-| Maintain a release | [Changelog](../CHANGELOG.md) · [Promotion automation](promotion.md) |
+| [Replay the Dallas storm](tour/README.md) | Match the pane clocks to the original scans, pin readings near Plano and draw a cross-section. |
+| [Build a workspace](tour/workspace.md) | Choose a template, dock Layers beside the map and change a product palette. |
+| [Compare Hurricane Ian maps](tour/workspace.md#separate-the-map-from-the-radar) | Keep the storm paused and switch from black to a light map or aerial imagery. |
+| [Try push-to-talk](voice-commands.md) | Download English recognition, enable your microphone and say “quad view” or “zoom in”. |
 
-## Design and engineering records
+## Check the weather where it matters
 
-These documents capture proposals, measurements and earlier implementations. Use the guides above to check which controls ship today.
+**At home** · [Find a place](GUIDE.md#watch-a-storm-near-a-place), [set its radius](GUIDE.md#save-and-edit-places) and [read a warning](GUIDE.md#read-warning-information). Adjust [polygon shading](GUIDE.md#adjust-alert-polygons) and check [notification delivery](https://hookecho.io/docs/alerts-and-notifications/). Keep an independent official alert source available.
 
-- **Radar freshness** — [Investigation](radar-freshness-2026-11.md), [platform checks](radar-freshness-platforms-2026-11.md), [source review](radar-freshness-research-2026-11.md), [reliability progress](radar-reliability-progress.md).
-- **Workspace design** — [Analyst roadmap](us-analyst-roadmap.md), [implementation evidence](us-analyst-implementation.md), [interface audit](analyst-ui-audit.md), [Radar Zeta workspace](radar-workspace.md), [usability changes](ui-friendliness.md).
-- **Architecture comparisons** — [Public-data alternatives](public-data-alternatives.md), [integration](rea-integration.md), [follow-up](rea-followup.md), [performance](rea-performance-audit.md), [verification](rea-next-improvements.md), [reliability](rea-reliability-followup.md).
-- **Concepts** — [Website studies](website-design-studies.md), [Analyst mockups](analyst-ui-mockups.html), [mobile prototype](prototypes/mobile-product.html).
+**In the field** · [Follow a cell](GUIDE.md#follow-a-cell-and-check-its-surroundings), [measure a path](GUIDE.md#use-map-tools) or [open Compass](GUIDE.md#field-mode). Before heading out, check [point forecasts](GUIDE.md#plan-with-forecast-tools) and [model differences](GUIDE.md#compare-model-forecasts).
+
+**At the desk** · [Find a past scan](GUIDE.md#open-archived-radar), [compare four products](GUIDE.md#compare-four-radar-products) and [inspect a live volume](GUIDE.md#explore-a-live-storm-volume). Use the [volume controls](INTERFACE.md#live-storm-volume-controls) to investigate a return or [prepare a broadcast](BROADCAST_MODE.md).
+
+## Understand a reading
+
+- [Reading radar](https://hookecho.io/docs/reading-the-radar/) and the [glossary](https://hookecho.io/glossary/) explain the terms on the product scales.
+- [Data sources](DATA.md) and [worldwide coverage](worldwide-radar.md) explain where the measurements come from, when they update and what varies by region.
+- [Volume sampling](DATA.md#live-storm-volumes) and [validation results](VOLUME_VALIDATION.md) cover time offsets, missing elevations and beam height.
+
+## Build or integrate
+
+| Goal | Documentation |
+| --- | --- |
+| Run your own copy | [Technical reference](technical-reference.md) · [Web build](technical-reference.md#in-a-browser) · [Android build](../android/README.md) · [Full workbench](INTERFACE.md#optional-full-workbench) |
+| Connect another screen | [Deep links](technical-reference.md#deep-links) · [Local API](local-api.md) · [Home Assistant](home-assistant/README.md) · [MQTT](technical-reference.md#over-mqtt) |
+| Extend HookEcho | [Plugins](plugins.md) · [Sync](sync.md) · [Camera replay](camera-replay.md) · [Field registry](field-registry.md) · [Source contracts](source-contracts.md) |
+| Check a change | [Contributing](../CONTRIBUTING.md) · [Verification](technical-reference.md#verification) · [Motion tests](map-motion-refinements.md) · [Device checks](device-release-checks.md) |
+| Follow development | [Changelog](../CHANGELOG.md) · [Roadmap](../ROADMAP.md) · [Release promotion](promotion.md) |
+
+<details>
+<summary>Engineering history and design studies</summary>
+
+- Radar delivery — [Freshness](radar-freshness-2026-11.md), [platforms](radar-freshness-platforms-2026-11.md), [sources](radar-freshness-research-2026-11.md), [reliability](radar-reliability-progress.md).
+- Workstations — [Goals](us-analyst-roadmap.md), [implementation](us-analyst-implementation.md), [audit](analyst-ui-audit.md), [Radar Zeta](radar-workspace.md), [usability](ui-friendliness.md).
+- Engineering investigations — [Alternatives](public-data-alternatives.md), [integration](rea-integration.md), [follow-up](rea-followup.md), [performance](rea-performance-audit.md), [verification](rea-next-improvements.md), [reliability findings](rea-reliability-followup.md).
+- Prototypes — [Website](website-design-studies.md), [analysis](analyst-ui-mockups.html), [mobile](prototypes/mobile-product.html).
+
+</details>

@@ -6,7 +6,7 @@
 
 **On a phone**, tap the logo at the top left to [switch between five interfaces](GUIDE.md#phone-interfaces). **Midnight** opens by default. Tap the station for the display filter, the cube for 3D, the crosshair for GPS or **Compare** for linked panes. **Layers** includes storm tracks, surface observations, satellite and tropical weather. **More** includes National, archive playback, forecast tools, map tools, colors and shortcut editing.
 
-In [Midnight](shots/showcase/phone-midnight.webp), tap **Rain intensity** to switch products, **Models** for forecasts or the clock for archived scans. Open **More → Edit shortcuts** to change the three tools for this layout. **More → Set up workspace** reopens phone setup.
+In [Midnight](tour/phone-midnight.webp), tap **Rain intensity** to switch products, **Models** for forecasts or the clock for archived scans. Open **More → Edit shortcuts** to change the three tools for this layout. **More → Set up workspace** reopens phone setup.
 
 ### Larger screens
 
@@ -23,9 +23,9 @@ The **Inset** layout uses the Clearline toolbar. Select **Radar**, **National**,
 | Rotate the 2D map | Right-drag left or right. Select **2D** to face north. | — |
 | Rearrange shortcuts | Choose [Customize](GUIDE.md#customize-the-top-bar) at the right of the shortcut row. | **T** |
 
-![Top bar editor with pinned tools and shortcut order controls](shots/showcase/shortcuts.webp)
+[![Station console during a Dallas replay with a draft layout and a panel picker on the right.](tour/editor.webp)](tour/workspace.md#build-a-station-desk)
 
-The [desktop setup](https://app.hookecho.io/?setup) starts with **Open sky** and **Midnight**. Use **Themes** to switch between 12 basemaps with matching controls. Choose **Keep current location** to stay in the same area. To change pinned shortcuts after setup, choose **Edit layout → Shortcuts**.
+In a desktop web template, press **E** to arrange panels or select **Shortcuts** to edit the full-map toolbar. [Try a docking exercise](tour/workspace.md#build-a-station-desk) or [compare map themes](tour/workspace.md#separate-the-map-from-the-radar).
 
 These positions assume the default pins. Look in **More** for unpinned shortcuts or pins that no longer fit the window.
 
@@ -87,15 +87,13 @@ In **Analysis**, **CC** changes the Particle similarity colors and **ZDR** chang
 
 The back arrow goes up one level in Settings. Press **Escape** to close the drawer.
 
-![Controls drawer with radar loop settings and access to Layout and theme](shots/showcase/controls.webp)
-
 In **Map & colors → Alerts**, choose one of eleven styles for warnings, watches and advisories. **Fill opacity** controls the shading strength. **Fade-out zoom** sets the zoom level where shading disappears, from 4.00 to 16.00. **Reset** restores **Veil** with 100% fill opacity and a fade-out zoom of 7.35. These settings affect the map only.
 
 The selected radar has a mint sweep and a station code. Choose **Map & colors → Site** to switch between Sweep, Beacon, Focus and the original Diamond. Nearby stations appear as white masts with dark outlines. At national scale they appear as dots. Tap a mast or dot to switch stations.
 
-Obsidian is the default map. At zoom 6, interstates appear in pale blue and major U.S. highways in gray. Red and blue shields repeat along long stretches of interstate. Zoom in for county boundaries, connecting roads, neighborhood streets and local street names.
+Midnight starts with an OLED black map. When you switch themes, the roads and shields stay at the same level of detail. Use the swatches icon to [change the radar scale](tour/workspace.md#choose-a-product-palette) independently.
 
-![Map and colors options for alert polygon styles and fill](shots/showcase/colors.webp)
+![Map and colors panel with a reflectivity filter and palette search during a Dallas replay.](tour/palettes.webp)
 
 ## Linked Analysis controls
 
@@ -115,7 +113,7 @@ For a quick comparison from **Inset**, tap **Dual** or **Quad** above the map. C
 
 **Filtered** means the value is outside the display limits. **No data** means the reading is missing at that point.
 
-![Four linked panes in Analysis with archived KTLX radar](shots/showcase/analysis.webp)
+![Four products with linked Dallas radar maps in Quad view.](tour/quad.webp)
 
 ## Live storm volume controls
 
@@ -137,9 +135,9 @@ In the [full web app](https://app.hookecho.io/), center a storm in live **Radar 
 | **Refresh** or **Retry** | Check for a completed scan. A failed refresh can leave the last good volume on screen. Check its age. |
 | **Map** or **Escape** | Return to the tilted map. Pan, then reopen **Volume** to move the 80 km window. |
 
-![East–west slice through the archived Moore storm and the selected column’s profile](shots/showcase/volume-slice.webp)
+![Dallas vertical section with a peak of 60.5 dBZ at 2.62 km above KFWS.](tour/slice.webp)
 
-*[Archive example](VOLUME_VALIDATION.md#interactive-archive-preview) · Moore, May 20, 2013. In this slice 3 km south of center, the strongest return is 67 dBZ at an estimated 5.75 km above the radar. Compare it with the [peak in the whole volume](GUIDE.md#explore-a-live-storm-volume).*
+*[Recreate the Dallas slice](tour/README.md#cut-through-the-core) and compare its peak with the strongest return anywhere in the radar volume.*
 
 In live use the map can already show part of the next scan. [Read about timing and coverage](DATA.md#live-storm-volumes).
 

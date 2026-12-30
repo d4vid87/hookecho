@@ -2,7 +2,7 @@
 
 [Open live radar](https://app.hookecho.io/) · [Control reference](INTERFACE.md) · [All documentation](README.md)
 
-**Radar** follows a single station. **National Overview** combines many stations in the MRMS mosaic. **Analysis** compares four measurements at the same point. On a phone, start with the [Midnight controls](#phone-interfaces). On larger screens, switch views from the [customizable top bar](#customize-the-top-bar).
+Start with [a guided Dallas replay](tour/README.md) or [set up your own workspace](tour/workspace.md). On the desktop web map, choose **Views** below the radar to move between a station, the national mosaic and linked comparisons. On a phone, tap the logo to switch layouts.
 
 | Everyday radar | In the field | Deeper analysis |
 | --- | --- | --- |
@@ -28,11 +28,11 @@ On a larger screen, open [workspace setup](https://app.hookecho.io/?setup) and c
 
 | Layout | Try it |
 | --- | --- |
-| [**Midnight**](shots/showcase/phone-midnight.webp) | Tap the product name to switch from rain intensity to velocity. Drag the timeline to scrub, or tap the clock to open the archive. |
-| [**Arc**](shots/showcase/phone-arc.webp) | Tap **+** to open three shortcuts. Use the two arrows on the opposite edge to move the fan to your other hand. |
-| [**Beacon**](shots/showcase/phone-beacon.webp) | Choose a saved place, check its alert card and use **Radius** to adjust the area you watch. |
-| [**Reel**](shots/showcase/phone-reel.webp) | Tap a time or step through scans. On live radar, switch to **Forecast** to play model hours, then tap **Radar** to return. |
-| [**Tandem**](shots/showcase/phone-tandem.webp) | Compare two linked products. Swap their positions with the arrows, or tap the grid icon for four panes. Rotate the phone for a side-by-side comparison. |
+| [**Midnight**](tour/phone-midnight.webp) | Tap the product name to switch from rain intensity to velocity. Drag the timeline to scrub, or tap the clock to open the archive. |
+| [**Arc**](tour/phone-arc.webp) | Tap **+** to open three shortcuts. Use the two arrows on the opposite edge to move the fan to your other hand. |
+| [**Beacon**](tour/phone-beacon.webp) | Choose a saved place, check its alert card and use **Radius** to adjust the area you watch. |
+| [**Reel**](tour/phone-reel.webp) | Tap a time or step through scans. On live radar, switch to **Forecast** to play model hours, then tap **Radar** to return. |
+| [**Tandem**](tour/phone-tandem.webp) | Compare two linked products. Swap their positions with the arrows, or tap the grid icon for four panes. Rotate the phone for a side-by-side comparison. |
 
 Open **More → Edit shortcuts** to change the three shortcuts for this layout. Choose an existing shortcut to swap positions. **Restore layout shortcuts** returns to that layout’s defaults. In a comparison you edit the Tandem shortcuts. Use **More → Set up workspace** to change the theme or starting location.
 
@@ -134,9 +134,9 @@ In a single 2D Radar view, expand the shortcut row, close any panels, and choose
 
 Custom positions apply when the desktop radar has room. Other modes and panels keep their own controls. Layouts stay in this app or browser profile and are excluded from shared radar links.
 
-[![Moore, Oklahoma, radar replay with a historical warning boundary](shots/showcase/radar.webp)](https://app.hookecho.io/#goto=KTLX,-97.458,35.383,10.85,2013-05-20T20:31:10Z)
+[![Dallas replay in Open sky with a band of echoes northeast of the city.](tour/open-sky.webp)](tour/README.md)
 
-*Select the image to open the archived KTLX scan. [Replay the screenshots](shots/showcase/README.md) explains the other examples.*
+*Dallas, October 20, 2019 · [Step through this archive scan](tour/README.md).*
 
 ## Watch a storm near a place
 
@@ -284,13 +284,9 @@ Switch between **Reflectivity**, **Velocity** and **Correlation** to compare the
 
  **Outer shell** adds translucent echoes up to 15 dBZ below the core threshold in 3D. Select **Loop scans** once two completed scans have arrived. **Back to live** returns to the newest scan. The viewer keeps up to four volumes in memory and resets the sequence when the radar or target changes or a gap exceeds 30 minutes.
 
-![Live KBUF volume with the strongest return selected and the measurement time beside its profile](shots/showcase/volume-live.webp)
+![Archived Dallas storm volume with 14 tilts over the Midnight map.](tour/volume.webp)
 
-*Live viewer capture · Buffalo, New York, December 21, 2026 at 00:15–00:21 UTC. With height at 1×, the strongest of these echoes sits low in the volume. Its 60.5 dBZ reading came from a beam centered an estimated 0.21 km above KBUF.*
-
-![Moore storm in the archive viewer, with the strongest measured return marked Inside the 3D volume](shots/showcase/3d.webp)
-
-*[Archive example](VOLUME_VALIDATION.md#interactive-archive-preview) · Moore, Oklahoma, May 20, 2013. The strongest return (69.5 dBZ) sits inside the storm. The display stretches height 3×, but the selected beam height still reads 0.44 km above the radar.*
+*KFWS, October 21, 2019 at 02:25–02:30 UTC. [Compare the full volume with a slice](tour/README.md#cut-through-the-core) and check the beam heights of their strongest returns.*
 
 In reflectivity, each 500 m grid cell keeps its strongest measured return. Gaps can reflect missing coverage. The highest colored cell cannot tell you where the cloud ends. Check the ray times because a storm can move during the scan. [How the volume is built](DATA.md#live-storm-volumes)
 
@@ -413,9 +409,7 @@ Tap **More → National** in Midnight or **National** on the top bar in Inset to
 
 When you enter **National Overview** from Radar or Analysis, **Live radar** opens with **Jet stream** and **Fronts & pressure** on. Open **Weather legend** to identify each front, trough and pressure center. Arrows follow the GFS wind analysis at 250 hPa. The display starts at 70 knots, with brighter lines for faster winds. Each layer shows its own analysis time. Switch either layer off to simplify the map. Forecast playback hides these controls. Returning to **Live radar** restores your choices.
 
-![National radar mosaic with surface features and upper winds](shots/showcase/national.webp)
-
-*Check each layer’s time before comparing the radar mosaic, surface analysis and wind field. [Capture details](shots/showcase/README.md)*
+Check the individual timestamps on the mosaic, surface analysis and upper winds before comparing them.
 
 On desktop web, choose **HRRR**, **Euro**, **GFS**, **RRFS**, **GEFS** or **EPS** below the map. Reflectivity starts playing as frames load. HRRR, GFS and RRFS provide simulated composite reflectivity. Euro, GEFS and EPS show **Estimated reflectivity** in dBZ from surface rates. GEFS averages over 3 or 6 hours. Tap the product name above the map for details.
 
@@ -439,9 +433,9 @@ See the [forecast tools guide](https://hookecho.io/docs/forecast-tools/) for wor
 
 ## Compare four radar products
 
-In Midnight, tap **Compare → Four panes**. In Inset, tap **Quad** at the top. Reflectivity, radial velocity, correlation coefficient and differential reflectivity open at the same location with linked scan times. Pan or zoom any pane to move all four maps. Tap a pane’s title to read short descriptions and choose another product. Tap the corner brackets to enlarge that pane, then tap them again to restore the grid.
+In Open sky, choose **Views → Quad**. In Midnight, tap **Compare → Four panes**. In Inset, tap **Quad** at the top. Reflectivity, radial velocity, correlation coefficient and differential reflectivity open at the same location with linked scan times. Pan or zoom any pane to move all four maps. Tap a pane’s title to read short descriptions and choose another product. Tap the corner brackets to enlarge that pane, then tap them again to restore the grid.
 
-![Rain intensity, radial velocity, particle similarity and drop shape over Moore](shots/showcase/analysis.webp)
+![Four Dallas maps with reflectivity, velocity, correlation coefficient and differential reflectivity.](tour/quad.webp)
 
 *Compare the pane clocks. The radar can sample velocity and reflectivity seconds apart, even in a linked view.*
 

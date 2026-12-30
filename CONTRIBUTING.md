@@ -1,10 +1,16 @@
-# Contributing
+# Contribute to HookEcho
 
-Start with the [field guide](docs/README.md), [architecture](ARCHITECTURE.md) and [build instructions](docs/technical-reference.md#install). The standard viewer uses the `lightweight-viewer` Cargo feature. Check both layouts when changing shared commands or rendering.
+[Run a local build](docs/technical-reference.md#install) · [Explore the architecture](ARCHITECTURE.md) · [See the roadmap](ROADMAP.md)
 
 ## Reproducing a problem
 
-Include the platform, app version or commit, radar site and scan time with time zone. Note whether you were live or replaying a case, which product was selected and what you expected. A [replay link](docs/shots/showcase/README.md) helps others compare the same scan. Remove private pins, account information and addresses from screenshots and logs.
+Start with a public [Dallas replay](docs/tour/README.md) if the issue also occurs there. A short report with the product, tilt, exact scan time and steps to reproduce is more useful than a long log. Include the layout and platform so another person can find the same controls.
+
+- [Report a bug](https://github.com/d4vid87/hookecho/issues/new?template=bug.yml) with the app build or browser version. Remove addresses, saved pins, credentials and private scene links.
+- [Suggest a feature](https://github.com/d4vid87/hookecho/issues/new?template=feature.yml) with a concrete weather task and how you would verify the improvement.
+- For a documentation change, name the screen, check the instructions in the app and label any replay imagery with station, date and time zone. See the [capture record](docs/tour/README.md#capture-record).
+
+The standard viewer uses the `lightweight-viewer` Cargo feature. Check the standard viewer and optional workbench when changing shared commands or rendering.
 
 ## The workspace
 

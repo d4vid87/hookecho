@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Explore the field guide
+    url: https://github.com/d4vid87/hookecho/blob/main/docs/README.md
+    about: Set up your device, read a scan or follow a guided replay.
+  - name: Ask the HookEcho community
+    url: https://github.com/d4vid87/hookecho/discussions
+    about: Ask a question, compare layouts or share a public storm case.

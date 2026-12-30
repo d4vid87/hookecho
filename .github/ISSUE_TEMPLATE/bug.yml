@@ -1,52 +1,60 @@
-name: Bug report
-description: Report a radar, forecast, warning, installation or display problem.
-labels: ["bug"]
+name: Report a problem
+description: Help us reproduce a scan, display, installation or playback issue.
+labels: [bug]
 body:
-  - type: textarea
-    id: what
+  - type: markdown
     attributes:
-      label: What happened
-      description: What you did, what you expected, and what you got instead.
+      value: |
+        This report is public. Remove saved places, precise locations, tokens and private links.
+        For a repeatable test, try the [Dallas replay](https://github.com/d4vid87/hookecho/blob/main/docs/tour/README.md).
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where did it happen?
+      options:
+        - Browser or installed web app
+        - Lite web viewer
+        - Windows
+        - Linux (Wayland)
+        - Linux (X11)
+        - Android
+        - macOS
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: Version
-      description: Desktop users can run `hookecho --version`. For the web, give the browser version and site URL without the map location.
-      placeholder: HookEcho 0.13.0
-    validations:
-      required: true
-  - type: dropdown
-    id: platform
-    attributes:
-      label: Platform
-      options:
-        - Web browser or installed web app
-        - Lite web viewer
-        - Linux (Wayland)
-        - Linux (X11)
-        - Windows
-        - macOS
-        - Android
+      label: Build or browser version
+      description: Include the operating system. On desktop, run `hookecho --version`.
     validations:
       required: true
   - type: input
     id: site
     attributes:
-      label: Radar site and time
-      description: Which site, and roughly when — live or a scrubbed archive time.
-      placeholder: KTLX, May 20 2013 at 20:30 UTC (archive), Analysis, Level II
+      label: Radar and time, if relevant
+      description: Include live or archive, time zone, station, product, source and tilt if known.
+      placeholder: Archive, KFWS, Oct 21 2019 02:28 UTC, reflectivity, Level II, 0.5°
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Start with the layout name. Include any custom panels, theme or palette involved.
+      placeholder: |
+        1. Open the Dallas replay in Open sky.
+        2. Choose Views → Dual.
+        3. Zoom in on Plano.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What changed on screen, and what did you expect?
+      description: Attach a cropped screenshot if it helps. Check the corners for private information.
+    validations:
+      required: true
   - type: textarea
     id: logs
     attributes:
-      label: Log output (optional)
-      description: >
-        Remove personal locations and credentials first. On desktop, run with `RUST_LOG=hookecho=debug,wxdata=debug` and paste the relevant
-        lines. On Android, `adb logcat -s hookecho`.
+      label: Relevant log lines
+      description: Desktop supports `RUST_LOG=hookecho=debug,wxdata=debug`. On Android, try `adb logcat -s hookecho`.
       render: text
-  - type: textarea
-    id: extra
-    attributes:
-      label: Anything else
-      description: Include the map view and product. Hide saved places and exact addresses in screenshots.

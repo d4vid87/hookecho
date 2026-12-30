@@ -4,10 +4,10 @@
 
 ## In the 0.13.0 viewer
 
-- [First run](docs/GUIDE.md#choose-your-workspace) opens live radar after you choose a layout, theme and location. Phones start in **Midnight** and larger screens in **Inset**, both with **Midnight**.
-- On phones, tap the HookEcho logo to [switch among five layouts](README.md#on-your-phone). Set three shortcuts per layout with **More → Edit shortcuts**.
-- [Switch interfaces](docs/INTERFACE.md#find-a-control) to follow a pinned point from **Sweep** to **Pulse** for recent history or **Ascent** for a height profile. Compare products in **Prism** with a draggable divider, or return to **Original** for Harbor.
-- [Customize the top bar](docs/GUIDE.md#customize-the-top-bar) with up to nine pinned tools. Switch views without covering the playback timeline.
+- [First launch](docs/GUIDE.md#choose-your-workspace) uses Open sky on desktop web, Midnight on phones and Inset on native desktop. Midnight is the default theme. Returning users keep their saved choices.
+- The [workspace editor](docs/tour/workspace.md) lets you rearrange ten web templates. Pick one of twelve map themes and search radar palettes by product.
+- [Phone layouts](README.md#on-your-phone) remember three shortcuts each. Tap the logo to switch layouts.
+- [Push-to-talk](docs/voice-commands.md) uses an optional English recognition pack on the device. Hold the mic or **M** to switch products, move between views or control a storm volume.
 - [Live 3D in the full web app](docs/GUIDE.md#explore-a-live-storm-volume) combines measured NEXRAD Level II reflectivity from multiple elevations. Find the strongest return, slice through it and inspect the source ray’s time and estimated beam height. The tilted map and storm profile remain available on native devices.
 - Layers brings together cell tracks, surface observations, satellite and tropical forecasts.
 - Forecast tools range from an hourly planner to point soundings and ensemble comparisons.
