@@ -30,7 +30,18 @@ test('publishing refuses incomplete, empty, or duplicate platform packages', asy
   } finally { await fs.rm(root, {recursive: true, force: true}); }
 });
 
-test('failed uploads remain drafts, retry finishes, and published packages are never overwritten', async () => {
+test('the four README buttons target the matching package on GitHub Latest', async () => {
+  const readme = await fs.readFile(new URL('../../README.md', import.meta.url), 'utf8');
+  for (const [platform, file] of Object.entries({
+    windows: 'HookEcho-setup-x86_64.exe', linux: 'HookEcho-x86_64.AppImage',
+    android: 'HookEcho-arm64-v8a.apk', macos: 'HookEcho-macos.zip',
+  })) {
+    assert(requiredFiles.includes(file));
+    assert(readme.includes(`href="https://github.com/d4vid87/hookecho/releases/latest/download/${file}"><img src="docs/tour/download-${platform}.svg"`), platform);
+  }
+});
+
+test('publication, retries and Latest when main advances during packaging', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hookecho-publish-'));
   try {
     const artifacts = path.join(root, 'artifacts');
@@ -46,19 +57,39 @@ const fs = require('node:fs');
 const args = process.argv.slice(2);
 fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(args) + '\\n');
 const state = process.env.FAKE_STATE;
+const latest = state + '.latest';
+const sha = process.env.GITHUB_SHA;
 if (args[0] === 'api') {
-  if (args[1].endsWith('/git/ref/heads/main')) { console.log(JSON.stringify({object:{sha:process.env.FAKE_MAIN_SHA || process.env.GITHUB_SHA}})); process.exit(0); }
-  if (args[1].endsWith('/tags/latest')) { console.error('HTTP 404'); process.exit(1); }
-  if (!fs.existsSync(state)) { console.error('HTTP 404'); process.exit(1); }
-  console.log(fs.readFileSync(state, 'utf8'));
+  if (args[1] === '--method' && args[2] === 'PATCH') process.exit(0);
+  if (args[1].includes('/compare/')) {
+    const range = args[1].split('/compare/')[1].split('?')[0];
+    if (range === sha + '...main') console.log(process.env.FAKE_MAIN_STATUS || 'identical');
+    else if (range === JSON.parse(fs.readFileSync(latest)).tag_name + '...' + sha) console.log(process.env.FAKE_PREVIOUS_STATUS || 'ahead');
+    else throw new Error('unexpected range ' + range);
+    process.exit(0);
+  }
+  const file = args[1].endsWith('/releases/latest') ? latest : state;
+  if (args[1].endsWith('/tags/latest') || !fs.existsSync(file)) { console.error('HTTP 404'); process.exit(1); }
+  console.log(fs.readFileSync(file, 'utf8'));
 } else if (args[1] === 'create') {
-  fs.writeFileSync(state, JSON.stringify({draft:true,target_commitish:process.env.GITHUB_SHA,body:fs.readFileSync(args[args.indexOf('--notes-file')+1], 'utf8')}));
+  fs.writeFileSync(state, JSON.stringify({tag_name:args[2],draft:true,target_commitish:sha,body:fs.readFileSync(args[args.indexOf('--notes-file')+1], 'utf8')}));
 } else if (args[1] === 'upload') {
-  if (!JSON.parse(fs.readFileSync(state)).draft) throw new Error('published upload');
+  const release = JSON.parse(fs.readFileSync(state));
+  if (!release.draft) throw new Error('published upload');
   if (process.env.FAKE_FAIL === '1') process.exit(1);
-} else if (args[1] === 'edit') {
-  const release = JSON.parse(fs.readFileSync(state)); release.draft = false;
+  release.assets = args.slice(args.indexOf('--clobber') + 1).map(file => ({
+    name:require('node:path').basename(file), state:'uploaded', size:fs.statSync(file).size,
+  }));
+  if (process.env.FAKE_PARTIAL) release.assets.pop();
   fs.writeFileSync(state, JSON.stringify(release));
+} else if (args[1] === 'view') {
+  console.log(fs.readFileSync(state, 'utf8'));
+} else if (args[1] === 'edit') {
+  const release = JSON.parse(fs.readFileSync(state));
+  if (args.includes('--draft=false')) release.draft = false;
+  release.prerelease = args.includes('--prerelease=true');
+  fs.writeFileSync(state, JSON.stringify(release));
+  if (args.includes('--latest=true') && !process.env.FAKE_IGNORE_LATEST) fs.copyFileSync(state, latest);
 } else throw new Error('unexpected command');
 `);
     const env = {...process.env, GITHUB_REF: 'refs/heads/main', GITHUB_SHA: 'a'.repeat(40), GITHUB_REPOSITORY: 'owner/repo', FAKE_STATE: state, FAKE_LOG: log};
@@ -83,8 +114,11 @@ if (args[0] === 'api') {
     assert.notEqual(failed.status, 0);
     assert.match(await fs.readFile(log, 'utf8'), /"release","upload"/, failed.stderr);
     assert.equal(JSON.parse(await fs.readFile(state)).draft, true);
+    assert.notEqual(run({FAKE_PARTIAL: '1'}).status, 0);
+    assert.equal(JSON.parse(await fs.readFile(state)).draft, true);
     const retry = run({}); assert.equal(retry.status, 0, retry.stderr);
-    assert.equal(JSON.parse(await fs.readFile(state)).draft, false);
+    const publishedBuild = JSON.parse(await fs.readFile(state));
+    assert.equal(publishedBuild.draft, false);
     const before = await fs.readFile(log, 'utf8');
     const commands = before.trim().split('\n').map(line => JSON.parse(line));
     const published = commands.find(args => args.includes('--draft=false'));
@@ -96,13 +130,66 @@ if (args[0] === 'api') {
     const added = (await fs.readFile(log, 'utf8')).slice(before.length);
     assert(!added.includes('upload'));
     assert.equal((await fs.readFile(path.join(root, 'dist/publish/SHA256SUMS'), 'utf8')).trim().split('\n').length, requiredFiles.length);
-    await fs.rm(state);
-    await fs.writeFile(log, '');
-    const oldCommit = run({FAKE_MAIN_SHA: 'b'.repeat(40)});
-    assert.equal(oldCommit.status, 0, oldCommit.stderr);
-    const oldPublish = (await fs.readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line)).find(args => args.includes('--draft=false'));
-    assert(oldPublish.includes('--prerelease=false'));
-    assert(oldPublish.includes('--latest=false'));
+    assert(!added.includes('"edit"'));
+    const latest = state + '.latest';
+    const previous = {id: 77, tag_name: 'build-' + 'b'.repeat(40)};
+    const reset = async () => {
+      await fs.writeFile(latest, JSON.stringify(previous));
+      await fs.writeFile(log, '');
+    };
+    await t.test('a newer commit without packages does not block promotion', async () => {
+      await reset();
+      await fs.rm(state);
+      const result = run({FAKE_MAIN_STATUS: 'ahead'});
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(JSON.parse(await fs.readFile(latest)).tag_name, 'build-' + env.GITHUB_SHA);
+      assert.match(await fs.readFile(log, 'utf8'), /"PATCH","repos\/owner\/repo\/releases\/77"/);
+    });
+    await t.test('a missed promotion fails loudly and retry repairs it without uploading again', async () => {
+      await reset();
+      assert.notEqual(run({FAKE_IGNORE_LATEST: '1'}).status, 0);
+      assert.doesNotMatch(await fs.readFile(log, 'utf8'), /PATCH/);
+      const result = run({FAKE_MAIN_STATUS: 'ahead'});
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(JSON.parse(await fs.readFile(latest)).tag_name, 'build-' + env.GITHUB_SHA);
+      assert.doesNotMatch(await fs.readFile(log, 'utf8'), /"upload"|"create"/);
+    });
+    for (const [main, prior] of [['ahead', 'behind'], ['ahead', 'identical'], ['diverged', 'ahead'], ['ahead', 'diverged']]) {
+      await t.test(`no rollback or divergent promotion (main ${main}, candidate ${prior})`, async () => {
+        await reset();
+        await fs.rm(state);
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const result = run({FAKE_MAIN_STATUS: main, FAKE_PREVIOUS_STATUS: prior});
+          assert.equal(result.status, 0, result.stderr);
+          assert.deepEqual(JSON.parse(await fs.readFile(latest)), previous);
+        }
+        const commands = await fs.readFile(log, 'utf8');
+        assert.match(commands, /--latest=false/);
+        assert.doesNotMatch(commands, /PATCH|--latest=true/);
+      });
+    }
+    for (const [tag, status, promote] of [
+      ['v0.13.0', 'identical', true], ['v0.13.0', 'behind', false], ['v0.13.0-beta.1', 'ahead', false],
+    ]) {
+      await t.test(`version tag ${tag} (${status}) promotes: ${promote}`, async () => {
+        await reset();
+        await fs.rm(state);
+        await fs.writeFile(path.join(root, 'CHANGELOG.md'), `## ${tag.slice(1)} - release notes\n- New tools`);
+        const result = run({GITHUB_REF: 'refs/tags/' + tag, FAKE_PREVIOUS_STATUS: status});
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(JSON.parse(await fs.readFile(state)).prerelease, tag.includes('-'));
+        assert.equal(JSON.parse(await fs.readFile(latest)).tag_name, promote ? tag : previous.tag_name);
+      });
+    }
+    await t.test('never promote a deprecated, prerelease or incomplete published build', async () => {
+      await reset();
+      for (const changes of [{name:'Deprecated · HookEcho'}, {prerelease:true}, {assets:[]}]) {
+        await fs.writeFile(state, JSON.stringify({...publishedBuild, ...changes}));
+        const result = run({});
+        assert.equal(result.status === 0, !changes.assets, result.stderr);
+      }
+      assert.doesNotMatch(await fs.readFile(log, 'utf8'), /"edit"|PATCH|upload/);
+    });
   } finally { await fs.rm(root, {recursive: true, force: true}); }
 });
 

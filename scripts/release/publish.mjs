@@ -3,6 +3,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
+import {setTimeout as delay} from 'node:timers/promises';
 
 export const requiredFiles = [
   'HookEcho-x86_64.AppImage', 'HookEcho-amd64.deb', 'hookecho-windows-x86_64.zip',
@@ -51,12 +52,16 @@ export function releaseCopy(plan, manifest, changelog) {
   return {title, notes: `${links}\n\n${notes}\n\nmacOS is experimental. Use the APK to install on Android.`};
 }
 
+function hasAllAssets(release) {
+  return [...requiredFiles, 'SHA256SUMS'].every(name =>
+    release.assets?.some(file => file.name === name && file.state === 'uploaded' && file.size > 0));
+}
+
 // Only retire a previous immutable build after its complete replacement is public.
 export function supersededBuild(previous, current, tag, repo) {
   if (!previous || previous.draft || previous.prerelease || !/^build-[a-f0-9]{40}$/.test(previous.tag_name)
     || previous.tag_name === tag || previous.name?.startsWith('Deprecated ·') || current?.tag_name !== tag
-    || current.draft || current.prerelease || ![...requiredFiles, 'SHA256SUMS'].every(name =>
-      current.assets?.some(file => file.name === name && file.state === 'uploaded' && file.size > 0))) return null;
+    || current.draft || current.prerelease || !hasAllAssets(current)) return null;
   return {
     name: `Deprecated · HookEcho ${previous.tag_name.slice(6, 14)}`,
     body: `> [!WARNING]\n> This build is deprecated and kept for rollback. [Get the latest HookEcho release](https://github.com/${repo}/releases/latest).\n\n${previous.body ?? ''}`,
@@ -64,33 +69,78 @@ export function supersededBuild(previous, current, tag, repo) {
   };
 }
 
+// A push can advance main while packages are being built. Only a newer
+// published release should stop an eligible main build from becoming Latest.
+function shouldPromote(plan, sha, previous, compare) {
+  if (plan.prerelease || previous?.tag_name === plan.tag) return false;
+  const rolling = plan.tag.startsWith('build-');
+  if (rolling && !['ahead', 'identical'].includes(compare(sha, 'main'))) return false;
+  if (!previous) return true;
+  const change = compare(previous.tag_name, sha);
+  // A stable version tag can supersede the rolling build of the same commit.
+  return change === 'ahead' || (!rolling && change === 'identical' && previous.tag_name.startsWith('build-'));
+}
+
 async function publish() {
   const {GITHUB_REF: ref, GITHUB_SHA: sha, GITHUB_REPOSITORY: repo} = process.env;
   const plan = releasePlan(ref, sha);
   if (!repo) throw new Error('Repository required');
-  const assets = await collectReleaseFiles(process.argv[2] ?? 'dist/artifacts');
   const gh = args => execFileSync('gh', args, {encoding: 'utf8'});
-  let existing;
-  try { existing = JSON.parse(gh(['api', `repos/${repo}/releases/tags/${encodeURIComponent(plan.tag)}`])); }
-  catch (error) { if (!String(error.stderr).includes('404')) throw error; }
+  const getRelease = endpoint => {
+    try { return JSON.parse(gh(['api', `repos/${repo}/releases/${endpoint}`])); }
+    catch (error) { if (!String(error.stderr).includes('404')) throw error; }
+  };
+  const existing = getRelease(`tags/${encodeURIComponent(plan.tag)}`);
   const marker = `Commit: \`${sha}\``;
   if (existing && (existing.target_commitish !== sha || !existing.body?.includes(marker))) {
     throw new Error('This release belongs to a different build; refusing to overwrite it');
   }
-  const retireLegacy = () => {
-    let legacy;
-    try { legacy = JSON.parse(gh(['api', `repos/${repo}/releases/tags/latest`])); }
-    catch (error) { if (!String(error.stderr).includes('404')) throw error; }
-    if (legacy && !legacy.draft && !legacy.prerelease) {
-      gh(['release', 'edit', 'latest', '--repo', repo, '--prerelease', '--latest=false', '--title', 'Legacy preview (before immutable builds)']);
-    }
-  };
-  if (existing && !existing.draft) {
-    retireLegacy();
-    console.log(`Already published: ${existing.html_url}`);
+  const published = existing && !existing.draft;
+  if (published && (plan.prerelease || existing.prerelease || existing.name?.startsWith('Deprecated ·') || ref !== 'refs/heads/main')) {
+    console.log(`Keeping existing release: ${existing.html_url}`);
     return;
   }
+  const title = published ? existing.name : await uploadDraft(plan, sha, repo, existing, marker, gh);
+  const candidate = published ? existing : JSON.parse(gh(['release', 'view', plan.tag, '--repo', repo, '--json', 'assets']));
+  if (!hasAllAssets(candidate)) throw new Error(`Incomplete release assets for ${plan.tag}`);
 
+  const previous = plan.prerelease ? null : getRelease('latest');
+  const compare = (base, head) => {
+    const range = `${encodeURIComponent(base)}...${head}`;
+    const status = gh(['api', `repos/${repo}/compare/${range}?per_page=1`, '--jq', '.status']).trim();
+    if (!['ahead', 'identical', 'behind', 'diverged'].includes(status)) throw new Error(`Could not compare ${range}`);
+    return status;
+  };
+  const promote = shouldPromote(plan, sha, previous, compare);
+  const edit = ['release', 'edit', plan.tag, '--repo', repo];
+  if (!published) {
+    gh([...edit, '--title', title, '--draft=false', `--prerelease=${plan.prerelease}`, `--latest=${promote}`]);
+  } else if (promote) {
+    gh([...edit, '--latest=true']);
+  }
+  if (promote) {
+    let current = getRelease('latest');
+    for (let attempt = 1; attempt <= 3 && current?.tag_name !== plan.tag; attempt++) {
+      await delay(500 * attempt);
+      current = getRelease('latest');
+    }
+    if (current?.tag_name !== plan.tag || current.draft || current.prerelease || !hasAllAssets(current)) {
+      throw new Error(`GitHub Latest did not resolve to the complete release ${plan.tag}`);
+    }
+    const patch = supersededBuild(previous, current, plan.tag, repo);
+    if (patch) execFileSync('gh', ['api', '--method', 'PATCH', `repos/${repo}/releases/${previous.id}`, '--input', '-'],
+      {input: JSON.stringify(patch)});
+  }
+  // Retire the old mutable channel without removing its last downloadable packages.
+  const legacy = getRelease('tags/latest');
+  if (legacy && !legacy.draft && !legacy.prerelease) {
+    gh(['release', 'edit', 'latest', '--repo', repo, '--prerelease', '--latest=false', '--title', 'Legacy preview (before immutable builds)']);
+  }
+  console.log(`Release ${plan.tag}: ${promote ? 'promoted to Latest' : 'Latest unchanged'}`);
+}
+
+async function uploadDraft(plan, sha, repo, existing, marker, gh) {
+  const assets = await collectReleaseFiles(process.argv[2] ?? 'dist/artifacts');
   const stage = 'dist/publish';
   await fs.mkdir(stage, {recursive: true});
   const checksums = [];
@@ -101,26 +151,11 @@ async function publish() {
   }
   await fs.writeFile(path.join(stage, 'SHA256SUMS'), checksums.sort().join('\n') + '\n');
   const {title, notes} = releaseCopy(plan, await fs.readFile('Cargo.toml', 'utf8'), await fs.readFile('CHANGELOG.md', 'utf8'));
-  const latest = () => {
-    try { return JSON.parse(gh(['api', `repos/${repo}/releases/latest`])); }
-    catch (error) { if (!String(error.stderr).includes('404')) throw error; }
-  };
-  const previous = plan.prerelease ? null : latest();
   const image = `ghcr.io/${repo.toLowerCase()}:sha-${sha}`;
   await fs.writeFile(path.join(stage, 'notes.md'), `${notes}\n\n${marker}\n\nContainer: \`${image}\`\n`);
   if (!existing) gh(['release', 'create', plan.tag, '--repo', repo, '--target', sha, '--draft', '--title', title, '--notes-file', path.join(stage, 'notes.md')]);
   gh(['release', 'upload', plan.tag, '--repo', repo, '--clobber', ...requiredFiles.map(name => path.join(stage, name)), path.join(stage, 'SHA256SUMS')]);
-  // A rerun of an older main commit must not replace a newer release as Latest.
-  const currentMain = ref !== 'refs/heads/main' || JSON.parse(gh(['api', `repos/${repo}/git/ref/heads/main`])).object.sha === sha;
-  gh(['release', 'edit', plan.tag, '--repo', repo, '--title', title, '--draft=false', `--prerelease=${plan.prerelease}`, `--latest=${!plan.prerelease && currentMain}`]);
-  if (previous && currentMain) {
-    const patch = supersededBuild(previous, latest(), plan.tag, repo);
-    if (patch) execFileSync('gh', ['api', '--method', 'PATCH', `repos/${repo}/releases/${previous.id}`, '--input', '-'],
-      {input: JSON.stringify(patch)});
-  }
-  // Retire the old mutable channel without removing its last downloadable packages.
-  retireLegacy();
-  console.log(`Published complete release: https://github.com/${repo}/releases/tag/${plan.tag}`);
+  return title;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await publish();

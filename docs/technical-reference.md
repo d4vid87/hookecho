@@ -32,7 +32,7 @@ From a source checkout, run `cargo run --release -p hookecho`. Linux builds requ
 
 Packaging definitions live under [Flatpak](../packaging/flatpak), [Snap](../snap/snapcraft.yaml), [Homebrew](../packaging/homebrew), [winget](../packaging/winget) and the [AUR](../packaging/aur).
 
-Main builds use `build-<commit>` release tags. Publication depends on CI and successful platform packaging. Older builds are superseded. Use the release’s commit to identify the version you tested. Container tags include `:latest` and `:sha-<commit>`.
+Main builds use `build-<commit>` release tags. Publication depends on CI and successful platform packaging. A complete build can become GitHub Latest while newer commits are still being tested. Rerunning an older main build cannot displace a newer release. Use the release’s commit to identify the version you tested. Container tags include `:latest` and `:sha-<commit>`.
 
 ## The interface
 

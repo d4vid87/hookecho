@@ -535,6 +535,10 @@ jobs:
 
   publish:
     name: Publish complete release
+    # Main and version tags share one Latest pointer. Serialize its read and update.
+    concurrency:
+      group: hookecho-github-publisher
+      cancel-in-progress: false
     permissions:
       contents: write
     needs: [verify, appimage, windows, macos, android, docker]
