@@ -1453,12 +1453,13 @@ function Status({ store, command }: DeskData) {
         <button
           title="Choose a date or past storm"
           className={d.live ? "rd-live rd-archive" : "rd-date"}
+          aria-label={d.live ? "Go to archive" : undefined}
           aria-expanded={d.replayOpen}
           onClick={() => command("replay", 0)}
         >
           <History />
           {d.live ? (
-            "Go to archive"
+            <span><span>Go to </span>archive</span>
           ) : (
             <>
               Replay<span> · {scanAge(d.age)}</span>

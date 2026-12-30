@@ -14,8 +14,8 @@ const scene = page => JSON.parse(Buffer.from(new URL(page.url()).hash.slice(7), 
 
 async function chooseTheme(page, index) {
   const trigger = 'button[aria-label="Choose theme"]';
-  await page.waitForSelector(trigger, {visible:true});
-  await page.click(trigger);
+  // The dock can replace the initial theme trigger as it mounts after reload.
+  await page.locator(trigger).click();
   await page.waitForSelector('.rr-theme-picker[open]');
   const options = await page.$$('.rr-samples button');
   assert.equal(options.length, themes.length);
@@ -126,7 +126,7 @@ try {
   }
   assert.equal(await page.evaluate(() => document.documentElement.dataset.colorway), 'Midnight');
   // In live mode the longer archive label must leave room for every action.
-  for (const width of [375, 365, 320, 1468]) {
+  for (const width of [411, 390, 375, 365, 350, 320, 1468]) {
     await page.setViewport({width, height:950});
     await page.waitForFunction(width => {
       const header = document.querySelector('.rd-workspace header');

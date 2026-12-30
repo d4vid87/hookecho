@@ -2252,6 +2252,14 @@ html:is([data-colorway="Porcelain"], [data-colorway="FrontPage"]) .rd-workspace 
     display: none;
   }
 }
+@media (max-width: 410px) {
+  .rd-workspace header .rd-archive > span > span {
+    display: none;
+  }
+  .rd-workspace header .rd-archive > span::first-letter {
+    text-transform: uppercase;
+  }
+}
 @media (max-width: 374px) {
   .rd-workspace[data-mode="use"] header {
     gap: 1px;
