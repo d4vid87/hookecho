@@ -1,60 +1,120 @@
 ---
 import { getCollection } from "astro:content";
-import Base from "./Base.astro";
-import "../styles/docs-signal.css";
+import { actions, collection, collections, number, redirects } from "../data/handbook";
+import Practice from "../components/Practice.astro";
+import "../styles/handbook.css";
+
 interface Props {
   title: string;
   description: string;
   current?: string;
   jsonld?: object;
-  headings?: { depth: number; slug: string; text: string }[];
+  headings?: {depth:number; slug:string; text:string}[];
 }
-const { title, description, current, jsonld, headings = [] } = Astro.props;
-const pages = (await getCollection("docs")).sort((a,b) => a.data.order - b.data.order);
-const groups = [
-  {title:"01 / STORM ANALYSIS",ids:["storm-analysis","radar-and-analyst","reading-the-radar","alerts-and-notifications"]},
-  {title:"02 / GET SET UP",ids:["getting-started","install","in-your-browser","on-your-phone"]},
-  {title:"03 / REFERENCE",ids:["troubleshooting","faq"]},
-];
-const at = pages.findIndex(p => p.id === current);
-const prev = at > 0 ? pages[at-1] : undefined;
-const next = at >= 0 && at < pages.length-1 ? pages[at+1] : undefined;
+const { current = "", title, description, headings = [], jsonld } = Astro.props;
+const guides = (await getCollection("docs")).sort((a,b) => a.data.order-b.data.order);
+const index = guides.findIndex(g => g.id === current);
+const guide = guides[index];
+const [label,link] = actions[current];
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const cover = new URL("/learn/night-watch.webp", Astro.site);
+const analytics = import.meta.env.PUBLIC_CF_ANALYTICS_TOKEN;
+const chapters = headings.filter(h => h.depth === 2);
+// Split the compiled guide at chapter boundaries so the opening lesson can sit beside its exercise.
+const content = await Astro.slots.render("default");
+const blocks = current ? content.split(/<h2\b[^>]*>.*?<\/h2>/gs) : [];
+if (current && (blocks.length !== chapters.length + 1 || blocks[0].trim())) {
+  throw new Error("Start each guide with a level-two chapter heading: " + current);
+}
+const next = guides[index+1];
+const prev = guides[index-1];
 ---
-<Base title={`${title} — HookEcho docs`} description={description} jsonld={jsonld} >
-  <div class="wrap docs-shell">
-    <aside class="docs-side">
-      <a class="manual-label" href="/docs/">FIELD MANUAL <span>↗</span></a>
-      <div id="search" aria-label="Search documentation"></div>
-      <nav aria-label="Documentation">
-        <a class="docs-home" href="/docs/" aria-current={!current ? "page" : undefined}>Documentation overview</a>
-        <details class="guide-menu" open><summary>Browse the manual</summary>
-          {groups.map(group => <div class="guide-group"><h2>{group.title}</h2><ul>{group.ids.map(id => {
-            const page = pages.find(p => p.id === id);
-            return page && <li><a href={`/docs/${page.id}/`} aria-current={page.id === current ? "page" : undefined}>{page.data.title}</a></li>;
-          })}</ul></div>)}
+<!doctype html>
+<html lang="en" class="docs-midnight" data-palette="midnight">
+  <head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>{title} · HookEcho Guides</title>
+    <meta name="description" content={description}/>
+    <link rel="canonical" href={canonical}/>
+    <link rel="icon" href="/stormfront/mark.svg"/>
+    <meta property="og:title" content={title + " · HookEcho Guides"}/>
+    <meta property="og:type" content={current ? "article" : "website"}/>
+    <meta property="og:url" content={canonical}/>
+    <meta property="og:description" content={description}/>
+    <meta property="og:image" content={cover}/>
+    <meta name="twitter:card" content="summary_large_image"/>
+    {jsonld && <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonld).replace(/</g,"\\u003c")}/>}
+    {analytics && <script is:inline defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({token:analytics})}/>}
+  </head>
+  <body>
+    <a class="skip" href="#lesson">Skip to lesson</a>
+    <header>
+      <div class="wrap top">
+        <a href="/" class="brand"><img src="/stormfront/mark.svg" width="36" height="36" alt=""/>HookEcho</a>
+        <details class="shelf">
+          <summary>Guides <svg width="14" height="14" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5"/></svg></summary>
+          <nav aria-label="All guides">
+            <a href="/docs/">Guide library <span>→</span></a>
+            {collections.map(group=><div><b>{group}</b>{guides.filter(g=>collection(g.data.order)===group).map(g=>
+              <a href={'/docs/'+g.id+'/'} aria-current={g.id===current ? "page":undefined}>{g.data.title}</a>)}</div>)}
+          </nav>
         </details>
-      </nav>
-      <div class="sidebar-project"><a href="/roadmap/">Product roadmap ↗</a><a href="https://github.com/d4vid87/hookecho/issues">Report an issue ↗</a></div>
-      <p class="sidebar-note">PUBLIC DATA.<br/>DEEPER UNDERSTANDING.</p>
-    </aside>
-    <article class:list={["docs-article", {"docs-landing":!current}]} data-pagefind-body>
-      <div class="docs-breadcrumb"><a href="/docs/">DOCUMENTATION</a><span>/</span><span>{current ? title : "U.S. STORM ANALYSIS"}</span></div>
-      <header class="docs-title"><h1>{current ? title : "Read the storm."}</h1><p class="lead">{description}</p></header>
-      {headings.some(h => h.depth === 2) && <nav class="on-page" aria-label="On this page"><span class="doc-label">IN THIS GUIDE</span><ul>{headings.filter(h => h.depth === 2).map(h => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}</ul></nav>}
-      <slot/>
-      {(prev || next) && <nav class="docs-sequence" aria-label="More documentation">
-        {prev ? <a href={`/docs/${prev.id}/`}><span>← PREVIOUS GUIDE</span>{prev.data.title}</a> : <span/>}
-        {next && <a href={`/docs/${next.id}/`}><span>NEXT GUIDE →</span>{next.data.title}</a>}
-      </nav>}
-    </article>
-  </div>
-</Base>
-<link rel="stylesheet" href="/pagefind/pagefind-ui.css" media="print" onload="this.media='all'"/>
-<script is:inline type="module">
-  import("/pagefind/pagefind-ui.js").then(() => {
-    new window.PagefindUI({element:"#search",showSubResults:true,showImages:false});
-  }).catch(() => {
-    document.querySelector("#search").textContent = "Search unavailable. Browse the manual below.";
-  });
-  if (window.matchMedia("(max-width: 800px)").matches) document.querySelector(".guide-menu").open = false;
-</script>
+        <button aria-label="Search guides" aria-haspopup="dialog" class="search">
+          <svg width="18" height="18" viewBox="0 0 20 20"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>
+          <span>Search guides</span><kbd>/</kbd>
+        </button>
+        <a href="https://github.com/d4vid87/hookecho" class="star" aria-label="Star on GitHub">
+          <svg width="18" height="18" viewBox="0 0 24 24"><path d="m12 2 3 6.4 7 1-5 5 1 7-6-3.3-6 3.3 1-7-5-5 7-1Z"/></svg><span>Star on GitHub</span>
+        </a>
+        <a class="launch" href="https://app.hookecho.io/">Launch<span> radar</span> ↗</a>
+      </div>
+    </header>
+    <dialog aria-label="Guide search">
+      <form method="dialog"><input type="search" placeholder="Search every guide…" aria-label="Search every guide" autofocus/><button>Esc</button></form>
+      <div class="results"></div>
+    </dialog>
+    <main data-pagefind-body>
+      <div class="banner">
+        <img class="sky" src="/learn/night-watch.webp" fetchpriority="high" alt=""/>
+        <div class="wrap scene">
+          <div class="intro">
+            <div class="overline"><i></i>{guide ? collection(guide.data.order) : "HookEcho"} <span>/</span> {guide ? 'Guide '+number(index+1):"Learning center"}</div>
+            <h1>{title}</h1>
+            <p>{description}</p>
+            <div class="line"><a class="cta" href={link}>
+              {current==='storm-analysis' && <svg width="15" height="15" viewBox="0 0 16 16"><path fill="currentColor" d="M3 2v12L14 8Z"/></svg>}
+              {label} {current!=="storm-analysis" && <span>↗</span>}
+            </a>
+            {guide && <span class="duration"><svg width="15" height="15" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7"/><path d="M8 4v4l3 2"/></svg>{Math.ceil(guide.body!.split(/\s+/).length/180)} min read</span>}</div>
+          </div>
+          <img class="crt" src="/stormfront/radar-terminal.svg" alt="A vintage computer displaying a radar sweep" width="300" height="198"/>
+        </div>
+      </div>
+      {current ? <>
+        <nav class="rail" aria-label="Chapters" data-pagefind-ignore><div class="wrap">
+          {chapters.map((h,i)=><a href={"#"+h.slug} aria-current={i===0?"location":undefined}><span>{number(i+1)}</span>{h.text}</a>)}
+        </div></nav>
+        <article class="wrap" id="lesson">
+          {chapters.map((h,i)=>
+            <section id={h.slug}>
+              {redirects[current]?.[i]?.filter(id=>id!==h.slug).map(id=><span id={id} class="redirect"></span>)}
+              <div class="topic">
+                <div class="overline"><span class="square"></span>Part {number(i+1)}</div>
+                <h2>{h.text}</h2>
+                {i===0 && <div class="text" set:html={blocks[i+1]}/>}
+              </div>
+              {i===0 ? <Practice id={current}/> : <div class="text" set:html={blocks[i+1]}/>}
+            </section>
+          )}
+        </article>
+        <nav class="wrap onwards" aria-label="Continue learning" data-pagefind-ignore>
+          <a href={prev?'/docs/'+prev.id+'/':'/docs/'}><small>← Previous</small>{prev?.data.title ?? "Guide library"}</a>
+          <a href={next?'/docs/'+next.id+'/':'/docs/'}><small>Next →</small>{next?.data.title ?? "Guide library"}</a>
+        </nav>
+      </> : <div class="wrap" id="lesson" set:html={content}/>}
+    </main>
+    <footer><div class="wrap"><a href="/docs/">HookEcho Guides</a><a href="/storms/">Storm archive</a><a href="/glossary/">Glossary</a><a href="https://github.com/d4vid87/hookecho/issues/new">Send feedback ↗</a><a href="/privacy/">Privacy</a></div></footer>
+    <script src="../scripts/handbook.ts"></script>
+  </body>
+</html>

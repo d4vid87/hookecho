@@ -1,58 +1,61 @@
 ---
-title: Install
-description: Download HookEcho for Windows, macOS, Linux or Android — or run it in the browser with nothing to install.
-order: 3
+title: Install HookEcho
+description: Choose a package for your device, verify the file and keep your places when you upgrade.
+order: 2
 ---
 
-[Open the web viewer](https://app.hookecho.io/) to try radar immediately. For an installed copy, use the [download page](/download/) or the [latest published GitHub release](https://github.com/d4vid87/hookecho/releases/latest). Choose the file for your operating system and check its name against `SHA256SUMS` from the same release. Older builds are superseded.
+## Verify a file
 
-## Check a download
+Choose your system in the package finder. You’ll find alternate installers and build options below. For a shared computer, you can also [use a browser](/docs/in-your-browser/) without installing software.
 
-Compute the file’s SHA-256 digest and compare it with the matching line in `SHA256SUMS`. For example, run `Get-FileHash .\HookEcho-setup-x86_64.exe -Algorithm SHA256` in PowerShell, `sha256sum HookEcho-x86_64.AppImage` on Linux or `shasum -a 256 HookEcho-macos.zip` on macOS. If the values differ, discard that copy and download it again.
+Find the filename in **SHA256SUMS** on the [matching release](https://github.com/d4vid87/hookecho/releases/latest). Run the command in the download folder, substituting your actual filename. Compare every character of the digest, ignoring letter case.
 
-## Windows
+If the two values disagree, discard the file. Check the release number and download a fresh copy before you proceed.
 
-Download **`HookEcho-setup-x86_64.exe`** and run it. If you manage machines and
-want a scriptable install, **`HookEcho-x86_64.msi`** is the same app as an MSI.
-There is also a portable **`hookecho-windows-x86_64.zip`** — unzip it and run
-`hookecho.exe`, no installer involved.
+## Windows setup
 
-## Linux
+For a single x86-64 computer, open [HookEcho-setup-x86_64.exe](/download-file/HookEcho-setup-x86_64.exe) and follow the installer. Launch HookEcho from the installed shortcut.
 
-On x86-64 Linux with glibc 2.35 or newer, download **`HookEcho-x86_64.AppImage`**. In the download folder, run
+For deployment through Windows management tools, choose [HookEcho-x86_64.msi](/download-file/HookEcho-x86_64.msi). For a portable copy, extract the entire contents of [hookecho-windows-x86_64.zip](/download-file/hookecho-windows-x86_64.zip) to a writable folder and open `hookecho.exe` there.
+
+## Linux packages
+
+On x86-64 with glibc 2.35 or later, download [HookEcho-x86_64.AppImage](/download-file/HookEcho-x86_64.AppImage). Grant execute permission once, then launch it from the same directory.
 
 ```sh
 chmod +x HookEcho-x86_64.AppImage
 ./HookEcho-x86_64.AppImage
 ```
 
-On Debian or Ubuntu, **`HookEcho-amd64.deb`** adds the menu entry and icon. From the folder containing the package, run
+Prefer the system package manager on Debian or Ubuntu? Download [HookEcho-amd64.deb](/download-file/HookEcho-amd64.deb) and let apt resolve the dependencies.
 
 ```sh
 sudo apt install ./HookEcho-amd64.deb
 ```
 
-The repository also contains [packaging files](https://github.com/d4vid87/hookecho/tree/main/packaging) for people building their own packages.
+## Android setup
 
-## Android
+Use [HookEcho-arm64-v8a.apk](/download-file/HookEcho-arm64-v8a.apk) on a 64-bit ARM phone running Android 10 or later. Open the APK from Files. If Android prompts for permission to install from this source, restrict the permission to that app and revoke it afterward. An AAB is intended for store distribution.
 
-On an arm64 device with Android 10 or newer, download **`HookEcho-arm64-v8a.apk`**. Open it on the device and follow the Android installation prompts. With a connected development device you can also run `adb install -r HookEcho-arm64-v8a.apk`. Choose the APK for direct installation. The AAB is for distribution.
+With a connected development device that already authorizes adb, install or update using the following command.
 
-See [On your phone](/docs/on-your-phone/) for mobile controls and background alerts.
+```sh
+adb install -r HookEcho-arm64-v8a.apk
+```
 
-## macOS (experimental)
+## Mac preview
 
-Download **`HookEcho-macos.zip`**, extract the app and move it to Applications. The package uses ad-hoc signing and macOS may ask for confirmation. If you encounter a launch problem, [report the macOS version and exact message](https://github.com/d4vid87/hookecho/issues).
+The experimental [HookEcho-macos.zip](/download-file/HookEcho-macos.zip) contains an ad hoc signed app. Extract the archive and move HookEcho into Applications. If macOS blocks launch, check your device’s software policy or switch to the [web app](https://app.hookecho.io/).
 
-To build from the repository with Homebrew, run
+For a Homebrew build from the current development branch, use the following command. This branch can differ from the packaged release.
 
 ```sh
 brew install --HEAD d4vid87/hookecho/hookecho
 ```
 
-## Docker
+## Container
 
-Use the following commands for a local instance on port 8080.
+For a viewer accessible only from this machine, bind port 8080 to the loopback address. Keep the configuration directory and cache volume when replacing the container.
 
 ```sh
 docker pull ghcr.io/d4vid87/hookecho:latest
@@ -62,14 +65,11 @@ docker run -d -p 127.0.0.1:8080:8080 \
   ghcr.io/d4vid87/hookecho:latest
 ```
 
-Open `http://127.0.0.1:8080` on the same machine. The settings and cache mounts
-persist between container updates. For an exact build, use the
-`ghcr.io/d4vid87/hookecho:sha-<commit>` tag listed in its release notes.
+Visit `http://127.0.0.1:8080` locally. To pin a build, replace `latest` in both commands with the release’s `sha-<commit>` tag.
 
-## From source
+## Build locally
 
-Install Git and a [Rust toolchain](https://rustup.rs/) first. Then clone the repository
-and run the viewer from its root.
+Install Git and [Rust](https://rustup.rs/). Linux builds also need the development packages for ALSA, GTK and Wayland. Run these commands from a directory where you keep source code.
 
 ```sh
 git clone https://github.com/d4vid87/hookecho.git
@@ -77,20 +77,10 @@ cd hookecho
 cargo run --release
 ```
 
-On Linux, install the ALSA, Wayland and GTK development headers before running Cargo. For Android builds, see the [NDK and cargo-ndk instructions](https://github.com/d4vid87/hookecho/blob/main/android/README.md).
+For an Android build, follow the project’s [NDK setup](https://github.com/d4vid87/hookecho/blob/main/android/README.md).
 
-## Update an existing installation
+## Upgrades
 
-Download the new build for the same platform from the [download page](/download/).
-Close HookEcho before running an installer or replacing a portable build. On
-Android, install the new APK over the existing app. Uninstalling first can remove
-app data.
+Note your current version, close the viewer and fetch the [new package](/download/) for the same platform. Replace the portable folder or run the installer. On Android, install over the existing copy to preserve local data.
 
-After opening the update, check your saved places and alert settings. If something
-fails, include the build version and operating system in a
-[bug report](https://github.com/d4vid87/hookecho/issues/new).
-
-## Next step
-
-[Open your first radar](/docs/getting-started/) or check
-[installation and loading problems](/docs/troubleshooting/).
+Reopen **Places** and check your alert choices. New here? [Set up a radar loop](/docs/getting-started/).

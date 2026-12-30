@@ -2,7 +2,7 @@ import { defineCollection } from "astro:content";
 import { z } from "astro/zod";
 import { glob } from "astro/loaders";
 
-// `order` drives both the sidebar and prev/next — one number per page, no nested nav.
+// `order` drives both the guide library and prev/next — one number per page, no nested nav.
 // ponytail: flat list; add sections when the page count outgrows a single column.
 const docs = defineCollection({
   loader: glob({ pattern: "**/*.md", base: "./src/content/docs" }),

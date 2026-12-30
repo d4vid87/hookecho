@@ -1,47 +1,39 @@
 ---
-title: Forecast tools
-description: Find a weather window, check storm trends, compare model forecasts and explore the atmosphere at one point.
-order: 2.25
+title: Plan around weather
+description: Find two workable hours outdoors, compare stops on a route and see how much the forecast could change.
+order: 8
 ---
 
-Tap **Forecast** on the Clearline toolbar or **More → Forecast tools** in Midnight. Choose a saved place, the map center or a pin in [Analysis](/docs/storm-analysis/#compare-readings-at-one-point). Check the coordinates before opening a tool.
+## Time windows
 
-> Most tools use the latest guidance even while the radar replays an older scan. A briefing marked **Replay** uses the selected historical time and hides live hourly guidance.
+Say you need two consecutive hours for a field survey. Open **Forecast** in Clearline or **More → Forecast tools** in Midnight. Pick the survey site from saved places or use the map center. Check the coordinates first.
 
-## Find a two-hour window
+In **Local forecast → Hourly**, compare gusts and precipitation chances for the next 24 hours. Set the limits and duration under **Plan** to search the next two days. Read the results in the site’s time zone. Check warnings separately before heading out.
 
-Suppose you need two hours outside tomorrow. Start at the place where you’ll be working.
+## Along a route
 
-1. Choose **Local forecast → Hourly** to compare the next 24 hours. Check gusts separately from the sustained wind. A dash means a reading is missing.
-2. Open **Plan**. Set the duration to two hours and choose limits for temperature, gusts and precipitation. The planner looks for consecutive hours within those limits over the next two days.
-3. Check the times in the location’s time zone. Open **Week** for a later date and expand the relevant daytime or nighttime period.
-4. Check [Warnings](/docs/alerts-and-notifications/) separately. The planner only checks the limits you selected.
+Use **Forecast briefing → Find** to locate each city or ZIP code. Choose **Add to comparison** for up to five stops. A change to the SPC outlook day leaves the live hourly chart on the next 24 hours. Expand **Week** for a later day or night.
 
-**Today** shows the peak hourly precipitation chance. Look at the hour next to that value before applying it to your plans.
+Open **Hazard outlooks** for flood, fire, winter or tropical guidance. Read the valid period. For a river crossing, check the name and watershed before using a nearby gauge. Tap its chart to see when an observation was taken.
 
-For a saved place, scroll down in **Plan** to set one reminder for freezing temperatures, heat, gusts or precipitation. Choose a lead time of 1, 3, 6 or 12 hours. Optional quiet hours run from 10 PM to 7 AM at the place. Reminders need an open app and available forecast data. They pause if quiet hours are enabled and the time zone is unknown.
+A saved place can have one **Plan** reminder for precipitation, gusts, heat or freezing conditions. Pick 1, 3, 6 or 12 hours of notice. Keep the app open. Quiet hours run from 10 PM to 7 AM locally and suspend reminders if the time zone is unknown.
 
-## Check for hazards along a route
+## Cell trends
 
-Open **Hazard outlooks** and select **Flood**, **Winter**, **Fire** or **Tropical**. Read the validity period at the selected location. In **Flood**, check the river name before using a nearby gauge. The nearest gauge may be in another watershed. Tap the chart for a reading at a particular time.
+Open **Storm trends** and check the distance to the selected cell before tapping **Center map**. The closest tracked cell can be several states away.
 
-For a broader comparison, choose **Forecast briefing**. Search for a U.S. city or ZIP code with **Find**, select a result and choose **Add to comparison**. Compare up to five places. Choose a Storm Prediction Center outlook day or **Compare HRRR runs here** for arrival windows. In live mode the local chart always shows the next 24 hours, even when you select Day 2 or Day 3.
+ProbSevere estimates the chance of severe weather with that storm in the next hour. A change from 10% to 15% adds five percentage points. To judge its path relative to a town, compare the [observed track](/docs/radar-and-analyst/#layers) with official bulletins.
 
-## Follow one developing storm
+## Air mass
 
-Choose **Storm trends**. Check the distance and direction of the selected storm, then tap **Center map**. The nearest tracked storm may be hundreds of miles away.
+Open **Storm environment**. Pin a location ahead of the cell and compare surface dew point, available energy (CAPE), helicity and infrared imagery. Check each valid time. A zero on the CAPE scale is a measurement. A missing sample has no value.
 
-NOAA ProbSevere trends describe how estimates of severe weather in the next hour have changed for that storm. A rise from 10% to 15% is five percentage points. The estimates follow the storm and cannot tell you whether it will reach a particular address. For motion relative to landmarks, use [Layers → Storm tracks](/docs/radar-and-analyst/#add-weather-layers).
+For a vertical view, choose **Atmospheric profile** and select HRRR or RRFS and an hour. Compare the temperature and wind at successive heights. The parcel guide explains how the assumed starting air affects energy estimates. Choose **Restore radar panes** to return to observations.
 
-## Compare the atmosphere around the storm
+> Most forecast panels keep using current data during archive playback. A briefing marked Replay follows the historical time and omits live hourly values.
 
-- **Storm environment** opens four linked maps of dew point, storm energy (CAPE), helicity and infrared imagery. Pin a location and compare each pane’s valid time. Blue-gray on the CAPE scale includes zero. **No data** means there is no sample. Return to **Forecast tools → Restore radar panes** to resume radar analysis.
-- **Atmospheric profile** opens Point Sounding. Select HRRR or RRFS and a forecast hour. Read the run and valid times, compare temperature and wind through the profile, and check any nearby observation’s time and location. Open the parcel guide to see how the choice of starting air affects the energy estimates.
+## Uncertainty
 
-## See how much forecasts vary
+Under **Ensembles & AI**, hold the variable and valid hour steady while changing among GEFS, IFS and AIFS. Read the middle line as the median. The band spans the central 80% of available members.
 
-Open **Ensembles & AI** and choose a variable, a model and an hour. Compare GEFS, IFS and AIFS at that same hour. The line marks the median and the shaded band covers the middle 80% of available members. The threshold percentage counts the share of available members meeting your cutoff. Check the member count before comparing models.
-
-For example, set a temperature threshold and check whether the band crosses it. Save a case before the event, reopen it afterward and look for a matching station report. This lets you evaluate that particular forecast. Model skill takes many cases to assess.
-
-For simulated radar over a wider region, switch to [National Overview](/docs/radar-and-analyst/#see-the-national-picture). Confirm the valid time when you switch between forecasts and radar observations.
+Set a threshold and check how many members contributed. If 6 of 20 exceed it, the displayed share is 30%. Save the case and compare it with a nearby station after the event. Check many cases before judging a model’s performance.

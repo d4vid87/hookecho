@@ -1,71 +1,39 @@
 ---
-title: Getting started
-description: Choose a radar layout, arrange shortcuts, check warnings near a place and play recent scans.
+title: Your first radar loop
+description: Put a familiar town on the map, find the latest sweep and watch how the rain moves past a fixed point.
 order: 1
 ---
 
-## Open your first radar
+## Locate a town
 
-Opening [hookecho.io](https://hookecho.io/) takes you directly to setup. Bookmark [the radar](https://app.hookecho.io/) to return to your saved workspace. Phones start in **Midnight**. Desktop browsers start in **Open sky**. Both use the **Midnight** theme. HookEcho remembers your choices. Direct alert links open immediately.
+Start with a place you know well. In **Launch setup**, enter a city and state, ZIP code or radar identifier. Pick a result and check the map before continuing. You can also grant location access to start where you are.
 
-1. [Open HookEcho in your browser](https://app.hookecho.io/), or launch the [installed app](/docs/install/).
-2. Choose a layout, theme and location. The theme previews show the same archived Dallas scan. Search by address, city, ZIP or radar ID, use GPS, or choose a saved place or station to open live radar.
-3. In **Open sky**, select **Products** below the map. In **Midnight**, tap the product name above the timeline. In **Inset**, tap the product below the station code. Choose **Reflectivity** to see rain intensity or **Radial velocity** to see motion toward or away from the radar.
-4. The selected station’s recent scans play automatically as they load. Tap **Pause** (two bars) to stop the loop, even while it buffers. Tap **Play** (the triangle) to resume. Tap the station to check the scan time, age and source.
-5. Open the controls drawer from **Tools** in Open sky, **Settings** in Inset or **More → Controls** in Midnight. Inside, choose **Settings → Playback** to adjust the loop length, speed and hold time on the newest scan.
+Find the four letters by the scan time. They identify the station that took the picture. Tap that code to see nearby sites. A radar tower can be several towns away from your search result.
 
-![The HookEcho Controls drawer open during an archived KTLX replay](/shots/hookecho-radar-controls.webp?v=20261220)
+## Get oriented
 
-To switch stations, tap a radar marker or the station code beside the scan time. A recent scan with no colored returns can mean it is dry. **Waiting for fresh radar** means the scan has not arrived or the cached scan is more than 15 minutes old. The location and current warning polygons stay on the map.
+New desktop sessions start in **Open sky**. Below the map, choose **Products → Reflectivity** and open **Scale** for the color key. Use **Views** to switch maps. The green underline tells you which view you’re using. **Radar** brings you back to one site.
 
-## Change the interface
+To change layouts, select the icon beside **HOOKECHO**. In **Station console**, products sit on the left. In **Inset**, look under the station for the product. On a phone with **Midnight**, the product sits just above the timeline. Pick **Rain intensity** or reflectivity. Switch [phone layouts](/docs/on-your-phone/) from the logo without moving the map.
 
-**On a phone**, tap the HookEcho logo at the top left. Choose [Midnight, Arc, Beacon, Reel or Tandem](/docs/on-your-phone/#getting-around). Tap **More → Edit shortcuts** to change the tools for this layout.
+To put a frequent action within reach on desktop, press **T**, use the plus and minus controls to adjust shortcuts, then choose **Done**.
 
-**On larger screens**, open the layout icon beside **HOOKECHO** and select a diagram to switch templates. Choose **Previews** for full screenshots. **Open sky** groups controls in tabs below the map. **Station console** puts station controls and products on the left and playback below the map. Select **Views** below the map to choose **Radar**, **National**, **Dual** or **Quad**. A neon green underline marks the active view. In **Inset**, choose the product below the station code, beside the radar source and tilt. Read the units and colors on the right edge of the map. Hover or drag along the scale for an exact value. Use the timeline below the map to step, play or restart the loop.
+## Save a place
 
-**Arrange your shortcuts.** Use the arrow at the far right of Clearline to hide or show the shortcut row. Choose **Customize** or press **T** on the map. Use the arrows to move **Places** to the front, **−** to remove a shortcut or **+** to pin it again. Choose **Done** to save. Unpinned tools stay in **More**.
+Open **Places** by the station controls, at the top of Inset or in **More** on mobile. Search for a business with its city, or move the map until the building is centered and choose **Pin map center**. Check the position closely. Address matches can be approximate.
 
-On desktop, **Themes** offers 12 maps with matching controls. The first two steps also offer **Customize top bar**. Choose **Keep current location** at the last step to stay in the same area. Radar palettes and alert styles stay under **Map & colors**.
+Choose **Home**, **Work** or a custom label and select **Save place**. Use the pencil to correct coordinates under **Advanced**. A radius of zero tracks the point itself. A wider radius can include [nearby warnings](/docs/alerts-and-notifications/).
 
-## Check a location for warnings
+## Read motion
 
-Use **GPS** (the crosshair) to locate your device, or open **Places** beside **Station** in Station console, from **More** on a phone or from the top bar in Inset. Search for a town, ZIP code, U.S. street address or business. For a business or street, include the city and state or ZIP code. Check the matched address and marker before saving. If you see **Did you mean?**, check the spelling and select the suggestion before saving. Approximate matches represent a point along a street segment.
+In Open sky, choose **Playback** below the map. Pause the loop and drag the timeline back a few frames. Pick a landmark near the edge of the rain. Step forward and compare the edge with that landmark. Is the band moving across town, growing in place or fading?
 
-Select a match or saved place to center the map. Live local radar switches to the nearest available NEXRAD site. Replay keeps the original station and scan.
+Scroll or pinch for a closer view. On a keyboard, **Z** and **Page Up** zoom in, **X** and **Page Down** zoom out. Hold **Shift** while dragging a rectangle to fit an area. **Esc** cancels the rectangle.
 
-1. Tap **Save** beside a result or choose **Use my location**. To save a point on the map, center it first, then choose **Places → Pin map center**.
-2. Choose **Home**, **Work**, **Custom**, **Car**, or **Favorite**. Pick a watch radius preset or enter a value. Tap **Save place**.
-3. Tap the **Edit** pencil to rename or remove a place. Open **Advanced** for the coordinates and video URL. Tap **Save changes** when you’re done.
+Use **National** for the regional picture or **Dual** to pair rain with wind. For changes in height, try **Level II** and compare two elevations under **Tilt**. In Open sky, start with **Station** below the map. In Midnight these choices sit under the station’s **Source & tilt** menu.
 
-To change the watch radius later, tap a preset such as **20 mi** on that place’s card. Each place has its own setting. The default **Tile** style draws a matching ring around each marker with a radius above zero. Open **Places → Map style** to switch to **Halo**, **Pin**, **Minimal**, or **Classic**.
+## Travel in time
 
-![A 20-mile Home watch radius around an example saved place in Chickasha, Oklahoma](/shots/hookecho-home-radius.webp?v=20261220)
+On a clear day, open a [storm from the archive](/storms/) for practice. To find a particular scan, choose **Go to archive** in Open sky or Station console, **Replay** in Inset or **More → Archive** in Midnight. Search by event or enter the date and time in UTC. Late evening in the U.S. can fall on the next UTC date.
 
-Tap **Warning details** for the warning covering the chosen place. If more than one warning covers it, the tornado warning opens first. Read the expiration in local time and the reported storm motion when the bulletin provides it. **Warnings**, at the top of the map, opens the alert list.
-
-## Watch a storm
-
-In Open sky, open **Station** below the map. In both Open sky and Station console, choose **Source** or **Tilt** under the station name. In Inset, select the radar source or tilt beside the product name. In Midnight, tap the station and choose **Source & tilt**. Choose **Level II** for more elevation angles, then tap one in the grid.
-
-Drag to pan and pinch or scroll to zoom. Press **Page Up** or **Z** to zoom in and **Page Down** or **X** to zoom out. Hold a key to keep zooming. On desktop, hold **Shift** and drag across a region, then release to fit the box. Press **Esc** to cancel.
-
-Choose **National Overview** on the bottom toolbar for the MRMS mosaic, active tornado and severe thunderstorm warnings, and surface analysis. Tap a warning or radar site to return to local radar. To see the severe weather outlook, turn on **SPC** and choose **Day 1**, **Day 2**, or **Day 3** beside it.
-
-## Choose your next view
-
-- **Checking the afternoon commute?** Open [Forecast tools → Local forecast](/docs/forecast-tools/) and compare the hourly rain chances and gusts at work and home.
-- **Following one cell?** Open [Layers → Storm tracks](/docs/radar-and-analyst/#add-weather-layers), select a cell and check its motion, intensity and estimated arrivals.
-- **Comparing radar measurements?** Open [Quad Pane](/docs/storm-analysis/) and pin one point across all four panes.
-- **Wondering how far up an echo extends?** Center live NEXRAD reflectivity on the storm in the full web app. Tap **3D**, select a return and choose [Slice](/docs/storm-analysis/#examine-hail-and-vertical-structure) to look through it.
-
-## Replay something that already happened
-
-Choose **Go to archive** in Open sky or Station console, **Replay** in Inset or **More → Archive** in Midnight. Search for a storm, enter a UTC date and time or open a [historical storm case](/storms/). The NOAA archive goes back to June 1991, and product availability varies by radar and date. In Open sky or Station console, choose **Go live** to end the replay. In Inset, **Archive** returns to the latest available radar at the current location.
-
-## Next
-
-- [Radar and Analysis modes](/docs/radar-and-analyst/)
-- [Reading the radar](/docs/reading-the-radar/)
-- [Alerts and notifications](/docs/alerts-and-notifications/)
-- [Troubleshooting](/docs/troubleshooting/)
+Check the year on the map before describing a scan as current. Leave replay with **Go live** in Open sky or Station console or the **Archive** control in Inset. Confirm that the newest timestamp is recent before relying on the display.

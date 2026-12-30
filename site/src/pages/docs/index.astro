@@ -1,24 +1,17 @@
 ---
 import { getCollection } from "astro:content";
 import Docs from "../../layouts/Docs.astro";
-const pages = (await getCollection("docs")).sort((a,b) => a.data.order-b.data.order);
-const workflows = [
-  {number:"01",title:"Build an analysis workspace",text:"Choose Dual or Quad to compare radar products on linked maps.",href:"/docs/radar-and-analyst/#compare-a-storm-in-analysis",tag:"RADAR → ANALYSIS"},
-  {number:"02",title:"Investigate rotation",text:"Put velocity in context with reflectivity and successive scans.",href:"/docs/storm-analysis/#investigate-rotation-and-debris",tag:"VELOCITY / CC"},
-  {number:"03",title:"Examine storm structure",text:"Orbit a live Level II volume and slice through a strong echo.",href:"/docs/storm-analysis/#examine-hail-and-vertical-structure",tag:"3D / SLICE / PROFILE"},
-  {number:"04",title:"Add warning context",text:"Read official NWS warnings alongside the radar evidence.",href:"/docs/alerts-and-notifications/",tag:"OFFICIAL WARNINGS"},
-  {number:"05",title:"Replay a historical storm",text:"Choose an archive date and inspect the event scan by scan.",href:"/docs/getting-started/#replay-something-that-already-happened",tag:"ARCHIVE / TIMELINE"},
-  {number:"06",title:"Check a data problem",text:"Work through missing scans, freshness, and playback issues.",href:"/docs/troubleshooting/",tag:"SOURCE / FRESHNESS"},
-];
+import { collection, collections, number } from "../../data/handbook";
+const guides = (await getCollection("docs")).sort((a,b) => a.data.order-b.data.order);
 ---
-<Docs title="Documentation" description="Go beyond the first radar image. Build a linked workspace, inspect the evidence, and understand what each scan can tell you.">
-  <div class="analysis-feature">
-    <div class="feature-copy"><span class="doc-label">START HERE / GUIDED WORKFLOW</span><h2>One storm.<br/>Four views.</h2><p>Follow a storm from reflectivity to velocity and dual-polarization. Keep the source, tilt, and scan time in view.</p><a class="manual-button" href="/docs/storm-analysis/">Start storm analysis <span>↗</span></a><a class="beginner-link" href="/docs/getting-started/">New to radar? Take the quick start →</a></div>
-    <figure><img src="/shots/hookecho-analysis.webp?v=20261220" alt="Four linked radar products with a shared pin in Prism" width="1250" height="733" fetchpriority="high"/><figcaption>PRISM QUAD / KTLX ARCHIVE · MAY 20, 2013</figcaption></figure>
+<Docs title="Guide library" description="Set up a radar, work through a storm from the archives or find the control you need in the middle of a busy weather day.">
+  <div class="filters" role="group" aria-label="Filter by topic">
+    {["All guides", ...collections].map((name,i)=><button data-group={i?name:""} aria-pressed={i===0}>{name}</button>)}
   </div>
-  <div class="scan-check"><span class="doc-label">BEFORE YOU INTERPRET</span><a href="/docs/storm-analysis/#verify-the-scan"><span>01</span> Source</a><a href="/docs/storm-analysis/#verify-the-scan"><span>02</span> Scan time</a><a href="/docs/storm-analysis/#verify-the-scan"><span>03</span> Product & units</a><a href="/docs/storm-analysis/#verify-the-scan"><span>04</span> Tilt & range</a></div>
-  <section class="manual-section" aria-labelledby="workflows-title"><div class="manual-section-head"><h2 id="workflows-title">Choose your investigation.</h2><span class="doc-label">SIX WAYS INTO THE DATA</span></div><div class="workflow-grid">{workflows.map(w => <a class="workflow" href={w.href}><div><span class="workflow-number">{w.number}</span><span class="workflow-arrow">↗</span></div><h3>{w.title}</h3><p>{w.text}</p><span class="doc-label">{w.tag}</span></a>)}</div></section>
-  <aside class="manual-roadmap"><div><span class="doc-label">THE DIRECTION / U.S. ANALYST WORKSTATION</span><h2>More depth. Traceable data.</h2><p>The roadmap prioritizes source transparency, synchronized analysis, and broader radar, satellite, and model workflows. Use these guides for available workflows; follow the roadmap for planned work.</p></div><div><a href="https://github.com/d4vid87/hookecho/blob/main/docs/us-analyst-roadmap.md">Read the Analyst roadmap ↗</a><a href="/roadmap/">See the current issue roadmap ↗</a></div></aside>
-  <section class="manual-section" aria-labelledby="library-title"><div class="manual-section-head"><h2 id="library-title">The complete manual.</h2><span class="doc-label">{pages.length} GUIDES / ALWAYS WITHIN REACH</span></div><div class="manual-library">{pages.map(p => <a href={`/docs/${p.id}/`}><h3>{p.data.title}<span>↗</span></h3><p>{p.data.description}</p></a>)}</div></section>
-  <div class="manual-launch"><p>Put the workflow to work.</p><a class="manual-button" href="https://app.hookecho.io/" target="_blank" rel="noopener">Open HookEcho radar ↗</a></div>
+  <div class="catalog">
+    {guides.map(({id,data})=><a href={'/docs/'+id+'/'} data-topic={collection(data.order)}>
+      <div class="overline">{number(data.order)} / {collection(data.order)}<span>↗</span></div>
+      <h2>{data.title}</h2><p>{data.description}</p>
+    </a>)}
+  </div>
 </Docs>

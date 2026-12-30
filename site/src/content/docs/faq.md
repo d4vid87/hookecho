@@ -1,69 +1,46 @@
 ---
-title: FAQ and glossary
-description: Common questions, common problems, and where to find what all the abbreviations mean.
-order: 9
+title: Radar questions
+description: Find out where a scan came from, what a map label means and why two weather displays can disagree.
+order: 11
 ---
 
-## Questions
+## Data sources
 
-**Do I need an account or subscription?**
+**Who collects the weather observations?**
+Individual U.S. station views use NEXRAD data. The national mosaic combines observations through MRMS. The National Weather Service issues the warning bulletins. Convective outlooks come from the Storm Prediction Center.
 
-No. HookEcho is free and open source under GPL-3.0. The [web viewer](https://app.hookecho.io/) runs without signing in. Native clients generally contact providers directly. The browser uses a HookEcho proxy for some feeds. Address searches send your query to a geocoding service.
+**Is there a charge to view a storm?**
+HookEcho is free to use without an account. The project publishes its source code under GPL-3.0.
 
-**What's a hook echo?**
+**Why the name HookEcho?**
+Precipitation can curl around a rotating updraft and draw a hook on a reflectivity map. Look for the curve on the lower flank in the Moore lesson.
 
-It’s a hook-shaped pattern in reflectivity that can form as precipitation wraps around a rotating updraft. Learn how to check the [velocity and particle measurements](/docs/reading-the-radar/) at the same location.
+## Differences
 
-**Can I try a storm when the weather is quiet?**
+**Why does my address land next door?**
+The U.S. Census Geocoder can interpolate a house number along a street. Town and ZIP searches use OpenStreetMap Nominatim. Move the marker to the correct building before saving it.
 
-Yes. Choose a [historical storm](/storms/) and explore the archived scans. In Inset, choose **Archive** to return to current observations.
+**Why is an outlook dated today during a replay?**
+The radar clock and the operational outlook use separate schedules. Check the SPC issue and valid dates. Switching the outlook day changes the forecast period independently of the radar.
 
-**Where does the data come from?**
-The viewer uses NEXRAD Level II and Level III for individual radar sites, MRMS for the national mosaic and analysis grids, official National Weather Service warnings, and Storm Prediction Center outlooks.
+**Can I look up a storm from the 1990s?**
+The NEXRAD record begins in June 1991. Coverage depends on the station and date. Early observations predate the instruments needed for correlation coefficient and differential reflectivity.
 
-**How do I change the SPC outlook day?**
-Tap **SPC** on the bottom toolbar, then tap the day selector beside it. Choose **Day 1**, **Day 2**, or **Day 3**. SPC starts off in National Overview.
+**Why does my neighbor see a different color?**
+Compare the product, site, elevation, frame time and scale. Two palettes can assign different colors to exactly the same value. A phone may also be displaying a cached frame during a download.
 
-**Why is a street address marked approximate?**
-In the radar app, the U.S. Census Geocoder estimates a point along a street segment for a numbered U.S. address. Check the result before using it to judge whether you're inside a warning. Town and ZIP code search in the app uses OpenStreetMap Nominatim. The forecast search on the HookEcho website uses Nominatim separately. Read the [privacy policy](/privacy/) for details.
+## Map vocabulary
 
-**How far back does the archive go?**
-The NEXRAD archive reaches back to June 1991. Coverage depends on the station and date. Scans recorded before a station’s dual-polarization upgrade lack CC and ZDR.
+**dBZ** gives the logarithmic strength of a reflectivity return. [Read the scale](/glossary/dbz/) before comparing colors.
 
-**Why does the SPC outlook stay current when I replay a storm?**
-The viewer loads the current operational outlook. Historical radar and warning bulletins follow the archive time; the SPC outlook has its own issue and valid times.
+**CC** describes the similarity of two polarized signals. [Correlation coefficient](/glossary/cc/) helps distinguish uniform regions from mixtures.
 
-## Things that look broken
+**CAPE** estimates the energy available to rising air. [Learn about instability](/glossary/cape/) and why a high reading alone cannot predict a storm.
 
-Use [Troubleshooting](/docs/troubleshooting/) for missing scans, browser problems,
-old timestamps, notifications, storage and a checklist for reporting bugs.
+Browse the [full glossary](/glossary/) for product codes, units and radar processing terms.
 
-## Glossary
+## More help
 
-Start with the label or unit you see on the map.
+For an example you can repeat, [work through the Moore storm](/docs/storm-analysis/). If a display stays blank, [trace the problem](/docs/troubleshooting/) before posting.
 
-[CAPE](/glossary/cape/),
-[CC (correlation coefficient)](/glossary/cc/),
-[dBZ](/glossary/dbz/),
-[Dealiasing](/glossary/dealiasing/),
-[Dual-pol](/glossary/dual-pol/),
-[Level 2 / Level 3](/glossary/level-2-and-level-3/),
-[MESH](/glossary/mesh/),
-[MRMS](/glossary/mrms/),
-[NEXRAD](/glossary/nexrad/),
-[Reflectivity (Z)](/glossary/reflectivity/),
-[SRH (storm-relative helicity)](/glossary/srh/),
-[Storm-relative velocity](/glossary/storm-relative-velocity/),
-[TDS (tornado debris signature)](/glossary/tds/),
-[Tilt](/glossary/tilt/),
-[VCP](/glossary/vcp/),
-[Velocity (V)](/glossary/velocity/),
-[VIL](/glossary/vil/),
-[ZDR (differential reflectivity)](/glossary/zdr/), and
-[hook echo](/glossary/hook-echo/) itself.
-
-[The whole glossary is here.](/glossary/)
-
-## Still stuck?
-
-Ask a question on [Discord](https://discord.gg/VNMW2Gyg4V) or [open an issue](https://github.com/d4vid87/hookecho/issues). For a radar problem, include the station, product, scan time and time zone. Remove any private location details from screenshots.
+Read the [privacy policy](/privacy/) for location handling. For a question about controls, ask in the [HookEcho community](https://discord.gg/VNMW2Gyg4V) and include your screen layout and device type.

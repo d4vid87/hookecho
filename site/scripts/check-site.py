@@ -52,6 +52,16 @@ download_files = set(re.findall(r'"([^"]+)"', download_list.group(1)))
 radar_cases = json.loads((dist / "radar-education.json").read_text(encoding="utf-8"))
 pages = {p.relative_to(dist).as_posix(): Page(p) for p in dist.rglob("*.html")}
 assert pages, "Build the site before checking it"
+# Each chapter in the search dialog must resolve to a real section in the built guides.
+entries = json.loads((dist / "docs/search.json").read_text(encoding="utf-8"))
+indexed = set()
+for entry in entries:
+    url = urlsplit(entry["url"])
+    name = url.path.lstrip("/") + "index.html"
+    assert url.fragment in pages[name].ids, f"Broken chapter result: {entry['url']}"
+    assert entry["text"].strip(), f"Empty chapter: {entry['url']}"
+    indexed.add(name)
+assert indexed == {name for name in pages if name.startswith("docs/") and name != "docs/index.html"}
 checked = 0
 for filename, page in pages.items():
     # The five original studies remain a separate comparison archive.
@@ -75,8 +85,22 @@ for filename, page in pages.items():
             assert {"p-windows", "p-linux", "p-mac", "p-android"} <= page.ids, "Missing platform deep links"
             assert "https://app.hookecho.io/" in page.links, "Missing direct link to live radar"
     elif not filename.startswith("designs/"):
-        assert "site-signal" in page.classes, f"Missing Signal design: {filename}"
-        assert page.palette == "carbon", f"Missing default Carbon palette: {filename}"
+        if filename.startswith("docs/"):
+            markup = (dist / filename).read_text(encoding="utf-8")
+            assert page.palette == "midnight" and "docs-midnight" in page.classes, filename
+            assert "/stormfront/mark.svg" in page.media, f"Missing app mark: {filename}"
+            assert {"/learn/night-watch.webp", "/stormfront/radar-terminal.svg"} <= set(page.media), filename
+            assert not any(img.startswith("/shots/") for img in page.media), filename
+            assert "hookecho:palette-preview" not in markup and "palette-preview" not in markup, filename
+            if filename == "docs/storm-analysis/index.html":
+                for plate in ("ref", "vel", "cc", "zdr", "high", "section"):
+                    assert f"/learn/{plate}.webp" in page.media, f"Missing radar view: {plate}"
+            if filename == "docs/install/index.html":
+                packages = {link.removeprefix("/download-file/") for link in page.links if link.startswith("/download-file/")}
+                assert packages == download_files, "Install guide must link to all packages"
+        else:
+            assert "site-signal" in page.classes, f"Missing Signal design: {filename}"
+            assert page.palette == "carbon", f"Missing default Carbon palette: {filename}"
         assert "/docs/storm-analysis/" in page.links, f"Missing analysis navigation: {filename}"
     checked += 1
     for href in page.links:

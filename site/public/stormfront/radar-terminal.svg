@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 132" fill="none" shape-rendering="crispEdges">
+  <defs>
+    <pattern id="vents" width="3" height="4" patternUnits="userSpaceOnUse">
+      <path fill="#333839" d="M0 0h2v4H0z"/>
+    </pattern>
+    <pattern id="keys" width="5" height="4" patternUnits="userSpaceOnUse">
+      <path fill="#c4c4af" d="M0 0h4v3H0z"/>
+      <path fill="#f1f0d9" d="M0 0h4v1H0z"/>
+      <path fill="#737670" d="M0 2h4v1H0z"/>
+    </pattern>
+    <pattern id="shade" width="2" height="2" patternUnits="userSpaceOnUse">
+      <path fill="#1b2529" fill-opacity=".32" d="M0 0h1v1H0zM1 1h1v1H1z"/>
+    </pattern>
+    <pattern id="scan" width="2" height="2" patternUnits="userSpaceOnUse">
+      <path fill="#000" fill-opacity=".32" d="M0 1h2v1H0z"/>
+    </pattern>
+    <radialGradient id="glass">
+      <stop stop-color="#145d32"/><stop offset="1" stop-color="#011c12"/>
+    </radialGradient>
+    <path id="crt" d="M3 0H66V1H69V3H70V6H71V44H70V47H69V49H66V50H3V49H1V47H0V43H-1V7H0V3H1V1H3Z"/>
+  </defs>
+  <!-- Cables and cast shadow -->
+  <path fill="#010302" d="M9 115L64 79H177L192 103 102 131Z"/>
+  <path stroke="#545f5b" stroke-width="2" d="M146 86q35 4 34-11t10-8q11 21-27 28t-25 13M51 88Q6 85 9 103t27 4"/>
+  <path stroke="#172524" d="M145 87q35 4 34-11t10-8q11 19-27 26t-25 13M51 89Q7 86 10 103t26 3"/>
+  <g transform="translate(39 9) skewY(5)">
+    <!-- Desktop unit -->
+    <path fill="#9a9a87" d="M0 69l34-13h96L98 69z"/>
+    <path fill="#626762" d="M98 69l32-13v24L98 93z"/>
+    <path fill="url(#shade)" d="M98 69l32-13v24L98 93z"/>
+    <path fill="#c6c7b4" d="M0 69h98v24H0z"/>
+    <path fill="#edecd2" d="M0 69h98v2H1v20H0z"/>
+    <path fill="#454943" d="M1 91h97v2H1zM3 93h10v2H3zm81 0h10v2H84z"/>
+    <path fill="#989b8d" d="M2 72h93v17H2z"/>
+    <path fill="#cdcbb7" d="M3 73h92v16H3z"/>
+    <path fill="url(#vents)" d="M6 77h36v8H6z"/>
+    <path fill="#444943" d="M47 76h7v10h-7zM59 75h32v10H59z"/>
+    <path fill="#161c1e" d="M60 76h31v9H60z"/>
+    <path fill="#82897e" d="M62 78h26v1H62zm19 4h6v2h-6z"/>
+    <path fill="#52ff32" d="M48 77h5v3h-5zM63 82h2v1h-2z"/>
+    <path fill="#767870" d="M48 81h5v4h-5z"/>
+    <path fill="#414644" d="M13 64h75v4H13z"/>
+    <!-- Monitor case, bevels and cooling slots -->
+    <path fill="#969888" d="M9 5L37-6h74l6 3L90 6Z"/>
+    <path fill="#bcbdaa" d="M9 5L37-6h74L85 5Z"/>
+    <path fill="#696e66" d="M90 5l27-8v5h5v45l-6 2v6L88 65z"/>
+    <path fill="url(#shade)" d="M90 5l27-8v5h5v45l-6 2v6L88 65z"/>
+    <g transform="translate(96 8) skewY(-20)">
+      <path fill="url(#vents)" d="M0 0h17v14H0zM0 32h17v13H0z"/>
+      <path fill="#343838" d="M-3-2h1v51h-1zM19-1h1v47h-1z"/>
+    </g>
+    <path fill="#eeeeda" d="M7 4h82v1h2v2h1v55h-2v2h-2v1H8v-1H6v-2H5V7h1V5h1z"/>
+    <path fill="#cacbb8" d="M8 6h82v56H7V7h1z"/>
+    <path fill="#a5a796" d="M90 7h2v55h-2v2h-2v1H8v-2h80v-2h2z"/>
+    <path fill="#696e64" d="M11 8h74v1h2v2h1v46h-2v2H11v-1H9V10h2z"/>
+    <path fill="#f8f6d8" d="M11 59h75v-2h2V11h1v47h-2v2H11z"/>
+    <path fill="#242c29" d="M13 10h71v2h2v43h-2v2H12v-2h-1V12h2z"/>
+    <g transform="translate(17 11) scale(.90 .88)">
+      <use href="#crt" fill="url(#glass)"/>
+      <g stroke="#207444" stroke-width=".8">
+        <path d="M2 25H69M35 1V49M12 3l46 44M12 47 58 3"/>
+        <circle cx="35" cy="25" r="8"/><circle cx="35" cy="25" r="15"/><circle cx="35" cy="25" r="22"/>
+      </g>
+      <path fill="#33ff3a" opacity=".28" d="M35 25L55 16 57 24 55 34Z"/>
+      <path stroke="#69ff47" d="M35 25l20-9"/>
+      <path fill="#1cc85a" d="M13 32h2v-5h3v-6h4v-4h3v-2h2v-3h6V9h7V7h7v4h-2v4h-4v4h-3v6h-5v3h-9v3h-6v5h4v-2h3v4h-9v-2h-4z"/>
+      <path fill="#e4fa33" d="M16 33v-5h4v-5h4v-4h4v-3h5v-4h6v-2h4v4h-4v4h-3v4h-4v3h-8v3h-5v5z"/>
+      <path fill="#ff8928" d="M21 26v-3h5v-3h4v-3h4v-2h3v5h-4v2h-3v2h-6v2z"/>
+      <path fill="#ff3844" d="M26 23v-2h4v-2h3v3h-4v1z"/>
+      <path fill="#4fff48" d="M4 6h9v1H4zM4 8h5v1H4zm53 33h9v1h-9zm4 2h5v1h-5zM32 25h7v1h-7zm3-3h1v7h-1zM8 33h2v2H8zm40-27h3v2h-3zm-4 22h2v2h-2z"/>
+      <use href="#crt" fill="url(#scan)"/>
+    </g>
+    <path fill="#818674" d="M71 61h4v2h-4zm6 0h4v2h-4z"/>
+    <path fill="#2b312d" d="M82 60h5v3h-5zM12 61h13v1H12z"/>
+    <path fill="#61ff35" d="M83 61h3v1h-3z"/>
+  </g>
+  <g transform="translate(42 105) skewY(5)">
+    <path fill="#6d736c" d="M-20 11h92l20-14v6L72 17h-92z"/>
+    <path fill="#e2e1ca" d="M-20 11L0-4h92L72 11z"/>
+    <path fill="#a3a493" d="M-20 11h92v4h-92z"/>
+    <g transform="translate(1 -3) skewX(-51)">
+      <path fill="#414342" d="M0 0h64v12H0zm67 0h20v12H67z"/>
+      <path fill="url(#keys)" d="M1 0h63v11H1zM68 0h19v11H68z"/>
+      <path fill="#eeeece" d="M16 8h27v3H16z"/>
+      <path fill="#f8ea70" d="M55 4h9v3h-9z"/>
+    </g>
+  </g>
+  <path fill="#777d75" d="M135 113l12-8h12l5 3v5l-13 9h-11l-5-4Z"/>
+  <path fill="#d9d9c4" d="M135 113l12-9h12l5 3v3l-14 9h-10l-5-3z"/>
+  <path stroke="#6b7064" d="M142 108l15 3m-7-2 6-5"/>
+</svg>

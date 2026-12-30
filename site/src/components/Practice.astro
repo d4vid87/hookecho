@@ -1,0 +1,114 @@
+---
+interface Props {id:string}
+const {id}=Astro.props;
+const rain = {values:["10","20","30","40","50","60","70"], colors:"285298 2caad1 18bc65 d2ee33 ffa313 ee3035 ee80c1", unit:"dBZ"};
+const sweeps=[
+  {...rain, file:"ref", name:"Reflectivity", time:"20:25:11", note:"Follow the yellow band as it wraps around the dark notch on the south side of the storm."},
+  {file:"vel", name:"Velocity", time:"20:25:29",unit:"m/s", values:["−28","−14","−5","0","5","14","28"],colors:"00eecb 00ae70 006434 273037 992839 f95042 ffd5b4",note:"Green moves toward KTLX. Red moves away. Look for the sharp change across a short distance near the curl."},
+  {file:"cc", name:"CC", time:"20:25:11",unit:"CC",values:[".40",".60",".80",".90",".95",".98","1"],colors:"263259 4498ce 43edbb ffe31d ff692c ee3452 e78acc",note:"The blue pocket has lower correlation than the pink area around it. Compare its position with the velocity change."},
+  {file:"zdr", name:"ZDR", time:"20:25:11",unit:"dB",values:["−3","−1","0","1","2","3","5"],colors:"8d66e2 4094d3 64677a 4dcb84 c5f042 ffc01c ff4371",note:"Look for near-zero values in gray and stronger positive values in yellow. These describe the shape and orientation of scatterers."},
+  {...rain, file:"high", name:"5.1°", time:"20:27:45", note:"The higher reflectivity sweep sees a different part of the storm. The elapsed time also matters when comparing the two curls."},
+];
+const packages=[
+  ["Windows","HookEcho-setup-x86_64.exe","Get-FileHash .\\HookEcho-setup-x86_64.exe -Algorithm SHA256"],
+  ["Linux","HookEcho-x86_64.AppImage","sha256sum HookEcho-x86_64.AppImage"],
+  ["Android","HookEcho-arm64-v8a.apk","sha256sum HookEcho-arm64-v8a.apk"],
+  ["macOS","HookEcho-macos.zip","shasum -a 256 HookEcho-macos.zip"]
+];
+type Choice = [string,string,string,string?];
+const examples:Record<string,{title:string; options:Choice[]}> = {
+  "getting-started":{title:"Search examples",options:[
+    ["City","Norman, OK","Choose Norman in Oklahoma. Zoom out until you can see a radar marker near the city."],
+    ["ZIP","73069","Check the area around the result. A ZIP code gives you a starting point for a neighborhood."],
+    ["Station","KTLX","Select the Oklahoma City area radar to start at the antenna itself. Pan west toward Moore."],
+  ]},
+  "in-your-browser":{title:"Browser comparison",options:[
+    ["Full app","Explore a storm","Move between radar sites, open linked panes, load an archive or compare model runs.","https://app.hookecho.io/"],
+    ["Lite","Watch a loop","Use a fixed viewpoint on a slower device. Choose rain or velocity and step through six frames.","https://app.hookecho.io/lite/"],
+    ["Dashboard","Embed a map","Preview a compact radar without the full control surface. Copy the iframe from the last chapter.","https://app.hookecho.io/?embed"],
+  ]},
+  "on-your-phone":{title:"Layout finder",options:[
+    ["Midnight","Switch products","Tap Rain intensity above playback. Keep Layers, Models and Compare within reach."],
+    ["Arc","Reach with one thumb","Open the fan with + and use the arrows to move the shortcuts to your preferred hand."],
+    ["Beacon","Check on family","Select a saved place and use Radius to change how close a warning has to come."],
+    ["Reel","Compare past and future","Step through recent scans, tap Forecast in live mode, then use Radar to return."],
+    ["Tandem","Watch two maps","Turn your phone sideways to compare products side by side. The grid opens four views."],
+  ]},
+  "reading-the-radar":{title:"Wind at 20 m/s · example",options:[
+    ["Toward","−20 m/s","Motion along the beam toward the tower produces a negative radial velocity."],
+    ["Across","0 m/s","The same speed perpendicular to the beam contributes no motion along it."],
+    ["Away","+20 m/s","Motion parallel to the beam away from the site appears positive."],
+  ]},
+  "radar-and-analyst":{title:"Source finder",options:[
+    ["Level III","A quick local loop","Use a processed product for a first pass or a display with limited memory."],
+    ["Level II","A closer look","Inspect the underlying radar measurements and available elevations. A complete volume can take longer to arrive."],
+    ["MRMS","A regional picture","Follow precipitation across station boundaries with a mosaic. Return to one station for radial velocity."],
+  ]},
+  "forecast-tools":{title:"Practice · gusts under 20 mph",options:[
+    ["9–11 AM","One hour over","The 10 AM gust reaches 23 mph. Even with a calm start, the pair misses the limit."],
+    ["10 AM–noon","A windy start","At 10 AM the gust is still above 20 mph. The next hour is calmer."],
+    ["11 AM–1 PM","Two hours fit","The next two gusts are 17 and 14 mph. Both meet the example limit. Check other hazards separately."],
+  ]},
+  "alerts-and-notifications":{title:"Example · warning 8 miles away",options:[
+    ["0 mi","Outside the polygon","Only the point counts. This example warning misses your saved place."],
+    ["5 mi","No intersection","There are still three miles between the radius and the nearest warning edge."],
+    ["10 mi","Within watch radius","A new warning can sound here. The circle now reaches the warning, although the saved point remains outside."],
+    ["20 mi","Larger overlap","More of the warning falls within the circle. The official boundary stays in the same place."],
+  ]},
+  "troubleshooting":{title:"Match the symptom",options:[
+    ["Old time","Waiting for fresh radar","Live radar hides a scan after 15 minutes. Check the latest time at a nearby station while the viewer waits."],
+    ["Blank view","No map at all","Open Lite to check the connection without WebGL. If that works, try the full app in an updated browser."],
+    ["No rain","Roads but no echoes","Check the timestamp and the display threshold. Switch back to reflectivity and try a different site."],
+  ]},
+  "faq":{title:"Which clock am I reading?",options:[
+    ["Observation","Scan time","When the antenna collected the sample. Adjacent radar products can show slightly different times."],
+    ["Forecast","Valid time","The hour a prediction describes. A model run can be several hours older."],
+    ["Bulletin","Issue time","When the office published the message. Check the expiration and subsequent revisions as well."],
+  ]}
+};
+const example = examples[id];
+const radar = id==="storm-analysis";
+const file = id==="install";
+const labels = radar?sweeps.map(s=>s.name):file?packages.map(p=>p[0]):example.options.map(o=>o[0]);
+const initial = id==="alerts-and-notifications"?2:0;
+---
+<div class:list={["exercise",{radar}]} data-pagefind-ignore>
+  <div class="instrument">{radar?<><b>KTLX</b> Moore, OK <time>20 MAY 2013</time></>:file?"Package finder":example.title}</div>
+  <div class="switches" role="group" aria-label={radar?"Radar measurement":file?"Operating system":example.title}>
+    {labels.map((name,i)=><button aria-pressed={i===initial} data-choice={i}>{name}</button>)}
+  </div>
+  <div aria-live="polite">
+    {radar ? sweeps.map((s,i)=><div data-panel hidden={i!==0}>
+      <div class="scan">
+        <img width="1248" height="672" src={'/learn/'+s.file+'.webp'} loading={i?'lazy':'eager'} alt={s.name+" over Moore, Oklahoma. "+s.note}/>
+        <div class="ring"></div><div class="station">KTLX</div>
+        <time>{s.time} UTC · {i===4?"5.1°":"0.5°"}</time>
+      </div>
+      <div class="scale"><strong>{s.unit}</strong><div>
+        <div style={{background:'linear-gradient(to right, '+s.colors.split(" ").map(c=>"#"+c).join(",")+")"}}></div>
+        <div>{s.values.map(v=><span>{v}</span>)}</div>
+      </div></div>
+      <p>{s.note}</p>
+    </div>) : file ? packages.map(([name,pkg,cmd],i)=><div class="answer" data-panel hidden={i!==0}>
+      <a href={"/download-file/"+pkg}>↓ {pkg}</a>
+      <p>{name==="Android"?"Verify on a Linux computer before transferring the APK.":name==="Windows"?"Verify in PowerShell.":"Verify in Terminal."}</p>
+      <pre><code>{cmd}</code></pre>
+    </div>) : example.options.map(([,title,text,url],i)=><div class="answer" data-panel hidden={i!==initial}>
+      {id==="alerts-and-notifications" && <svg class="plot" viewBox="0 0 420 175" aria-hidden="true">
+        <path d="M242 25 395 48 353 155 242 130Z" fill="#ff555539" stroke="#ff6969"/>
+        <circle cx="178" cy="88" r={[0,40,80,160][i]} stroke="#a7a4ff" fill="#968cff21"/>
+        <circle cx="178" cy="88" r="5" fill="#ffec67" stroke="none"/>
+        <text x="157" y="112">Home</text><text x="273" y="91">Warning</text>
+      </svg>}
+      {id==="reading-the-radar" && <svg class="plot" viewBox="0 0 420 175" aria-hidden="true">
+        <path d="M60 94 410 50v88Z" fill="#958cff29" stroke="none"/><path d="M62 94h343" stroke="#aaa4fe" stroke-dasharray="5 6"/>
+        <circle cx="60" cy="94" r="10" fill="#afa9ff"/><text x="38" y="128">Radar</text>
+        <path d="M252 94h-72l15-13m-15 13 15 13" stroke="#fdea73" stroke-width="4" transform={'rotate('+[0,90,180][i]+' 252 94)'}/>
+      </svg>}
+      {id==="forecast-tools" && <div class="bars">{[11,23,17,14].map((v,j)=>
+        <div class:list={{selected:j===i||j===i+1}}><span>{v}</span><i style={{height:v*4+"px"}}></i>{["9 AM","10 AM","11 AM","Noon"][j]}</div>)}</div>}
+      <h3>{title}</h3><p>{text}</p>
+      {url && <a href={url}>Open viewer ↗</a>}
+    </div>)}
+  </div>
+</div>
