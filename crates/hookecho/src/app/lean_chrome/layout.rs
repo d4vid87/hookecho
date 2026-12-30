@@ -1,7 +1,7 @@
-//! Opt-in Midnight layout editor. All positions are logical points in the local radar map.
+//! Opt-in radar layout editor. All positions are logical points in the local radar map.
 //! A draft owns placement only. Instruments keep their normal data and actions.
 use super::{ControlsPage, HookEchoApp};
-use crate::settings::radar_layout::{Layout, Placement, Profiles, FACTORY};
+use crate::settings::radar_layout::{Factory, Layout, Placement, Profiles};
 use crate::ui::a11y::Named as _;
 use crate::workspace_style::NEON_GREEN;
 use egui::{
@@ -375,7 +375,7 @@ enum Exit {
     Save,
 }
 pub(super) fn personal_label(name: &str) -> std::borrow::Cow<'_, str> {
-    if name.eq_ignore_ascii_case(FACTORY) {
+    if Factory::reserved(name) {
         format!("{name} · Personal").into()
     } else {
         name.into()
@@ -405,6 +405,7 @@ fn done(ui: &mut Ui, name: &str, enabled: bool) -> bool {
 }
 impl Draft {
     fn header(&mut self, ui: &mut Ui, profiles: &Profiles, base: Page) -> Exit {
+        let factory = if Factory::NATIVE { "Inset" } else { "Midnight" };
         let mut result = Exit::Stay;
         ui.spacing_mut().item_spacing = vec2(7., 6.);
         ui.spacing_mut().interact_size.y = 36.;
@@ -457,12 +458,12 @@ impl Draft {
                     .selected_text(
                         profile
                             .as_deref()
-                            .map_or(FACTORY.into(), personal_label)
+                            .map_or(factory.into(), personal_label)
                             .as_ref(),
                     )
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut profile, None, "Midnight · Factory")
-                            .named("Use Midnight");
+                        ui.selectable_value(&mut profile, None, format!("{factory} · Factory"))
+                            .named(&format!("Use {factory}"));
                         for key in profiles.saved.keys() {
                             ui.selectable_value(
                                 &mut profile,
@@ -636,7 +637,7 @@ impl Draft {
                 );
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if action(ui, "Restore Midnight", true) {
+                if action(ui, &format!("Restore {factory}"), true) {
                     self.current = Layout::default();
                 }
                 if action(ui, "Reset item", k.slot(&mut self.current).is_some()) {
@@ -691,14 +692,18 @@ impl HookEchoApp {
 
     #[cfg(target_arch = "wasm32")]
     pub(super) fn edit_part(&mut self, ctx: &Context, action: &str) {
-        if !self.can_edit_layout(ctx) { return; }
+        if !self.can_edit_layout(ctx) {
+            return;
+        }
         let mut draft = Draft::new(&self.settings.radar_layout);
         draft.page = self.layout_page();
         match action {
             "layout" => (),
             "charts" if draft.page != Page::National => draft.page = Page::Charts,
             name if draft.page == Page::Radar => {
-                let Some(part) = PARTS.into_iter().find(|k| k.name() == name) else { return };
+                let Some(part) = PARTS.into_iter().find(|k| k.name() == name) else {
+                    return;
+                };
                 draft.selected = part;
             }
             _ => return,
@@ -713,7 +718,7 @@ impl HookEchoApp {
     }
     pub(super) fn prepare_layout(&mut self, ctx: &Context, screen: Rect) {
         self.instrument_plan = None;
-        // Factory Inset has no detached controls. Skip context and drawer lookups
+        // A factory layout has no detached controls. Skip context and drawer lookups
         // on the default render path, even if inactive layouts are saved.
         if self.layout_draft.is_none() && self.settings.radar_layout.active.is_none() {
             return;
@@ -781,8 +786,13 @@ impl HookEchoApp {
             let g = plan.get(k);
             let area = g.area(ctx, k);
             #[cfg(target_arch = "wasm32")]
-            let bounds = super::arrange::layer(ctx, k.name(), area.layer(), Rect::from_min_size(egui::Pos2::ZERO,k.base()),
-                egui::emath::TSTransform::new(g.rect.min.to_vec2(),g.zoom));
+            let bounds = super::arrange::layer(
+                ctx,
+                k.name(),
+                area.layer(),
+                Rect::from_min_size(egui::Pos2::ZERO, k.base()),
+                egui::emath::TSTransform::new(g.rect.min.to_vec2(), g.zoom),
+            );
             #[cfg(not(target_arch = "wasm32"))]
             let bounds = g.rect;
             area.show(ctx, |ui| {
@@ -884,6 +894,12 @@ impl HookEchoApp {
                 }
                 if d.naming.is_none() || d.use_now {
                     panels::reset_focus(ctx);
+                    if Factory::NATIVE
+                        && d.profile.is_none()
+                        && (prefs.active.is_some() || d.current != d.original)
+                    {
+                        prefs.factory = Factory::Inset;
+                    }
                     prefs.active = d.profile;
                 }
                 self.settings_checked = None;

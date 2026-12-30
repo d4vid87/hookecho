@@ -220,28 +220,8 @@ impl HookEchoApp {
                 }
                 if alert && !self.detached(layout::Part::Warnings) {
                     let cell = r.with_min_x(r.right() - if w < 960. { 120. } else { 148. });
-                    let alerts = arrange::control(ui, "Warnings", cell, |ui, cell| {
-                        let mut right = ui.new_child(
-                            egui::UiBuilder::new()
-                                .max_rect(cell)
-                                .layout(egui::Layout::right_to_left(egui::Align::Center)),
-                        );
-                        glacier::apply(&mut right);
-                        self.lean_warning_button(&mut right, w < 960.)
-                    });
-                    self.tour_anchors.alerts = Some(cell);
+                    self.header_warnings(ui, cell, w < 960.);
                     r.max.x = cell.left() - 7.;
-                    if alerts.clicked() {
-                        self.weather_layers.open = false;
-                        if self.map_margin_open() {
-                            self.close_map_margin();
-                        } else {
-                            self.open_station_alerts();
-                        }
-                        ctx.data_mut(|d| {
-                            d.remove::<ControlsPage>(Id::new("lightweight_controls_drawer"))
-                        });
-                    }
                 }
 
                 let panel_width = if show_panel { 44. } else { 0. };
@@ -284,7 +264,7 @@ impl HookEchoApp {
                     ui.painter().rect_filled(band, 0, c.surface);
                     ui.painter()
                         .hline(full.x_range(), band.top(), Stroke::new(1., c.border));
-                    self.studio_ribbon(ui, band.shrink2(vec2(pad, 2.)));
+                    self.studio_ribbon(ui, band.shrink2(vec2(pad, 2.)), true);
                 }
                 ui.painter().hline(
                     full.x_range(),
@@ -293,6 +273,31 @@ impl HookEchoApp {
                 );
             });
         self.mobile_occlusion.push(bar.response.rect);
+    }
+
+    pub(super) fn header_warnings(&mut self, ui: &mut Ui, cell: Rect, compact: bool) {
+        let ctx = ui.ctx().clone();
+        let alerts = arrange::control(ui, "Warnings", cell, |ui, cell| {
+            let mut right = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(cell)
+                    .layout(egui::Layout::right_to_left(egui::Align::Center)),
+            );
+            glacier::apply(&mut right);
+            self.lean_warning_button(&mut right, compact)
+        });
+        self.tour_anchors.alerts = Some(cell);
+        if alerts.clicked() {
+            self.weather_layers.open = false;
+            if self.map_margin_open() {
+                self.close_map_margin();
+            } else {
+                self.open_station_alerts();
+            }
+            ctx.data_mut(|d| {
+                d.remove::<ControlsPage>(Id::new("lightweight_controls_drawer"))
+            });
+        }
     }
 
     pub(in crate::app::lean_chrome) fn select_studio_view(
@@ -314,7 +319,7 @@ impl HookEchoApp {
         ctx.request_repaint();
     }
 
-    fn studio_views(&mut self, ui: &mut Ui, mut r: Rect) {
+    pub(super) fn studio_views(&mut self, ui: &mut Ui, mut r: Rect) {
         let ctx = ui.ctx().clone();
         let c = self.studio_ink();
         let prism = self.settings.layout == Prism;
@@ -463,10 +468,10 @@ impl HookEchoApp {
             && !self.obs_mode
     }
 
-    fn studio_ribbon(&mut self, ui: &mut Ui, mut r: Rect) {
+    pub(super) fn studio_ribbon(&mut self, ui: &mut Ui, mut r: Rect, station_on_bar: bool) {
         let ctx = ui.ctx().clone();
         let c = self.studio_ink();
-        if self.inset_active() && !self.detached(layout::Part::Station) {
+        if station_on_bar && self.inset_active() && !self.detached(layout::Part::Station) {
             let station = r.with_max_x(r.left() + station::INSET_WIDTH);
             arrange::control(ui, "Station", station, |ui, r| self.inset_station(ui, r));
             r.min.x = station.right() + 8.;

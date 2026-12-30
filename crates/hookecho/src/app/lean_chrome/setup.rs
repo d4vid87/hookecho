@@ -40,6 +40,7 @@ pub(in crate::app) struct Setup {
     step: usize,
     mobile: bool,
     phone_layout: PhoneLayout,
+    open_sky: bool,
     theme: Colorway,
     theme_chosen: bool,
     query: String,
@@ -154,7 +155,30 @@ impl Setup {
             11.,
             c.warning,
         );
-        self.picture(ui, inner.with_min_y(top.bottom() + 3.), 0);
+        let mut map = inner.with_min_y(top.bottom() + 3.);
+        if self.open_sky {
+            let shelf = map.with_min_y(map.bottom() - h);
+            map.max.y = shelf.top();
+            for (i, name) in ["Playback", "Products", "Station", "Scale", "Views", "Tools"]
+                .iter()
+                .enumerate()
+            {
+                let cell = presets::cells(shelf, i, 6);
+                text(
+                    ui,
+                    cell,
+                    Align2::CENTER_CENTER,
+                    name,
+                    if r.width() < 370. { 9. } else { 11. },
+                    if i == 0 {
+                        c.selection_green()
+                    } else {
+                        c.muted()
+                    },
+                );
+            }
+        }
+        self.picture(ui, map, 0);
     }
 
     fn categories(&mut self, ui: &mut Ui, c: Ink) {
@@ -439,6 +463,7 @@ impl HookEchoApp {
         let mut d = self.setup.take().unwrap_or_else(|| Setup {
             mobile: allow_mobile && (self.settings.phone_on_desktop || self.touch_prefs(ctx).dock),
             phone_layout: self.settings.phone_layout,
+            open_sky: self.settings.radar_layout.open_sky(),
             theme: self.settings.colorway,
             ..Default::default()
         });
@@ -538,7 +563,7 @@ impl HookEchoApp {
                             ui,
                             below,
                             Align2::LEFT_TOP,
-                            &format!("Desktop radar   /   {}", d.theme.name()),
+                            &format!("{}   /   {}", if d.open_sky { "Open sky" } else { "Desktop radar" }, d.theme.name()),
                             22.,
                             c.text,
                         );
@@ -547,6 +572,8 @@ impl HookEchoApp {
                             Align2::LEFT_TOP,
                             if d.step == 1 {
                                 d.theme.mood()
+                            } else if d.open_sky {
+                                "Full-width radar with one control shelf below the map."
                             } else {
                                 "Station controls above the map, color scale on the right."
                             },
@@ -625,6 +652,11 @@ impl HookEchoApp {
                             d.list(ui, c);
                         } else {
                             ui.add_space(8.);
+                            if d.open_sky {
+                                ui.label(RichText::new("Open sky").size(18.).color(c.text));
+                                ui.label("Use the tabs below the map for playback, products, station, scale, views and tools.");
+                                return;
+                            }
                             ui.label(RichText::new("Desktop radar").size(18.).color(c.text));
                             ui.label("Change station, product, source and tilt in the top left. Read the color scale on the right and control playback below the map.");
                         }
@@ -758,7 +790,11 @@ impl HookEchoApp {
                     self.set_workspace_theme(d.theme);
                 }
                 let view = &mut self.views[self.active];
-                if start_station && view.show_radar && view.site.is_some() && view.timeline.following {
+                if start_station
+                    && view.show_radar
+                    && view.site.is_some()
+                    && view.timeline.following
+                {
                     // Commit Play once, after the layout has restored its panes.
                     // Pause during buffering must cancel the request for good.
                     self.autoplay_pending = false;

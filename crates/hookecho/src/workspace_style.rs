@@ -510,7 +510,7 @@ mod tests {
     use crate::settings::Settings;
     use std::collections::HashSet;
     #[test]
-    fn old_settings_keep_their_completion_and_get_inset_midnight() {
+    fn old_settings_keep_their_completion_and_get_sweep_midnight() {
         let s: Settings =
             serde_json::from_str(r#"{"setup_done":true,"default_site":"KRTX"}"#).unwrap();
         assert_eq!((s.layout, s.colorway), (Layout::Sweep, Colorway::Midnight));

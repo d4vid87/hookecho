@@ -150,6 +150,29 @@ pub(in crate::app) fn reticle(painter: &egui::Painter, point: egui::Pos2, pinned
 }
 
 impl HookEchoApp {
+    pub(super) fn shelf_products(&mut self, ui: &mut Ui, row: Rect) {
+        let products = products();
+        let view = &self.views[self.active];
+        let selected = (view.show_radar && view.custom_product.is_none())
+            .then_some((view.moment, view.moment == Moment::Velocity && view.srv));
+        for (i, product) in products.iter().enumerate() {
+            let relative = product.code == "SRV";
+            let cell = super::presets::cells(row, i, products.len());
+            if super::presets::key_with_hint(
+                ui, cell, product.code, product.title,
+                selected == Some((product.moment, relative)), product.meaning,
+            )
+            .on_hover_text(product.title)
+            .clicked()
+            {
+                self.apply_palette(
+                    super::PaletteAction::SetMoment(product.moment, relative),
+                    ui.ctx(),
+                );
+            }
+        }
+    }
+
     pub(in crate::app) fn analysis_grid(&self) -> bool {
         LIGHTWEIGHT_VIEWER
             && self.analyst_open

@@ -4,7 +4,7 @@
 
 ## In the 0.13.0 viewer
 
-- [First launch](docs/GUIDE.md#choose-your-workspace) uses Open sky on desktop web, Midnight on phones and Inset on native desktop. Midnight is the default theme. Returning users keep their saved choices.
+- [First launch](docs/GUIDE.md#choose-your-workspace) uses Open sky in desktop browsers and native desktop apps, and Midnight on phones. Midnight is the default theme. Returning users keep their saved choices.
 - The [workspace editor](docs/tour/workspace.md) lets you rearrange ten web templates. Pick one of twelve map themes and search radar palettes by product.
 - [Phone layouts](README.md#on-your-phone) remember three shortcuts each. Tap the logo to switch layouts.
 - [Push-to-talk](docs/voice-commands.md) uses an optional English recognition pack on the device. Hold the mic or **M** to switch products, move between views or control a storm volume.

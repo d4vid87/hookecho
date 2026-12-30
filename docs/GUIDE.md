@@ -16,7 +16,7 @@ For the local Presenter and Director desks and clean feed, see [Broadcast Mode](
 
 [Open workspace setup](https://app.hookecho.io/?setup) or follow these steps the first time you open HookEcho on a device or browser profile.
 
-1. **Layout.** Phones start with **Midnight**. Desktop browsers start with **Open sky**. For controls across the top, open the layout icon beside **HOOKECHO** and choose **Full map** after setup.
+1. **Layout.** Phones start with **Midnight**. Desktop browsers and native desktop apps start with **Open sky**. For controls across the top in a browser, open the layout icon beside **HOOKECHO** and choose **Full map** after setup.
 2. **Theme.** Keep **Midnight** or choose one of twelve maps with matching controls. On desktop and mobile, use **Compare to Midnight** to check the same Dallas scan against the default map.
 3. **Location.** Search for an address, city, ZIP code or radar ID, use GPS, or select a saved place or station. The local radar opens and loops recent scans automatically as they load. HookEcho remembers your choices.
 
@@ -64,9 +64,11 @@ The default order is **Layers**, **MRMS**, **SPC**, **Places**, **Map & colors**
 
 #### Dock radar panels
 
-**Open sky** is the default layout in desktop browsers. The map spans the window. Use the tabs below it for **Playback**, **Products**, **Station**, **Scale**, **Views** and **Tools**.
+**Open sky** is the default layout in desktop browsers and native desktop apps. The map spans the window. Use the tabs below it for **Playback**, **Products**, **Station**, **Scale**, **Views** and **Tools**.
 
-The layout icon at the top left shows a diagram of your current template. Hover to see its name. Click the icon to open **Radar layouts**. A check marks the active template. Choose a diagram to switch immediately, or use the arrow keys and press **Enter**. Press **Escape** to close without switching.
+On native desktop, use the layout icon to choose **Inset** or a saved layout. To return to **Open sky** from Inset, press **T** and open **Saved layouts**. Compact windows use the existing compact controls until you enlarge the window.
+
+In a browser, the layout icon at the top left shows a diagram of your current template. Hover to see its name. Click the icon to open **Radar layouts**. A check marks the active template. Choose a diagram to switch immediately, or use the arrow keys and press **Enter**. Press **Escape** to close without switching.
 
 For screenshots, choose **Previews** in the picker or **Shortcuts → Radar templates** from the full map. Filter by **Everyday**, **Analysis** or **Monitoring**. The magnifier opens a larger Dallas replay screenshot. Use the arrow keys to compare previews. Click a card or **Use layout** to start with your current radar.
 

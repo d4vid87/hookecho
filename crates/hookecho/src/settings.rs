@@ -448,7 +448,7 @@ pub struct Settings {
     pub radar_feed: RadarFeed,
     pub radar_data_level: RadarDataLevel,
     pub theme: Theme,
-    // Retired desktop layouts load as Sweep (Inset) without resetting the profile.
+    // Retired desktop layouts load as Sweep without resetting the profile.
     #[cfg_attr(feature = "lightweight-viewer", serde(skip_deserializing))]
     pub layout: crate::workspace_style::Layout,
     /// A narrow window uses this choice without replacing the desktop workspace.

@@ -6,6 +6,8 @@ Release notes for the browser, desktop, and Android apps. See the
 
 ## Unreleased
 
+- Windows, Linux and experimental macOS now start in **Open sky** with the **Midnight** theme. Playback, Products, Station, Scale, Views and Tools sit below the radar. You can still choose Inset or use a saved layout.
+
 - Hold the right mouse button and drag left or right to rotate the 2D radar map. Select **2D** to face north again.
 
 - Storm volume on the web now shares the radar’s optional on-device English voice pack. Hold **M** or the mic beside **Split** to change the volume product, switch views, step through scans or adjust the camera. **Undo** restores the previous volume product without changing the map.

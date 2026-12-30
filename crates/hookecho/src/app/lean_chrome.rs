@@ -182,8 +182,9 @@ impl HookEchoApp {
         } else {
             self.prepare_layout(ctx, root.available_rect_before_wrap());
         }
+        let sky = self.open_sky_active(root);
         if !phone && self.monitor.is_none() {
-            self.interface_chrome(root);
+            self.interface_chrome(root, sky);
         }
         if flex {
             self.alert_margin(root);
@@ -210,6 +211,9 @@ impl HookEchoApp {
                 .show_separator_line(false)
                 .frame(egui::Frame::NONE.fill(egui::Color32::BLACK))
                 .show(root, |_| {});
+        }
+        if sky {
+            self.open_sky_shelf(root);
         }
         let map = root.available_rect_before_wrap();
         self.chrome_rect = map;
@@ -287,7 +291,7 @@ impl HookEchoApp {
         // A touch can raise the bar in the same pass that reopens Places.
         // Keep it below foreground dialogs even when their hit areas overlap.
         self.show_instruments(ctx, &mut page);
-        let bar = if flex && !national && !self.comparing_forecast() && !self.worldwide_view() {
+        let bar = if sky || (flex && !national && !self.comparing_forecast() && !self.worldwide_view()) {
             egui::Rect::from_min_size(map.left_bottom(), egui::vec2(map.width(),0.))
         } else if self.detached(layout::Part::Playback) {
             // Keep drawer geometry independent of a floating transport.
@@ -561,7 +565,10 @@ impl HookEchoApp {
                             let available = edge.min(alerts_rect.left()) - ui.cursor().left() - glacier::GAP - frame.total_margin().right;
                             if docked {
                                 ui.set_max_width(station::INSET_WIDTH);
-                                if !flex && self.shortcuts_folded(ctx) && !self.detached(layout::Part::Station) {
+                                if sky && !clock_only && controls_top.is_none() {
+                                    let (_, r) = ui.allocate_space(egui::vec2(station::INSET_WIDTH, 52.));
+                                    self.product_legend(ui, r);
+                                } else if !flex && self.shortcuts_folded(ctx) && !self.detached(layout::Part::Station) {
                                     let (_, station) = ui.allocate_space(egui::vec2(station::INSET_WIDTH, 72.));
                                     self.inset_station(ui, station);
                                 }
@@ -619,7 +626,7 @@ impl HookEchoApp {
         }
         if !flex && modern && page.is_none() && !self.weather_layers.open && !self.drawer.is_open() && !self.map_tools_active() && !self.forecast_tools.open {
             self.interface_map_controls(ctx, map, bar);
-            if docked { self.edge_scale(ctx, map, bar); }
+            if docked && !sky { self.edge_scale(ctx, map, bar); }
         }
         if page.is_none() { self.lean_perspective(ctx, map, bar); }
         self.lean_warning_details(ctx);

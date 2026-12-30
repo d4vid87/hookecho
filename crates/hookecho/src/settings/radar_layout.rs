@@ -97,9 +97,19 @@ pub(crate) struct Layout {
     pub charts: Option<Charts>,
 }
 
+/// The native shell and browser dock store their layouts independently.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Factory {
+    #[default]
+    OpenSky,
+    Inset,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Profiles {
     version: u8,
+    #[serde(default)]
+    pub factory: Factory,
     pub active: Option<String>,
     pub saved: std::collections::BTreeMap<String, Layout>,
 }
@@ -108,13 +118,21 @@ impl Default for Profiles {
     fn default() -> Self {
         Self {
             version: 1,
+            factory: Factory::default(),
             active: None,
             saved: Default::default(),
         }
     }
 }
 
-pub(crate) const FACTORY: &str = "Midnight";
+impl Factory {
+    pub const NATIVE: bool = cfg!(not(any(target_arch = "wasm32", target_os = "android")));
+
+    pub fn reserved(name: &str) -> bool {
+        name.eq_ignore_ascii_case("Midnight")
+            || (Self::NATIVE && name.eq_ignore_ascii_case("Open sky"))
+    }
+}
 pub(crate) fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.trim() == name
@@ -124,6 +142,10 @@ pub(crate) fn valid_name(name: &str) -> bool {
 }
 
 impl Profiles {
+    pub fn open_sky(&self) -> bool {
+        Factory::NATIVE && self.factory == Factory::OpenSky && self.active.is_none()
+    }
+
     pub fn current(&self) -> Layout {
         self.active
             .as_ref()
@@ -137,12 +159,12 @@ impl Profiles {
     pub fn can_save_as(&self, name: &str) -> bool {
         self.saved.len() < 64
             && valid_name(name)
-            && !name.eq_ignore_ascii_case(FACTORY)
+            && !Factory::reserved(name)
             && !self.saved.keys().any(|key| key.eq_ignore_ascii_case(name))
     }
 
     pub fn is_empty(&self) -> bool {
-        self.saved.is_empty()
+        self.saved.is_empty() && self.factory == Factory::default()
     }
 
     // A damaged or future profile must never discard the user's other settings.
@@ -156,7 +178,10 @@ impl Profiles {
         if value["version"].as_u64() != Some(1) || saved.len() > 64 {
             return Ok(Self::default());
         }
-        let mut profiles = Self::default();
+        let mut profiles = Self {
+            factory: Factory::deserialize(&value["factory"]).unwrap_or_default(),
+            ..Self::default()
+        };
         for (name, entry) in saved {
             if let Ok(layout) = Layout::deserialize(entry) {
                 profiles.saved.insert(name.clone(), layout);
@@ -190,7 +215,29 @@ mod tests {
     use super::*;
     use crate::settings::Settings;
     #[test]
-    fn damaged_layout_keeps_station_and_restores_inset() {
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    fn native_factory_defaults_to_open_sky_and_respects_saved_choices() {
+        let mut prefs = Settings::default();
+        assert_eq!(prefs.theme, crate::settings::Theme::Midnight);
+        assert_eq!(prefs.colorway, crate::workspace_style::Colorway::Midnight);
+        assert!(prefs.radar_layout.open_sky());
+        assert!(!prefs.radar_layout.can_save_as("OPEN SKY"));
+        let restored: Settings = serde_json::from_str(r#"{"setup_done":true}"#).unwrap();
+        assert!(restored.radar_layout.open_sky());
+        let legacy: Settings = serde_json::from_str(
+            r#"{"colorway":"Dusk","radar_layout":{"version":1,"active":"Desk","saved":{"Desk":{}}}}"#,
+        ).unwrap();
+        assert!(!legacy.radar_layout.open_sky());
+        assert_eq!(legacy.colorway, crate::workspace_style::Colorway::Dusk);
+        prefs.radar_layout.factory = Factory::Inset;
+        let restored: Settings =
+            serde_json::from_value(serde_json::to_value(prefs).unwrap()).unwrap();
+        assert!(!restored.radar_layout.open_sky());
+        assert_eq!(restored.radar_layout.factory, Factory::Inset);
+    }
+
+    #[test]
+    fn damaged_layout_keeps_station_and_restores_default() {
         for corrupt in [
             "false",
             r#"{"version":9,"active":"test","saved":{}}"#,

@@ -1,5 +1,6 @@
 //! Live top bar editor. Only Done commits the draft.
 use super::{paint, HookEchoApp, Key};
+use crate::settings::radar_layout::Factory;
 use crate::{settings::ToolbarPrefs, ui::a11y::Named as _, workspace_style::Ink};
 use egui::{
     vec2, Align2, Color32, Context, FontId, Id, Rect, Response, Sense, Stroke, StrokeKind, Ui,
@@ -9,6 +10,13 @@ use egui_phosphor::regular as ph;
 const EDITOR: &str = "Studio pin editor";
 pub(in crate::app::lean_chrome) fn request(ctx: &Context) {
     ctx.data_mut(|d| d.insert_temp(Id::new(EDITOR), true));
+    ctx.request_repaint();
+}
+
+pub(in crate::app::lean_chrome) fn browse(ctx: &Context, prefs: &ToolbarPrefs) {
+    let mut editor = Editor::new(prefs);
+    editor.saved = true;
+    ctx.data_mut(|d| d.insert_temp(Id::new(EDITOR), editor));
     ctx.request_repaint();
 }
 
@@ -29,11 +37,7 @@ impl HookEchoApp {
                 "save" => (),
                 "touch" => self.edit_touch(ctx, false),
                 "library" => super::super::library::request(ctx),
-                "saved" => {
-                    let mut editor = Editor::new(&self.settings.toolbar);
-                    editor.saved = true;
-                    ctx.data_mut(|d| d.insert_temp(id, editor));
-                }
+                "saved" => browse(ctx, &self.settings.toolbar),
                 _ => self.edit_part(ctx, &action),
             }
             ctx.request_repaint();
@@ -42,11 +46,10 @@ impl HookEchoApp {
         let mut editor = if ctx.data_mut(|d| d.remove_temp::<bool>(id)).is_some() {
             #[cfg(target_arch = "wasm32")]
             if super::super::react::open(
-                    &self.settings.toolbar,
-                    self.web_layout(ctx),
-                    self.settings.radar_layout.active.as_deref(),
-                )
-            {
+                &self.settings.toolbar,
+                self.web_layout(ctx),
+                self.settings.radar_layout.active.as_deref(),
+            ) {
                 return true;
             }
             Editor::new(&self.settings.toolbar)
@@ -61,9 +64,10 @@ impl HookEchoApp {
                 #[cfg(target_arch = "wasm32")]
                 Choice::Templates => super::super::react::browse_templates(),
                 Choice::Edit => self.begin_layout(),
-                Choice::Use(name) => {
+                Choice::Use(name, factory) => {
                     super::super::layout::panels::reset_focus(ctx);
                     self.settings.radar_layout.active = name;
+                    self.settings.radar_layout.factory = factory;
                     self.settings_checked = None;
                     self.request_settings_save();
                 }
@@ -114,7 +118,7 @@ enum Choice {
     Back,
     Close,
     Edit,
-    Use(Option<String>),
+    Use(Option<String>, Factory),
 }
 
 fn saved_picker(
@@ -160,8 +164,9 @@ fn saved_picker(
             egui::ScrollArea::vertical()
                 .max_height(height)
                 .show(ui, |ui| {
-                    let mut row = |name: Option<&String>, label: &str| {
-                        let active = profiles.active.as_ref() == name;
+                    let mut row = |name: Option<&String>, factory: Factory, label: &str| {
+                        let active =
+                            profiles.active.as_ref() == name && profiles.factory == factory;
                         let caption = if active {
                             format!("{}   {label}", ph::CHECK)
                         } else {
@@ -169,7 +174,7 @@ fn saved_picker(
                         };
                         let color = if active { c.selection_green() } else { c.text };
                         let action = name.map_or_else(
-                            || "Use Midnight".to_owned(),
+                            || format!("Use {}", label.split("  ·").next().unwrap_or(label)),
                             |key| format!("Use layout {key}"),
                         );
                         let button =
@@ -178,12 +183,21 @@ fn saved_picker(
                                 .min_size(vec2(ui.available_width(), 44.))
                                 .truncate();
                         if ui.add(button).named_toggle(&action, active).clicked() {
-                            choice = Choice::Use(name.cloned());
+                            choice = Choice::Use(name.cloned(), factory);
                         }
                     };
-                    row(None, "Midnight  ·  Factory");
+                    if Factory::NATIVE {
+                        row(None, Factory::OpenSky, "Open sky  ·  Default");
+                        row(None, Factory::Inset, "Inset  ·  Factory");
+                    } else {
+                        row(None, profiles.factory, "Midnight  ·  Factory");
+                    }
                     for key in profiles.saved.keys() {
-                        row(Some(key), &super::super::layout::personal_label(key));
+                        row(
+                            Some(key),
+                            profiles.factory,
+                            &super::super::layout::personal_label(key),
+                        );
                     }
                 });
             if profiles.saved.is_empty() {

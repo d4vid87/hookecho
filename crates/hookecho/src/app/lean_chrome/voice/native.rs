@@ -362,7 +362,7 @@ impl HookEchoApp {
         }
         let close = egui::Area::new(egui::Id::new("voice commands"))
             .order(egui::Order::Foreground)
-            .anchor(egui::Align2::RIGHT_BOTTOM, [-12., -94.])
+            .anchor(egui::Align2::RIGHT_BOTTOM, [-12., -114.])
             .movable(false)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style())
