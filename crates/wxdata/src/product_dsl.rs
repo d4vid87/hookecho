@@ -251,10 +251,10 @@ fn same_grid(a: &BinnedSweep, b: &BinnedSweep) -> bool {
 fn decode_gate(sweep: &BinnedSweep, at: usize) -> Option<f32> {
     if let Some(precise) = &sweep.data16 {
         let raw = *precise.get(at)?;
-        return (raw >= 2).then(|| sweep.value_min + (raw as f32 - 2.0) / 65533.0 * (sweep.value_max - sweep.value_min));
+        return (raw >= 2).then_some(sweep.value_min + (raw as f32 - 2.0) / 65533.0 * (sweep.value_max - sweep.value_min));
     }
     let raw = *sweep.data.get(at)?;
-    (raw >= 2).then(|| {
+    (raw >= 2).then_some({
         sweep.value_min + (raw as f32 - 2.0) / 253.0 * (sweep.value_max - sweep.value_min)
     })
 }

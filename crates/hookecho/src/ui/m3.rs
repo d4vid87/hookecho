@@ -270,49 +270,6 @@ pub fn snap_to(pos: f32, vel: f32, snaps: &[f32]) -> f32 {
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn width_class_breakpoints() {
-        assert_eq!(width_class(360.0), WidthClass::Compact);
-        assert_eq!(width_class(599.9), WidthClass::Compact);
-        assert_eq!(width_class(600.0), WidthClass::Medium);
-        assert_eq!(width_class(839.9), WidthClass::Medium);
-        assert_eq!(width_class(840.0), WidthClass::Expanded);
-    }
-
-    #[test]
-    fn snaps_pick_nearest_when_slow() {
-        let s = [88.0, 400.0, 760.0];
-        assert_eq!(snap_to(120.0, 0.0, &s), 88.0);
-        assert_eq!(snap_to(360.0, 10.0, &s), 400.0);
-        assert_eq!(snap_to(700.0, -20.0, &s), 760.0);
-    }
-
-    #[test]
-    fn fling_beats_proximity() {
-        let s = [88.0, 400.0, 760.0];
-        // Sitting near Half but flung down hard → collapse to Peek.
-        assert_eq!(snap_to(410.0, 1200.0, &s), 88.0);
-        // Flung up from Peek → Half, not straight to Full.
-        assert_eq!(snap_to(90.0, -1200.0, &s), 400.0);
-        // Flung down from the bottom snap has nowhere to go.
-        assert_eq!(snap_to(88.0, 1200.0, &s), 88.0);
-    }
-
-    #[test]
-    fn landscape_needs_a_real_aspect_change() {
-        let port = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(360.0, 800.0));
-        let land = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(800.0, 360.0));
-        let square = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 380.0));
-        assert!(!is_landscape(port));
-        assert!(is_landscape(land));
-        assert!(!is_landscape(square));
-    }
-}
-
 // ---------- Density ----------
 
 /// UI density. `Comfortable` is the product default; `Compact` restores the pro-dense desktop
@@ -408,5 +365,48 @@ pub fn metrics(density: Density, touch: bool) -> Metrics {
             Density::Comfortable => COMFORT,
             Density::Compact => COMPACT,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn width_class_breakpoints() {
+        assert_eq!(width_class(360.0), WidthClass::Compact);
+        assert_eq!(width_class(599.9), WidthClass::Compact);
+        assert_eq!(width_class(600.0), WidthClass::Medium);
+        assert_eq!(width_class(839.9), WidthClass::Medium);
+        assert_eq!(width_class(840.0), WidthClass::Expanded);
+    }
+
+    #[test]
+    fn snaps_pick_nearest_when_slow() {
+        let s = [88.0, 400.0, 760.0];
+        assert_eq!(snap_to(120.0, 0.0, &s), 88.0);
+        assert_eq!(snap_to(360.0, 10.0, &s), 400.0);
+        assert_eq!(snap_to(700.0, -20.0, &s), 760.0);
+    }
+
+    #[test]
+    fn fling_beats_proximity() {
+        let s = [88.0, 400.0, 760.0];
+        // Sitting near Half but flung down hard → collapse to Peek.
+        assert_eq!(snap_to(410.0, 1200.0, &s), 88.0);
+        // Flung up from Peek → Half, not straight to Full.
+        assert_eq!(snap_to(90.0, -1200.0, &s), 400.0);
+        // Flung down from the bottom snap has nowhere to go.
+        assert_eq!(snap_to(88.0, 1200.0, &s), 88.0);
+    }
+
+    #[test]
+    fn landscape_needs_a_real_aspect_change() {
+        let port = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(360.0, 800.0));
+        let land = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(800.0, 360.0));
+        let square = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 380.0));
+        assert!(!is_landscape(port));
+        assert!(is_landscape(land));
+        assert!(!is_landscape(square));
     }
 }

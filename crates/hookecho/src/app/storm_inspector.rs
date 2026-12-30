@@ -760,7 +760,7 @@ impl HookEchoApp {
                     Some("M") => "Measured", Some("E") => "Estimated", _ => "Reported",
                 };
                 let source = report.source.as_deref().unwrap_or("NWS local storm report");
-                let at = report.valid_time.map(&time).unwrap_or_default();
+                let at = report.valid_time.map(time).unwrap_or_default();
                 ui.label(format!("{qualifier} {} {} · {source} · {at} · {}", kind.label().to_lowercase(), report.magnitude, text_distance(distance)));
             }
         }

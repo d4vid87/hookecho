@@ -1430,6 +1430,43 @@ impl MapView {
     }
 }
 
+#[derive(Clone)]
+pub(crate) struct MotionOrigin {
+    pub previous: (f32, f32),
+    pub cell: Option<Box<wxdata::level3::Cell>>,
+    pub source: &'static str,
+    pub site: String,
+    pub observed: DateTime<Utc>,
+    pub until: DateTime<Utc>,
+    pub direction: f32,
+    pub speed: f32,
+}
+
+impl MotionOrigin {
+    pub fn matches(&self, view: &MapView) -> bool {
+        view.site.as_ref() == Some(&self.site) && view.storm_dir_deg == self.direction
+            && view.storm_speed_kt == self.speed
+    }
+}
+
+impl MapView {
+    pub(crate) fn clear_storm_motion(&mut self) {
+        if let Some(origin) = self.motion_origin.take() {
+            if (self.storm_dir_deg, self.storm_speed_kt) == (origin.direction, origin.speed) {
+                (self.storm_dir_deg, self.storm_speed_kt) = origin.previous;
+            }
+        }
+    }
+
+    pub(crate) fn expire_storm_motion(&mut self) {
+        let Some(origin) = &self.motion_origin else { return };
+        if !origin.matches(self) || (self.timeline.following && Utc::now() >= origin.until)
+            || self.presented_time().is_some_and(|t| t < origin.observed || t >= origin.until) {
+            self.clear_storm_motion();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -2534,43 +2571,6 @@ mod tests {
         let text = report.to_string();
         for private in ["private-provider-token", "private-product-name", "private.example", "secret", "97.123456", "35.654321"] {
             assert!(!text.contains(private), "diagnostic leaked {private}");
-        }
-    }
-}
-
-#[derive(Clone)]
-pub(crate) struct MotionOrigin {
-    pub previous: (f32, f32),
-    pub cell: Option<Box<wxdata::level3::Cell>>,
-    pub source: &'static str,
-    pub site: String,
-    pub observed: DateTime<Utc>,
-    pub until: DateTime<Utc>,
-    pub direction: f32,
-    pub speed: f32,
-}
-
-impl MotionOrigin {
-    pub fn matches(&self, view: &MapView) -> bool {
-        view.site.as_ref() == Some(&self.site) && view.storm_dir_deg == self.direction
-            && view.storm_speed_kt == self.speed
-    }
-}
-
-impl MapView {
-    pub(crate) fn clear_storm_motion(&mut self) {
-        if let Some(origin) = self.motion_origin.take() {
-            if (self.storm_dir_deg, self.storm_speed_kt) == (origin.direction, origin.speed) {
-                (self.storm_dir_deg, self.storm_speed_kt) = origin.previous;
-            }
-        }
-    }
-
-    pub(crate) fn expire_storm_motion(&mut self) {
-        let Some(origin) = &self.motion_origin else { return };
-        if !origin.matches(self) || (self.timeline.following && Utc::now() >= origin.until)
-            || self.presented_time().is_some_and(|t| t < origin.observed || t >= origin.until) {
-            self.clear_storm_motion();
         }
     }
 }

@@ -84,7 +84,10 @@ bundle "$glue" --outfile="$glue" --allow-overwrite
 # Binaryen feature let the optimizer introduce WebAssembly GC instructions that
 # Chromium 108 rejects before startup (unknown heap type -14).
 if command -v wasm-opt >/dev/null; then
-  wasm-opt "$viewer_opt" --converge "$wasm" -o "$wasm.opt"
+  # Rust 1.101 emits memory.copy/fill and saturating conversions even when
+  # the module lacks feature metadata. Allow those instructions, keeping GC off.
+  wasm-opt "$viewer_opt" --enable-bulk-memory-opt --enable-nontrapping-float-to-int \
+    --converge "$wasm" -o "$wasm.opt"
   mv "$wasm.opt" "$wasm"
 else
   echo "warning: wasm-opt not found (install binaryen) — bundle is ~15% larger than a CI build" >&2

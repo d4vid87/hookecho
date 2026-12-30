@@ -376,9 +376,9 @@ impl Draft {
                 .width(88.)
                 .selected_text(name(pane))
                 .show_ui(ui, |ui| {
-                    for i in 0..n {
-                        ui.selectable_value(&mut self.slot, i, name(g.order[i] as usize))
-                            .named(&format!("Arrange pane {}", g.order[i] + 1));
+                    for (slot, &id) in g.order.iter().take(n).enumerate() {
+                        ui.selectable_value(&mut self.slot, slot, name(id as usize))
+                            .named(&format!("Arrange pane {}", id + 1));
                     }
                 })
                 .response

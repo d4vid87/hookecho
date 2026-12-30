@@ -582,7 +582,7 @@ impl MrmsField {
             acc += v * w;
             wsum += w;
         }
-        (wsum > 0.0).then(|| acc / wsum)
+        if wsum > 0.0 { Some(acc / wsum) } else { None }
     }
 
     /// Max-pool the grid down so both dimensions are `<= max_dim` (GPU texture limits). Some MRMS

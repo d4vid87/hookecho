@@ -221,7 +221,7 @@ impl HookEchoApp {
         let codes: Vec<_> = codes.into_iter().filter(|code| code.is_ascii() && code.len() == 6).collect();
         if codes.is_empty() { return; }
         let places = self.settings.markers.iter().filter(|marker| membership && self.alert_features.iter()
-            .any(|f| f.alert.as_ref().is_some_and(&related) && f.contains(marker.lon, marker.lat)))
+            .any(|f| f.alert.as_ref().is_some_and(related) && f.contains(marker.lon, marker.lat)))
             .map(|marker| [marker.lon, marker.lat]).collect::<Vec<_>>();
         let lookup = &mut self.warning_context.counties;
         if lookup.codes != codes || lookup.places != places {

@@ -155,46 +155,6 @@ fn unshuffle(buf: &[u8], elem: usize) -> Vec<u8> {
     out
 }
 
-#[cfg(test)]
-mod filter_tests {
-    use super::*;
-    use std::io::Write;
-
-    fn compressed(size: usize) -> Vec<u8> {
-        let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
-        let block = [42; 4096];
-        for start in (0..size).step_by(block.len()) {
-            encoder.write_all(&block[..(size - start).min(block.len())]).unwrap();
-        }
-        encoder.finish().unwrap()
-    }
-
-    #[test]
-    fn deflate_cannot_expand_past_the_declared_chunk() {
-        let filters = Filters { ids: vec![1] };
-        // The audit file declared a 345,600-byte chunk but expanded to 16 MiB.
-        let bomb = compressed(16 * 1024 * 1024);
-        assert!(bomb.len() < 32 * 1024);
-        let error = filters.decode(&bomb, 345_600, 1).unwrap_err().to_string();
-        assert!(error.contains("345601 bytes"), "{error}");
-        assert!(filters.decode(&compressed(15), 16, 1).is_err());
-        assert_eq!(filters.decode(&compressed(16), 16, 1).unwrap(), [42; 16]);
-    }
-
-    #[test]
-    fn every_filter_pipeline_requires_the_exact_output_size() {
-        assert!(Filters::default().decode(&[1, 2], 1, 1).is_err());
-        assert!(Filters { ids: vec![2] }.decode(&[1, 2, 3], 4, 2).is_err());
-        assert!(Filters { ids: vec![3] }.decode(&[1, 2, 3], 0, 1).is_err());
-        assert!(Filters::default().decode(&[], crate::read::MAX_CHUNK_BYTES + 1, 1).is_err());
-        // Both valid placements of Fletcher32 around deflate retain the same size contract.
-        assert_eq!(Filters { ids: vec![3, 1] }.decode(&compressed(20), 16, 1).unwrap(), [42; 16]);
-        let mut raw = compressed(16);
-        raw.extend_from_slice(&[0; 4]);
-        assert_eq!(Filters { ids: vec![1, 3] }.decode(&raw, 16, 1).unwrap(), [42; 16]);
-    }
-}
-
 /// A dataset: its shape, type, storage and the attributes needed to unpack it.
 #[derive(Debug, Clone)]
 pub struct Dataset {
@@ -770,4 +730,44 @@ fn attribute_info_heap(d: &[u8], at: usize) -> Result<u64> {
         return Err(Error::NotFound("attribute heap".into()));
     }
     Ok(heap)
+}
+
+#[cfg(test)]
+mod filter_tests {
+    use super::*;
+    use std::io::Write;
+
+    fn compressed(size: usize) -> Vec<u8> {
+        let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        let block = [42; 4096];
+        for start in (0..size).step_by(block.len()) {
+            encoder.write_all(&block[..(size - start).min(block.len())]).unwrap();
+        }
+        encoder.finish().unwrap()
+    }
+
+    #[test]
+    fn deflate_cannot_expand_past_the_declared_chunk() {
+        let filters = Filters { ids: vec![1] };
+        // The audit file declared a 345,600-byte chunk but expanded to 16 MiB.
+        let bomb = compressed(16 * 1024 * 1024);
+        assert!(bomb.len() < 32 * 1024);
+        let error = filters.decode(&bomb, 345_600, 1).unwrap_err().to_string();
+        assert!(error.contains("345601 bytes"), "{error}");
+        assert!(filters.decode(&compressed(15), 16, 1).is_err());
+        assert_eq!(filters.decode(&compressed(16), 16, 1).unwrap(), [42; 16]);
+    }
+
+    #[test]
+    fn every_filter_pipeline_requires_the_exact_output_size() {
+        assert!(Filters::default().decode(&[1, 2], 1, 1).is_err());
+        assert!(Filters { ids: vec![2] }.decode(&[1, 2, 3], 4, 2).is_err());
+        assert!(Filters { ids: vec![3] }.decode(&[1, 2, 3], 0, 1).is_err());
+        assert!(Filters::default().decode(&[], crate::read::MAX_CHUNK_BYTES + 1, 1).is_err());
+        // Both valid placements of Fletcher32 around deflate retain the same size contract.
+        assert_eq!(Filters { ids: vec![3, 1] }.decode(&compressed(20), 16, 1).unwrap(), [42; 16]);
+        let mut raw = compressed(16);
+        raw.extend_from_slice(&[0; 4]);
+        assert_eq!(Filters { ids: vec![1, 3] }.decode(&raw, 16, 1).unwrap(), [42; 16]);
+    }
 }
