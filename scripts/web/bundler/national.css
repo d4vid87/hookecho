@@ -485,7 +485,7 @@ body:not(.rr-docked):has(.rn) #install-prompt {
     flex-basis: 176px;
   }
 }
-@container (width < 852px) {
+@container (width < 900px) {
   .rn-line .rn-layer small,
   .rn-line .rn-summary {
     display: none;
@@ -494,16 +494,19 @@ body:not(.rr-docked):has(.rn) #install-prompt {
     margin-left: 0;
   }
 }
-@container (width < 744px) {
-  .rn-line .rn-scale {
-    display: none;
-  }
+/* Keep the scale readable with wider system fonts before dropping it. */
+@container (width < 810px) {
   .rn-line .rn-layer i {
     width: 10px;
     height: 10px;
     padding: 0;
   }
   .rn-line .rn-layer i:before {
+    display: none;
+  }
+}
+@container (width < 744px) {
+  .rn-line .rn-scale {
     display: none;
   }
 }
