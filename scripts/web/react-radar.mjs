@@ -145,8 +145,7 @@ try {
   await page.click(".rd-cancel");
   await page.waitForSelector(".rr-start");
   await page.keyboard.down("Alt");
-  await page.waitForSelector('[data-part="Logo"]');
-  await page.click('[data-part="Logo"]');
+  await page.locator('[data-part="Logo"]').click();
   await page.keyboard.up("Alt");
   await page.waitForSelector(".rr-inspector");
   await page.click('[data-part="Logo"]', { count: 2 });

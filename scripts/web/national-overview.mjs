@@ -61,8 +61,8 @@ try {
   await page.click('.rd-cancel');
   await page.waitForSelector(".rr-start");
   await page.keyboard.down("Alt");
-  await page.waitForSelector('[data-part="Logo"]');
-  await page.click('[data-part="Logo"]');
+  // Closing the dock can replace the first Alt overlay as the canvas resizes.
+  await page.locator('[data-part="Logo"]').click();
   await page.keyboard.up("Alt");
   await page.waitForSelector('[data-part="National controls"]',{timeout:4000});
   await page.waitForSelector('[data-part="Model playback"]',{timeout:4000});

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer';
 import {fixtureRadar} from './fixtures/radar.mjs';
-import {installUiTargets, targetPoint} from './fixtures/ui.mjs';
+import {installUiTargets, settledTarget, targetPoint} from './fixtures/ui.mjs';
 
 const base = new URL(process.env.HOOKECHO_BASE_URL ?? 'http://127.0.0.1:4357/');
 base.hash = 'goto=KTLX,-106.4,35.47,6';
@@ -88,7 +88,14 @@ try {
     };
     try {
       await page.goto(base.href, {waitUntil:'domcontentloaded'});
-      await tap('Layers');
+      // The first canvas frame exposes targets before the desktop toolbar
+      // mounts. Wait for the actual control before sending the first click.
+      await page.waitForSelector('#boot', {hidden:true, timeout:90000});
+      if (!phone) await page.waitForSelector('#radar-desktop [data-tool]', {visible:true});
+      const layers = await settledTarget(page, 'Layers');
+      if (phone) await page.touchscreen.tap(layers.x, layers.y);
+      else await page.mouse.click(layers.x, layers.y, {delay:70});
+      await targetPoint(page, 'Models');
       await picture('layers');
       if (!live) assert.equal(requests.length, 0, 'Opening Layers should not load models');
       await tap('Models');
