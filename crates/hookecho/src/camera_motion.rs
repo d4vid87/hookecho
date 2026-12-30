@@ -261,7 +261,9 @@ impl Motion {
                 let decay = (-30.0 * dt).exp();
                 let remaining = (impulse.remaining + c * dt) * decay;
                 impulse.velocity = (impulse.velocity + 30.0 * c * dt) * decay;
-                impulse.remaining - remaining
+                // A slow frame can cross the retirement threshold in one step.
+                // Apply the full remainder before retain() drops this impulse.
+                if remaining.abs() <= 1e-5 { impulse.remaining } else { impulse.remaining - remaining }
             };
             cam.zoom_at(delta, impulse.anchor, vp);
             impulse.remaining -= delta;
@@ -285,6 +287,20 @@ impl Motion {
 mod tests {
     use super::*;
     const VP: (f32, f32) = (1000.0, 800.0);
+    #[test]
+    fn slow_frames_finish_each_zoom_step_before_rotation() {
+        let mut cam = Camera::at_lonlat(-97.0, 35.0, 9.0);
+        let mut motion = Motion::default();
+        for (step, target) in [(1.0, 10.0), (-1.0, 9.0)] {
+            motion.wheel(&mut cam, step, (500.0, 400.0), VP, false);
+            for _ in 0..10 {
+                if !motion.advance(&mut cam, 0.17, VP, false) { break; }
+            }
+            assert!(!motion.active());
+            assert!((cam.zoom - target).abs() < 1e-9, "settled at {}", cam.zoom);
+        }
+    }
+
     #[test]
     fn box_zoom_fits_off_center_selection_in_both_pane_shapes() {
         for vp in [(1000.0, 800.0), (500.0, 900.0)] {

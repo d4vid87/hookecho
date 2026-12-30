@@ -128,7 +128,8 @@ try {
   await page.waitForSelector("#hookecho", { hidden: true, timeout: 4000 });
   await page.click('[title="Restore panels"]');
   await page.waitForSelector("#hookecho", { visible: true, timeout: 4000 });
-  await page.click('[title="Add tab beside Products"]');
+  // Restoring the canvas can remount the tab strip on the next layout pass.
+  await page.locator('[title="Add tab beside Products"]').click();
   await page.type(".rd-inspector input", "Tilt");
   const button = '[data-add="Tilt"]';
   const box = await area(button);

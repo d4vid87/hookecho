@@ -166,8 +166,9 @@ try {
   await page.focus("#hookecho");
   for (const [key, offset] of [["PageUp", 1], ["PageDown", 0]]) {
     await page.keyboard.press(key);
+    // As in single-pane mode, wait for both endpoints before measuring rotation.
     await waitForCamera(() => scene().workspace.panes.every((p, i) =>
-      Math.abs(p.zoom - beforeZoom.panes[i].zoom - offset) < 0.001));
+      Math.abs(p.zoom - beforeZoom.panes[i].zoom - offset) < 1e-9));
   }
   const linked = scene().workspace;
   await dragFrom(await targetPoint(page, "Analysis map 2"), 110, 42, "right");
