@@ -94,6 +94,9 @@ async function run() {
   };
   const pane = async (i) => (await controls())['Analysis map ' + i][0];
   const edit = async () => {
+    // After reload the canvas can expose its fallback editor before React
+    // mounts. Only the React editor has the Map profile action below.
+    await page.waitForSelector('[data-target="Edit top bar"]', { visible: true });
     await click('Edit top bar');
     await click('Map profile');
   };

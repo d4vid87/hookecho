@@ -108,7 +108,7 @@ pub(crate) enum Factory {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Profiles {
     version: u8,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Factory::implicit")]
     pub factory: Factory,
     pub active: Option<String>,
     pub saved: std::collections::BTreeMap<String, Layout>,
@@ -127,6 +127,12 @@ impl Default for Profiles {
 
 impl Factory {
     pub const NATIVE: bool = cfg!(not(any(target_arch = "wasm32", target_os = "android")));
+
+    // Preserve the original profile format on web and mobile. Only an
+    // explicit choice of the alternate desktop layout needs storage.
+    fn implicit(&self) -> bool {
+        !Self::NATIVE || *self == Self::default()
+    }
 
     pub fn reserved(name: &str) -> bool {
         name.eq_ignore_ascii_case("Midnight")
@@ -164,7 +170,7 @@ impl Profiles {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.saved.is_empty() && self.factory == Factory::default()
+        self.saved.is_empty() && self.factory.implicit()
     }
 
     // A damaged or future profile must never discard the user's other settings.
@@ -234,6 +240,18 @@ mod tests {
             serde_json::from_value(serde_json::to_value(prefs).unwrap()).unwrap();
         assert!(!restored.radar_layout.open_sky());
         assert_eq!(restored.radar_layout.factory, Factory::Inset);
+    }
+
+    #[test]
+    fn personal_layout_round_trip_keeps_the_legacy_profile_shape() {
+        let prefs: Settings = serde_json::from_str(
+            r#"{"radar_layout":{"version":1,"active":"Dallas","saved":{"Dallas":{}}}}"#,
+        ).unwrap();
+        let saved = serde_json::to_value(prefs).unwrap();
+        let profile = &saved["radar_layout"];
+        assert_eq!(profile["active"], "Dallas");
+        assert!(profile["saved"]["Dallas"].is_object());
+        assert!(profile.get("factory").is_none());
     }
 
     #[test]
