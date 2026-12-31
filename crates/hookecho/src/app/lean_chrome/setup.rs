@@ -2,6 +2,7 @@
 #[cfg(target_arch = "wasm32")]
 mod web;
 use super::*;
+use crate::settings::radar_layout::{Factory, Template};
 use crate::workspace_style::{Colorway, Ink, PhoneLayout};
 use egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Stroke, StrokeKind, Ui};
 use egui_phosphor::regular as ph;
@@ -40,7 +41,7 @@ pub(in crate::app) struct Setup {
     step: usize,
     mobile: bool,
     phone_layout: PhoneLayout,
-    open_sky: bool,
+    template: Option<&'static Template>,
     theme: Colorway,
     theme_chosen: bool,
     query: String,
@@ -156,27 +157,8 @@ impl Setup {
             c.warning,
         );
         let mut map = inner.with_min_y(top.bottom() + 3.);
-        if self.open_sky {
-            let shelf = map.with_min_y(map.bottom() - h);
-            map.max.y = shelf.top();
-            for (i, name) in ["Playback", "Products", "Station", "Scale", "Views", "Tools"]
-                .iter()
-                .enumerate()
-            {
-                let cell = presets::cells(shelf, i, 6);
-                text(
-                    ui,
-                    cell,
-                    Align2::CENTER_CENTER,
-                    name,
-                    if r.width() < 370. { 9. } else { 11. },
-                    if i == 0 {
-                        c.selection_green()
-                    } else {
-                        c.muted()
-                    },
-                );
-            }
+        if let Some(template) = self.template {
+            map = interfaces::desktop::preview(ui, map, &template.tiles, true, c);
         }
         self.picture(ui, map, 0);
     }
@@ -463,7 +445,7 @@ impl HookEchoApp {
         let mut d = self.setup.take().unwrap_or_else(|| Setup {
             mobile: allow_mobile && (self.settings.phone_on_desktop || self.touch_prefs(ctx).dock),
             phone_layout: self.settings.phone_layout,
-            open_sky: self.settings.radar_layout.open_sky(),
+            template: self.settings.radar_layout.template(),
             theme: self.settings.colorway,
             ..Default::default()
         });
@@ -563,7 +545,7 @@ impl HookEchoApp {
                             ui,
                             below,
                             Align2::LEFT_TOP,
-                            &format!("{}   /   {}", if d.open_sky { "Open sky" } else { "Desktop radar" }, d.theme.name()),
+                            &format!("{}   /   {}", d.template.map_or("Desktop radar", |t| t.name.as_str()), d.theme.name()),
                             22.,
                             c.text,
                         );
@@ -572,8 +554,8 @@ impl HookEchoApp {
                             Align2::LEFT_TOP,
                             if d.step == 1 {
                                 d.theme.mood()
-                            } else if d.open_sky {
-                                "Full-width radar with one control shelf below the map."
+                            } else if let Some(t) = d.template {
+                                &t.hint
                             } else {
                                 "Station controls above the map, color scale on the right."
                             },
@@ -652,9 +634,15 @@ impl HookEchoApp {
                             d.list(ui, c);
                         } else {
                             ui.add_space(8.);
-                            if d.open_sky {
-                                ui.label(RichText::new("Open sky").size(18.).color(c.text));
-                                ui.label("Use the tabs below the map for playback, products, station, scale, views and tools.");
+                            if Factory::NATIVE {
+                                egui::ScrollArea::vertical().show(ui, |ui| {
+                                    if let Some(t) = interfaces::desktop::picker(ui, d.template) {
+                                        d.template = Some(t);
+                                    }
+                                    if !wide {
+                                        if let Some(t) = d.template { ui.label(&t.hint); }
+                                    }
+                                });
                                 return;
                             }
                             ui.label(RichText::new("Desktop radar").size(18.).color(c.text));
@@ -769,6 +757,12 @@ impl HookEchoApp {
                 // choice. Later "Keep current location" must preserve a manual pause.
                 let start_station = choice_made || !self.settings.setup_done;
                 let reset = self.phone_active != phone || start_station;
+                if !phone {
+                    if let Some(t) = d.template {
+                        self.settings.radar_layout.active = None;
+                        self.settings.radar_layout.factory = t.id;
+                    }
+                }
                 self.settings.setup_done = true;
                 self.settings.radar_lesson.clear();
                 if !handset && allow_mobile {

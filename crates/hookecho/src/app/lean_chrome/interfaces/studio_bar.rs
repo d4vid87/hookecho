@@ -884,7 +884,7 @@ impl HookEchoApp {
         (on, enabled)
     }
 
-    fn studio_tool(
+    pub(super) fn studio_tool(
         &mut self,
         ui: &mut Ui,
         cell: Rect,
@@ -995,7 +995,7 @@ impl HookEchoApp {
                     }
                     _ => queue_shortcut(ui.ctx(), k),
                 }
-                if menu {
+                if menu && ui.stack().iter().any(|s| s.kind() == Some(egui::UiKind::Popup)) {
                     ui.close();
                 }
             }

@@ -1247,12 +1247,11 @@ pub(super) fn history_controls(
         });
         count
             .response
-            .named("Live loop frame count")
-            .on_hover_text("How much recent radar to cycle through when live");
+            .named_hint("Live loop frame count", "How much recent radar to cycle through when live");
         let quick = t.quick_loop_active();
         if ui.add_enabled(quick || t.frames.len() > 1,
             Button::new(if quick { "Exit Quick Loop" } else { "Quick Loop" }).selected(quick))
-            .named("Quick Loop").on_hover_text("Up to 15 minutes at 8 FPS with a one-second hold")
+            .named_hint("Quick Loop", "Up to 15 minutes at 8 FPS with a one-second hold")
             .clicked()
         {
             t.set_quick_loop(!quick);
@@ -1280,8 +1279,7 @@ pub(super) fn history_controls(
         #[cfg(target_arch = "wasm32")]
         if ui
             .add(Button::new(format!("{}  Save loop offline", ph::DOWNLOAD_SIMPLE)).frame(false))
-            .named("Save loop offline")
-            .on_hover_text("Save this loop’s archived volumes in this browser for replay without a signal.")
+            .named_hint("Save loop offline", "Save this loop’s archived volumes in this browser for replay without a signal.")
             .clicked()
         {
             result.save_pack = true;
@@ -1382,8 +1380,7 @@ pub(super) fn browser_radar_memory_controls(ui: &mut egui::Ui, memory_mib: &mut 
                 let button = if selected {
                     button.fill(ui.visuals().selection.bg_fill).stroke(ui.visuals().selection.stroke)
                 } else { button };
-                if ui.add_sized([width.max(54.0), height], button).named_toggle(&label, selected)
-                    .on_hover_text(format!("Up to {max_loop} frames at the current budget. More memory permits longer loops and downloads more data.")).clicked() {
+                if ui.add_sized([width.max(54.0), height], button).named_toggle_hint(&label, selected, &format!("Up to {max_loop} frames at the current budget. More memory permits longer loops and downloads more data.")).clicked() {
                     *memory_mib = mib;
                 }
             }

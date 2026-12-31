@@ -295,7 +295,7 @@ impl HookEchoApp {
             return;
         }
         // A sheet owns the modal layer until the pass after it closes.
-        if std::mem::take(&mut self.voice.open_from_phone) && !mic.open {
+        if std::mem::take(&mut self.voice.open_requested) && !mic.open {
             mic.open();
         }
         // The optional full workbench reserves M for mute. A held key can
@@ -369,8 +369,8 @@ impl HookEchoApp {
         if mic.keyboard && mic.decoder.is_some() {
             self.start_voice(ctx, &mut mic);
         }
-        // On phones the entry point lives in More, clear of clocks and legends.
-        if self.phone_active && !mic.open {
+        // The desktop header and phone sheet each provide a dedicated entry point.
+        if (self.phone_active || self.voice.in_header) && !mic.open {
             self.voice.mic = mic;
             return;
         }

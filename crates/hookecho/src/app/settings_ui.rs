@@ -34,8 +34,7 @@ impl HookEchoApp {
                         egui::vec2(width, 58.0),
                         egui::Button::new("").corner_radius(10.0),
                     )
-                    .named(title)
-                    .on_hover_text(description);
+                    .named_hint(title, description);
                 let rect = response.rect;
                 let painter = ui.painter();
                 painter.text(
@@ -321,16 +320,14 @@ impl HookEchoApp {
             ui.scope(|ui| {
                 if ui
                     .button("Save settings backup…")
-                    .named("Save settings backup")
-                    .on_hover_text("Save settings + color tables to a portable bundle")
+                    .named_hint("Save settings backup", "Save settings + color tables to a portable bundle")
                     .clicked()
                 {
                     self.export_settings_bundle();
                 }
                 if ui
                     .button("Restore settings backup…")
-                    .named("Restore settings backup")
-                    .on_hover_text("Load a settings bundle from another machine")
+                    .named_hint("Restore settings backup", "Load a settings bundle from another machine")
                     .clicked()
                 {
                     self.import_settings_bundle();

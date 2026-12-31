@@ -6,7 +6,7 @@ use egui::{pos2, vec2, Align2, Color32, Context, FontId, Id, Rect, Sense, Stroke
 use egui_phosphor::regular as ph;
 use Layout::*;
 
-mod open_sky;
+pub(super) mod desktop;
 mod storyboard;
 mod studio_bar;
 pub(super) use studio_bar::{queue_shortcut, take_shortcut};
@@ -112,7 +112,7 @@ impl HookEchoApp {
             && !self.comparing_forecast()
     }
 
-    pub(super) fn interface_chrome(&mut self, root: &mut Ui, sky: bool) {
+    pub(super) fn interface_chrome(&mut self, root: &mut Ui, template: Option<&crate::settings::radar_layout::Template>) {
         let ctx = root.ctx().clone();
         let w = root.available_width();
         #[cfg(target_arch = "wasm32")]
@@ -133,8 +133,8 @@ impl HookEchoApp {
         {
             toolbar::editor::request(&ctx);
         }
-        if sky {
-            self.open_sky_header(root);
+        if let Some(template) = template {
+            self.desktop_header(root, template);
             return;
         }
         let l = self.settings.layout;

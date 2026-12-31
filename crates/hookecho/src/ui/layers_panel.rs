@@ -284,8 +284,7 @@ fn row(ui: &mut egui::Ui, e: &PaletteEntry, accent: Color32, draggable: bool, gl
                 .on_hover_text(format!("{}{}", e.desc, e.key.as_ref().map_or(String::new(), |k| format!("\nShortcut: {k}"))));
             if let Some(action) = favorite_action {
                 if ui.add_sized([height, height], egui::Button::new(egui_phosphor::regular::STAR).selected(e.favorite))
-                    .named_toggle(&format!("Favorite {}", e.label), e.favorite)
-                    .on_hover_text(if e.favorite { "Remove from favorites" } else { "Add to favorites" }).clicked() { favorite = Some(action); }
+                    .named_toggle_hint(&format!("Favorite {}", e.label), e.favorite, if e.favorite { "Remove from favorites" } else { "Add to favorites" }).clicked() { favorite = Some(action); }
             }
             let details = ui.add_sized([68.0, height], egui::Button::new("Details"))
                 .named(&format!("Details for {}", e.label));
@@ -517,8 +516,7 @@ fn observation_row(ui: &mut egui::Ui, e: &PaletteEntry, accent: Color32) -> bool
             [ui.available_width(), 66.0],
             egui::Button::new("").corner_radius(10.0),
         )
-        .named_toggle(&e.label, on)
-        .on_hover_text(e.desc);
+        .named_toggle_hint(&e.label, on, e.desc);
     let p = ui.painter();
     let rect = r.rect;
     p.text(

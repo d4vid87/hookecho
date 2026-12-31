@@ -6,7 +6,9 @@ A **layout** determines where the controls sit. A **theme** pairs the controls w
 
 ## Find a starting layout
 
-New desktop browser sessions open in **Open sky** with the **Midnight** theme. Returning users keep their choices. Hover over the little diagram beside **HOOKECHO** to see the layout name. Open it and choose **Previews** to compare screenshots, or select a diagram to switch immediately.
+The desktop app and browser both start with **Open sky** and the **Midnight** theme. Hover over the diagram beside **HOOKECHO** to see the current layout. Click the diagram to choose another layout. Each app remembers your choice on this device.
+
+On Linux, Windows and macOS, drag a divider to resize a panel. In a small window, look below the map for the panel tabs. Use the magnifier in the header to find a tool or switch views. In a browser, **Previews** lets you compare screenshots before choosing.
 
 | If you want to… | Try | What moves into reach |
 | --- | --- | --- |
@@ -21,7 +23,7 @@ New desktop browser sessions open in **Open sky** with the **Midnight** theme. R
 | Check guidance for one spot | **Point outlook** | Pinned location and forecast |
 | Use a wide display | **Panorama** | Playback above the map with station controls alongside |
 
-## Build a station desk
+## Build a station desk in the browser
 
 [Open the Dallas station desk](https://app.hookecho.io/?dock=station#goto=KFWS,-96.79,32.92,9.84,2019-10-21T02:25:00Z). Select **Station console** from the layout diagram if setup opened a different layout. Press **E** or select the pencil to start a draft.
 

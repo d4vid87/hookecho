@@ -201,7 +201,7 @@ impl HookEchoApp {
         }
         let hit = Rect::from_center_size(center, Vec2::splat(radius * 2.0));
         let action = ui.interact(hit, egui::Id::new(("product_lens", pane)), egui::Sense::click_and_drag())
-            .named("Move product lens").on_hover_text("Drag to move · focus and use arrow keys")
+            .named_hint("Move product lens", "Drag to move · focus and use arrow keys")
             .on_hover_cursor(egui::CursorIcon::Grab);
         if action.clicked() || action.drag_started() {
             action.request_focus();

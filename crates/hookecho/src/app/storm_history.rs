@@ -269,8 +269,7 @@ impl HookEchoApp {
             view.site.as_deref().is_some_and(conus_station) && view.timeline.forecast_hour().is_none()
             && view.timeline.frames.len() >= 2
             && view.painted_frame_details().is_some_and(|frame| frame["object"].is_string());
-        let clicked = ui.add_enabled(available, egui::Button::new("Build storm history")).named("Build storm history")
-            .on_hover_text("Analyze up to 12 archive volumes around the displayed storm")
+        let clicked = ui.add_enabled(available, egui::Button::new("Build storm history")).named_hint("Build storm history", "Analyze up to 12 archive volumes around the displayed storm")
             .on_disabled_hover_text("Select a painted archive scan at a continental U.S. radar")
             .clicked();
         if clicked {

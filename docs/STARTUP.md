@@ -21,7 +21,7 @@ Opening app.hookecho.io directly starts setup for a fresh profile. After setup, 
 7. **Location.** Typing filters station IDs and cities locally. Submit a city, ZIP, business or street address for the existing geocoder. Select a match, saved place or station to open radar. **Use my location** explicitly requests GPS access. Errors leave the draft open to retry. Saved setups can keep the current location and new visitors following a radar link can retain its destination. Cancel discards the draft. Choosing a valid location commits the settings and opens the radar.
 8. **Footer.** Weather effects can be paused independently of setup. Guide and the bright red Download link open separately.
 
-The desktop menu reads the [existing template catalog](../scripts/web/bundler/templates.tsx) directly. It presents Open sky, Station console, Warning desk, Linked radar, Case review, On location, Layer stack, Storm column, Point outlook and Panorama. It hands the existing ID to the workspace, preserving each template's saved edits. No docking tree is copied into setup.
+The desktop menu reads the [shared desktop template catalog](../crates/hookecho/data/radar-layouts.json) directly. It presents Open sky, Station console, Warning desk, Linked radar, Case review, On location, Layer stack, Storm column, Point outlook and Panorama. It hands the existing ID to the workspace, preserving each template's saved edits. No docking tree is copied into setup.
 
 ## Visual system
 

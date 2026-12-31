@@ -196,7 +196,6 @@ impl Monitor {
                 if ui
                     .add_sized([36., 32.], egui::Button::new(icon))
                     .named(label)
-                    .on_hover_text(label)
                     .clicked()
                 {
                     self.paused = !self.paused;
@@ -365,7 +364,6 @@ impl HookEchoApp {
                                     if ui
                                         .add(btn(ph::X, "Exit"))
                                         .named("Exit monitor")
-                                        .on_hover_text("Exit monitor")
                                         .clicked()
                                     {
                                         exit = true;
@@ -375,8 +373,7 @@ impl HookEchoApp {
                                             btn(ph::THERMOMETER, "Temperature")
                                                 .selected(m.temperature),
                                         )
-                                        .named_toggle("Monitor temperature", m.temperature)
-                                        .on_hover_text("Station temperatures")
+                                        .named_toggle_hint("Monitor temperature", m.temperature, "Station temperatures")
                                         .clicked()
                                     {
                                         m.temperature = !m.temperature;
@@ -387,8 +384,7 @@ impl HookEchoApp {
                                             follow || !m.cards.is_empty(),
                                             btn(ph::CROSSHAIR, "Follow").selected(follow),
                                         )
-                                        .named_toggle("Follow alerts", follow)
-                                        .on_hover_text("Center the map on each alert in this area")
+                                        .named_toggle_hint("Follow alerts", follow, "Center the map on each alert in this area")
                                         .clicked()
                                     {
                                         m.follow = (!follow).then(|| self.view_bounds());

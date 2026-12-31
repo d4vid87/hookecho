@@ -107,6 +107,29 @@ impl HookEchoApp {
         (feed.entries.len(), rows)
     }
 
+    pub(super) fn warning_strip(&mut self, ui: &mut Ui) {
+        let frame = self.archive_warning_frame();
+        let live = frame == DisplayedOverlayFrame::Live;
+        let feed = self.dispatch_index(ui.ctx(), ui.id(), frame);
+        let key = egui::Id::new(("desktop bulletin", live));
+        let chosen = ui.data(|d| d.get_temp::<String>(key));
+        egui::ScrollArea::horizontal().show(ui, |ui| {
+            ui.horizontal(|ui| {
+                if ui.button(format!("{}  All warnings", ph::WARNING)).clicked() {
+                    self.open_station_alerts();
+                }
+                for (i, row) in feed.entries.iter().enumerate() {
+                    let on = chosen.as_ref().map_or(i == 0, |k| k == &row.key);
+                    if ui.selectable_label(on, egui::RichText::new(&row.event).color(row.color))
+                        .named_toggle_hint(&row.event, on, &row.area).clicked() {
+                        ui.data_mut(|d| d.insert_temp(key, row.key.clone()));
+                        self.open_alert_popup(&row.id);
+                    }
+                }
+            });
+        });
+    }
+
     pub(super) fn dispatch_panel(&mut self, ui: &mut Ui, compact: bool) {
         let full = ui.max_rect();
         // A landscape phone can use a narrow side panel instead of a top strip.
@@ -147,7 +170,11 @@ impl HookEchoApp {
             self.archive_warning_notice(frame).map(str::to_owned)
         };
         let source = if live { "LIVE" } else { "ARCHIVE" };
-        let key = ui.id().with(("dispatch event", live));
+        let key = if self.settings.radar_layout.template().is_some() {
+            egui::Id::new(("desktop bulletin", live))
+        } else {
+            ui.id().with(("dispatch event", live))
+        };
         let chosen = ui.data(|d| d.get_temp::<String>(key));
         let current = feed
             .entries

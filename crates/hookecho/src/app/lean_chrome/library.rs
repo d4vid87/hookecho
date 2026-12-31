@@ -62,7 +62,7 @@ pub(super) struct Entry {
     pub group: &'static str,
     pub icon: &'static str,
     pub action: Action,
-    search: String,
+    pub(super) search: String,
     hint: &'static str,
 }
 pub(super) fn shortcut_id(k: Tool) -> String {

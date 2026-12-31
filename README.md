@@ -15,7 +15,7 @@
 
 ## What’s new
 
-- **More room for radar.** Desktop apps and browsers start in Open sky with the Midnight theme. On the web, switch between [ten layouts](docs/tour/workspace.md) and drag the controls where you need them.
+- **More room for radar.** Desktop apps and browsers start in Open sky with the Midnight theme. Use the diagram beside HOOKECHO to switch between [ten layouts](docs/tour/workspace.md). Drag a divider to give the radar more room.
 - **Hands on the map.** Right-drag to rotate, pan with **W A S D** and hold **Z** or **X** to zoom. Select **2D** to point north again.
 - **On-device voice.** Install the optional English pack, hold **M**, say “velocity” and release. [Voice commands](docs/voice-commands.md) also work inside Storm volume on the web.
 

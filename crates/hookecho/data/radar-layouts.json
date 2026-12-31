@@ -1,0 +1,162 @@
+[
+  {
+    "id": "focus",
+    "diagram": [[2,3,20,18]],
+    "name": "Open sky",
+    "hint": "Full-width radar with a single control shelf.",
+    "category": "Everyday",
+    "tiles": [
+      {"weight":100,"split":[
+        {"weight":88,"tabs":["Map"]},
+        {"weight":12,"tabs":["Playback","Products","Station","Scale","Views","Tools"]}
+      ]}
+    ]
+  },
+  {
+    "id": "station",
+    "diagram": [[2,3,5,18],[9,3,13,12],[9,17,13,4]],
+    "name": "Station console",
+    "hint": "Station and product controls on the left, playback below the map.",
+    "category": "Analysis",
+    "tiles": [
+      {"weight":22,"split":[
+        {"weight":33,"tabs":["Station","Places"]},
+        {"weight":48,"tabs":["Products","Tools"]},
+        {"weight":19,"tabs":["Scale","Colors"]}
+      ]},
+      {"weight":78,"split":[
+        {"weight":87,"tabs":["Map"]},
+        {"weight":13,"tabs":["Playback","Views"]}
+      ]}
+    ]
+  },
+  {
+    "id": "watch",
+    "diagram": [[2,3,20,3],[2,8,13,8],[17,8,5,8],[2,18,20,3]],
+    "name": "Warning desk",
+    "hint": "Read a warning alongside its footprint and time.",
+    "category": "Monitoring",
+    "tiles": [
+      {"weight":100,"split":[
+        {"weight":12,"tabs":["Warnings","Reports"]},
+        {"weight":75,"split":[
+          {"weight":76,"tabs":["Map"]},
+          {"weight":24,"tabs":["Bulletin","Places"]}
+        ]},
+        {"weight":13,"tabs":["Playback","Station","Products"]}
+      ]}
+    ]
+  },
+  {
+    "id": "compare",
+    "diagram": [[2,3,9,14],[13,3,9,14],[2,19,20,2]],
+    "name": "Linked radar",
+    "hint": "Check intensity and velocity at the same point.",
+    "category": "Analysis",
+    "tiles": [
+      {"weight":100,"split":[
+        {"weight":87,"tabs":["Map"]},
+        {"weight":13,"tabs":["Playback","Compare","Charts","Products"]}
+      ]}
+    ]
+  },
+  {
+    "id": "replay",
+    "diagram": [[2,3,20,9],[2,14,20,3],[2,19,20,2]],
+    "name": "Case review",
+    "hint": "Scrub a storm, then check another product.",
+    "category": "Analysis",
+    "tiles": [
+      {"weight":100,"split":[
+        {"weight":68,"tabs":["Map"]},
+        {"weight":19,"tabs":["History","Events"]},
+        {"weight":13,"tabs":["Products","Station"]}
+      ]}
+    ]
+  },
+  {
+    "id": "field",
+    "diagram": [[2,3,13,18],[17,3,5,6],[17,11,5,4],[17,17,5,4]],
+    "name": "On location",
+    "hint": "Keep location and measuring tools within thumb reach.",
+    "category": "Everyday",
+    "tiles": [
+      {"weight":81,"tabs":["Map"]},
+      {"weight":19,"split":[
+        {"weight":46,"tabs":["Places","Warnings"]},
+        {"weight":34,"tabs":["Field tools","Tools"]},
+        {"weight":20,"tabs":["Playback","Products"]}
+      ]}
+    ]
+  },
+  {
+    "id": "layers",
+    "diagram": [[17,3,5,12],[17,17,5,4],[2,3,13,12],[2,17,13,4]],
+    "name": "Layer stack",
+    "hint": "Order overlays and read the selected layer’s scale.",
+    "category": "Analysis",
+    "tiles": [
+      {"weight":78,"split":[
+        {"weight":87,"tabs":["Map"]},
+        {"weight":13,"tabs":["Playback","Views"]}
+      ]},
+      {"weight":22,"split":[
+        {"weight":74,"tabs":["Layers","Tools"]},
+        {"weight":26,"tabs":["Scale","Colors"]}
+      ]}
+    ]
+  },
+  {
+    "id": "volume",
+    "diagram": [[2,3,11,12],[2,17,11,4],[15,3,7,8],[15,13,7,8]],
+    "name": "Storm column",
+    "hint": "Check heights, tilt and slices beside the scan.",
+    "category": "Analysis",
+    "tiles": [
+      {"weight":76,"split":[
+        {"weight":87,"tabs":["Map"]},
+        {"weight":13,"tabs":["Playback","Station"]}
+      ]},
+      {"weight":24,"split":[
+        {"weight":49,"tabs":["Structure","Charts"]},
+        {"weight":51,"tabs":["Products","Scale"]}
+      ]}
+    ]
+  },
+  {
+    "id": "forecast",
+    "diagram": [[2,3,20,11],[2,16,4,5],[8,16,6,5],[16,16,6,5]],
+    "name": "Point outlook",
+    "hint": "Compare a pinned location with its guidance.",
+    "category": "Everyday",
+    "tiles": [
+      {"weight":100,"split":[
+        {"weight":75,"tabs":["Map"]},
+        {"weight":25,"split":[
+          {"weight":22,"tabs":["Pin","Places"]},
+          {"weight":42,"tabs":["Playback","Station"]},
+          {"weight":36,"tabs":["Forecast","Model time"]}
+        ]}
+      ]}
+    ]
+  },
+  {
+    "id": "wide",
+    "diagram": [[2,3,20,4],[2,9,14,12],[18,9,4,12]],
+    "name": "Panorama",
+    "hint": "Play a loop above a wide map with a station rail.",
+    "category": "Monitoring",
+    "tiles": [
+      {"weight":100,"split":[
+        {"weight":13,"tabs":["Playback","Views"]},
+        {"weight":87,"split":[
+          {"weight":81,"tabs":["Map"]},
+          {"weight":19,"split":[
+            {"weight":38,"tabs":["Station","Warnings"]},
+            {"weight":62,"tabs":["Products","Tools","Scale"]}
+          ]}
+        ]}
+      ]}
+    ]
+  }
+]

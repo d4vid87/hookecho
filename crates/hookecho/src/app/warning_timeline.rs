@@ -305,7 +305,7 @@ pub(super) fn draw_markers(
         let group_count = end - start;
         let label = if group_count == 1 { marker_label(marker) } else { format!("{group_count} warning changes") };
         let response = ui.interact(rect, ui.id().with(("warning-timeline", marker.at, &marker.card.info.id, marker.kind)), egui::Sense::click())
-            .named(&label).on_hover_text(&label);
+            .named(&label);
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
         if response.hovered() || response.has_focus() {
             painter.rect_filled(rect.shrink(2.0), 5.0, ui.visuals().widgets.hovered.bg_fill);

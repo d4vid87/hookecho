@@ -12,7 +12,9 @@ pub(in crate::app) struct Controller {
     #[cfg(not(target_arch = "wasm32"))]
     mic: native::Mic,
     #[cfg(not(target_arch = "wasm32"))]
-    pub(super) open_from_phone: bool,
+    pub(super) open_requested: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) in_header: bool,
 }
 
 #[derive(PartialEq)]

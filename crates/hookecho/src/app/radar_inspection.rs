@@ -86,16 +86,14 @@ fn comparable_cut(
 impl RadarInspection {
     pub(in crate::app) fn playback_controls(&mut self, ui: &mut egui::Ui, reduced: bool) {
         ui.horizontal_wrapped(|ui| {
-            let compare = ui.button("Compare previous scan").named("Compare previous scan")
-                .on_hover_text(if reduced { "Switch between the two scans. Press B or click." }
+            let compare = ui.button("Compare previous scan").named_hint("Compare previous scan", if reduced { "Switch between the two scans. Press B or click." }
                     else { "Hold to alternate between scans. Keyboard shortcut: B." });
             if !reduced {
                 self.compare_held |= compare.is_pointer_button_down_on();
             }
             self.compare_clicked |= compare.clicked()
                 && (reduced || !ui.input(|input| input.pointer.any_released()));
-            let peek = ui.button("Radar only").named("Radar only")
-                .on_hover_text("Hold to hide other imagery, cameras and analysis. Keyboard shortcut: Shift+B.");
+            let peek = ui.button("Radar only").named_hint("Radar only", "Hold to hide other imagery, cameras and analysis. Keyboard shortcut: Shift+B.");
             self.peek_held |= peek.is_pointer_button_down_on();
             if self.blink.as_ref().is_some_and(|blink| blink.manual) {
                 self.compare_closed |= ui.button("End scan comparison").clicked();

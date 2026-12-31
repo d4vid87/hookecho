@@ -745,7 +745,7 @@ pub(in crate::app) fn choice(ui: &mut Ui, size: egui::Vec2, selected: bool, name
     choice_with_hint(ui, size, selected, name, name)
 }
 
-fn choice_with_hint(ui: &mut Ui, size: egui::Vec2, selected: bool, name: &str, hint: &str) -> (Rect, egui::Response) {
+pub(super) fn choice_with_hint(ui: &mut Ui, size: egui::Vec2, selected: bool, name: &str, hint: &str) -> (Rect, egui::Response) {
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     let response = response.named_toggle_hint(name, selected, hint).on_hover_cursor(egui::CursorIcon::PointingHand);
     let (fill, edge) = if selected {

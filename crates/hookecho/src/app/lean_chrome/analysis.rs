@@ -157,12 +157,22 @@ impl HookEchoApp {
             .then_some((view.moment, view.moment == Moment::Velocity && view.srv));
         for (i, product) in products.iter().enumerate() {
             let relative = product.code == "SRV";
-            let cell = super::presets::cells(row, i, products.len());
+            let vertical = row.width() < 460.;
+            let cell = if vertical {
+                let (_, rect) = ui.allocate_space(vec2(ui.available_width(), 33.));
+                rect
+            } else {
+                super::presets::cells(row, i, products.len())
+            };
+            let label = if vertical {
+                format!("{}   {}", product.code, product.title)
+            } else {
+                product.code.to_owned()
+            };
             if super::presets::key_with_hint(
-                ui, cell, product.code, product.title,
+                ui, cell, &label, product.title,
                 selected == Some((product.moment, relative)), product.meaning,
             )
-            .on_hover_text(product.title)
             .clicked()
             {
                 self.apply_palette(

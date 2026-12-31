@@ -74,14 +74,13 @@ fn source_switch(ui: &mut Ui, forecast: bool, preview: bool) -> Option<bool> {
                         button.frame_when_inactive(false)
                     };
                     let response = ui
-                        .add_sized([width, 38.], button.corner_radius(8))
-                        .named_toggle(label, active);
+                        .add_sized([width, 38.], button.corner_radius(8));
                     let hint = if model {
                         "High-Resolution Rapid Refresh simulated radar"
                     } else {
                         "Observed radar from the MRMS mosaic"
                     };
-                    if response.on_hover_text(hint).clicked() && !active {
+                    if response.named_toggle_hint(label, active, hint).clicked() && !active {
                         selected = Some(model);
                     }
                 }
@@ -641,8 +640,7 @@ impl HookEchoApp {
                     [width, 36.],
                     egui::Button::new(RichText::new(label).color(glacier::accent())),
                 )
-                .named("Compare forecast with radar")
-                .on_hover_text(
+                .named_hint("Compare forecast with radar",
                     "Check a 3-hour HRRR forecast against radar for the latest complete hour",
                 )
                 .clicked()
@@ -654,8 +652,7 @@ impl HookEchoApp {
                     [width, 36.],
                     egui::Button::new(RichText::new("Briefing").color(glacier::accent())),
                 )
-                .named("Forecast briefing")
-                .on_hover_text("Compare three model runs for cities and check SPC outlook changes")
+                .named_hint("Forecast briefing", "Compare three model runs for cities and check SPC outlook changes")
                 .clicked()
             {
                 self.open_forecast_briefing();

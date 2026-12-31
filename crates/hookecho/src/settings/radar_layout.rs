@@ -98,10 +98,29 @@ pub(crate) struct Layout {
 }
 
 /// The native shell and browser dock store their layouts independently.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) enum Factory {
     #[default]
+    #[serde(alias = "focus")]
     OpenSky,
+    #[serde(alias = "station")]
+    Station,
+    #[serde(alias = "watch")]
+    Watch,
+    #[serde(alias = "compare")]
+    Compare,
+    #[serde(alias = "replay")]
+    Replay,
+    #[serde(alias = "field")]
+    Field,
+    #[serde(alias = "layers")]
+    Layers,
+    #[serde(alias = "volume")]
+    Volume,
+    #[serde(alias = "forecast")]
+    Forecast,
+    #[serde(alias = "wide")]
+    Wide,
     Inset,
 }
 
@@ -125,6 +144,72 @@ impl Default for Profiles {
     }
 }
 
+#[derive(Deserialize)]
+pub(crate) struct Template {
+    pub id: Factory,
+    pub name: String,
+    pub hint: String,
+    pub diagram: Vec<[f32; 4]>,
+    pub tiles: Vec<Tile>,
+}
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Deserialize)]
+pub(crate) enum Tab {
+    Map,
+    Views,
+    Station,
+    Products,
+    Tools,
+    Scale,
+    Playback,
+    Events,
+    Compare,
+    #[serde(rename = "Field tools")]
+    FieldTools,
+    Structure,
+    History,
+    Charts,
+    #[serde(rename = "Model time")]
+    ModelTime,
+    Bulletin,
+    Colors,
+    Reports,
+    Warnings,
+    Places,
+    Forecast,
+    Layers,
+    Pin,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Tile {
+    pub weight: f32,
+    #[serde(default)]
+    pub tabs: Vec<Tab>,
+    #[serde(default)]
+    pub split: Vec<Tile>,
+}
+
+impl Tile {
+    pub fn contains_map(&self) -> bool {
+        self.tabs.contains(&Tab::Map) || self.split.iter().any(Self::contains_map)
+    }
+}
+
+// Web and phone builds have their own shell. Avoid embedding the catalog twice.
+pub(crate) fn templates() -> &'static [Template] {
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    {
+        static CATALOG: std::sync::LazyLock<Vec<Template>> = std::sync::LazyLock::new(|| {
+            serde_json::from_str(include_str!("../../data/radar-layouts.json"))
+                .expect("invalid bundled desktop layout catalog")
+        });
+        &CATALOG
+    }
+    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+    &[]
+}
+
 impl Factory {
     pub const NATIVE: bool = cfg!(not(any(target_arch = "wasm32", target_os = "android")));
 
@@ -136,7 +221,9 @@ impl Factory {
 
     pub fn reserved(name: &str) -> bool {
         name.eq_ignore_ascii_case("Midnight")
-            || (Self::NATIVE && name.eq_ignore_ascii_case("Open sky"))
+            || templates()
+                .iter()
+                .any(|t| t.name.eq_ignore_ascii_case(name))
     }
 }
 pub(crate) fn valid_name(name: &str) -> bool {
@@ -148,8 +235,11 @@ pub(crate) fn valid_name(name: &str) -> bool {
 }
 
 impl Profiles {
-    pub fn open_sky(&self) -> bool {
-        Factory::NATIVE && self.factory == Factory::OpenSky && self.active.is_none()
+    pub fn template(&self) -> Option<&'static Template> {
+        if self.active.is_some() {
+            return None;
+        }
+        templates().iter().find(|t| t.id == self.factory)
     }
 
     pub fn current(&self) -> Layout {
@@ -226,19 +316,22 @@ mod tests {
         let mut prefs = Settings::default();
         assert_eq!(prefs.theme, crate::settings::Theme::Midnight);
         assert_eq!(prefs.colorway, crate::workspace_style::Colorway::Midnight);
-        assert!(prefs.radar_layout.open_sky());
+        assert_eq!(prefs.radar_layout.template().unwrap().id, Factory::OpenSky);
         assert!(!prefs.radar_layout.can_save_as("OPEN SKY"));
         let restored: Settings = serde_json::from_str(r#"{"setup_done":true}"#).unwrap();
-        assert!(restored.radar_layout.open_sky());
+        assert_eq!(
+            restored.radar_layout.template().unwrap().id,
+            Factory::OpenSky
+        );
         let legacy: Settings = serde_json::from_str(
             r#"{"colorway":"Dusk","radar_layout":{"version":1,"active":"Desk","saved":{"Desk":{}}}}"#,
         ).unwrap();
-        assert!(!legacy.radar_layout.open_sky());
+        assert!(legacy.radar_layout.template().is_none());
         assert_eq!(legacy.colorway, crate::workspace_style::Colorway::Dusk);
         prefs.radar_layout.factory = Factory::Inset;
         let restored: Settings =
             serde_json::from_value(serde_json::to_value(prefs).unwrap()).unwrap();
-        assert!(!restored.radar_layout.open_sky());
+        assert!(restored.radar_layout.template().is_none());
         assert_eq!(restored.radar_layout.factory, Factory::Inset);
     }
 
@@ -246,7 +339,8 @@ mod tests {
     fn personal_layout_round_trip_keeps_the_legacy_profile_shape() {
         let prefs: Settings = serde_json::from_str(
             r#"{"radar_layout":{"version":1,"active":"Dallas","saved":{"Dallas":{}}}}"#,
-        ).unwrap();
+        )
+        .unwrap();
         let saved = serde_json::to_value(prefs).unwrap();
         let profile = &saved["radar_layout"];
         assert_eq!(profile["active"], "Dallas");

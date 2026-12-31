@@ -38,7 +38,7 @@ Main builds use `build-<commit>` release tags. Publication depends on CI and suc
 
 On desktop web, the first-run defaults are **Open sky** and the **Midnight** theme. [Layout map](tour/workspace.md) switches among ten docked templates. The pencil opens the panel editor, the paint palette changes the theme and the swatches control the radar colors. All twelve themes share a road renderer.
 
-[Phones](#on-your-phone) start in the **Midnight** layout. Native desktop starts with **Open sky** and **Midnight**. The native layout picker also offers **Inset** and saved layouts. For controls in other interfaces, see the [user guide](GUIDE.md#desktop-interfaces).
+[Phones](#on-your-phone) start in the **Midnight** layout. Native desktop starts with **Open sky** and **Midnight**. The native layout picker uses the same [ten template definitions](../crates/hookecho/data/radar-layouts.json) as the web app. It renders them with egui and also offers **Inset** and saved layouts. For controls in other interfaces, see the [user guide](GUIDE.md#desktop-interfaces).
 
 - **Follow a point.** In **Sweep**, tap an empty spot on the map. Switch to **Pulse** to scrub through recent reflectivity at the pin or **Ascent** to compare Level II elevations. **Prism** opens four linked products and offers a draggable **Wipe** comparison.
 - **Choose shortcuts.** Use [Customize](GUIDE.md#customize-the-top-bar) or press **T** to pin and reorder up to nine shortcuts in Clearline, including **Field mode**. Unpinned tools stay in **More**.

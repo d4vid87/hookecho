@@ -1,3 +1,4 @@
+import catalog from "../../../crates/hookecho/data/radar-layouts.json";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   Check, ChevronLeft, ChevronRight, Images, Map as MapIcon, PanelBottom, PanelsTopLeft,
@@ -42,160 +43,24 @@ export const features = [
 ] as const;
 type Slot = Panel | (typeof features)[number] | "Warnings" | "Places" | "Forecast" | "Layers" | "Pin";
 export type Tile = { weight: number } & ({ tabs: Slot[] } | { split: Tile[] });
-const pane = (weight: number, ...tabs: Slot[]): Tile => ({ weight, tabs });
-const split = (weight: number, ...children: Tile[]): Tile => ({ weight, split: children });
-
-// Tiles split across, then alternate vertically and horizontally. Diagrams
-// simplify the defining regions so even narrow shelves read at toolbar size.
-export const templates = [
-  {
-    id: "focus",
-    diagram: [[2, 3, 20, 18]],
-    thumb: new URL(focusThumb, import.meta.url).href,
-    screenshot: new URL(focusShot, import.meta.url).href,
-    name: "Open sky",
-    hint: "Full-width radar with a single control shelf.",
-    category: "Everyday",
-    tiles: [
-      split(100, pane(88, "Map"), pane(12, "Playback", "Products", "Station", "Scale", "Views", "Tools")),
-    ],
-  },
-  {
-    id: "station",
-    diagram: [[2, 3, 5, 18], [9, 3, 13, 12], [9, 17, 13, 4]],
-    thumb: new URL(stationThumb, import.meta.url).href,
-    screenshot: new URL(stationShot, import.meta.url).href,
-    name: "Station console",
-    hint: "Station and product controls on the left, playback below the map.",
-    category: "Analysis",
-    tiles: [
-      split(22, pane(33, "Station", "Places"), pane(48, "Products", "Tools"), pane(19, "Scale", "Colors")),
-      split(78, pane(87, "Map"), pane(13, "Playback", "Views")),
-    ],
-  },
-  {
-    id: "watch",
-    diagram: [[2, 3, 20, 3], [2, 8, 13, 8], [17, 8, 5, 8], [2, 18, 20, 3]],
-    thumb: new URL(watchThumb, import.meta.url).href,
-    screenshot: new URL(watchShot, import.meta.url).href,
-    name: "Warning desk",
-    hint: "Read a warning alongside its footprint and time.",
-    category: "Monitoring",
-    tiles: [
-      split(
-        100,
-        pane(12, "Warnings", "Reports"),
-        split(75, pane(76, "Map"), pane(24, "Bulletin", "Places")),
-        pane(13, "Playback", "Station", "Products"),
-      ),
-    ],
-  },
-  {
-    id: "compare",
-    diagram: [[2, 3, 9, 14], [13, 3, 9, 14], [2, 19, 20, 2]],
-    thumb: new URL(compareThumb, import.meta.url).href,
-    screenshot: new URL(compareShot, import.meta.url).href,
-    name: "Linked radar",
-    hint: "Check intensity and velocity at the same point.",
-    category: "Analysis",
-    tiles: [split(100, pane(87, "Map"), pane(13, "Playback", "Compare", "Charts", "Products"))],
-  },
-  {
-    id: "replay",
-    diagram: [[2, 3, 20, 9], [2, 14, 20, 3], [2, 19, 20, 2]],
-    thumb: new URL(replayThumb, import.meta.url).href,
-    screenshot: new URL(replayShot, import.meta.url).href,
-    name: "Case review",
-    hint: "Scrub a storm, then check another product.",
-    category: "Analysis",
-    tiles: [split(100, pane(68, "Map"), pane(19, "History", "Events"), pane(13, "Products", "Station"))],
-  },
-  {
-    id: "field",
-    diagram: [[2, 3, 13, 18], [17, 3, 5, 6], [17, 11, 5, 4], [17, 17, 5, 4]],
-    thumb: new URL(fieldThumb, import.meta.url).href,
-    screenshot: new URL(fieldShot, import.meta.url).href,
-    name: "On location",
-    hint: "Keep location and measuring tools within thumb reach.",
-    category: "Everyday",
-    tiles: [
-      pane(81, "Map"),
-      split(
-        19,
-        pane(46, "Places", "Warnings"),
-        pane(34, "Field tools", "Tools"),
-        pane(20, "Playback", "Products"),
-      ),
-    ],
-  },
-  {
-    id: "layers",
-    diagram: [[17, 3, 5, 12], [17, 17, 5, 4], [2, 3, 13, 12], [2, 17, 13, 4]],
-    thumb: new URL(layersThumb, import.meta.url).href,
-    screenshot: new URL(layersShot, import.meta.url).href,
-    name: "Layer stack",
-    hint: "Order overlays and read the selected layer’s scale.",
-    category: "Analysis",
-    tiles: [
-      split(78, pane(87, "Map"), pane(13, "Playback", "Views")),
-      split(22, pane(74, "Layers", "Tools"), pane(26, "Scale", "Colors")),
-    ],
-  },
-  {
-    id: "volume",
-    diagram: [[2, 3, 11, 12], [2, 17, 11, 4], [15, 3, 7, 8], [15, 13, 7, 8]],
-    thumb: new URL(volumeThumb, import.meta.url).href,
-    screenshot: new URL(volumeShot, import.meta.url).href,
-    name: "Storm column",
-    hint: "Check heights, tilt and slices beside the scan.",
-    category: "Analysis",
-    tiles: [
-      split(76, pane(87, "Map"), pane(13, "Playback", "Station")),
-      split(24, pane(49, "Structure", "Charts"), pane(51, "Products", "Scale")),
-    ],
-  },
-  {
-    id: "forecast",
-    diagram: [[2, 3, 20, 11], [2, 16, 4, 5], [8, 16, 6, 5], [16, 16, 6, 5]],
-    thumb: new URL(forecastThumb, import.meta.url).href,
-    screenshot: new URL(forecastShot, import.meta.url).href,
-    name: "Point outlook",
-    hint: "Compare a pinned location with its guidance.",
-    category: "Everyday",
-    tiles: [
-      split(
-        100,
-        pane(75, "Map"),
-        split(
-          25,
-          pane(22, "Pin", "Places"),
-          pane(42, "Playback", "Station"),
-          pane(36, "Forecast", "Model time"),
-        ),
-      ),
-    ],
-  },
-  {
-    id: "wide",
-    diagram: [[2, 3, 20, 4], [2, 9, 14, 12], [18, 9, 4, 12]],
-    thumb: new URL(wideThumb, import.meta.url).href,
-    screenshot: new URL(wideShot, import.meta.url).href,
-    name: "Panorama",
-    hint: "Play a loop above a wide map with a station rail.",
-    category: "Monitoring",
-    tiles: [
-      split(
-        100,
-        pane(13, "Playback", "Views"),
-        split(
-          87,
-          pane(81, "Map"),
-          split(19, pane(38, "Station", "Warnings"), pane(62, "Products", "Tools", "Scale")),
-        ),
-      ),
-    ],
-  },
-];
+// Geometry, tab sets and layout maps are shared with native desktop.
+const previews: Record<string, { thumb: string; screenshot: string }> = {
+  focus: { thumb: new URL(focusThumb, import.meta.url).href, screenshot: new URL(focusShot, import.meta.url).href },
+  station: { thumb: new URL(stationThumb, import.meta.url).href, screenshot: new URL(stationShot, import.meta.url).href },
+  watch: { thumb: new URL(watchThumb, import.meta.url).href, screenshot: new URL(watchShot, import.meta.url).href },
+  compare: { thumb: new URL(compareThumb, import.meta.url).href, screenshot: new URL(compareShot, import.meta.url).href },
+  replay: { thumb: new URL(replayThumb, import.meta.url).href, screenshot: new URL(replayShot, import.meta.url).href },
+  field: { thumb: new URL(fieldThumb, import.meta.url).href, screenshot: new URL(fieldShot, import.meta.url).href },
+  layers: { thumb: new URL(layersThumb, import.meta.url).href, screenshot: new URL(layersShot, import.meta.url).href },
+  volume: { thumb: new URL(volumeThumb, import.meta.url).href, screenshot: new URL(volumeShot, import.meta.url).href },
+  forecast: { thumb: new URL(forecastThumb, import.meta.url).href, screenshot: new URL(forecastShot, import.meta.url).href },
+  wide: { thumb: new URL(wideThumb, import.meta.url).href, screenshot: new URL(wideShot, import.meta.url).href },
+};
+export const templates = catalog.map((entry) => ({
+  ...entry,
+  tiles: entry.tiles as Tile[],
+  ...previews[entry.id],
+}));
 export type Template = (typeof templates)[number];
 export const findTemplate = (id: string | null) => templates.find((item) => item.id === id);
 export const desktopTemplates = [

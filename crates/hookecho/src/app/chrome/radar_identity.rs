@@ -37,8 +37,7 @@ impl HookEchoApp {
                     .wrap()
                     .min_size(egui::vec2(0.0, 32.0)),
                 )
-                .named("Choose radar station")
-                .on_hover_text(place.unwrap_or_else(|| site.clone()))
+                .named_hint("Choose radar station", &place.unwrap_or_else(|| site.clone()))
                 .clicked()
         {
             self.apply_palette(PaletteAction::OpenWindow(AppWindow::Site), ui.ctx());
@@ -335,7 +334,7 @@ impl HookEchoApp {
                     });
             });
             self.tour_anchors.product = Some(menu.0.rect);
-            menu.0.named("Choose radar product").on_hover_text(&product);
+            menu.0.named_hint("Choose radar product", &product);
             if let Some((m, srv)) = pick {
                 self.apply_palette(PaletteAction::SetMoment(m, srv), ui.ctx());
             }
@@ -458,8 +457,7 @@ impl HookEchoApp {
             });
         });
         if ui.add_enabled(pane.appearance.palettes.contains_key(&key), egui::Button::new("Reset palette"))
-            .named("Reset active product palette")
-            .on_hover_text("Follow the app palette for this product; keep other pane settings")
+            .named_hint("Reset active product palette", "Follow the app palette for this product; keep other pane settings")
             .clicked() {
             pane.appearance.palettes.remove(&key);
         }
@@ -470,7 +468,7 @@ impl HookEchoApp {
     pub(super) fn radar_opacity_menu(&mut self, ui: &mut egui::Ui) {
         let height = if self.settings.radar_workspace { ui::style::zeta_control_height(ui) } else { 44.0 };
         let button = ui.add_sized([68.0, height], egui::Button::new("Opacity"))
-            .named("Radar opacity").on_hover_text("Fade the active pane's radar");
+            .named_hint("Radar opacity", "Fade the active pane's radar");
         egui::Popup::menu(&button)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .frame(aurora_frame())
@@ -483,8 +481,7 @@ impl HookEchoApp {
 
 fn reset_value<T: Copy + PartialEq>(ui: &mut egui::Ui, value: &mut T, default: T, label: &str) {
     if ui.add_enabled(*value != default, egui::Button::new(format!("Reset {label}")))
-        .named(&format!("Reset radar {label}"))
-        .on_hover_text("Restore this setting only; keep your other choices")
+        .named_hint(&format!("Reset radar {label}"), "Restore this setting only; keep your other choices")
         .clicked() {
         *value = default;
     }
@@ -541,8 +538,7 @@ fn radar_opacity_contents(ui: &mut egui::Ui, opacity: &mut f32, close: bool) {
             let response = ui.add(egui::Slider::new(opacity, 0.0..=1.0)
                 .show_value(false).step_by(0.01).trailing_fill(true)
                 .handle_shape(egui::style::HandleShape::Circle))
-                .named("Radar opacity percentage")
-                .on_hover_text("Fade radar to reveal the map. Measurements remain unchanged.");
+                .named_hint("Radar opacity percentage", "Fade radar to reveal the map. Measurements remain unchanged.");
             if response.drag_started() || response.dragged() {
                 response.request_focus();
             }

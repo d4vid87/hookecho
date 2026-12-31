@@ -350,7 +350,7 @@ impl HookEchoApp {
                     ui.painter().rect_filled(voice.shrink2(vec2(2., 4.)), 12, theme.selected());
                     label(ui, voice, Align2::CENTER_CENTER, &format!("{} Voice", ph::MICROPHONE), 15., theme.accent);
                     if hit(ui, voice, "Voice commands").clicked() {
-                        self.voice.open_from_phone = true;
+                        self.voice.open_requested = true;
                         close = true;
                     }
                     title_rect.with_max_x(voice.left() - 4.)

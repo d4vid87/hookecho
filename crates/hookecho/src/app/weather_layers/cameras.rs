@@ -456,7 +456,7 @@ impl HookEchoApp {
             );
             let (row, r) =
                 ui.allocate_exact_size(vec2(ui.available_width(), 54.), egui::Sense::click());
-            let r = r.named(feed.name).on_hover_text(label.clone());
+            let r = r.named_hint(feed.name, &label);
             if r.clicked() {
                 pick = Some((feed.point, feed.selection()));
             }

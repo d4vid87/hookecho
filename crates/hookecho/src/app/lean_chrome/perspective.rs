@@ -359,8 +359,7 @@ impl HookEchoApp {
                     .stroke(Stroke::NONE);
                 if ui
                     .add_sized([width * 0.35, 44.], action)
-                    .named(if self.views[self.active].timeline.following { "Live storm volume" } else { "Archive storm volume" })
-                    .on_hover_text("Open the Level II volume at map center")
+                    .named_hint(if self.views[self.active].timeline.following { "Live storm volume" } else { "Archive storm volume" }, "Open the Level II volume at map center")
                     .clicked()
                 {
                     if let Some((station, lon, lat)) = self.volume_focus() {
@@ -377,8 +376,7 @@ impl HookEchoApp {
                         [profile_width, 44.],
                         button(ph::CHART_BAR, "Profile", fs::INK),
                     )
-                    .named("Storm profile")
-                    .on_hover_text("Compare beam heights at map center")
+                    .named_hint("Storm profile", "Compare beam heights at map center")
                     .clicked()
                 {
                     *next = Panel::Profile;
@@ -398,8 +396,7 @@ impl HookEchoApp {
                     [ui.available_width(), 44.],
                     button(ph::SLIDERS_HORIZONTAL, &label, fs::ACCENT),
                 )
-                .named("Expand 3D controls")
-                .on_hover_text("Map camera settings")
+                .named_hint("Expand 3D controls", "Map camera settings")
                 .clicked()
             {
                 *next = Panel::Camera;

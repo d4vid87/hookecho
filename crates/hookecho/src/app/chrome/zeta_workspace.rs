@@ -394,8 +394,7 @@ impl HookEchoApp {
                                                     };
                                                 if ui
                                                     .selectable_label(selected, &entry.label)
-                                                    .named_toggle(&entry.label, selected)
-                                                    .on_hover_text(entry.desc)
+                                                    .named_toggle_hint(&entry.label, selected, entry.desc)
                                                     .clicked()
                                                 {
                                                     choose_source = Some(entry.action);
@@ -484,8 +483,7 @@ impl HookEchoApp {
                     ui.horizontal(|ui| {
                         if show_station_radar
                             && crate::ui::style::zeta_chip(ui, &format!("{station}  {}", ph::CARET_DOWN), 86.0, false)
-                                .named("Select radar station")
-                                .on_hover_text(&station_details)
+                                .named_hint("Select radar station", &station_details)
                                 .clicked()
                         {
                             action = Some(PaletteAction::OpenWindow(AppWindow::Site));

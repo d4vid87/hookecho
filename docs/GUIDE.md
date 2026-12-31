@@ -66,7 +66,9 @@ The default order is **Layers**, **MRMS**, **SPC**, **Places**, **Map & colors**
 
 **Open sky** is the default layout in desktop browsers and native desktop apps. The map spans the window. Use the tabs below it for **Playback**, **Products**, **Station**, **Scale**, **Views** and **Tools**.
 
-On native desktop, use the layout icon to choose **Inset** or a saved layout. To return to **Open sky** from Inset, press **T** and open **Saved layouts**. Compact windows use the existing compact controls until you enlarge the window.
+On Linux, Windows and macOS, click the diagram beside **HOOKECHO** and choose any of the ten templates below. Try **Station console** for a station and product list beside the map. Drag the dividers to resize panels. Use the header magnifier to switch views or find a tool, product or layer. The palette opens **Map & colors**. The microphone opens **Voice commands**.
+
+The desktop app also keeps **Inset** and your saved layouts. From Inset, press **T** and open **Saved layouts** to switch back. Small windows combine panels in one shelf. Enlarge the window to restore the full arrangement.
 
 In a browser, the layout icon at the top left shows a diagram of your current template. Hover to see its name. Click the icon to open **Radar layouts**. A check marks the active template. Choose a diagram to switch immediately, or use the arrow keys and press **Enter**. Press **Escape** to close without switching.
 
@@ -85,7 +87,7 @@ For screenshots, choose **Previews** in the picker or **Shortcuts → Radar temp
 | Point outlook | Compare guidance for a pinned location beside playback. |
 | Panorama | Keep playback above a wide map and station controls on the right. |
 
-Select **Tools** for shortcuts. The magnifier at the right end of that tab row searches all tools and products, even when **Products** is selected. When the row is unavailable, look for the magnifier in the header.
+In the browser, select **Tools** for shortcuts. The magnifier at the right end of that tab row searches all tools and products, even when **Products** is selected. When the row is unavailable, look for the magnifier in the header.
 
 **Linked radar** opens reflectivity and radial velocity from a single radar view. It keeps existing multi-pane views intact. Pan or zoom either linked map to follow the same area. Check each pane’s time because the products can be sampled seconds apart. Use the header magnifier to switch to **Quad** or return to one map with **Radar**.
 
@@ -97,7 +99,7 @@ Use **Expand radar** on a single radar map to temporarily hide the panels. **Sho
 
 #### Edit a radar workspace
 
-Choose **Edit layout** or press **E**. On Midnight this opens **My workspace** around the current radar. A template opens in place. Try adding **Layers** beside the map first.
+In a browser, choose **Edit layout** or press **E**. On Midnight this opens **My workspace** around the current radar. A template opens in place. Try adding **Layers** beside the map first.
 
 1. In **Panels**, search for **Layers** and select it. A check means the panel is already on the desk and can be moved.
 2. Choose **Map** as the target, then **Right**. Drag the divider to resize. Turn off **Live resize** to update the map only when you release the divider.

@@ -66,6 +66,9 @@ impl HookEchoApp {
                 Choice::Edit => self.begin_layout(),
                 Choice::Use(name, factory) => {
                     super::super::layout::panels::reset_focus(ctx);
+                    if Factory::NATIVE {
+                        ctx.data_mut(|d| d.remove::<Factory>(Id::new(super::super::interfaces::desktop::LAST_TEMPLATE)));
+                    }
                     self.settings.radar_layout.active = name;
                     self.settings.radar_layout.factory = factory;
                     self.settings_checked = None;
@@ -137,10 +140,10 @@ fn saved_picker(
                 .inner_margin(16),
         )
         .show(ctx, |ui| {
-            ui.set_width((ctx.content_rect().width() - 60.).clamp(210., 410.));
+            ui.set_width((ctx.content_rect().width() - 60.).clamp(210., if Factory::NATIVE { 536. } else { 410. }));
             ui.spacing_mut().interact_size.y = 44.;
             ui.vertical_centered(|ui| {
-                ui.heading("Saved layouts");
+                ui.heading(if Factory::NATIVE { "Radar layouts" } else { "Saved layouts" });
                 ui.label("Switch the desktop layout and keep your radar view.");
             });
             ui.add_space(8.);
@@ -164,6 +167,9 @@ fn saved_picker(
             egui::ScrollArea::vertical()
                 .max_height(height)
                 .show(ui, |ui| {
+                    if let Some(t) = super::super::interfaces::desktop::picker(ui, profiles.template()) {
+                        choice = Choice::Use(None, t.id);
+                    }
                     let mut row = |name: Option<&String>, factory: Factory, label: &str| {
                         let active =
                             profiles.active.as_ref() == name && profiles.factory == factory;
@@ -187,7 +193,6 @@ fn saved_picker(
                         }
                     };
                     if Factory::NATIVE {
-                        row(None, Factory::OpenSky, "Open sky  ·  Default");
                         row(None, Factory::Inset, "Inset  ·  Factory");
                     } else {
                         row(None, profiles.factory, "Midnight  ·  Factory");

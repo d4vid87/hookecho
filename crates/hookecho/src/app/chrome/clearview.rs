@@ -53,7 +53,7 @@ pub(super) fn launch_cards(ui: &mut egui::Ui) -> Option<PanelSection> {
                     .fill(fill)
                     .stroke(egui::Stroke::new(1.0, tint.gamma_multiply(0.5)))
                     .corner_radius(11.0))
-                    .named(label).on_hover_text(subtitle).clicked() {
+                    .named_hint(label, subtitle).clicked() {
                     selected = Some(section);
                 }
             }
@@ -113,8 +113,7 @@ impl HookEchoApp {
                             ui.add(egui::Image::new(&logo).fit_to_exact_size(egui::vec2(40.0, 40.0)));
                             if ui.add(egui::Button::new(format!("{summary} {}", if expanded { ph::CARET_UP } else { ph::CARET_DOWN }))
                                 .min_size(egui::vec2(0.0, 32.0)))
-                                .named_toggle("Expand radar controls", expanded)
-                                .on_hover_text(full_name).clicked() { expanded = !expanded; }
+                                .named_toggle_hint("Expand radar controls", expanded, &full_name).clicked() { expanded = !expanded; }
                             ui.menu_button(ph::DOTS_THREE, |ui| {
                                 menu = ui.button(format!("{} Menu", ph::SQUARES_FOUR)).named("Open Quick Launch").clicked();
                                 search = ui.button(format!("{} Search", ph::MAGNIFYING_GLASS)).clicked();
@@ -224,8 +223,7 @@ impl HookEchoApp {
                         ui.separator();
                         rail_heading(ui, "LAYOUT");
                         enable_zeta_layout = rail_choice(ui, "◫  Radar Zeta UI", false)
-                            .named_toggle("Radar Zeta UI", false)
-                            .on_hover_text("Switch to compact map controls and the playback dock")
+                            .named_toggle_hint("Radar Zeta UI", false, "Switch to compact map controls and the playback dock")
                             .clicked();
                     });
             }));

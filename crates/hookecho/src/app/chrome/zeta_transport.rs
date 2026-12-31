@@ -417,8 +417,7 @@ impl HookEchoApp {
                         ui.horizontal_wrapped(|ui| {
                             layout_choice = zeta_layout_menu(ui, self, &mut active_pane);
                             if ui.button(format!("{} Minimal controls", ph::CARET_DOWN))
-                                .named("Minimal playback controls")
-                                .on_hover_text("Collapse playback controls")
+                                .named_hint("Minimal playback controls", "Collapse playback controls")
                                 .clicked() { expanded = false; }
                         });
                         if let Some(span) = &span { ui.weak(span); }
@@ -561,8 +560,8 @@ impl HookEchoApp {
                                     self.radar_comparison_status(ui, height);
                                 });
                                 if ui.add(egui::Button::new(format!("{mode} · {}", displayed_clock.as_deref().unwrap_or("No displayed scan"))).wrap())
-                                    .named("Playback status — open full controls").on_hover_text(
-                                        next_velocity_cut.as_ref().map_or_else(|| status_hint.clone(), |next| format!("{status_hint}\n{next}"))
+                                    .named_hint("Playback status — open full controls",
+                                        &next_velocity_cut.as_ref().map_or_else(|| status_hint.clone(), |next| format!("{status_hint}\n{next}"))
                                     ).clicked() { expanded = true; }
                                 ui.add(egui::Label::new(&status).wrap());
                                 if let Some(next) = &next_velocity_cut { ui.weak(next); }
@@ -596,8 +595,7 @@ impl HookEchoApp {
                         if displayed_clock.is_some() { ui.weak(format!("Now {current_clock}")); }
                     });
                     if card.response.interact(egui::Sense::click())
-                        .named("Playback status — open full controls")
-                        .on_hover_text(format!("{effective_loop} frames · {status_hint}"))
+                        .named_hint("Playback status — open full controls", &format!("{effective_loop} frames · {status_hint}"))
                         .clicked() { expanded = true; }
                 });
             self.mobile_occlusion.push(history.response.rect);
@@ -760,7 +758,7 @@ impl HookEchoApp {
             };
             let label = shortcut_label(entry);
             if ui::style::zeta_chip(ui, &label, 56.0, on)
-                .named_toggle(&entry.label, on).on_hover_text(entry.desc).clicked() {
+                .named_toggle_hint(&entry.label, on, entry.desc).clicked() {
                 action = Some(entry.action);
             }
         }
@@ -821,7 +819,7 @@ impl HookEchoApp {
                 changed = true;
             }
             if changed { self.settings.compact_shortcuts = selected; }
-        }).0.named("Customize toolbar shortcuts").on_hover_text("Pin your favorite products and tools");
+        }).0.named_hint("Customize toolbar shortcuts", "Pin your favorite products and tools");
         if changed { self.request_settings_save(); }
         action
     }
