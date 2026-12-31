@@ -157,6 +157,25 @@ fn gpu_desktop_layouts() {
             );
         }
     }
+    for t in templates() {
+        app.settings.radar_layout.factory = t.id;
+        workspace::start(&app, &ctx, t);
+        for size in [vec2(1280., 800.), vec2(720., 480.)] {
+            let _ = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0., 0.), size)),
+                    ..Default::default()
+                },
+                |ui| {
+                    app.desktop_header(ui, t);
+                    app.template_panels(ui, t);
+                    let area = ui.available_rect_before_wrap();
+                    assert!(area.is_positive(), "{} {area:?}", t.name);
+                },
+            );
+        }
+        assert!(app.settings.radar_layout.docks.is_empty());
+    }
     let mut seen = HashSet::new();
     for t in templates() {
         let mut tabs = vec![];
@@ -174,4 +193,59 @@ fn gpu_desktop_layouts() {
             }
         }
     }
+}
+
+#[test]
+fn dock_edits_round_trip_independently_for_every_template() {
+    use crate::settings::radar_layout::dock::*;
+    let mut settings = Settings::default();
+    let profiles = &mut settings.radar_layout;
+    for t in templates() {
+        let mut dock = Dock::new(t);
+        assert!(dock.valid());
+        let item = Item::Panel(Tab::Layers);
+        assert!(!dock.place(MAP, Destination::Float));
+        assert!(!dock.place(item.clone(), Destination::With(MAP)));
+        for side in [Edge::Left, Edge::Top, Edge::Right, Edge::Bottom] {
+            assert!(dock.place(item.clone(), Destination::Beside(MAP, side)));
+            assert!(dock.valid());
+            assert_eq!(dock.items().iter().filter(|i| **i == item).count(), 1);
+        }
+        // Case review uses the combined history player instead of a Playback tab.
+        let player = if t.id == Factory::Replay {
+            Tab::History
+        } else {
+            Tab::Playback
+        };
+        assert!(
+            dock.place(item.clone(), Destination::With(Item::Panel(player))),
+            "{}",
+            t.name
+        );
+        dock.pinned.push(item.clone());
+        assert!(!dock.place(item.clone(), Destination::Close));
+        assert!(!dock.place(item.clone(), Destination::Drawer(Edge::Right)));
+        dock.pinned.clear();
+        assert!(dock.place(item.clone(), Destination::Drawer(Edge::Right)));
+        let zoom = Item::Control("menu.zoom-in".into());
+        assert!(dock.place(zoom.clone(), Destination::Float));
+        dock.slots.insert("Layers".into(), (Edge::Bottom, 0.42));
+        dock.dock_camera = true;
+        profiles.docks.insert(t.id, dock.clone());
+        assert!(dock.place(zoom, Destination::Close));
+        dock.stack(Edge::Left);
+        assert!(dock.valid() && dock.drawers.is_empty() && dock.floats.is_empty());
+        assert!(dock.place(item, Destination::Close));
+    }
+    let mut json = serde_json::to_value(&settings).unwrap();
+    let saved: Settings = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(saved.radar_layout, settings.radar_layout);
+    assert_eq!(saved.radar_layout.factory, Factory::OpenSky);
+    assert_eq!(saved.colorway, Colorway::Midnight);
+    json["radar_layout"]["docks"]["OpenSky"]["root"]["Split"]["share"] = serde_json::json!(2.);
+    json["radar_layout"]["docks"]["Station"]["root"] =
+        serde_json::json!({"Group":{"tabs":[],"active":0}});
+    let saved: Settings = serde_json::from_value(json).unwrap();
+    assert_eq!(saved.radar_layout.docks.len(), 8);
+    assert_eq!(saved.radar_layout.template().unwrap().id, Factory::OpenSky);
 }

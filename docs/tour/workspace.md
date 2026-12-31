@@ -23,9 +23,11 @@ On Linux, Windows and macOS, drag a divider to resize a panel. In a small window
 | Check guidance for one spot | **Point outlook** | Pinned location and forecast |
 | Use a wide display | **Panorama** | Playback above the map with station controls alongside |
 
-## Build a station desk in the browser
+## Build a station desk
 
-[Open the Dallas station desk](https://app.hookecho.io/?dock=station#goto=KFWS,-96.79,32.92,9.84,2019-10-21T02:25:00Z). Select **Station console** from the layout diagram if setup opened a different layout. Press **E** or select the pencil to start a draft.
+In the desktop app, choose **Station console** and press **E**. The editor opens on the left. Your changes stay on that device.
+
+In the browser, [open the Dallas station desk](https://app.hookecho.io/?dock=station#goto=KFWS,-96.79,32.92,9.84,2019-10-21T02:25:00Z). Select **Station console** from the layout diagram if setup opened a different layout. Press **E** or select the pencil to start a draft.
 
 ![Station console in Edit layout with KFWS station, products and scale stacked on the left. The editor on the right offers panels, shortcuts and workspace settings.](editor.webp)
 

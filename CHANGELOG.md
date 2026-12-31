@@ -6,7 +6,9 @@ Release notes for the browser, desktop, and Android apps. See the
 
 ## Unreleased
 
-- Windows, Linux and experimental macOS now start in **Open sky** with the **Midnight** theme. Playback, Products, Station, Scale, Views and Tools sit below the radar. You can still choose Inset or use a saved layout.
+- Linux, Windows and experimental macOS now share all ten desktop layout templates with the website. Click the diagram beside **HOOKECHO** to change layouts or press **E** to edit the current one. Drag panels and individual controls into groups, split a view, float a tab or tuck it into a drawer. **Save & finish** remembers each arrangement separately on that device.
+
+- Menu icons show one hover description. New desktop sessions still start in **Open sky** with **Midnight**.
 
 - Hold the right mouse button and drag left or right to rotate the 2D radar map. Select **2D** to face north again.
 

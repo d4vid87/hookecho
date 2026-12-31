@@ -283,16 +283,16 @@ impl HookEchoApp {
         let mut close = !egui::Popup::is_any_open(ctx)
             && ctx.memory(|m| m.top_modal_layer().is_none())
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        let slot = super::lean_chrome::arrange::native_slot(ctx, "Layers");
+        let width = slot.map_or(width, |r| r.width()-frame.total_margin().sum().x);
+        let height = slot.map_or(height, |r| r.height()-frame.total_margin().sum().y);
         let area = egui::Area::new("weather_layers".into())
             .order(egui::Order::Foreground)
-            .constrain_to(map)
-            .anchor(
-                align,
-                vec2(
+            .constrain_to(slot.unwrap_or(map))
+            .anchor(if slot.is_some(){Align2::LEFT_TOP}else{align}, if slot.is_some(){egui::Vec2::ZERO}else{vec2(
                     if phone { 0. } else { -12. },
                     toolbar.top() - map.bottom() - glacier::GAP,
-                ),
-            )
+            )})
             .show(ctx, |ui| {
                 frame
                     .shadow(egui::Shadow {

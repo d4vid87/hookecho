@@ -130,6 +130,7 @@ impl HookEchoApp {
             && !egui::Popup::is_any_open(&ctx)
             && ctx.memory(|m| m.top_modal_layer().is_none())
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::T))
+            && !template.is_some_and(|t| desktop::edit_shortcuts(&ctx, t))
         {
             toolbar::editor::request(&ctx);
         }

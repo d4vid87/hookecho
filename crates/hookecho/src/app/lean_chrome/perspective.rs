@@ -288,10 +288,13 @@ impl HookEchoApp {
             egui::Margin::same(super::glacier::PANEL_PADDING)
         });
         let room = (bottom - top - frame.total_margin().sum().y - 48.).clamp(74., 510.);
+        let slot=super::arrange::native_slot(ctx,"3D controls");
+        let width=slot.map_or(width, |r|r.width()-frame.total_margin().sum().x);
+        let room=slot.map_or(room,|r|r.height()-frame.total_margin().sum().y-48.);
         let area = egui::Area::new(Id::new(("3d_camera", current, rain, volume)))
             .order(egui::Order::Foreground)
-            .constrain_to(map)
-            .anchor(if right { Align2::RIGHT_BOTTOM } else { Align2::LEFT_BOTTOM }, vec2(if right { -12. } else { 12. }, bottom - map.bottom()))
+            .constrain_to(slot.unwrap_or(map))
+            .anchor(if slot.is_some(){Align2::LEFT_TOP}else if right { Align2::RIGHT_BOTTOM } else { Align2::LEFT_BOTTOM }, if slot.is_some(){egui::Vec2::ZERO}else{vec2(if right { -12. } else { 12. }, bottom - map.bottom())})
             .show(ctx, |ui| {
                 frame.show(ui, |ui| {
                     fs::apply(ui);

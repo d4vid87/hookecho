@@ -359,11 +359,14 @@ impl HookEchoApp {
                 else if !beside && !national && !self.analyst_open && self.rain_map() { 174. }
                 else { 98. };
             let height = available - padding.y - reserve;
+            let slot = arrange::native_slot(ctx, if field {"Compass"} else if picker {"Colors"} else {"Controls"});
+            let width=slot.map_or(width, |r|r.width()-padding.x);
+            let height=slot.map_or(height, |r|r.height()-padding.y);
             let drawer = egui::Area::new(id)
                 .order(egui::Order::Foreground)
-                .constrain_to(map)
-                .anchor(egui::Align2::CENTER_BOTTOM,
-                    egui::vec2(offset_x, bottom - map.bottom()))
+                .constrain_to(slot.unwrap_or(map))
+                .anchor(if slot.is_some(){egui::Align2::LEFT_TOP}else{egui::Align2::CENTER_BOTTOM},
+                    if slot.is_some(){egui::Vec2::ZERO}else{egui::vec2(offset_x, bottom - map.bottom())})
                 .show(ctx, |ui| {
                     frame.show(ui, |ui| {
                         ui.set_width(width);
@@ -431,7 +434,7 @@ impl HookEchoApp {
                         scroll.show(ui, |ui| self.lean_controls_page(ui, ctx, current, &mut page));
                     });
                 });
-            if !beside { controls_top = Some(drawer.response.rect.top()); }
+            if !beside && slot.is_none() { controls_top = Some(drawer.response.rect.top()); }
             #[cfg(target_arch = "wasm32")]
             let bounds = arrange::panel(ctx, if field { "Compass panel" } else if picker { "Colors panel" } else { "Controls panel" }, &drawer.response);
             #[cfg(not(target_arch = "wasm32"))]
@@ -537,7 +540,8 @@ impl HookEchoApp {
         ctx.data_mut(|d| d.insert_temp(egui::Id::new("national react"), web_national));
         #[cfg(not(target_arch = "wasm32"))]
         let web_national = false;
-        if !self.analyst_open && !covered && !web_national {
+        let national_docked = national && template.is_some() && ctx.data(|d| d.get_temp::<bool>(egui::Id::new("desktop national in dock")).unwrap_or(false));
+        if !self.analyst_open && !covered && !web_national && !national_docked {
             let status_y = if stacked { alerts_rect.bottom() - map.top() + glacier::GAP } else { inset };
             let host = national.then(|| self.national_host(ctx, map)).flatten();
             let status = egui::Area::new(egui::Id::new("lightweight_status"))

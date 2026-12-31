@@ -119,3 +119,11 @@ fn floating(
         draw(child, rect)
     });
 }
+
+// Slots are published before the radar is measured. Never reuse an old rectangle
+// when a panel closes, the map is maximized or the user switches to a phone view.
+pub(in crate::app) fn native_slot(ctx:&egui::Context,name:&str)->Option<Rect>{
+    let pass=ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<(u64,Rect)>(egui::Id::new(("native slot",name))))
+        .filter(|(n,_)|*n==pass).map(|(_,rect)|rect)
+}

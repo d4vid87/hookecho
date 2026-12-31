@@ -21,6 +21,14 @@ pub(in crate::app::lean_chrome) fn browse(ctx: &Context, prefs: &ToolbarPrefs) {
 }
 
 impl HookEchoApp {
+    fn edit_selected_layout(&mut self, ctx: &Context) {
+        if let Some(template) = self.settings.radar_layout.template() {
+            super::super::interfaces::desktop::start(self, ctx, template);
+        } else {
+            self.begin_layout();
+        }
+    }
+
     pub(in crate::app::lean_chrome) fn edit_toolbar(&mut self, ctx: &Context) -> bool {
         if self.show_library(ctx) {
             return true;
@@ -63,7 +71,7 @@ impl HookEchoApp {
             match saved_picker(ctx, &self.settings.radar_layout, layout) {
                 #[cfg(target_arch = "wasm32")]
                 Choice::Templates => super::super::react::browse_templates(),
-                Choice::Edit => self.begin_layout(),
+                Choice::Edit => self.edit_selected_layout(ctx),
                 Choice::Use(name, factory) => {
                     super::super::layout::panels::reset_focus(ctx);
                     if Factory::NATIVE {
@@ -99,7 +107,7 @@ impl HookEchoApp {
             {
                 self.edit_touch(ctx, false);
             } else if open {
-                self.begin_layout();
+                self.edit_selected_layout(ctx);
             }
             if save && self.settings.toolbar != editor.prefs {
                 self.settings.toolbar = editor.prefs;
@@ -207,7 +215,11 @@ fn saved_picker(
                 });
             if profiles.saved.is_empty() {
                 ui.add_space(6.);
-                ui.label("Choose Edit layout and Save as to add your own.");
+                if profiles.template().is_some() {
+                    ui.label("Edit layout saves changes to the selected template.");
+                } else {
+                    ui.label("Choose Edit layout and Save as to add your own.");
+                }
             }
             ui.separator();
             ui.horizontal(|ui| {

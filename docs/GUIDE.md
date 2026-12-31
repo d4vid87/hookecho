@@ -99,7 +99,7 @@ Use **Expand radar** on a single radar map to temporarily hide the panels. **Sho
 
 #### Edit a radar workspace
 
-In a browser, choose **Edit layout** or press **E**. On Midnight this opens **My workspace** around the current radar. A template opens in place. Try adding **Layers** beside the map first.
+On a desktop app or in a desktop browser, choose the pencil (**Edit layout**) or press **E**. The current template opens in place. Try adding **Layers** beside the map first.
 
 1. In **Panels**, search for **Layers** and select it. A check means the panel is already on the desk and can be moved.
 2. Choose **Map** as the target, then **Right**. Drag the divider to resize. Turn off **Live resize** to update the map only when you release the divider.
@@ -110,12 +110,12 @@ If you switch layouts or open **Radar controls** with unsaved changes, choose **
 - Use **+** beside a tab to target its group. Pick a panel or individual control and choose **Tab** to group it. The radar always has its own panel.
 - Drag a tab to an edge to split the view or onto a tab strip to group it. Drag an individual button out of its group to give it a tab. **×** returns that button to its group.
 - Use the tab strip menu to pin a tab, float it or move it to a drawer. Click a drawer tab to open or collapse it. The corners icon maximizes a panel. **Restore panels** brings back the others.
-- **Shortcuts** shows the full-map toolbar order. Drag rows or use the arrows. Hide a shortcut to keep it out of the toolbar and available in **Tools**. On the full map, press **T** to edit pins or drag a shortcut off its row to float it.
+- **Shortcuts** shows the full-map toolbar order. Drag rows or use the arrows. Hide a shortcut to keep it out of the toolbar and available in **Tools**. On the full map, press **T** to edit pins. In a browser you can also drag a shortcut off its row to float it.
 - In **Workspace**, choose **Left** or **Right** to arrange panels on one side. **Restore this template** resets only this arrangement. The same section has saved layouts, map profiles, the tool library, touch controls and charts.
 - In National Overview, move **National controls** and **Model playback** like other tabs. If a tab is covered, the controls stay available in the header or on the map.
 - For supported map panels such as **Layers** and **Map tools**, drag the open panel’s tab or resize its divider while editing. Use the panel’s own close button to dismiss it. **Alt** + drag still adjusts full-map overlays separately.
 
-Each template remembers its own changes in this browser for the current profile. Phones have a separate layout. When space runs out, scroll while editing or use the stacked tabs while viewing. **Storage unavailable · session only** means changes last until you reload or close the tab.
+Each template remembers its own changes locally. The native app and browser keep separate copies. In the desktop app, use **Workspace → Full map · Inset** for the original floating controls. In edit mode, the grip beside a narrow tab list moves the selected tab. Phones have a separate layout. When space runs out, scroll while editing or use the stacked tabs while viewing. **Storage unavailable · session only** means changes last until you reload or close the tab.
 
 #### Saved layouts and advanced controls
 

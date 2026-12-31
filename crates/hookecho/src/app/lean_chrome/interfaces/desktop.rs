@@ -6,6 +6,9 @@ use crate::settings::radar_layout::{templates, Tab, Template, Tile};
 use crate::settings::ToolbarKey as Tool;
 
 mod panels;
+mod workspace;
+pub(in crate::app::lean_chrome) use workspace::{edit_shortcuts, start};
+use workspace::{editing, leave, Exit};
 
 pub(in crate::app::lean_chrome) const LAST_TEMPLATE: &str = "last desktop template";
 const STATION: &str = "Desktop station warning button";
@@ -83,7 +86,15 @@ impl HookEchoApp {
             && !self.tour.open
             && self.monitor.is_none()
             && self.settings.layout == Sweep;
-        ((self.inset_active() || grid)
+        ((self.inset_active()
+            || grid
+            || (self.lean_national_active()
+                && !self.phone_active
+                && !self.embed
+                && !self.tour.open
+                && self.monitor.is_none()
+                && !self.analyst_open
+                && self.settings.layout == Sweep))
             && self.layout_draft.is_none()
             && !self.worldwide_view()
             && root.available_width() >= 640.
@@ -93,6 +104,15 @@ impl HookEchoApp {
 
     pub(super) fn desktop_header(&mut self, root: &mut Ui, template: &Template) {
         let c = self.studio_ink();
+        let ctx = root.ctx().clone();
+        if self.site_dialog.is_none()
+            && !ctx.text_edit_focused()
+            && !egui::Popup::is_any_open(&ctx)
+            && ctx.memory(|m| m.top_modal_layer().is_none())
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::E))
+        {
+            start(self, &ctx, template);
+        }
         let header = egui::Panel::top("Desktop radar header")
             .exact_size(52.)
             .resizable(false)
@@ -127,9 +147,17 @@ impl HookEchoApp {
                     c.text,
                 );
                 if picker.clicked() {
-                    toolbar::editor::browse(ui.ctx(), &self.settings.toolbar);
+                    if editing(ui.ctx(), template) {
+                        leave(ui.ctx(), template, Exit::Layouts);
+                    } else {
+                        toolbar::editor::browse(ui.ctx(), &self.settings.toolbar);
+                    }
                 }
                 row.min.x = layouts.right() + 5.;
+                if editing(ui.ctx(), template) {
+                    workspace::draft_header(ui, row, template);
+                    return;
+                }
                 let station = row.with_max_x(row.left() + 80.);
                 let scan = self.scan_readout(compact);
                 if presets::key_with_hint(
@@ -153,13 +181,13 @@ impl HookEchoApp {
                     ui,
                     edit,
                     ph::PENCIL_SIMPLE,
-                    "Customize",
+                    "Edit layout",
                     false,
-                    "Customize · T",
+                    "Edit layout · E",
                 )
                 .clicked()
                 {
-                    toolbar::editor::request(ui.ctx());
+                    start(self, ui.ctx(), template);
                 }
                 let colors = row.with_min_x(edit.left() - 44.).with_max_x(edit.left());
                 if key(ui, colors, ph::PALETTE, "Map & colors", false).clicked() {
@@ -170,7 +198,34 @@ impl HookEchoApp {
                     .with_min_x(colors.left() - 40.);
                 let find = key(ui, search, ph::MAGNIFYING_GLASS, "Find a tool", false);
                 self.tool_search(&find);
-                let edge = search.left();
+                let edge = if row.width() > 222. {
+                    let expand = row
+                        .with_max_x(search.left())
+                        .with_min_x(search.left() - 38.);
+                    let zoomed = workspace::expanded(ui.ctx(), template);
+                    if key(
+                        ui,
+                        expand,
+                        if zoomed {
+                            ph::ARROWS_IN
+                        } else {
+                            ph::ARROWS_OUT
+                        },
+                        if zoomed {
+                            "Restore panels"
+                        } else {
+                            "Expand radar"
+                        },
+                        zoomed,
+                    )
+                    .clicked()
+                    {
+                        workspace::expand(ui.ctx(), template);
+                    }
+                    expand.left()
+                } else {
+                    search.left()
+                };
                 #[cfg(not(target_arch = "wasm32"))]
                 let edge = {
                     let mic = row.with_max_x(edge).with_min_x(edge - 40.);
@@ -325,149 +380,7 @@ impl HookEchoApp {
         {
             self.select_studio_view(root.ctx(), 2, false);
         }
-        let mut area = root.available_rect_before_wrap();
-        if (area.width() < 850. || area.height() < 540.)
-            && template.id != crate::settings::radar_layout::Factory::OpenSky
-        {
-            // Keep every panel reachable without squeezing a small map between rails.
-            let mut tabs = Vec::new();
-            collect_tabs(&template.tiles, &mut tabs);
-            let dock = egui::Panel::bottom(id.with("compact"))
-                .default_size(148.)
-                .size_range(102. ..=area.height() * 0.48)
-                .resizable(true)
-                .frame(egui::Frame::NONE.fill(self.studio_ink().bg))
-                .show(root, |ui| self.tab_set(ui, &tabs));
-            self.mobile_occlusion.push(dock.response.rect);
-            return;
-        }
-        let mut tiles = &template.tiles[..];
-        let mut across = true;
-        // Walk the path to the single map. At each split allocate its siblings
-        // from the outside in. The remaining root rectangle is the map.
-        while let Some(index) = tiles.iter().position(Tile::contains_map) {
-            let mut remaining: f32 = tiles.iter().map(|t| t.weight).sum();
-            for i in (0..index).chain((index + 1..tiles.len()).rev()) {
-                let tile = &tiles[i];
-                let side = id.with(tile_key(tile));
-                let panel = match (across, i < index) {
-                    (true, true) => egui::Panel::left(side),
-                    (true, false) => egui::Panel::right(side),
-                    (false, true) => egui::Panel::top(side),
-                    (false, false) => egui::Panel::bottom(side),
-                };
-                area = root.available_rect_before_wrap();
-                let (length, min, max) = if across {
-                    (area.width(), 248., area.width() * 0.42)
-                } else {
-                    (
-                        area.height(),
-                        if tile.tabs.contains(&Tab::History) {
-                            140.
-                        } else {
-                            102.
-                        },
-                        (area.height() - 240.).min(area.height() * 0.44),
-                    )
-                };
-                let result = panel
-                    .default_size(length * tile.weight / remaining)
-                    .size_range(min..=max.max(min))
-                    .resizable(true)
-                    .frame(egui::Frame::NONE.fill(self.studio_ink().bg))
-                    .show(root, |ui| self.tile_content(ui, tile, !across));
-                self.mobile_occlusion.push(result.response.rect);
-                remaining -= tile.weight;
-            }
-            tiles = &tiles[index].split;
-            across = !across;
-        }
-    }
-
-    fn tile_content(&mut self, ui: &mut Ui, tile: &Tile, across: bool) {
-        // These controls paint into fixed rectangles instead of advancing the cursor.
-        ui.expand_to_include_rect(ui.max_rect());
-        if tile.split.is_empty() {
-            self.tab_set(ui, &tile.tabs);
-            return;
-        }
-        let mut remaining: f32 = tile.split.iter().map(|t| t.weight).sum();
-        for (i, child) in tile.split.iter().enumerate() {
-            let id = ui.id().with(tile_key(child));
-            if i + 1 == tile.split.len() {
-                let mut last = child_ui(ui, ui.available_rect_before_wrap(), id);
-                self.tile_content(&mut last, child, !across);
-                break;
-            }
-            let (panel, length, min) = if across {
-                (egui::Panel::left(id), ui.available_width(), 190.)
-            } else {
-                (egui::Panel::top(id), ui.available_height(), 100.)
-            };
-            let max = length - min * (tile.split.len() - i - 1) as f32;
-            panel
-                .default_size(length * child.weight / remaining)
-                .size_range(min..=max.max(min))
-                .resizable(true)
-                .frame(egui::Frame::NONE.fill(self.studio_ink().bg))
-                .show(ui, |ui| self.tile_content(ui, child, !across));
-            remaining -= child.weight;
-        }
-    }
-
-    fn tab_set(&mut self, ui: &mut Ui, tabs: &[Tab]) {
-        let c = self.studio_ink();
-        let id = ui.id().with("selected tab");
-        let mut selected = ui
-            .data(|d| d.get_temp::<Tab>(id))
-            .filter(|t| tabs.contains(t))
-            .unwrap_or(tabs[0]);
-        let full = ui.max_rect();
-        ui.expand_to_include_rect(full);
-        let row = full.with_max_y(full.top() + 32.);
-        ui.painter()
-            .hline(row.x_range(), row.bottom(), Stroke::new(1., c.border));
-        if row.width() < tabs.len() as f32 * 66. {
-            let mut bar = child_ui(ui, row, id.with("choices"));
-            egui::ComboBox::from_id_salt("Panel")
-                .width(row.width() - 4.)
-                .selected_text(selected.name())
-                .show_ui(&mut bar, |ui| {
-                    for &tab in tabs {
-                        ui.selectable_value(&mut selected, tab, tab.name());
-                    }
-                });
-        } else {
-            let strip = row.with_max_x(row.right().min(row.left() + tabs.len() as f32 * 92.));
-            for (i, &tab) in tabs.iter().enumerate() {
-                let cell = cells(strip, i, tabs.len());
-                let response = ui
-                    .interact(cell, id.with(tab), Sense::click())
-                    .named_toggle(tab.name(), selected == tab)
-                    .on_hover_cursor(egui::CursorIcon::PointingHand);
-                if response.clicked() {
-                    selected = tab;
-                }
-                let fg = studio_bar::highlight(ui, &response, selected == tab, c);
-                ui.painter_at(cell).text(
-                    cell.center(),
-                    Align2::CENTER_CENTER,
-                    tab.name(),
-                    FontId::proportional(13.),
-                    fg,
-                );
-            }
-        }
-        ui.data_mut(|d| d.insert_temp(id, selected));
-        if matches!(selected, Tab::Scale | Tab::Colors) {
-            ui.data_mut(|d| d.insert_temp(Id::new(SCALE), true));
-        }
-        let body = full.with_min_y(row.bottom()).shrink2(vec2(8., 4.));
-        if body.is_positive() {
-            let mut content = child_ui(ui, body, id.with(selected));
-            content.visuals_mut().override_text_color = Some(c.text);
-            self.panel_body(&mut content, selected);
-        }
+        self.render_dock(root, template, id);
     }
 }
 
@@ -482,13 +395,11 @@ fn child_ui(ui: &mut Ui, rect: Rect, id: Id) -> Ui {
     child
 }
 
-fn tile_key(tile: &Tile) -> Tab {
-    tile.tabs
-        .first()
-        .copied()
-        .unwrap_or_else(|| tile_key(&tile.split[0]))
-}
-
+#[cfg(all(
+    test,
+    feature = "lightweight-viewer",
+    not(any(target_arch = "wasm32", target_os = "android"))
+))]
 fn collect_tabs(tiles: &[Tile], tabs: &mut Vec<Tab>) {
     for tile in tiles {
         tabs.extend(tile.tabs.iter().copied().filter(|t| *t != Tab::Map));

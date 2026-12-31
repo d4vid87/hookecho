@@ -246,17 +246,18 @@ impl HookEchoApp {
         // A custom dock may consist of just the Map tools shortcut.
         let width = bar.width().clamp(320., 424.).min(map.width() - 2. * m3::SP_2);
         let room = (bar.top() - map.top() - 92.).max(60.);
+        let slot = super::lean_chrome::arrange::native_slot(ctx, "Map tools");
+        let width=slot.map_or(width, |r| r.width());
+        let room=slot.map_or(room, |r| r.height());
         let area = egui::Area::new(egui::Id::new("quick_tools"))
             .fade_in(!motion::reduced())
             .order(egui::Order::Foreground)
-            .constrain_to(map)
-            .anchor(
-                egui::Align2::RIGHT_BOTTOM,
-                vec2(
+            .constrain_to(slot.unwrap_or(map))
+            .anchor(if slot.is_some(){egui::Align2::LEFT_TOP}else{egui::Align2::RIGHT_BOTTOM},
+                if slot.is_some(){egui::Vec2::ZERO}else{vec2(
                     (bar.right() - map.right()).min(-m3::SP_2),
                     bar.top() - map.bottom() - m3::SP_2,
-                ),
-            )
+                )})
             .show(ctx, |ui| {
                 fs::apply(ui);
                 ui.set_width(width);

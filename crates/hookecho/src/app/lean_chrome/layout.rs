@@ -690,7 +690,6 @@ impl HookEchoApp {
         }
     }
 
-    #[cfg(target_arch = "wasm32")]
     pub(super) fn edit_part(&mut self, ctx: &Context, action: &str) {
         if !self.can_edit_layout(ctx) {
             return;

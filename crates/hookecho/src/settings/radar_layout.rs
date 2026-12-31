@@ -1,5 +1,6 @@
 //! Desktop panel placements and source slots only. No scene, permission or weather preferences.
 use serde::{Deserialize, Serialize};
+pub(crate) mod dock;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Placement {
@@ -98,7 +99,9 @@ pub(crate) struct Layout {
 }
 
 /// The native shell and browser dock store their layouts independently.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
 pub(crate) enum Factory {
     #[default]
     #[serde(alias = "focus")]
@@ -129,6 +132,8 @@ pub(crate) struct Profiles {
     version: u8,
     #[serde(default, skip_serializing_if = "Factory::implicit")]
     pub factory: Factory,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub docks: std::collections::BTreeMap<Factory, dock::Dock>,
     pub active: Option<String>,
     pub saved: std::collections::BTreeMap<String, Layout>,
 }
@@ -138,6 +143,7 @@ impl Default for Profiles {
         Self {
             version: 1,
             factory: Factory::default(),
+            docks: Default::default(),
             active: None,
             saved: Default::default(),
         }
@@ -153,7 +159,7 @@ pub(crate) struct Template {
     pub tiles: Vec<Tile>,
 }
 
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Tab {
     Map,
     Views,
@@ -260,7 +266,7 @@ impl Profiles {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.saved.is_empty() && self.factory.implicit()
+        self.saved.is_empty() && self.docks.is_empty() && self.factory.implicit()
     }
 
     // A damaged or future profile must never discard the user's other settings.
@@ -278,6 +284,18 @@ impl Profiles {
             factory: Factory::deserialize(&value["factory"]).unwrap_or_default(),
             ..Self::default()
         };
+        if let Some(docks) = value["docks"].as_object() {
+            for (name, entry) in docks {
+                if let (Ok(id), Ok(dock)) = (
+                    Factory::deserialize(serde_json::Value::String(name.clone())),
+                    dock::Dock::deserialize(entry),
+                ) {
+                    if templates().iter().any(|t| t.id == id) && dock.valid() {
+                        profiles.docks.insert(id, dock);
+                    }
+                }
+            }
+        }
         for (name, entry) in saved {
             if let Ok(layout) = Layout::deserialize(entry) {
                 profiles.saved.insert(name.clone(), layout);
