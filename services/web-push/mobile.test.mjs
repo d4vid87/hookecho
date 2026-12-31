@@ -197,3 +197,63 @@ test('public routes reject third party origins and apply limits before storage',
   const limit=async()=>({success:false});
   assert.equal((await routes.fetch(req('https://example.test'),{REQUESTS:{limit},ENROLL:{limit}})).status,429);
 });
+
+test('FCM must prove delivery to this installation before replacing Chrome',async t=>{
+  const {store,join,status,post,tick,delivered,db}=await setup(t);
+  await join(alpha,[center]);
+  const token='a'.repeat(155),request=secret(),revision=secret();
+  const start=owner=>post('native',{owner,token,request});
+  assert.equal((await start(alpha)).status,503);
+  const messages=[];
+  store.fcm={send:async (target,data,ttl)=>{
+    assert.equal(target,token);
+    messages.push({data,ttl});
+    return 200;
+  }};
+  const activate=(owner,proof)=>post('activate',{owner,token,proof,areas:[center],revision});
+  assert.equal((await start(alpha)).status,200);
+  assert.equal((await status(alpha)).transport,'chrome');
+  assert.equal(messages[0].data.request,request);
+  const proof=messages[0].data.proof;
+  assert.equal((await activate(beta,proof)).status,403);
+  assert.equal((await activate(alpha,secret())).status,403);
+  assert.equal((await activate(alpha,proof)).status,200);
+  assert.equal((await activate(alpha,proof)).status,403);
+  assert.equal((await status(alpha)).transport,'fcm');
+  assert.equal((await start(beta)).status,409);
+  assert.equal((await post('sync',{owner:alpha,areas:[]})).status,400);
+  await tick([inside]);
+  assert.equal(delivered.length,1);
+  const sub=JSON.parse(store.device(await hexHash(alpha)).browser);
+  await store.send({subscription:sub,payload:delivered[0]},null);
+  assert.equal(messages[1].data.kind,'warning');
+  assert.equal(messages[1].data.revision,revision);
+  assert.equal(messages[1].data.place,'0');
+  assert.equal(messages[1].data.event,'Flash Flood Warning');
+  assert.ok(messages[1].ttl<=60);
+  assert.doesNotMatch(JSON.stringify(messages[1]),/latitude|longitude|token|owner/);
+  await WatchPush.prototype.preview.call(store,store.device(await hexHash(alpha)),[],null);
+  assert.equal(messages[2].data.kind,'test');
+  await post('disconnect',{owner:alpha});
+  assert.equal((await start(beta)).status,200);
+  db.exec('UPDATE native_claims SET expires=0');
+  assert.equal((await activate(beta,messages.at(-1).data.proof)).status,403);
+  assert.equal((await status(beta)).connected,false);
+});
+
+test('failed FCM proof preserves Chrome and disconnect invalidates pending native enrollment',async t=>{
+  const {store,join,status,post}=await setup(t);
+  await join(alpha,[]);
+  const token='t'.repeat(150),request=secret();
+  let proof;
+  store.fcm={send:async(_,data)=>{proof=data.proof;return 410;}};
+  assert.equal((await post('native',{owner:alpha,token,request})).status,502);
+  const activate=()=>post('activate',{owner:alpha,token,proof,revision:secret(),areas:[]});
+  assert.equal((await activate()).status,403);
+  assert.equal((await status(alpha)).transport,'chrome');
+  store.fcm.send=async(_,data)=>{proof=data.proof;return 200;};
+  await post('native',{owner:alpha,token,request});
+  await post('disconnect',{owner:alpha});
+  assert.equal((await activate()).status,403);
+  assert.equal((await status(alpha)).connected,false);
+});

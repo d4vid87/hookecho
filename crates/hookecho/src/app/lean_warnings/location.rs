@@ -408,12 +408,12 @@ impl HookEchoApp {
             _ => "Unknown",
         };
         ui.separator();
-        if ui.add(action(ph::BELL, "Chrome push  ›", ui.available_width())
+        if ui.add(action(ph::BELL, "Push notifications  ›", ui.available_width())
             .fill(glacier::SELECTED)
             .stroke(Stroke::new(1., glacier::ACCENT)))
-            .named("Chrome push").clicked()
+            .named("Push notifications").clicked()
         {
-            platform::open_chrome_push();
+            platform::open_watch_push();
         }
         ui.label(RichText::new("Get warnings even with HookEcho closed.").size(13.).color(SECONDARY));
         let toggle = action(ph::CLOCK, &format!("On-device checks   ·   {status}"), ui.available_width())

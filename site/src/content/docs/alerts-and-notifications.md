@@ -31,17 +31,21 @@ In **Map & colors → Alerts**, the Veil fill fades between zoom 6.35 and 7.35. 
 ## Delivery
 
 - **Web** · On a saved place, select **Notify me about this place** when offered and grant permission. On iPhone or iPad, add the site to your Home Screen and launch it there first.
-- **Android app** · Choose Chrome push for delivery with HookEcho closed. You can also use on-device checks. Enabling both may produce duplicate alerts.
+- **Android app** · Choose push notifications for delivery with HookEcho closed. You can also use on-device checks. Enabling both may produce duplicate alerts.
 - **Desktop** · Keep HookEcho running in the tray. Quitting the application ends its local monitoring.
 
-## Chrome push on Android
+## Push notifications on Android
 
 1. Open **Warnings → Warning notifications** or **More → Places**. Save your watch areas.
-2. Tap **Chrome push → Connect Chrome** and allow notifications for the HookEcho site in Chrome. Check for a connection test from Chrome. Keep Android notifications enabled for Chrome.
+2. Open **Push notifications**. Choose **Enable HookEcho push** or **Switch to HookEcho** and allow notifications. HookEcho checks Firebase delivery before switching an existing Chrome connection.
 3. Return to HookEcho and check the saved area count. Choose **Send push test**, close HookEcho and look for the test after about 15 seconds.
 4. Repeat on each phone you use. **Sync areas** sends changes now. **Disconnect** removes this phone’s subscription and saved areas from the server.
 
-Chrome push is optional. It checks for NWS warnings and emergencies about every 30 seconds and covers up to 20 saved areas. [How HookEcho handles your areas](/privacy/). Warnings with a boundary are checked against the saved circle or drawing. For zone-only warnings, the center or first drawn point determines coverage. A warning elsewhere in the area can be missed. Chrome controls notification sound and delivery. HookEcho’s local quiet hours apply to on-device checks only.
+Push is optional. It checks for NWS warnings and emergencies about every 30 seconds and covers up to 20 saved areas. [How HookEcho handles your areas](/privacy/). Warnings with a boundary are checked against the saved circle or drawing. For zone-only warnings, the center or first drawn point determines coverage. A warning elsewhere in the area can be missed. Google Play services delivers messages directly to HookEcho. Android controls their sound. After using Android’s Force stop, reopen HookEcho to resume delivery. HookEcho’s local quiet hours apply to on-device checks only.
+
+## Chrome push on Android
+
+Existing Chrome connections keep working until you switch or disconnect. If your build only offers **Connect Chrome**, grant the site permission and keep Chrome notifications enabled. Chrome can filter these messages. Direct HookEcho push does not require Chrome.
 
 ## Test settings
 

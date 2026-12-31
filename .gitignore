@@ -27,6 +27,7 @@ packaging/appimagetool-*.AppImage
 /android/app/build/
 /android/app/.cxx/
 /android/local.properties
+/android/app/google-services.json
 announce-drafts.md
 
 # Generated from web/index.src.html and web/sw.src.js by scripts/web/build.sh (both name the

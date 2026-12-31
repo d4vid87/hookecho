@@ -48,6 +48,7 @@ def inventory():
         packages["Maven", name, version] = True
     plugins = (android / "build.gradle.kts").read_text(encoding="utf8")
     for plugin, name in {
+        "com.google.gms.google-services": "com.google.gms:google-services",
         "com.android.application": "com.android.tools.build:gradle",
         "org.jetbrains.kotlin.android": "org.jetbrains.kotlin:kotlin-gradle-plugin",
         "org.jetbrains.kotlin.plugin.compose": "org.jetbrains.kotlin:compose-compiler-gradle-plugin",

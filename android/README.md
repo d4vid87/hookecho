@@ -128,17 +128,19 @@ retain the previous sizing.
 
 1. Open **Warnings → Warning notifications** or **More → Places**.
 2. Save a location and select its watch radius. **Pin only** uses just the saved point.
-3. Choose **Chrome push → Connect Chrome** and allow the site to notify you. Look for a
-   connection test from Chrome. Use **Send push test** for a second test in 15 seconds.
-   You can close both the setup tab and HookEcho. Tapping a live warning opens its web bulletin.
-4. Use **Chrome push → Disconnect** to remove the server subscription. Removing all saved
-   places stops checks while keeping the pairing. **Sync areas** also refreshes the status.
+3. Choose **Push notifications → Enable HookEcho push**, then allow notifications. If you
+   previously used Chrome, choose **Switch to HookEcho**. The existing connection stays
+   active until the app receives a Firebase verification message.
+4. Choose **Send push test** and close the app normally. The server schedules a test 15 seconds
+   ahead. **Sync areas** updates the server now. Removing all places pauses monitoring.
+   **Disconnect** removes the server subscription.
 
-The optional [Android Chrome push service](../services/web-push/MOBILE.md) checks NWS on the server for warnings
-and emergencies. It sends saved geometry to HookEcho on Cloudflare after opt-in. Keep Android
-notifications enabled for Chrome and permission enabled for the HookEcho push site. Chrome
-controls sound and interruption behavior. Device quiet hours inside HookEcho only affect local
-checks. Running both methods can produce duplicates.
+The optional [Android push service](../services/web-push/MOBILE.md) checks NWS warnings and
+emergencies on the server. Firebase Cloud Messaging delivers directly to HookEcho through
+Google Play services. Allow the Warnings and Emergencies channels. After Android Force stop,
+launch HookEcho again before relying on delivery. Local quiet hours apply to on-device checks.
+Running both methods can produce duplicate alerts. Builds without Firebase configuration
+still offer Chrome push, and existing Chrome connections continue until switched or disconnected.
 
 ### Optional on-device checks
 

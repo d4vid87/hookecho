@@ -2,7 +2,14 @@
   "name": "hookecho-web-push",
   "private": true,
   "type": "module",
-  "engines": {"node": ">=22"},
-  "scripts": {"test": "node --test *.test.mjs"},
-  "dependencies": {"@block65/webcrypto-web-push": "2.0.0"}
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test *.test.mjs"
+  },
+  "dependencies": {
+    "@block65/webcrypto-web-push": "2.0.0",
+    "jose": "6.3.1"
+  }
 }

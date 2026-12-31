@@ -4,7 +4,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Forks and local builds without a registered Firebase project retain Web Push.
+if (file("google-services.json").isFile) apply(plugin = "com.google.gms.google-services")
+
 dependencies {
+    implementation("com.google.firebase:firebase-messaging:26.0.3")
     // GameActivity: the Java half of the activity the Rust `android_main` runs inside (the native
     // half is compiled by the `android-activity` crate). It also carries GameTextInput, which is
     // what gives the app the real system IME instead of NativeActivity's raw ASCII key events.

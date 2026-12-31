@@ -415,6 +415,14 @@ jobs:
         run: packaging/piper/fetch-android.sh
 
       # Only forks without a key may build unsigned packages.
+      - name: Configure Android push when provisioned
+        env:
+          FIREBASE_ANDROID_JSON: ${{ secrets.FIREBASE_ANDROID_JSON }}
+        run: |
+          if [ -n "$FIREBASE_ANDROID_JSON" ]; then
+            umask 077
+            printf '%s' "$FIREBASE_ANDROID_JSON" > android/app/google-services.json
+          fi
       - name: Materialize signing keystore
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}

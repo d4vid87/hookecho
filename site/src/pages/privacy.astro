@@ -51,7 +51,18 @@ import Base from "../layouts/Base.astro";
         notification permission may leave the record until one of those conditions applies.
       </p>
 
-      <h2>Chrome push in the Android app</h2>
+      <h2>Push notifications in the Android app</h2>
+      <p>
+        Push is optional. If you enable direct HookEcho notifications, Firebase Cloud Messaging
+        registers your installation with Google. HookEcho stores the registration token, a hash
+        of the installation key, saved area coordinates and boundaries, zone codes and delivery
+        records on Cloudflare. The service sends Google the warning type, bulletin ID, timing,
+        update category, an area index and a digest of saved geometry for delivery. Place names
+        stay on the phone. The server sends the circle center or first drawn point to
+        api.weather.gov to identify NWS zones. Switching from Chrome replaces its subscription
+        after the app receives a verification message. Chrome’s site permission is separate.
+      </p>
+      <h3>Existing Chrome connections</h3>
       <p>
         Chrome push is off by default. When you choose Connect Chrome, HookEcho sends your saved
         coordinates, radii and drawn boundaries to Cloudflare for up to five minutes during setup.
@@ -63,8 +74,8 @@ import Base from "../layouts/Base.astro";
       </p>
       <p>
         The app syncs edits when online. Removing all areas pauses monitoring and keeps the
-        connection. Choose Chrome push → Disconnect while online to remove the subscription
-        and areas from Cloudflare. Uninstalling or blocking Chrome notifications alone can leave
+        connection. Choose Push notifications → Disconnect while online to remove the subscription
+        and areas from Cloudflare. Uninstalling or blocking notifications alone can leave
         the record in place until delivery reports it invalid or 90 days pass since the last sync.
       </p>
 

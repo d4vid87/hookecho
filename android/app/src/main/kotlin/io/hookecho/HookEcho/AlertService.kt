@@ -98,7 +98,7 @@ class AlertService : Service() {
         // Versioned id: a channel's vibration is fixed at creation and the OS ignores later
         // edits, so correcting it means a new channel. The old one is deleted in
         // [createChannels] rather than left behind as a second "Warnings" row in settings.
-        private const val CH_WARNING = "warning_v2"
+        internal const val CH_WARNING = "warning_v2"
         private const val CH_WARNING_OLD = "warning"
         private const val CH_EMERGENCY = "emergency"
         private const val PREFS = "alerts"

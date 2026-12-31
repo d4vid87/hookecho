@@ -1,11 +1,39 @@
-# HookEcho Android Chrome push
+# HookEcho Android watch-area push
 
 Each Android install can opt in independently. This service has its own Cloudflare Worker,
 Durable Object, credentials and hostname. The web app's subscription registry is separate.
 
-## Connect a phone
+## Direct delivery with Firebase Cloud Messaging
 
-Open **Warnings → Warning notifications → Chrome push** or **More → Places → Chrome push**.
+Use **Push notifications → Enable HookEcho push** or **Switch to HookEcho**. Registration
+is opt-in. The app requests notification permission and a Firebase token. A one-time challenge
+sent through FCM must be received and acknowledged by the same installation within 90 seconds
+before its device record switches from Chrome. Failed verification leaves Chrome active.
+This avoids a second subscription. The daily sync and token rotation callback refresh the
+registration. Warning messages use high priority, a maximum 90-second lifetime, and the
+existing Android notification channels. The receiver validates the saved geometry revision,
+looks up the place name locally and opens the radar at that place on tap.
+
+### Provision the sender
+
+* Register the exact package `io.hookecho.HookEcho` in Firebase and enable the FCM HTTP v1 API.
+  Put the Android client configuration from `google-services.json` into the GitHub Actions
+  secret `FIREBASE_ANDROID_JSON` and use the ignored `android/app/google-services.json`
+  for local builds. The SDK initializes token registration only after opt-in. An audit build
+  with a different application ID requires its own registration and matching sender restriction.
+* Use a dedicated service account for sending messages in this project. Grant only the permission
+  to send FCM messages. Keep its JSON in Cloudflare Worker secret `FCM_SERVICE_ACCOUNT`
+  for `mobile.toml`. Never bundle it into the app, store it in GitHub or put it in logs.
+  The Worker exchanges signed assertions for short-lived, messaging-only access tokens.
+* Run the sender tests, build the signed APK and verify the permission prompt and token
+  challenge on a phone. Press **Send push test**, return Home, then use `adb shell am kill`
+  on the background package. Check for a fresh notification from `io.hookecho.HookEcho`.
+  Android Force stop is different from ordinary process death. It can block delivery until
+  the next launch. The device instrumentation test checks local rendering only.
+
+## Chrome compatibility
+
+Open **Warnings → Warning notifications → Push notifications** or **More → Places → Push notifications**.
 Save the areas you want to monitor. Choose **Connect Chrome** and allow notifications for
 the HookEcho site in Chrome. Keep Android notifications for Chrome enabled. Wait for the
 connection test, then return to HookEcho to check the area count.

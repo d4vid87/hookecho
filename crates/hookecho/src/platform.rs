@@ -174,8 +174,8 @@ pub fn restore_background_alerts(_enabled: bool) {
 }
 
 #[cfg(target_os = "android")]
-pub(crate) fn open_chrome_push() {
-    android_alerts::call_void("openChromePush");
+pub(crate) fn open_watch_push() {
+    android_alerts::call_void("openWatchPush");
 }
 
 #[cfg(target_os = "android")]

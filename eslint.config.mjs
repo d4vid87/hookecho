@@ -30,7 +30,7 @@ export default defineConfig([
   },
   {
     files: ["**/*.mjs"],
-    ignores: ["services/web-push/{worker,warnings,mobile,areas}.mjs"],
+    ignores: ["services/web-push/{worker,warnings,mobile,areas,fcm}.mjs"],
     languageOptions: { globals: globals.nodeBuiltin },
   },
   {
@@ -69,7 +69,7 @@ export default defineConfig([
     languageOptions: { globals: globals.worker },
   },
   {
-    files: ["web/sw.src.js", "web/_worker.js/*.js", "site/public/_worker.js", "services/web-push/mobile-site/sw.js", "services/web-push/{worker,warnings,mobile,areas}.mjs"],
+    files: ["web/sw.src.js", "web/_worker.js/*.js", "site/public/_worker.js", "services/web-push/mobile-site/sw.js", "services/web-push/{worker,warnings,mobile,areas,fcm}.mjs"],
     languageOptions: { globals: globals.serviceworker },
   },
 ]);

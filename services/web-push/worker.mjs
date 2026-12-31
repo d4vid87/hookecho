@@ -269,13 +269,15 @@ export class PushStore {
     state, warning.expires, retryAt, failures);
   }
 
+  send(delivery, keys) { return sendPush(delivery, keys); }
+
   async deliver(device, warning, state, old, delivery, keys) {
     // A Worker reset after the provider accepts a send gives this attempt a short retry lease.
     // The topic and service-worker tag collapse retransmission of the same official bulletin.
     const failures = (old?.failures ?? 0) + 1;
     this.saveDelivery(device, warning, old?.state ?? null, Date.now() + 60000 * Math.min(2 ** (failures - 1), 10), failures);
     let status = 0;
-    try { status = await sendPush(delivery, keys); } catch { /* Transient failure waits for the next retry. */ }
+    try { status = await this.send(delivery, keys); } catch { /* Transient failure waits for the next retry. */ }
     if (!this.currentDevice(device)) return;
     if (status >= 200 && status < 300) this.saveDelivery(device, warning, JSON.stringify(state), 0, 0);
     if (status === 404 || status === 410) this.deleteDevice(device.owner, device.version);

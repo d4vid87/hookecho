@@ -161,7 +161,7 @@ class AlertAlarm : BroadcastReceiver() {
         fun toggleWatches(context: Context) = AlertService.toggleWatches(context)
 
         @JvmStatic
-        fun openChromePush(context: Context) {
+        fun openWatchPush(context: Context) {
             context.startActivity(Intent(context, WatchPushActivity::class.java))
         }
 
