@@ -472,7 +472,7 @@ export function render(canvas, layer, state, fast) {
   const lit = state.view === '3d' && !state.orbit;
   let cache = layers.get(layer);
   if (!cache) {
-    cache = { ground: {} };
+    cache = { ground: {}, coreScratch: {}, shellScratch: {} };
     layers.set(layer, cache);
   }
   const baseCamera = camera({ ...state, perspective: lit }, w, h);
@@ -565,9 +565,10 @@ export function render(canvas, layer, state, fast) {
     } else if (lit) {
       const lookup = colors(data.product, cam.alternate);
       const rebuild = cache.scan !== data || cache.floor !== state.floor;
-      if (rebuild) cache.core = reconstruct(data, visible.cells, state.floor);
+      if (rebuild) cache.core = reconstruct(data, visible.cells, state.floor, cache.coreScratch);
       if (rebuild || cache.shell !== !!state.envelope) {
-        cache.outer = state.envelope ? reconstruct(data, state.envelope, state.floor - 15) : null;
+        if (!state.envelope && cache.shell) cache.shellScratch = {};
+        cache.outer = state.envelope ? reconstruct(data, state.envelope, state.floor - 15, cache.shellScratch) : null;
         cache.scan = data;
         cache.floor = state.floor;
         cache.shell = !!state.envelope;

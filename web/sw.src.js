@@ -278,45 +278,110 @@ self.addEventListener("fetch", (e) => {
 
 const nwsBulletinId = value => typeof value === "string" && /^[\w.:-]{1,256}$/.test(value);
 
+// Some workers expose only registration.showNotification. If permission
+// is available, a reset to the default state also revokes a previous grant.
+const pushAllowed = () => !globalThis.Notification || Notification.permission === "granted";
+
+async function currentBulletin(warning, delivery) {
+  const query = new URLSearchParams({ incident: warning.incident, bulletin: warning.bulletin });
+  const deadline = Math.min(warning.expires, warning.validUntil);
+  for (const delay of [0, 500, 1500]) {
+    if (Date.now() + delay >= deadline) return false;
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    const remaining = deadline - Date.now();
+    if (remaining <= 0 || !pushAllowed()) return false;
+    try {
+      // Pushes may retry out of arrival order. Sequence the actual requests.
+      if (delivery) delivery.check = ++delivery.queue.checks;
+      const response = await fetch("/web-push/current?" + query, {
+        cache: "no-store", signal: AbortSignal.timeout(Math.min(5000, remaining)),
+      });
+      if (response.ok) {
+        const { bulletin } = await response.json();
+        // Only an explicit null rules out earlier checks for this bulletin.
+        return bulletin === null ? null : bulletin === warning.bulletin;
+      }
+      if (response.status < 500 && response.status !== 408) return false;
+    } catch { /* A transient offline or timeout failure may recover within the original TTL. */ }
+  }
+  return false;
+}
+
+// Validate concurrently. Only serialize the notification lookup and display.
+// A stale or failed delivery must not supersede a verified one.
+const pendingDisplays = new Map();
+
+function superseded({queue, check}, bulletin) {
+  return check < (queue.inactive.get(bulletin) ?? 0) ||
+    (check < queue.verified && queue.bulletin !== bulletin);
+}
+
+async function displayWarning(warning, tag, delivery) {
+  if (superseded(delivery, warning.bulletin)) return;
+  const shown = await self.registration.getNotifications({ tag });
+  // Read consent last, including any changes made during notification lookup.
+  const preferences = await caches.open(PUSH_PREFERENCES);
+  const saved = await (await preferences.match("/web-push/local-state"))?.json();
+  const matched = saved?.filter(p => warning.places.some(q => q.id === p.id && q.revision === p.revision));
+  if (!matched?.length || Math.min(warning.expires, warning.validUntil) <= Date.now()) return;
+  // A second delivery of the same bulletin may cover a newly added place.
+  const revisions = matched.map(p => JSON.stringify([p.id, p.revision]));
+  if (shown.some(({data}) => data?.bulletin === warning.bulletin &&
+      (Array.isArray(data.revisions) ? revisions.every(key => data.revisions.includes(key))
+        : warning.change !== "Newly covered place"))) return;
+  const label = matched.map(p => p.nickname).filter(Boolean).join(", ") || "one of your saved places";
+  const until = new Date(warning.expires).toLocaleTimeString([], {
+    hour: "numeric", minute: "2-digit", timeZoneName: "short",
+  });
+  const change = ["Updated instructions", "Increased damage threat", "Newly covered place"].includes(warning.change)
+    ? warning.change + " · " : "";
+  if (superseded(delivery, warning.bulletin) ||
+      !pushAllowed() ||
+      Math.min(warning.expires, warning.validUntil) <= Date.now()) return;
+  await self.registration.showNotification(warning.hazard + " — " + label, {
+    body: change + "NWS warning until " + until + ". Tap for the bulletin.",
+    icon: "/icon-192.png",
+    tag,
+    renotify: Boolean(change),
+    data: { hookechoPush: true, bulletin: warning.bulletin, revisions, places: matched.map(p => p.id) },
+  });
+}
+
 self.addEventListener("push", (event) => {
   event.waitUntil((async () => {
     const warning = event.data?.json();
-    if (globalThis.Notification?.permission === "denied" ||
+    if (!pushAllowed() ||
         !nwsBulletinId(warning?.incident) || !nwsBulletinId(warning.bulletin) ||
         !["Tornado Warning", "Severe Thunderstorm Warning"].includes(warning.hazard) ||
         !/^[a-f0-9]{32}$/.test(warning.tag) || !Array.isArray(warning.places) ||
         !(warning.expires > Date.now() && warning.validUntil > Date.now())) return;
-    // The provider may have queued a superseded or cancelled alert while the device was offline.
-    const query = new URLSearchParams({ incident: warning.incident, bulletin: warning.bulletin });
-    const response = await fetch("/web-push/current?" + query, {
-      cache: "no-store", signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok || (await response.json()).bulletin !== warning.bulletin) return;
 
-    const preferences = await caches.open(PUSH_PREFERENCES);
-    const saved = await (await preferences.match("/web-push/local-state"))?.json();
-    const matched = saved?.filter(p => warning.places.some(q => q.id === p.id && q.revision === p.revision));
-    if (!matched?.length || Math.min(warning.expires, warning.validUntil) <= Date.now()) return;
     const tag = "hookecho-push-" + warning.tag;
-    const shown = await self.registration.getNotifications({ tag });
-    // A second delivery of the same bulletin may cover a newly added place.
-    const revisions = matched.map(p => JSON.stringify([p.id, p.revision]));
-    if (shown.some(({data}) => data?.bulletin === warning.bulletin &&
-        (Array.isArray(data.revisions) ? revisions.every(key => data.revisions.includes(key))
-          : warning.change !== "Newly covered place"))) return;
-    const label = matched.map(p => p.nickname).filter(Boolean).join(", ") || "one of your saved places";
-    const until = new Date(warning.expires).toLocaleTimeString([], {
-      hour: "numeric", minute: "2-digit", timeZoneName: "short",
-    });
-    const change = ["Updated instructions", "Increased damage threat", "Newly covered place"].includes(warning.change)
-      ? warning.change + " · " : "";
-    await self.registration.showNotification(warning.hazard + " — " + label, {
-      body: change + "NWS warning until " + until + ". Tap for the bulletin.",
-      icon: "/icon-192.png",
-      tag,
-      renotify: Boolean(change),
-      data: { hookechoPush: true, bulletin: warning.bulletin, revisions, places: matched.map(p => p.id) },
-    });
+    const queue = pendingDisplays.get(tag) ?? {
+      pending: 0, checks: 0, verified: 0, bulletin: null, inactive: new Map(), tail: Promise.resolve(),
+    };
+    pendingDisplays.set(tag, queue);
+    const delivery = { queue, check: 0 };
+    queue.pending++;
+    try {
+      const current = await currentBulletin(warning, delivery);
+      if (current === null) {
+        const previous = queue.inactive.get(warning.bulletin) ?? 0;
+        queue.inactive.set(warning.bulletin, Math.max(previous, delivery.check));
+      }
+      if (!current || superseded(delivery, warning.bulletin)) return;
+      // A confirmed replacement retires older checks even if it arrived
+      // too late to display its own notification.
+      if (delivery.check > queue.verified) {
+        queue.verified = delivery.check;
+        queue.bulletin = warning.bulletin;
+      }
+      if (Math.min(warning.expires, warning.validUntil) <= Date.now()) return;
+      queue.tail = queue.tail.catch(() => {}).then(() => displayWarning(warning, tag, delivery));
+      await queue.tail;
+    } finally {
+      if (--queue.pending === 0) pendingDisplays.delete(tag);
+    }
   })().catch(() => { /* Malformed, stale, or offline: no weather message can be confirmed. */ }));
 });
 

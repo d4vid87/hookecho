@@ -3,25 +3,37 @@
 // The input is never modified. No interpolation is used by Top or Profile.
 import { score } from './data.mjs';
 
-export function reconstruct(data, cells, floor) {
+export function reconstruct(data, cells, floor, scratch = {}) {
   const { n, nz } = data.meta,
     plane = n * n,
     size = plane * nz;
-  const support = new Float32Array(size),
-    strength = new Float32Array(size);
-  const best = new Float32Array(size),
-    ids = new Int32Array(size).fill(-1);
+  const buffer = (key, Type, initial = 0) => {
+    const previous = scratch[key];
+    if (previous instanceof Type && previous.length === size) return previous.fill(initial);
+    const next = new Type(size);
+    scratch[key] = next;
+    return initial ? next.fill(initial) : next;
+  };
+  const support = buffer('support', Float32Array),
+    strength = buffer('strength', Float32Array),
+    best = buffer('best', Float32Array),
+    ids = buffer('ids', Int32Array, -1);
   const ref = data.product === 'ref';
   const absolute = data.product === 'vel' || data.product === 'rot' || data.product === 'srv';
   const level = data.product === 'cc' ? -floor : floor;
-  const stencil = [];
-  // Bound support across sparse elevation cuts. Distances in grid intervals.
-  for (let dz = -3; dz <= 3; dz++)
-    for (let dy = -2; dy <= 2; dy++)
-      for (let dx = -2; dx <= 2; dx++) {
-        const weight = Math.exp(-1.45 * (dx * dx + dy * dy) - 0.38 * dz * dz);
-        if (weight >= 0.026) stencil.push([dx, dy, dz, dx + dy * n + dz * plane, weight]);
-      }
+  if (scratch.n !== n || !scratch.stencil) {
+    const stencil = [];
+    // Bound support across sparse elevation cuts. Distances in grid intervals.
+    for (let dz = -3; dz <= 3; dz++)
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++) {
+          const weight = Math.exp(-1.45 * (dx * dx + dy * dy) - 0.38 * dz * dz);
+          if (weight >= 0.026) stencil.push([dx, dy, dz, dx + dy * n + dz * plane, weight]);
+        }
+    scratch.n = n;
+    scratch.stencil = stencil;
+  }
+  const { stencil } = scratch;
   for (const id of cells) {
     const x = id % n,
       y = Math.floor(id / n) % n,
@@ -47,7 +59,7 @@ export function reconstruct(data, cells, floor) {
     }
   }
   // Weight local excess over the cutoff by the support of nearby included gates.
-  const field = new Float32Array(size);
+  const field = buffer('field', Float32Array);
   const width = ref ? 6 : data.product === 'cc' ? 0.06 : 4;
   for (let i = 0; i < size; i++) {
     if (ids[i] < 0) continue;

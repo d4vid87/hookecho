@@ -18,6 +18,12 @@ export function makeBridge({ spawnWorker, maxRespawns = 3, splitVectors = false,
   let nextId = 1;
   const queued = [];
   let active = null;
+  let watchdog = null;
+  const release = () => {
+    clearTimeout(watchdog);
+    watchdog = null;
+    active = null;
+  };
   // Dormant workers can restart. Failed spawns and exhausted crash budgets stay offline.
   let dormant = idleMs > 0;
   let idleTimer = null;
@@ -73,7 +79,17 @@ export function makeBridge({ spawnWorker, maxRespawns = 3, splitVectors = false,
     const job = queued.splice(urgent >= 0 ? urgent : radar < 0 ? 0 : radar, 1)[0];
     active = job.id;
     pending.get(job.id)[2].dispatched = clock.now();
-    worker.postMessage(job, [job.bytes]);
+    const attached = worker;
+    watchdog = setTimeout(() => {
+      if (worker === attached && active === job.id) {
+        retire("decode timed out", "decode timed out");
+      }
+    }, 120_000);
+    try {
+      attached.postMessage(job, [job.bytes]);
+    } catch (error) {
+      if (worker === attached && active === job.id) retire(error);
+    }
   };
   // A trap that repeats is a bug in the decode, not bad luck, and respawning forever would turn
   // it into a loop.
@@ -82,14 +98,14 @@ export function makeBridge({ spawnWorker, maxRespawns = 3, splitVectors = false,
   // Replace the worker. A wasm trap poisons its heap, so the instance has to go — but the *next*
   // volume has a fresh heap and every reason to succeed, and a session that decodes inline from
   // then on is a session of multi-second freezes. Rebuild, up to a limit.
-  const retire = (why) => {
+  const retire = (why, status = "worker unavailable") => {
     detach();
     // Only the active buffer was transferred. Queued peers can use the replacement heap.
-    const entry = finish(active, "worker unavailable");
+    const entry = finish(active, status);
     if (entry) {
-      entry[1](new Error("worker unavailable"));
+      entry[1](new Error(status));
     }
-    active = null;
+    release();
     if (++respawns <= maxRespawns) {
       log(`decode worker restarting (${respawns}/${maxRespawns}):`, why);
       if (idleMs > 0 && !queued.length) {
@@ -123,10 +139,14 @@ export function makeBridge({ spawnWorker, maxRespawns = 3, splitVectors = false,
     worker.onerror = (e) => {
       if (worker === attached) retire((e && e.message) || "worker error");
     };
+    worker.onmessageerror = () => {
+      if (worker === attached) retire("worker message error");
+    };
     worker.onmessage = (e) => {
       if (worker !== attached) return;
       const { id, ok, err, fatal, timing } = e.data;
-      if (id === active) active = null;
+      if (active === null || id !== active) return;
+      release();
       const entry = finish(id, err ? "error" : "ok", timing);
       if (entry) {
         const [resolve, reject] = entry;

@@ -394,3 +394,260 @@ test('updating an existing Family Hub worker does not re-download the full viewe
     assert.deepEqual(downloads, expected);
   }
 });
+
+test('push retries transient failures only within the original lifetime', async () => {
+  let calls = 0;
+  const w = worker(async () => {
+    calls++;
+    if (calls === 1) throw Error('offline');
+    if (calls === 2) return new Response(null, {status: 503});
+    return Response.json({bulletin: 'active'});
+  });
+  let now = Date.now();
+  w.context.AbortSignal = AbortSignal;
+  w.context.Date = {now: () => now};
+  w.context.setTimeout = (fn, delay) => { now += delay; fn(); };
+  const warning = {incident: 'storm', bulletin: 'active', expires: now + 60000, validUntil: now + 30000};
+  assert.equal(await w.context.currentBulletin(warning), true);
+  assert.equal(calls, 3);
+  assert.equal(await w.context.currentBulletin({...warning, bulletin: 'cancelled'}), false);
+  assert.equal(calls, 4);
+  calls = 0;
+  assert.equal(await w.context.currentBulletin({...warning, expires: now + 100}), false);
+  assert.equal(calls, 1);
+  w.context.fetch = async () => { calls++; throw Error('offline'); };
+  assert.equal(await w.context.currentBulletin(warning), false);
+  assert.equal(calls, 4);
+});
+
+test('concurrent push retries display once and recheck expiry and consent before display', async () => {
+  for (const scenario of ['overlap', 'expired', 'revoked', 'reset during lookup', 'removed', 'removed during lookup']) {
+    let now = Date.now(), requests = 0;
+    const displayed = [];
+    const w = worker(async () => {
+      if (++requests <= 2) return new Response(null, {status: 503});
+      if (scenario === 'expired') now += 31000;
+      if (scenario === 'revoked') w.context.Notification.permission = 'denied';
+      if (scenario === 'removed') await policy.delete('/web-push/local-state');
+      return Response.json({bulletin:'active'});
+    });
+    const policy = await w.caches.open('hookecho-web-push-v1');
+    const places = [{id:'a',revision:'1'}];
+    await policy.put('/web-push/local-state', Response.json(places));
+    w.context.self.registration = {
+      getNotifications: async () => {
+        if (scenario === 'reset during lookup') w.context.Notification.permission = 'default';
+        if (scenario === 'removed during lookup') await policy.delete('/web-push/local-state');
+        return displayed.slice();
+      },
+      showNotification: async (_, options) => { await Promise.resolve(); displayed.push(options); },
+    };
+    w.context.AbortSignal = AbortSignal;
+    w.context.Notification = {permission:'granted'};
+    w.context.Date = class extends Date { static now() { return now; } };
+    w.context.setTimeout = (fn, delay) => { now += delay; queueMicrotask(fn); };
+    const value = {incident:'storm', bulletin:'active', tag:'a'.repeat(32), hazard:'Tornado Warning',
+      change:'Updated instructions', places, expires:now+60000, validUntil:now+30000};
+    const push = () => new Promise(resolve => w.listeners.push({data:{json:()=>value},waitUntil:resolve}));
+    await Promise.all([push(), push()]);
+    assert(requests >= 3);
+    assert.equal(displayed.length, scenario === 'overlap' ? 1 : 0, scenario);
+  }
+});
+
+test('a newer confirmation supersedes a delayed push even when its delivery window closes', async () => {
+  for (const expired of [false, true]) {
+    let now = Date.now();
+    const delayed = Promise.withResolvers();
+    const started = Promise.withResolvers();
+    const displayed = [];
+    const w = worker(async url => {
+      if (new URL(url, 'https://app.test/').searchParams.get('bulletin') === 'old') {
+        started.resolve();
+        await delayed.promise;
+        return Response.json({bulletin:'old'});
+      }
+      if (expired) now += 31000;
+      return Response.json({bulletin:'new'});
+    });
+    w.context.Date = class extends Date { static now() { return now; } };
+    w.context.AbortSignal = AbortSignal;
+    w.context.self.registration = {
+      getNotifications: async () => displayed.slice(-1),
+      showNotification: async (_, options) => displayed.push(options),
+    };
+    const places = [{id:'a',revision:'1'}];
+    const policy = await w.caches.open('hookecho-web-push-v1');
+    await policy.put('/web-push/local-state', Response.json(places));
+    const value = {incident:'storm', tag:'a'.repeat(32), hazard:'Tornado Warning',
+      places, expires:now+60000, validUntil:now+30000};
+    const push = bulletin => new Promise(resolve => w.listeners.push({
+      data:{json:()=>({...value, bulletin, validUntil:bulletin === 'old' ? value.expires : value.validUntil})}, waitUntil:resolve,
+    }));
+    const first = push('old');
+    await started.promise;
+    const second = push('new');
+    await new Promise(resolve => setImmediate(resolve));
+    delayed.resolve();
+    await Promise.all([first, second]);
+    assert.deepEqual(displayed.map(item => item.data.bulletin), expired ? [] : ['new']);
+    assert.equal(vm.runInContext('pendingDisplays.size', w.context), 0);
+  }
+});
+
+test('a short-lived update displays while a prior validation is stalled, even with a later stale delivery', async () => {
+  let now = Date.now();
+  const blocked = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const displayed = [];
+  let oldCalls = 0;
+  const w = worker(async url => {
+    const id = new URL(url, 'https://app.test/').searchParams.get('bulletin');
+    if (id === 'old') {
+      if (++oldCalls > 1) return Response.json({bulletin:null});
+      started.resolve();
+      await blocked.promise;
+    }
+    return Response.json({bulletin:id});
+  });
+  w.context.AbortSignal = AbortSignal;
+  w.context.Date = class extends Date { static now() { return now; } };
+  w.context.self.registration = {
+    getNotifications: async () => displayed.slice(-1),
+    showNotification: async (_, options) => displayed.push(options),
+  };
+  const places = [{id:'a', revision:'1'}];
+  const policy = await w.caches.open('hookecho-web-push-v1');
+  await policy.put('/web-push/local-state', Response.json(places));
+  const push = (bulletin, ttl) => new Promise(resolve => w.listeners.push({
+    data:{json:()=>({incident:'storm', bulletin, tag:'a'.repeat(32), hazard:'Tornado Warning',
+      places, expires:now+60000, validUntil:now+ttl})}, waitUntil:resolve,
+  }));
+  const first = push('old', 30000);
+  await started.promise;
+  const second = push('new', 1000);
+  const stale = push('old', 30000);
+  await new Promise(resolve => setImmediate(resolve));
+  now += 2000;
+  blocked.resolve();
+  await Promise.all([first, second, stale]);
+  assert.deepEqual(displayed.map(item => item.data.bulletin), ['new']);
+  assert.equal(vm.runInContext('pendingDisplays.size', w.context), 0);
+});
+
+test('a later inactive result invalidates only earlier deliveries of that bulletin', async () => {
+  for (const stage of ['validation', 'lookup']) {
+    const blocked = Promise.withResolvers();
+    const started = Promise.withResolvers();
+    const displayed = [];
+    let calls = 0;
+    const wait = async () => { started.resolve(); await blocked.promise; };
+    const w = worker(async () => {
+      const call = ++calls;
+      if (call === 1 && stage === 'validation') await wait();
+      return Response.json({bulletin: call === 2 ? null : 'storm'});
+    });
+    w.context.AbortSignal = AbortSignal;
+    w.context.self.registration = {
+      getNotifications: async () => {
+        if (stage === 'lookup') await wait();
+        return displayed.slice();
+      },
+      showNotification: async (_, options) => displayed.push(options),
+    };
+    const places = [{id:'a',revision:'1'}];
+    const policy = await w.caches.open('hookecho-web-push-v1');
+    await policy.put('/web-push/local-state', Response.json(places));
+    const value = {incident:'event', bulletin:'storm', tag:'a'.repeat(32), hazard:'Tornado Warning',
+      places, expires:Date.now()+60000, validUntil:Date.now()+30000};
+    const push = () => new Promise(resolve => w.listeners.push({data:{json:()=>value},waitUntil:resolve}));
+    const first = push();
+    await started.promise;
+    await push();
+    blocked.resolve();
+    await first;
+    assert.equal(displayed.length, 0, stage);
+    await push();
+    assert.equal(displayed.length, 1);
+    assert.equal(vm.runInContext('pendingDisplays.size', w.context), 0);
+  }
+});
+
+test('a retry from an earlier push can invalidate a later delivery during lookup', async () => {
+  const retry = Promise.withResolvers();
+  const lookup = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  let requests = 0;
+  const displayed = [];
+  const w = worker(async () => {
+    if (++requests === 1) return new Response(null, {status:503});
+    return Response.json({bulletin:requests === 2 ? 'active' : null});
+  });
+  w.context.AbortSignal = AbortSignal;
+  w.context.setTimeout = fn => retry.resolve(fn);
+  w.context.self.registration = {
+    getNotifications: async () => { lookup.resolve(); await resume.promise; return []; },
+    showNotification: async (_, options) => displayed.push(options),
+  };
+  const places = [{id:'a',revision:'1'}];
+  const policy = await w.caches.open('hookecho-web-push-v1');
+  await policy.put('/web-push/local-state', Response.json(places));
+  const value = {incident:'event', bulletin:'active', tag:'a'.repeat(32), hazard:'Tornado Warning',
+    places, expires:Date.now()+60000, validUntil:Date.now()+30000};
+  const push = () => new Promise(resolve => w.listeners.push({data:{json:()=>value},waitUntil:resolve}));
+  const first = push();
+  const fire = await retry.promise;
+  const second = push();
+  await lookup.promise;
+  fire();
+  await first;
+  resume.resolve();
+  await second;
+  assert.equal(requests, 3);
+  assert.equal(displayed.length, 0);
+  assert.equal(vm.runInContext('pendingDisplays.size', w.context), 0);
+});
+
+test('the newest confirmed retry wins even when an older bulletin arrived later', async () => {
+  for (const delayed of [false, true]) {
+    const retry = Promise.withResolvers();
+    const blocked = Promise.withResolvers();
+    const started = Promise.withResolvers();
+    const displayed = [];
+    let requests = 0;
+    const w = worker(async url => {
+      if (++requests === 1) throw Error('offline');
+      const bulletin = new URL(url, 'https://app.test').searchParams.get('bulletin');
+      if (bulletin === 'older' && delayed) {
+        started.resolve();
+        await blocked.promise;
+      }
+      return Response.json({bulletin});
+    });
+    w.context.AbortSignal = AbortSignal;
+    w.context.setTimeout = fn => retry.resolve(fn);
+    w.context.self.registration = {
+      getNotifications: async () => displayed.slice(-1),
+      showNotification: async (_, options) => displayed.push(options),
+    };
+    const places = [{id:'a',revision:'1'}];
+    const policy = await w.caches.open('hookecho-web-push-v1');
+    await policy.put('/web-push/local-state', Response.json(places));
+    const push = bulletin => new Promise(resolve => w.listeners.push({
+      data:{json:()=>({incident:'storm', bulletin, tag:'a'.repeat(32), hazard:'Tornado Warning',
+        places, expires:Date.now()+60000, validUntil:Date.now()+30000})}, waitUntil:resolve,
+    }));
+    const recent = push('newer');
+    const fire = await retry.promise;
+    const old = push('older');
+    await (delayed ? started.promise : old);
+    fire();
+    await recent;
+    blocked.resolve();
+    await old;
+    assert.equal(requests, 3);
+    assert.equal(displayed.at(-1)?.data.bulletin, 'newer');
+    if (delayed) assert.equal(displayed.length, 1);
+    assert.equal(vm.runInContext('pendingDisplays.size', w.context), 0);
+  }
+});

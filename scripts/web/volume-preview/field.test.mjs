@@ -97,3 +97,53 @@ test('display updates reuse a filter while threshold or scan changes recompute r
   assert.deepEqual([...filter(scan, 30).cells], [1]);
   assert.deepEqual([...filter({ ...scan, values: [25, 28] }, 30).cells], []);
 });
+
+function volume(n, nz) {
+  const values = new Float32Array(n * n * nz).fill(50);
+  values[0] = 25;
+  return { meta: { n, nz }, product: 'ref', values };
+}
+
+const buffers = ['support', 'strength', 'best', 'ids', 'field'];
+
+test('compatible reconstructions reuse scratch and clear stale contributions', () => {
+  const data = volume(8, 4);
+  const scratch = {};
+  let grid = reconstruct(data, [0, 1], 20, scratch);
+  const initial = { ...scratch };
+  for (const [cells, floor] of [[[0, 1], 40], [[255], 40], [[255], 60], [[], 20]]) {
+    const next = reconstruct(data, cells, floor, scratch);
+    assert.notEqual(next, grid);
+    for (const key of [...buffers, 'stencil']) assert.equal(scratch[key], initial[key]);
+    assert.deepEqual(next, reconstruct(data, cells, floor));
+    grid = next;
+  }
+});
+
+test('grid size controls buffer reuse and row width controls stencil reuse', () => {
+  const scratch = {};
+  reconstruct(volume(4, 2), [0], 20, scratch);
+  const initial = { ...scratch };
+  reconstruct(volume(4, 4), [0], 20, scratch);
+  for (const key of buffers) assert.notEqual(scratch[key], initial[key]);
+  assert.equal(scratch.stencil, initial.stencil);
+  const resized = { ...scratch };
+  const data = volume(8, 1);
+  const grid = reconstruct(data, [27], 20, scratch);
+  for (const key of buffers) assert.equal(scratch[key], resized[key]);
+  assert.notEqual(scratch.stencil, resized.stencil);
+  assert.deepEqual(grid, reconstruct(data, [27], 20));
+});
+
+test('default results and separate core and shell scratch remain independent', () => {
+  const data = volume(4, 3);
+  for (const [core, shell] of [[undefined, undefined], [{}, {}]]) {
+    const first = reconstruct(data, [1], 40, core);
+    const outer = reconstruct(data, [0, 1], 25, shell);
+    const expected = structuredClone(outer);
+    for (const key of ['field', 'strength', 'ids']) assert.notEqual(first[key], outer[key]);
+    reconstruct(data, [], 40, core);
+    assert.deepEqual(outer, expected);
+    if (!core) assert.deepEqual(first, reconstruct(data, [1], 40));
+  }
+});
