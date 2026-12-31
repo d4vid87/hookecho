@@ -52,3 +52,17 @@ test('FCM HTTP v1 uses a scoped short-lived server credential and a data-only ap
   }]}},{status:404});
   assert.equal(await sendNative(sender,request,1),410);
 });
+
+test('the Workers fetch function never receives FcmSender as its receiver',async t=>{
+  const keys=await generateKeyPair('RS256',{extractable:true});
+  const calls=[];
+  t.mock.method(globalThis,'fetch',function(url){
+    assert.ok(this===undefined || this===globalThis,'Workers rejects a foreign fetch receiver');
+    calls.push(new URL(url).hostname);
+    return calls.length===1 ? Response.json({access_token:'example',expires_in:3600}) : Response.json({});
+  });
+  const active=new FcmSender('hookecho-test','sender@hookecho-test.iam.gserviceaccount.com',
+    await exportPKCS8(keys.privateKey));
+  assert.equal(await active.send('test-token',{kind:'verify'},60),200);
+  assert.deepEqual(calls,['oauth2.googleapis.com','fcm.googleapis.com']);
+});

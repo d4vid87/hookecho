@@ -17,7 +17,8 @@ export class FcmSender {
     } catch { return null; }
   }
 
-  constructor(project,email,key,fetcher=fetch) {
+  // Workers rejects unbound platform functions called as methods of this sender.
+  constructor(project,email,key,fetcher=(url,init)=>fetch(url,init)) {
     this.project=project;
     this.email=email;
     this.key=key;
