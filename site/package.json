@@ -16,7 +16,7 @@
   },
   "overrides": {
     "css-what": "^8.1.0",
-    "linkinator": { "glob": "^14.0.6" },
+    "linkinator": { "glob": "^15.0.20" },
     "svgo": { "css-select": "7.0.0" }
   },
   "dependencies": {
