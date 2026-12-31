@@ -52,12 +52,97 @@ function stubWorker(replies) {
     postMessage(msg, transfer) {
       this.jobs.push(msg);
       this.transfers.push(transfer);
+      if (replies[0] === "silent") {
+        replies.shift();
+        return;
+      }
+      if (replies[0] === "throw") {
+        replies.shift();
+        throw new Error("post failed");
+      }
       const reply = replies.shift() ?? { ok: new Uint8Array([0]).buffer };
       // Asynchronous like the real thing: a synchronous answer would hide ordering bugs.
       queueMicrotask(() => this.onmessage({ data: { id: msg.id, ...reply } }));
     },
   };
   return w;
+}
+
+for (const failure of ["throw", "messageerror", "timeout", "cancelled"]) {
+  test(`queue recovery after ${failure}`, async t => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const { bridge, spawned } = harness([["silent", "throw"], ["silent"]]);
+    const submit = op => bridge(new Uint8Array(1), op);
+    const first = submit("decode");
+    const active = failure === "throw" ? submit("bin") : first;
+    const vector = submit("vector");
+    const radar = submit("bin");
+    const old = spawned[0];
+    const message = failure === "cancelled" ? "decode cancelled"
+      : failure === "timeout" ? "decode timed out" : "worker unavailable";
+    const rejected = assert.rejects(active, { message });
+    if (failure === "throw") {
+      old.onmessage({ data: { id: 1, ok: new ArrayBuffer(0) } });
+      await first;
+    } else if (failure === "messageerror") {
+      old.onmessageerror();
+    } else {
+      if (failure === "cancelled") active.cancel();
+      t.mock.timers.tick(120_000);
+    }
+    await rejected;
+    assert.equal(old.terminated, true);
+    const fresh = spawned[1];
+    old.onerror();
+    old.onmessageerror();
+    old.onmessage({ data: { id: fresh.jobs[0].id, fatal: true } });
+    assert.deepEqual(fresh.jobs.map(j => j.op), ["bin"]);
+    fresh.onmessage({ data: { id: fresh.jobs[0].id, ok: new ArrayBuffer(0) } });
+    await Promise.all([radar, vector]);
+    assert.deepEqual(fresh.jobs.map(j => j.op), ["bin", "vector"]);
+    assert.deepEqual(bridge.timings.map(t => t.status), [
+      ...(failure === "throw" ? ["ok"] : []),
+      failure === "cancelled" ? "cancelled" : message, "ok", "ok",
+    ]);
+    assert.equal(new Set(bridge.timings.map(t => t.id)).size, bridge.timings.length);
+    t.mock.timers.tick(120_000);
+    assert.equal(fresh.terminated, false);
+    assert.equal(spawned.length, 2);
+  });
+}
+
+test("cleared watchdog cannot retire a subsequent job", async t => {
+  const callbacks = [];
+  const clear = t.mock.method(globalThis, "clearTimeout", () => {});
+  t.mock.method(globalThis, "setTimeout", callback => callbacks.push(callback));
+  const { bridge, spawned } = harness([[{}, "silent"]]);
+  await bridge(new Uint8Array(1), "decode");
+  assert.equal(clear.mock.calls[0].arguments[0], 1);
+  const next = bridge(new Uint8Array(1), "decode");
+  callbacks[0]();
+  assert.equal(spawned[0].terminated, false);
+  spawned[0].onmessage({ data: { id: 2, ok: new ArrayBuffer(0) } });
+  await next;
+});
+
+for (const maxRespawns of [0, 1]) {
+  test(`offline after timeout with ${maxRespawns} replacement attempts`, async t => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let attempts = 0;
+    const bridge = makeBridge({
+      maxRespawns,
+      log: () => {},
+      spawnWorker: () => ++attempts === 1 ? stubWorker(["silent"]) : null,
+    });
+    const submit = () => bridge(new Uint8Array(1), "decode");
+    const timeout = assert.rejects(submit(), { message: "decode timed out" });
+    const queued = assert.rejects(submit(), { message: "worker unavailable" });
+    t.mock.timers.tick(120_000);
+    await Promise.all([timeout, queued]);
+    await assert.rejects(submit(), { message: "worker unavailable" });
+    assert.equal(attempts, 1 + maxRespawns);
+    assert.equal(bridge.timings.length, 2);
+  });
 }
 
 function harness(scripts, options = {}) {
