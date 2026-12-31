@@ -37,7 +37,7 @@ const pointerStep = async (send) => {
   await page.waitForFunction(previous => globalThis.__hookechoUiTargets.pass !== previous, {}, pass);
   await redraw();
 };
-const drag = async (source, dest) => {
+const hover = async (source) => {
   // On a cold reload the first pass can be 28px below the final modal.
   // Hover until the target stops moving, then measure the drop after pickup.
   let from = await point(source);
@@ -48,6 +48,17 @@ const drag = async (source, dest) => {
     from = next;
     assert(i < 4, source + ' did not settle');
   }
+  return from;
+};
+// Searching or opening the editor can move a row. Confirm the pin in
+// the catalog before switching tabs, changing the search or saving.
+const pin = async (name) => {
+  const {x, y} = await hover('Pin tool ' + name);
+  await page.mouse.click(x, y);
+  await point('Unpin tool ' + name);
+};
+const drag = async (source, dest) => {
+  const from = await hover(source);
   await pointerStep(() => page.mouse.down());
   await pointerStep(() => page.mouse.move(from.x + 12, from.y));
   await page.waitForFunction(() => document.querySelector('#hookecho').style.cursor === 'grabbing');
@@ -67,6 +78,7 @@ const replace = async (name, value) => {
   await click(name);
   await chord('Control', 'a');
   await page.keyboard.type(value, { delay: 40 });
+  if (name === 'Search tools') await page.keyboard.press('Enter');
   await wait(350);
 };
 const shot = async (name) => {
@@ -147,19 +159,19 @@ try {
   await click('New tool set');
   await replace('Tool set name', 'Storm desk');
   await replace('Tab name', 'Track');
-  await click('Pin tool Layers');
-  await click('Pin tool Forecast');
+  await pin('Layers');
+  await pin('Forecast');
   await click('Select pin Forecast');
   await chord('Alt', 'ArrowUp');
   await expectPinAbove('Forecast', 'Layers');
   await replace('Search tools', 'radar opacity');
-  await click('Pin tool Display');
+  await pin('Display');
   await shot('tools');
   await click('Add tab');
   await replace('Tab name', 'Inspect');
   await point('Edit tab Inspect');
   await replace('Search tools', 'product menu');
-  await click('Pin tool Product menu');
+  await pin('Product menu');
   await click('Move tab left');
   await replace('Search tools', 'Rolling Fork');
   await point('Pin tool Rolling Fork, 2023');
@@ -207,7 +219,7 @@ try {
   await page.keyboard.press('Escape');
   await absent('Broadcast');
   await click('Add tools');
-  await click('Pin tool Places');
+  await pin('Places');
   await click('Save tools');
   await point('Places');
   await click('Switch tool set');
@@ -224,10 +236,11 @@ try {
   await click('Copy tool set');
   await replace('Tool set name', 'Night shift');
   await replace('Search tools', 'Velocity palette');
-  await click('Pin tool Velocity palette');
+  await pin('Velocity palette');
   await replace('Search tools', 'field route');
-  await click('Pin tool Route');
+  await pin('Route');
   await click('Save tools');
+  await absent('Save tools');
   await resizeRadar(960, 720);
   await point('Next tool page');
   // Page clicks take effect on the next egui pass. Wait for a new
@@ -242,17 +255,21 @@ try {
     const shown = await visible.jsonValue();
     await visible.dispose();
     assert.deepEqual(shown, remaining.splice(0, shown.length));
-    if (shown.includes('Run Velocity palette')) break;
+    // The last two shortcuts may straddle a page boundary.
+    if (shown.includes('Run Velocity palette')) {
+      await click('Run Velocity palette');
+      await point('Close controls');
+      // Check after the drawer requests focus on the next frame too.
+      await wait(500);
+      await point('Velocity palette: High contrast (velocity)');
+      await shot('palette');
+      await click('Close controls');
+      await absent('Close controls');
+    }
+    if (!remaining.length) break;
     await click('Next tool page');
   }
   assert.deepEqual(remaining, []);
-  await click('Run Velocity palette');
-  await point('Close controls');
-  // Check after the drawer requests focus on the next frame too.
-  await wait(500);
-  await point('Velocity palette: High contrast (velocity)');
-  await shot('palette');
-  await click('Close controls');
   await click('Run Route');
   await wait(500);
   await point('Add reference');
