@@ -231,6 +231,7 @@ fn dock_edits_round_trip_independently_for_every_template() {
         assert!(dock.place(zoom.clone(), Destination::Float));
         dock.slots.insert("Layers".into(), (Edge::Bottom, 0.42));
         dock.dock_camera = true;
+        dock.camera = Some([0.17, 0.88]);
         profiles.docks.insert(t.id, dock.clone());
         assert!(dock.place(zoom, Destination::Close));
         dock.stack(Edge::Left);
@@ -240,6 +241,10 @@ fn dock_edits_round_trip_independently_for_every_template() {
     let mut json = serde_json::to_value(&settings).unwrap();
     let saved: Settings = serde_json::from_value(json.clone()).unwrap();
     assert_eq!(saved.radar_layout, settings.radar_layout);
+    let mut invalid_camera = json.clone();
+    invalid_camera["radar_layout"]["docks"]["Station"]["camera"] = serde_json::json!([1.2, 0.]);
+    let checked: Settings = serde_json::from_value(invalid_camera).unwrap();
+    assert_eq!(checked.radar_layout.docks.len(), 9);
     assert_eq!(saved.radar_layout.factory, Factory::OpenSky);
     assert_eq!(saved.colorway, Colorway::Midnight);
     json["radar_layout"]["docks"]["OpenSky"]["root"]["Split"]["share"] = serde_json::json!(2.);

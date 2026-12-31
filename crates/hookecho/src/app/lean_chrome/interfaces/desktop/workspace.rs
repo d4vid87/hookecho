@@ -2,6 +2,7 @@
 //! stay live, and never enter the layout history.
 use super::*;
 use crate::settings::radar_layout::{dock::*, Host};
+mod camera;
 mod inspector;
 mod render;
 mod slots;

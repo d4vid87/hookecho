@@ -175,7 +175,7 @@ fn panels(ui: &mut Ui, e: &mut Editor, index: &[Entry]) {
     }
 }
 fn shortcuts(ui: &mut Ui, e: &mut Editor) {
-    ui.label("Drag to reorder. Hidden shortcuts stay in Tools.");
+    ui.label("Drag to reorder or drop on the workspace to dock. Hidden shortcuts stay in Tools.");
     ui.separator();
     let pins = &mut e.doc.pins;
     let mut all = pins.clone();

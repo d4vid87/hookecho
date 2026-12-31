@@ -115,13 +115,19 @@ impl Frame<'_> {
         if !self.edit {
             return;
         }
-        let Some(source) = egui::DragAndDrop::payload::<Item>(ui.ctx()) else {
+        let source = egui::DragAndDrop::payload::<Item>(ui.ctx())
+            .map(|item| item.as_ref().clone())
+            .or_else(|| {
+                egui::DragAndDrop::payload::<Tool>(ui.ctx())
+                    .map(|tool| Item::Control(library::shortcut_id(*tool)))
+            });
+        let Some(source) = source else {
             return;
         };
         let Some(p) = ui.ctx().pointer_hover_pos().filter(|p| area.contains(*p)) else {
             return;
         };
-        if source.as_ref() == target {
+        if &source == target {
             return;
         }
         let d = (p - area.min) / area.size();
@@ -160,7 +166,7 @@ impl Frame<'_> {
                 StrokeKind::Inside,
             );
         if ui.input(|i| i.pointer.any_released()) {
-            self.result.movement = Some((source.as_ref().clone(), dest));
+            self.result.movement = Some((source, dest));
         }
     }
 
@@ -654,6 +660,16 @@ impl Frame<'_> {
                 .default_pos(pos)
                 .default_size(size)
                 .min_size(vec2(200., 145.));
+            // egui remembers window geometry independently of the dock. Reapply
+            // snapshots after cancel, undo, a fresh float, or a workspace resize.
+            let state = id.with("rendered host");
+            let previous = ctx.data(|d| d.get_temp::<(Host, Rect, u64)>(state));
+            let pass = ctx.cumulative_pass_nr();
+            if previous
+                .is_none_or(|(last, bounds, n)| last != host || bounds != area || n + 1 < pass)
+            {
+                window = window.fixed_pos(pos).fixed_size(size);
+            }
             if self.edit {
                 window = window.open(&mut open);
             }
@@ -677,17 +693,31 @@ impl Frame<'_> {
                 ui.expand_to_include_rect(rect);
                 let mut child = child_ui(ui, rect, id.with("content"));
                 self.content(app, &mut child, &item, dock);
-                ui.max_rect().size()
             }) {
                 let rect = output.response.rect;
                 app.mobile_occlusion.push(rect);
-                if ctx.input(|i| i.pointer.primary_down() || i.pointer.primary_released())
-                    && (output.response.dragged()
-                        || ctx
-                            .input(|i| i.pointer.press_origin())
-                            .is_some_and(|p| rect.expand(10.).contains(p)))
-                {
-                    let size = output.inner.unwrap_or(size);
+                // Title-bar drags move the frame past the original press. Keep
+                // tracking it until release even when the pointer leaves the frame.
+                let tracking = id.with("moving");
+                let down = ctx.input(|i| i.pointer.primary_down());
+                let released = ctx.input(|i| i.pointer.primary_released());
+                let began = ctx.input(|i| {
+                    i.pointer.primary_pressed()
+                        && i.pointer
+                            .press_origin()
+                            .is_some_and(|p| rect.expand(10.).contains(p))
+                });
+                let moving = ctx.data_mut(|d| {
+                    let moving = began || d.get_temp::<bool>(tracking).unwrap_or(false);
+                    if moving && down {
+                        d.insert_temp(tracking, true);
+                    } else {
+                        d.remove::<bool>(tracking);
+                    }
+                    moving
+                });
+                if moving && (down || released) {
+                    let size = rect.size();
                     let at = ((rect.min - area.min) / (area.size() - size).max(vec2(1., 1.)))
                         .clamp(egui::Vec2::ZERO, vec2(1., 1.));
                     self.result.changed = true;
@@ -698,9 +728,10 @@ impl Frame<'_> {
                             size.y.clamp(180., 4096.) as u16,
                         ],
                     };
-                    self.result.dragging |= ctx.input(|i| i.pointer.primary_down());
+                    self.result.dragging |= down;
                 }
             }
+            ctx.data_mut(|d| d.insert_temp(state, (dock.floats[i].1, area, pass)));
             if !open {
                 self.result.movement = Some((item, Destination::Close));
             }

@@ -29,7 +29,7 @@ impl HookEchoApp {
         }
     }
 
-    pub(in crate::app::lean_chrome) fn edit_toolbar(&mut self, ctx: &Context) -> bool {
+    pub(in crate::app::lean_chrome) fn edit_toolbar(&mut self, ctx: &Context, template: Option<&crate::settings::radar_layout::Template>) -> bool {
         if self.show_library(ctx) {
             return true;
         }
@@ -66,7 +66,7 @@ impl HookEchoApp {
         } else {
             return false;
         };
-        let layout = self.can_edit_layout(ctx);
+        let layout = template.is_some() || self.can_edit_layout(ctx);
         if editor.saved {
             match saved_picker(ctx, &self.settings.radar_layout, layout) {
                 #[cfg(target_arch = "wasm32")]

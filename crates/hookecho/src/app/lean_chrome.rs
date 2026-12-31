@@ -309,7 +309,7 @@ impl HookEchoApp {
             .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -12.0))
             .show(ctx, |ui| self.lean_toolbar(ui, map.width(), &mut page, restore)).response.rect
         };
-        if !phone && !self.embed && self.edit_toolbar(ctx) {
+        if !phone && !self.embed && self.edit_toolbar(ctx, template) {
             page = None;
         }
         if !self.detached(layout::Part::Playback) { self.mobile_occlusion.push(bar); }
@@ -455,7 +455,7 @@ impl HookEchoApp {
 
         if !self.embed { self.touch_editor(ctx); }
         if phone {
-            if page.is_none() { self.lean_perspective(ctx, map, bar); }
+            if page.is_none() { self.lean_perspective(ctx, map, bar, template); }
             self.lean_warning_details(ctx);
             return;
         }
@@ -463,7 +463,7 @@ impl HookEchoApp {
         // The toolbar can switch workspaces in this same frame.
         if self.analysis_grid() {
             self.analysis_top_bar(root, map, bar);
-            if page.is_none() { self.lean_perspective(ctx, map, bar); }
+            if page.is_none() { self.lean_perspective(ctx, map, bar, template); }
             self.lean_warning_details(ctx);
             return;
         }
@@ -636,7 +636,7 @@ impl HookEchoApp {
             self.interface_map_controls(ctx, map, bar);
             if docked && template.is_none() { self.edge_scale(ctx, map, bar); }
         }
-        if page.is_none() { self.lean_perspective(ctx, map, bar); }
+        if page.is_none() { self.lean_perspective(ctx, map, bar, template); }
         self.lean_warning_details(ctx);
 
     }

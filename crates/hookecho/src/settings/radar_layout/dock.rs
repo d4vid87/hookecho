@@ -37,6 +37,8 @@ pub(crate) struct Dock {
     pub drawers: Vec<(Item, Edge)>,
     pub floats: Vec<(Item, Host)>,
     pub dock_camera: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera: Option<[f32; 2]>,
     #[serde(default)]
     pub slots: std::collections::BTreeMap<String, (Edge, f32)>,
 }
@@ -148,6 +150,7 @@ impl Dock {
             drawers: vec![],
             floats: vec![],
             dock_camera: false,
+            camera: None,
             slots: Default::default(),
         }
     }
@@ -160,7 +163,8 @@ impl Dock {
         items
     }
     pub fn valid(&self) -> bool {
-        if self.slots.len() > 8
+        if self.camera.is_some_and(|xy| xy.iter().any(|v| !(0.0..=1.0).contains(v)))
+            || self.slots.len() > 8
             || !self.slots.values().all(|(_, s)| (0.1..=0.9).contains(s))
             || !self.root.check(0)
             || self.floats.len() > 16

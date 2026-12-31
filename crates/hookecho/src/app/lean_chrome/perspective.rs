@@ -212,7 +212,8 @@ impl HookEchoApp {
             && !name.contains('/')).then_some(name)
     }
 
-    pub(super) fn lean_perspective(&mut self, ctx: &Context, map: Rect, bar: Rect) {
+    pub(super) fn lean_perspective(&mut self, ctx: &Context, map: Rect, bar: Rect,
+        template: Option<&crate::settings::radar_layout::Template>) {
         if !self.camera_tools_available() {
             return;
         }
@@ -291,10 +292,27 @@ impl HookEchoApp {
         let slot=super::arrange::native_slot(ctx,"3D controls");
         let width=slot.map_or(width, |r|r.width()-frame.total_margin().sum().x);
         let room=slot.map_or(room,|r|r.height()-frame.total_margin().sum().y-48.);
-        let area = egui::Area::new(Id::new(("3d_camera", current, rain, volume)))
+        let id = Id::new(("3d_camera", current, rain, volume));
+        let movable = template.filter(|_| slot.is_none() && map.width() > width + 54.);
+        let mut card = egui::Area::new(id)
             .order(egui::Order::Foreground)
-            .constrain_to(slot.unwrap_or(map))
-            .anchor(if slot.is_some(){Align2::LEFT_TOP}else if right { Align2::RIGHT_BOTTOM } else { Align2::LEFT_BOTTOM }, if slot.is_some(){egui::Vec2::ZERO}else{vec2(if right { -12. } else { 12. }, bottom - map.bottom())})
+            .constrain_to(slot.unwrap_or(map));
+        card = if slot.is_some() {
+            card.anchor(Align2::LEFT_TOP, egui::Vec2::ZERO)
+        } else if let Some(t) = movable {
+            let fallback = vec2(width + 12., if compact { 56. } else { room + 68. });
+            let size = egui::AreaState::load(ctx, id).and_then(|a| a.size).unwrap_or(fallback);
+            let mut region = map.shrink(10.);
+            region.min.y += if map.height() > 330. { 60. } else { 0. };
+            region.max.y = region.max.y.min(bottom);
+            if map.width() > 500. { region.max.x -= 56.; }
+            let pos = self.camera_grip(ctx, t, region, size, compact, right);
+            card.fixed_pos(pos)
+        } else {
+            card.anchor(if right { Align2::RIGHT_BOTTOM } else { Align2::LEFT_BOTTOM },
+                vec2(if right { -12. } else { 12. }, bottom - map.bottom()))
+        };
+        let area = card
             .show(ctx, |ui| {
                 frame.show(ui, |ui| {
                     fs::apply(ui);
