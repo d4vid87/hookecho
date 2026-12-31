@@ -1,8 +1,7 @@
 name: Release blog post
 
-# Every stable release gets a post on hookecho.io, written from the same CHANGELOG section that
-# becomes the release body. Nobody has to remember to do it, and the blog stops being four posts
-# all dated the day the site launched.
+# Prepare the release post from the same CHANGELOG section as the release body.
+# A maintainer opens the PR from the run summary. Site deploys on merge to main.
 on:
   push:
     tags: ["v*"]
@@ -14,7 +13,6 @@ on:
 
 permissions:
   contents: write
-  actions: write
 
 concurrency:
   group: release-blog-${{ inputs.tag || github.ref_name }}
@@ -105,24 +103,24 @@ jobs:
           cat "$FILE"
           echo "wrote=true" >> "$GITHUB_OUTPUT"
 
-      - name: Commit it
+      - name: Publish a review branch and link to the PR form
         if: steps.write.outputs.wrote == 'true'
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # Only ever this directory: the token has contents:write, and a bot that can write
-          # anywhere in the tree on a tag push is a bigger thing than a blog post.
-          git add site/src/content/blog/
-          git commit -m "docs(blog): release notes for $TAG"
-          git push origin main
-
-      - name: Deploy the site
-        if: steps.write.outputs.wrote == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # A GITHUB_TOKEN push cannot start CI. Site runs it for this exact commit.
-          gh workflow run site.yml --ref main -f blog_sha="$(git rev-parse HEAD)"
+          branch="automation/release-blog-$TAG"
+          ref="refs/heads/$branch"
+          if git ls-remote --exit-code --heads origin "$ref" >/dev/null; then
+            echo "Keeping existing branch $branch and any edits."
+          else
+            status=$?
+            [[ "$status" == 2 ]] || exit "$status"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -- site/src/content/blog/
+            git commit -m "docs(blog): release notes for $TAG"
+            git push origin "HEAD:$ref"
+          fi
+          printf '[Review the %s blog post and open a pull request](%s/%s/compare/main...%s?expand=1)\n' \
+            "$TAG" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$branch" >> "$GITHUB_STEP_SUMMARY"
