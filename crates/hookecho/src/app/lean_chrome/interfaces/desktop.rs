@@ -6,9 +6,11 @@ use crate::settings::radar_layout::{templates, Tab, Template, Tile};
 use crate::settings::ToolbarKey as Tool;
 
 mod panels;
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+pub(super) mod picker;
 mod workspace;
 pub(in crate::app::lean_chrome) use workspace::{edit_shortcuts, start};
-use workspace::{editing, leave, Exit};
+use workspace::editing;
 
 pub(in crate::app::lean_chrome) const LAST_TEMPLATE: &str = "last desktop template";
 const STATION: &str = "Desktop station warning button";
@@ -125,34 +127,8 @@ impl HookEchoApp {
                     row.min.x += 139.;
                 }
                 let layouts = row.with_max_x(row.left() + 54.);
-                let picker = ui
-                    .interact(layouts, ui.id().with("Layout map"), Sense::click())
-                    .named_hint(
-                        "Choose radar layout",
-                        &format!("{} · Switch layout", template.name),
-                    )
-                    .on_hover_cursor(egui::CursorIcon::PointingHand);
-                studio_bar::highlight(ui, &picker, false, c);
-                diagram(
-                    ui,
-                    template,
-                    layouts.left_center() + vec2(19., 0.),
-                    c.selection_green(),
-                );
-                label(
-                    ui,
-                    layouts.with_min_x(layouts.left() + 34.),
-                    ph::CARET_DOWN,
-                    13.,
-                    c.text,
-                );
-                if picker.clicked() {
-                    if editing(ui.ctx(), template) {
-                        leave(ui.ctx(), template, Exit::Layouts);
-                    } else {
-                        toolbar::editor::browse(ui.ctx(), &self.settings.toolbar);
-                    }
-                }
+                #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+                picker::button(ui, layouts, Some(template), c);
                 row.min.x = layouts.right() + 5.;
                 if editing(ui.ctx(), template) {
                     workspace::draft_header(ui, row, template);

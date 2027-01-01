@@ -144,10 +144,23 @@ impl Node {
 }
 impl Dock {
     pub fn new(t: &Template) -> Self {
+        let drawers = vec![];
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+        let drawers = if t.id == super::Factory::Workspace {
+            vec![
+                (Item::Panel(Tab::Layers), Edge::Left),
+                (Item::Panel(Tab::Places), Edge::Left),
+                (Item::Panel(Tab::Warnings), Edge::Right),
+                (Item::Panel(Tab::Scale), Edge::Bottom),
+                (Item::Panel(Tab::Forecast), Edge::Bottom),
+            ]
+        } else {
+            drawers
+        };
         Self {
             root: Node::build(&t.tiles, true),
             pinned: vec![],
-            drawers: vec![],
+            drawers,
             floats: vec![],
             dock_camera: false,
             camera: None,

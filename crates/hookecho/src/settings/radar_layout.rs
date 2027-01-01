@@ -125,6 +125,10 @@ pub(crate) enum Factory {
     #[serde(alias = "wide")]
     Wide,
     Inset,
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    Workspace,
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    Dock,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -155,6 +159,8 @@ pub(crate) struct Template {
     pub id: Factory,
     pub name: String,
     pub hint: String,
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    pub category: String,
     pub diagram: Vec<[f32; 4]>,
     pub tiles: Vec<Tile>,
 }
@@ -216,6 +222,63 @@ pub(crate) fn templates() -> &'static [Template] {
     &[]
 }
 
+// The two personal docks use the same storage and validation as presets but
+// stay out of the ten-item catalog used by setup and the preview gallery.
+fn dock_templates() -> impl Iterator<Item = &'static Template> {
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    let personal = personal_desks();
+    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+    let personal: &[Template] = &[];
+    templates().iter().chain(personal)
+}
+
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+fn personal_desks() -> &'static [Template; 2] {
+    static DESKS: std::sync::LazyLock<[Template; 2]> = std::sync::LazyLock::new(|| {
+        use Tab::*;
+        let column = |weight, panels: &[(f32, Tab)]| Tile {
+            weight,
+            tabs: vec![],
+            split: panels
+                .iter()
+                .map(|&(weight, tab)| Tile {
+                    weight,
+                    tabs: vec![tab],
+                    split: vec![],
+                })
+                .collect(),
+        };
+        [
+            Template {
+                id: Factory::Workspace,
+                name: "My workspace".into(),
+                hint: "Arrange panels and drawers in your own workspace.".into(),
+                category: "Personal".into(),
+                diagram: vec![[2., 3., 20., 4.], [2., 9., 5., 12.], [9., 9., 13., 12.]],
+                tiles: vec![
+                    column(77., &[(9., Views), (81., Map), (10., Playback)]),
+                    column(23., &[(28., Station), (34., Products), (38., Tools)]),
+                ],
+            },
+            Template {
+                id: Factory::Dock,
+                name: "My dock".into(),
+                hint: "Resume your personal dock.".into(),
+                category: "Personal".into(),
+                diagram: vec![[2., 3., 20., 12.], [2., 17., 20., 4.]],
+                tiles: vec![
+                    column(74., &[(11., Views), (78., Map), (11., Playback)]),
+                    column(
+                        26.,
+                        &[(24., Station), (30., Products), (14., Scale), (32., Tools)],
+                    ),
+                ],
+            },
+        ]
+    });
+    &DESKS
+}
+
 impl Factory {
     pub const NATIVE: bool = cfg!(not(any(target_arch = "wasm32", target_os = "android")));
 
@@ -227,9 +290,7 @@ impl Factory {
 
     pub fn reserved(name: &str) -> bool {
         name.eq_ignore_ascii_case("Midnight")
-            || templates()
-                .iter()
-                .any(|t| t.name.eq_ignore_ascii_case(name))
+            || dock_templates().any(|t| t.name.eq_ignore_ascii_case(name))
     }
 }
 pub(crate) fn valid_name(name: &str) -> bool {
@@ -245,7 +306,7 @@ impl Profiles {
         if self.active.is_some() {
             return None;
         }
-        templates().iter().find(|t| t.id == self.factory)
+        dock_templates().find(|t| t.id == self.factory)
     }
 
     pub fn current(&self) -> Layout {
@@ -290,7 +351,7 @@ impl Profiles {
                     Factory::deserialize(serde_json::Value::String(name.clone())),
                     dock::Dock::deserialize(entry),
                 ) {
-                    if templates().iter().any(|t| t.id == id) && dock.valid() {
+                    if dock_templates().any(|t| t.id == id) && dock.valid() {
                         profiles.docks.insert(id, dock);
                     }
                 }
@@ -351,6 +412,68 @@ mod tests {
             serde_json::from_value(serde_json::to_value(prefs).unwrap()).unwrap();
         assert!(restored.radar_layout.template().is_none());
         assert_eq!(restored.radar_layout.factory, Factory::Inset);
+    }
+
+    #[test]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    fn personal_desks_reopen_independently_of_templates_and_named_layouts() {
+        use dock::{Destination, Dock, Edge, Item};
+        let mut prefs: Settings = serde_json::from_str(
+            r#"{"radar_layout":{"version":1,"active":"My dock","saved":{
+                "My dock":{"station":{"scale":1.2,"at":[0,1]}}
+            }}}"#,
+        )
+        .unwrap();
+        let p = &mut prefs.radar_layout;
+        assert!(p.template().is_none());
+        assert_eq!(p.current().station.unwrap().scale, 1.2);
+        p.active = None;
+
+        assert_eq!(templates().len(), 10);
+        for (id, name, side) in [
+            (Factory::Workspace, "My workspace", Edge::Left),
+            (Factory::Dock, "My dock", Edge::Right),
+        ] {
+            p.factory = id;
+            let desk = p.template().unwrap();
+            assert_eq!(desk.name, name);
+            assert!(!templates().iter().any(|t| t.id == id));
+            assert!(!Profiles::default().can_save_as(name));
+            let mut dock = Dock::new(desk);
+            assert!(dock.valid());
+            if id == Factory::Workspace {
+                assert_eq!(dock.drawers.len(), 5);
+                for (tab, edge) in [
+                    (Tab::Layers, Edge::Left),
+                    (Tab::Places, Edge::Left),
+                    (Tab::Warnings, Edge::Right),
+                    (Tab::Scale, Edge::Bottom),
+                    (Tab::Forecast, Edge::Bottom),
+                ] {
+                    assert!(dock.drawers.contains(&(Item::Panel(tab), edge)));
+                }
+            } else {
+                assert!(dock.drawers.is_empty());
+            }
+            assert!(dock.place(Item::Panel(Tab::Views), Destination::Drawer(side)));
+            p.docks.insert(id, dock);
+        }
+        for id in [Factory::Workspace, Factory::Dock] {
+            prefs.radar_layout.factory = id;
+            let reopened: Settings =
+                serde_json::from_value(serde_json::to_value(&prefs).unwrap()).unwrap();
+            assert_eq!(reopened.radar_layout.template().unwrap().id, id);
+            assert_eq!(reopened.radar_layout, prefs.radar_layout);
+        }
+        let mut json = serde_json::to_value(&prefs).unwrap();
+        json["radar_layout"]["docks"]["Workspace"]["camera"] = serde_json::json!([2., 0.]);
+        let reopened: Settings = serde_json::from_value(json).unwrap();
+        assert!(!reopened
+            .radar_layout
+            .docks
+            .contains_key(&Factory::Workspace));
+        assert!(reopened.radar_layout.docks.contains_key(&Factory::Dock));
+        assert!(reopened.radar_layout.saved.contains_key("My dock"));
     }
 
     #[test]
