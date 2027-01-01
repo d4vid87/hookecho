@@ -1,0 +1,105 @@
+name: Android Auto internal test bundle
+
+on:
+  push:
+    branches: ["test/android-auto-internal"]
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    if: github.repository == 'd4vid87/hookecho' && github.actor == 'd4vid87'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+      - uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1.6.0
+        id: ndk
+        with:
+          ndk-version: r26d
+      - run: cargo install cargo-ndk --locked
+      - name: Build native library
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --locked --release --lib -p hookecho
+      - run: packaging/piper/fetch-android.sh
+      - name: Configure Android push when provisioned
+        env:
+          FIREBASE_ANDROID_JSON: ${{ secrets.FIREBASE_ANDROID_JSON }}
+        run: |
+          if [ -n "$FIREBASE_ANDROID_JSON" ]; then
+            umask 077
+            printf '%s' "$FIREBASE_ANDROID_JSON" > android/app/google-services.json
+          fi
+      - name: Test and build the Play bundle
+        working-directory: android
+        run: ./gradlew --no-daemon test assembleDebugAndroidTest bundleRelease
+      - name: Sign the bundle with the existing HookEcho key
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          set -euo pipefail
+          test -n "$KS_B64" && test -n "$KS_PASS" || exit 1
+          umask 077
+          store="$RUNNER_TEMP/hookecho.p12"
+          trap 'rm -f "$store"' EXIT
+          printf '%s' "$KS_B64" | base64 -d > "$store"
+          jarsigner -keystore "$store" -storetype PKCS12 -storepass:env KS_PASS -keypass:env KS_PASS \
+            -signedjar "$RUNNER_TEMP/HookEcho.aab" android/app/build/outputs/bundle/release/app-release.aab hookecho
+      - name: Verify signature and seal the artifact for the operator
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          jarsigner -verify HookEcho.aab | tee verification.log
+          grep -q 'jar verified' verification.log
+          keytool -printcert -jarfile HookEcho.aab | grep -F 'A1:B5:95:59:A2:47:D1:6D:BE:6A:D0:A7:7E:A7:FA:A3:31:AA:B1:28:44:24:10:D7:19:10:EC:A1:DE:24:06:13'
+          sha256sum HookEcho.aab
+          # Only the public delivery certificate is present in this workflow.
+          cat > recipient.crt <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEHDCCAoSgAwIBAgIUe7AzrL7MfI4Qf3k28D4ctuO3VTIwDQYJKoZIhvcNAQEL
+          BQAwLjEsMCoGA1UEAwwjSG9va0VjaG8gaW50ZXJuYWwgYXJ0aWZhY3QgZGVsaXZl
+          cnkwHhcNMjcwMTAxMTcxNjIwWhcNMjcwMTE1MTcxNjIwWjAuMSwwKgYDVQQDDCNI
+          b29rRWNobyBpbnRlcm5hbCBhcnRpZmFjdCBkZWxpdmVyeTCCAaIwDQYJKoZIhvcN
+          AQEBBQADggGPADCCAYoCggGBAOulbybAzLmfoiVxu3wy52f7A9VQteofxhfKL8QG
+          jvCROAbmPhSae3wRrQUrbtoO29KDLGtiCockScnaLGiLmlalafbibEZ5bGNZg/7L
+          HxUJe852HIjBFcWiDO3ezAEkv9LR/jk5nSrg86hGWoMkveeTLIdBuHmGCuYeO7gJ
+          tUAqgoEIOE44yr7qEooLzw32hdWyz1BvEvG+DiMVfT9WtvYftS2s2ssacirnia/v
+          xzVU2N5D1gbgmxiwalxIxE225z0C/Scok8YjF1++7XQeTMBjvv3XcW0s1PjRF25y
+          AHgqqEc3mSYTf7fOlAxwYdQl/WntmgI2nEiBKyNVVxL9JMQtmcZDgpasD3U3PgIn
+          mS/LydE6vlIj52WBr2DyIxfxrcA0+q8Br/eHKKnWDTgDlRBXxRfrDJJSf+kPMci9
+          DokwV3d0ZOk+C9w36n9A4tLA6JeSmThELd2DOKRXAjLn2V1CnOSXS3VozxaV1YL4
+          P/fKfUYVqu/ddFajRG1I4yqHRQIDAQABozIwMDAdBgNVHQ4EFgQUhAc39Ne2DUhy
+          RK9rYR0PZNy+eyYwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEA
+          ellEJJ9vXUMMuxXXwlEV/pFTmEnA/ChDFYxme83HgXlNO/jYStXYU4INO4y0akxR
+          MfyDL1TAX9MDPSbOAWK6WMBHUPz1bjA7UbKqImy0jEzCi/K6oR4++l6etAQNlFSH
+          vKM5j7wklDUYSSbUUjTWNoB4MpZibpmUEcWBKiJNi1njPaIuH1dIiJIpi8nsK1wQ
+          kZmbs8oYiQtjP+TUpUB0C44yqGMMfxvJmmC2ubhIFIq1VgZQa5526f3Y0E0VULoN
+          z1A7Nk+9tJP1EVN8kPUeIZSX+T/TcGJhaPuMFJfLEYxG0RcxtpMyaO5M6oeeoE4L
+          MT+049wIeI1+RWlPgc/YeSU/7zIX1Jn+/1xmjwbaUgsSACRmhHKjkhk8zyK397gy
+          BLC2wdqSnaMVWn9D5E628J8HIYqnj47NK2J7fXbNMJsrMeMqAIyY5iAM2OXv9snz
+          bg4KhVgXsTC+m+HuZ8T1U+sNXsrVSgSY5VTWz+KelD8eitN5NoOypM3X7AMHhUmV
+          -----END CERTIFICATE-----
+          CERT
+          openssl cms -encrypt -binary -aes-256-cbc -in HookEcho.aab -outform DER -out HookEcho.aab.cms recipient.crt
+          rm -f HookEcho.aab
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          if-no-files-found: error
+          compression-level: 0
+          name: hookecho-play-internal
+          path: ${{ runner.temp }}/HookEcho.aab.cms
+          retention-days: 1

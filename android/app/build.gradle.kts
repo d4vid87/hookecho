@@ -70,7 +70,7 @@ val carStations by tasks.registering(Sync::class) {
 android {
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/carStations"))
     namespace = "io.hookecho.HookEcho"
-    compileSdk = 35
+    compileSdk = 36
     ndkVersion = "26.3.11579264"
 
     defaultConfig {
@@ -78,7 +78,7 @@ android {
         // API 29 (Android 10): guarantees Vulkan 1.1 + AAudio + scoped storage semantics we design
         // around. arm64-v8a only for v1 — every phone that can run this ships it.
         minSdk = 29
-        targetSdk = 35
+        targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["waitForActivitiesToComplete"] = "false"
         versionCode = cargoVersionCode
