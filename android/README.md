@@ -35,9 +35,11 @@ creation.
 
 ## Android Auto weather
 
+**Internal test branch only.** Install **HookEcho Auto Test** (`io.hookecho.HookEcho.autotest`) from the Google Play internal test track. The GitHub APK linked above is the regular app. You can keep it installed. The test copy starts with separate settings and permissions. It leaves `hookecho://` links to the regular app and does not use its Firebase push configuration.
+
 This build adds a projected weather screen for Android Auto hosts supporting Car App API 7 or later. The phone supplies GPS and the network connection. Set it up **while parked**.
 
-1. Open HookEcho on the car display. On the phone, press and hold the HookEcho launcher icon and choose **Android Auto**.
+1. Open **HookEcho Auto Test** on the car display. On the phone, press and hold the **HookEcho Auto Test** launcher icon and choose **Android Auto**.
 2. Review the location notice, tap **Start drive**, and allow precise location and notifications. If you decline, the car waits. Reopen the shortcut to retry. If Android no longer prompts, use the phone's app permission settings. Keep the **Android Auto location** notification channel enabled. Turning it off ends tracking.
 3. Wait for GPS and a radar station with a scan age. The north-up map follows your position and switches between day and night with the car. Each new scan replaces the previous image. There is no radar playback or route guidance.
 4. **Mute** silences car announcements. Saved-place alerts on the phone remain independent. Use **Stop** on the car, on the phone notification, or in the shortcut to end the drive. Disconnecting the car session also ends it. Start each new session explicitly.

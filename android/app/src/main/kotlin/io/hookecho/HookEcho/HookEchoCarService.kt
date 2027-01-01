@@ -61,7 +61,9 @@ internal class CarDashboard(context: CarContext) : Screen(context), SurfaceCallb
     private val visible = Rect()
     private var density = 1f
     private var muted = false
-    private var prompt = "While parked, hold the HookEcho icon on your phone and choose Android Auto."
+    private val setupPrompt =
+        "While parked, hold the ${context.getString(R.string.app_name)} icon on your phone and choose Android Auto."
+    private var prompt = setupPrompt
 
     override fun onCreate(owner: LifecycleOwner) {
         current?.disconnect()
@@ -88,7 +90,7 @@ internal class CarDashboard(context: CarContext) : Screen(context), SurfaceCallb
     fun stopped(reason: String) {
         drive = null
         frame = null
-        prompt = "$reason While parked, hold the HookEcho icon on your phone and choose Android Auto."
+        prompt = "$reason $setupPrompt"
         if (current === this) {
             draw()
             invalidate()
@@ -106,7 +108,7 @@ internal class CarDashboard(context: CarContext) : Screen(context), SurfaceCallb
 
     override fun onGetTemplate(): Template {
         if (drive == null) return MessageTemplate.Builder(prompt)
-            .setHeader(Header.Builder().setTitle("HookEcho radar").build()).build()
+            .setHeader(Header.Builder().setTitle(carContext.getString(R.string.app_name)).build()).build()
         return mapTemplate(frame?.radarStatus ?: "Waiting for GPS", frame?.warningStatus ?: "Waiting for GPS")
     }
 

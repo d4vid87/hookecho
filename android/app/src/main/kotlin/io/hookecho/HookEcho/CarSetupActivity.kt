@@ -27,17 +27,18 @@ class CarSetupActivity : AppCompatActivity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        val appName = getString(R.string.app_name)
         val screen = CarDashboard.current
         sessionId = state?.getString("session") ?: screen?.sessionId
         if (screen == null || sessionId != screen.sessionId) {
-            message("Open HookEcho on your Android Auto display first. Then use this shortcut while parked.")
+            message("Open $appName on your Android Auto display first. Then use this shortcut while parked.")
             return
         }
         val running = screen.drive != null
         val dialog = AlertDialog.Builder(this)
             .setTitle(if (running) "Android Auto is active" else "Start Android Auto radar?")
             .setMessage(if (running) "Stop location, radar and spoken warnings for this drive?"
-                else "HookEcho uses precise GPS for radar and spoken warnings, even with your phone locked. " +
+                else "$appName uses precise GPS for radar and spoken warnings, even with your phone locked. " +
                     "NOAA and USGS requests reveal the general area. Maps stay in memory for this drive. " +
                     "No trip history is saved.\n\nTracking ends when you disconnect or tap Stop. " +
                     "Warnings can be delayed or missing. Always follow official alerts.")

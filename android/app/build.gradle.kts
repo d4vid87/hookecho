@@ -74,7 +74,8 @@ android {
     ndkVersion = "26.3.11579264"
 
     defaultConfig {
-        applicationId = "io.hookecho.HookEcho"
+        // Test branch only. Preserve the GitHub install, its alerts and its app-private data.
+        applicationId = "io.hookecho.HookEcho.autotest"
         // API 29 (Android 10): guarantees Vulkan 1.1 + AAudio + scoped storage semantics we design
         // around. arm64-v8a only for v1 — every phone that can run this ships it.
         minSdk = 29

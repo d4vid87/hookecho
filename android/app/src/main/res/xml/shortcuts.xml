@@ -2,7 +2,7 @@
     <shortcut android:shortcutId="car_session" android:shortcutShortLabel="@string/car_shortcut"
         android:icon="@mipmap/ic_launcher">
         <intent android:action="android.intent.action.VIEW"
-            android:targetPackage="io.hookecho.HookEcho"
+            android:targetPackage="io.hookecho.HookEcho.autotest"
             android:targetClass="io.hookecho.HookEcho.CarSetupActivity" />
     </shortcut>
 </shortcuts>

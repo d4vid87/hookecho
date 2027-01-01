@@ -136,7 +136,7 @@ class CarDrive : Service(), LocationListener {
                 if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             }
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("HookEcho · Android Auto")
+            .setContentTitle("${getString(R.string.app_name)} · Android Auto")
             .setContentText("Using location for radar and nearby weather warnings")
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())

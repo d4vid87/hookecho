@@ -35,14 +35,7 @@ jobs:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
         run: cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --locked --release --lib -p hookecho
       - run: packaging/piper/fetch-android.sh
-      - name: Configure Android push when provisioned
-        env:
-          FIREBASE_ANDROID_JSON: ${{ secrets.FIREBASE_ANDROID_JSON }}
-        run: |
-          if [ -n "$FIREBASE_ANDROID_JSON" ]; then
-            umask 077
-            printf '%s' "$FIREBASE_ANDROID_JSON" > android/app/google-services.json
-          fi
+      # The test package is separate from the Firebase Android app. Use the local fallback.
       - name: Test and build the Play bundle
         working-directory: android
         run: ./gradlew --no-daemon test assembleDebugAndroidTest bundleRelease

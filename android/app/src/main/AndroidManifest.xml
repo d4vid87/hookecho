@@ -83,7 +83,7 @@
             android:foregroundServiceType="location" android:process=":car" />
         <activity android:name=".CarSetupActivity" android:process=":car"
             android:theme="@style/CarSetupTheme"
-            android:excludeFromRecents="true" android:taskAffinity="io.hookecho.HookEcho.car"
+            android:excludeFromRecents="true" android:taskAffinity="${applicationId}.car"
             android:exported="true" />
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -123,14 +123,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Shared view links: hookecho://goto/SITE,lon,lat,zoom[,RFC3339]. The URL lands in
-                 the same goto.txt the notification taps write. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="hookecho" />
-            </intent-filter>
+            <!-- Leave hookecho:// links with the installed GitHub app during internal testing. -->
         </activity>
 
         <!-- Reader for NWS text products: one WebView, one inert local document, no network of
