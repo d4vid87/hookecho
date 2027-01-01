@@ -67,26 +67,52 @@ object PiperVoice {
         return speakBlocking(context, text, ticket)
     }
 
-    private fun speakBlocking(context: Context, text: String, ticket: SpeechPlayback.Ticket): Boolean = playback.run(ticket) { runCatching {
-        val dir = File(context.filesDir, "piper-amy")
+    private fun speakBlocking(context: Context, text: String, ticket: SpeechPlayback.Ticket): Boolean =
+        playback.run(ticket) {
+            render(context, File(context.filesDir, "piper-amy"), text, playback, ticket, null)
+        }
+
+    // The phone and :car run in different processes. Never read another process's partial copy.
+    private fun carDirectory(context: Context) = File(context.noBackupFilesDir, "piper-amy-car")
+
+    internal fun prepareCar(context: Context) {
+        val dir = carDirectory(context)
+        installAssets(context, dir)
+        model(dir)
+    }
+
+    internal fun speakCarBlocking(
+        context: Context, messages: List<String>, gate: SpeechPlayback,
+        ticket: SpeechPlayback.Ticket, attributes: AudioAttributes,
+    ): Boolean = gate.run(ticket) {
+        // Bound each inference to one warning and check cancellation between warnings.
+        messages.all { gate.isCurrent(ticket) && render(context, carDirectory(context), it, gate, ticket, attributes) }
+    }
+
+    @Synchronized private fun model(dir: File): OrtSession =
+        session ?: environment.createSession(File(dir, "en_US-amy-medium.onnx").path).also { session = it }
+
+    private fun render(
+        context: Context, dir: File, text: String, playback: SpeechPlayback,
+        ticket: SpeechPlayback.Ticket, attributes: AudioAttributes?,
+    ): Boolean = runCatching {
         installAssets(context, dir)
         if (!playback.isCurrent(ticket)) return@runCatching false
         val config = JSONObject(File(dir, "en_US-amy-medium.onnx.json").readText())
         val ids = phonemeIds(nativePhonemes(text, File(dir, "espeak-ng-data").path), config)
-        val voice = session ?: environment.createSession(
-            File(dir, "en_US-amy-medium.onnx").path
-        ).also { session = it }
+        val voice = model(dir)
         if (!playback.isCurrent(ticket)) return@runCatching false
         OnnxTensor.createTensor(environment, LongBuffer.wrap(ids), longArrayOf(1, ids.size.toLong())).use { input ->
             OnnxTensor.createTensor(environment, LongBuffer.wrap(longArrayOf(ids.size.toLong())), longArrayOf(1)).use { lengths ->
                 OnnxTensor.createTensor(environment, FloatBuffer.wrap(floatArrayOf(0.667f, 1.0f, 0.8f)), longArrayOf(3)).use { scales ->
                     voice.run(mapOf("input" to input, "input_lengths" to lengths, "scales" to scales)).use { output ->
-                        play((output[0] as OnnxTensor).floatBuffer, config.getJSONObject("audio").getInt("sample_rate"), ticket)
+                        play((output[0] as OnnxTensor).floatBuffer, config.getJSONObject("audio").getInt("sample_rate"),
+                            playback, ticket, attributes)
                     }
                 }
             }
         }
-    }.getOrDefault(false) }
+    }.getOrDefault(false)
 
     private fun phonemeIds(phonemes: String, config: JSONObject): LongArray {
         val map = config.getJSONObject("phoneme_id_map")
@@ -99,7 +125,7 @@ object PiperVoice {
         return out.toLongArray()
     }
 
-    private fun installAssets(context: Context, dir: File) {
+    @Synchronized private fun installAssets(context: Context, dir: File) {
         val required = listOf("en_US-amy-medium.onnx", "en_US-amy-medium.onnx.json") +
             listOf("phontab", "phondata", "phonindex", "intonations", "en_dict").map { "espeak-ng-data/$it" }
         if (required.all { File(dir, it).let { file -> file.isFile && file.length() > 0 } }) return
@@ -113,11 +139,15 @@ object PiperVoice {
         copy("piper", dir)
     }
 
-    private fun play(samples: FloatBuffer, sampleRate: Int, ticket: SpeechPlayback.Ticket): Boolean {
+    private fun play(
+        samples: FloatBuffer, sampleRate: Int, playback: SpeechPlayback,
+        ticket: SpeechPlayback.Ticket, attributes: AudioAttributes?,
+    ): Boolean {
         if (!playback.isCurrent(ticket)) return false
         val pcm = ShortArray(samples.remaining()) { (samples.get().coerceIn(-1f, 1f) * 32767).toInt().toShort() }
         val track = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY).build())
+            .setAudioAttributes(attributes ?: AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY).build())
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(sampleRate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
             .setBufferSizeInBytes(pcm.size * 2).setTransferMode(AudioTrack.MODE_STATIC).build()
         val deadline = SystemClock.elapsedRealtime() + (pcm.size * 1000L / sampleRate) + 2_000L

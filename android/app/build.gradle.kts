@@ -8,6 +8,12 @@ plugins {
 if (file("google-services.json").isFile) apply(plugin = "com.google.gms.google-services")
 
 dependencies {
+    implementation("androidx.car.app:app:1.8.0")
+    implementation("androidx.car.app:app-projected:1.8.0")
+    androidTestImplementation("androidx.car.app:app-testing:1.8.0") {
+        // On a real device Robolectric's service loader replaces Espresso's main looper.
+        exclude(group = "org.robolectric")
+    }
     implementation("com.google.firebase:firebase-messaging:26.0.3")
     // GameActivity: the Java half of the activity the Rust `android_main` runs inside (the native
     // half is compiled by the `android-activity` crate). It also carries GameTextInput, which is
@@ -55,7 +61,14 @@ kotlin {
     }
 }
 
+// Package just the generated station catalogue, shared with the site.
+val carStations by tasks.registering(Sync::class) {
+    from(rootProject.file("../site/src/data/nexrad-sites.json"))
+    into(layout.buildDirectory.dir("generated/carStations"))
+}
+
 android {
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/carStations"))
     namespace = "io.hookecho.HookEcho"
     compileSdk = 35
     ndkVersion = "26.3.11579264"
@@ -97,6 +110,7 @@ android {
     // (stale `libmvt_reader-*.so` orphans were shipping in every APK). The .so dir is a build
     // output, not a source tree — anything but libhookecho.so is garbage.
     tasks.named("preBuild") {
+        dependsOn(carStations)
         doFirst {
             file("src/main/jniLibs").listFiles()?.forEach { abi ->
                 abi.listFiles()?.filter { it.name != "libhookecho.so" }?.forEach { it.delete() }

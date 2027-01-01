@@ -10,6 +10,11 @@
   the bars is correct rather than clipped.
 -->
 <resources>
+    <style name="CarSetupTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
     <style name="Theme.HookEcho" parent="Theme.AppCompat.NoActionBar">
         <!-- The mark on the app's black background while the renderer starts, rather than a black flash.
              Android 12+ overrides this with the SplashScreen API (values-v31/themes.xml); the

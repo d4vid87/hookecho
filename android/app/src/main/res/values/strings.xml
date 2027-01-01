@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">HookEcho</string>
+    <string name="car_shortcut">Android Auto</string>
     <string name="widget_radar_image_desc">Last radar view drawn by the app</string>
 </resources>

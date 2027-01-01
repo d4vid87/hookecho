@@ -251,8 +251,12 @@ object Nws {
         }
     }
 
-    /** The pass deadline also bounds trickling bodies; per-read timeouts alone do not. */
-    internal fun fetchFeatures(url: URL, deadline: Long, shouldContinue: () -> Boolean): org.json.JSONArray {
+    internal fun fetchFeatures(url: URL, deadline: Long, shouldContinue: () -> Boolean): JSONArray =
+        fetchCollection(url, deadline, shouldContinue).optJSONArray("features")
+            ?: error("NWS response has no alert list")
+
+    /** Keep collection metadata for callers that check freshness and pagination. */
+    internal fun fetchCollection(url: URL, deadline: Long, shouldContinue: () -> Boolean): JSONObject {
         fun remaining(): Int {
             check(shouldContinue()) { "Alert check cancelled" }
             val millis = (deadline - System.nanoTime()) / 1_000_000
@@ -287,9 +291,9 @@ object Nws {
         } finally {
             conn.disconnect()
         }
-        val features = JSONObject(body).optJSONArray("features") ?: error("NWS response has no alert list")
+        val collection = JSONObject(body)
         remaining()
-        return features
+        return collection
     }
 
     private const val MAX_RESPONSE_BYTES = 32 * 1024 * 1024

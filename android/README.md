@@ -33,6 +33,33 @@ creation.
 - **Optional workbench:** the alternate build retains the phone-specific layout and
   Compose shelf. See [workbench build options](../docs/technical-reference.md#optional-full-workbench).
 
+## Android Auto weather
+
+This build adds a projected weather screen for Android Auto hosts supporting Car App API 7 or later. The phone supplies GPS and the network connection. Set it up **while parked**.
+
+1. Open HookEcho on the car display. On the phone, press and hold the HookEcho launcher icon and choose **Android Auto**.
+2. Review the location notice, tap **Start drive**, and allow precise location and notifications. If you decline, the car waits. Reopen the shortcut to retry. If Android no longer prompts, use the phone's app permission settings. Keep the **Android Auto location** notification channel enabled. Turning it off ends tracking.
+3. Wait for GPS and a radar station with a scan age. The north-up map follows your position and switches between day and night with the car. Each new scan replaces the previous image. There is no radar playback or route guidance.
+4. **Mute** silences car announcements. Saved-place alerts on the phone remain independent. Use **Stop** on the car, on the phone notification, or in the shortcut to end the drive. Disconnecting the car session also ends it. Start each new session explicitly.
+
+The map uses NOAA single-station super-resolution base reflectivity over [USGS The National Map](https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer). It tries the two nearest NEXRAD sites within 230 km. Muted echoes are faded to keep roads legible. Gaps can occur near coverage edges or in poor reception. Radar marked **Stale** is at least 15 minutes old. The screen drops scans after 30 minutes. A missing fix pauses alerts and clears the map after 30 seconds.
+
+HookEcho checks U.S. NWS warning polygons for tornadoes, severe thunderstorms, flash floods, floods, snow squalls, dust storms and extreme winds. Red outlines mark tornado warnings, teal marks flooding and amber marks other warnings. **Partial coverage** means some alerts could not be mapped or the response was incomplete. Blank areas never establish that conditions are safe.
+
+With a reliable heading, a warning boundary within one mile straight ahead can trigger a heads-up. Your road may turn. Entry and significant upgrades can also trigger speech, with reported hail or wind when available. The bundled English voice runs on the phone. Audio focus, reception, warning coverage and GPS can affect delivery. Always follow official warnings.
+
+The car runs a visible location service while connected and opted in, including while the screen is locked. It saves no GPS or trip history and does not request always-on location. NOAA receives a radar site and a region rounded to a grid. USGS receives tile coordinates. These requests can reveal the general area. Road tiles stay in memory for this drive. The NWS query is nationwide. No warning text is sent to a speech service.
+
+### Testing Android Auto
+
+Build the native app as described below. Run `./gradlew test` in `android`. With an ARM64-capable device or emulator, run
+
+```sh
+./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.hookecho.HookEcho.CarSessionTest,io.hookecho.HookEcho.CarSpeechDeviceTest
+```
+
+Use the [Desktop Head Unit](https://developer.android.com/training/cars/testing/dhu) with a compatible Android Auto phone to check the host panel, automatic night mode, GPS movement, permission refusal, audio focus, stale scans, locked-phone updates and disconnection. Test on real hardware via a [trusted installation source](https://developer.android.com/training/cars/testing) such as Play internal testing. The direct APK alone cannot enable real-car testing for templated apps.
+
 ## Native viewer preview
 
 Choose a layout, preview the theme, then search for a location, use GPS or pick a station. To revisit these choices from the map, tap **More → Set up workspace**.
