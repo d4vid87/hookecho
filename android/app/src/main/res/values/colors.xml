@@ -2,4 +2,6 @@
 <resources>
     <!-- OLED background for the launcher and splash. -->
     <color name="hookecho_black">#000000</color>
+    <!-- Distinguish the internal install from the black GitHub icon. -->
+    <color name="auto_test_icon">#5142CE</color>
 </resources>

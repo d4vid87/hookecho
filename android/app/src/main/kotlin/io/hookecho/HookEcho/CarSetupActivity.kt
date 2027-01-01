@@ -31,7 +31,7 @@ class CarSetupActivity : AppCompatActivity() {
         val screen = CarDashboard.current
         sessionId = state?.getString("session") ?: screen?.sessionId
         if (screen == null || sessionId != screen.sessionId) {
-            message("Open $appName on your Android Auto display first. Then use this shortcut while parked.")
+            message("Open $appName in Android Auto first.")
             return
         }
         val running = screen.drive != null
