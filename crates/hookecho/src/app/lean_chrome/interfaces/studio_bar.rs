@@ -209,6 +209,18 @@ impl HookEchoApp {
                     });
                     r.min.x += width + 12.;
                 }
+                #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+                if w >= 640.
+                    && ctx.content_rect().height() >= 440.
+                    && self.settings.layout == Sweep
+                    && self.settings.radar_layout.template().is_none()
+                    && self.layout_draft.is_none()
+                    && !self.tour.open
+                    && !self.worldwide_view()
+                {
+                    desktop::picker::button(ui, r.with_max_x(r.left() + 54.), None, c);
+                    r.min.x += 59.;
+                }
                 if !split {
                     arrange::control(
                         ui,

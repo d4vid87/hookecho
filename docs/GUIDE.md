@@ -68,11 +68,11 @@ The default order is **Layers**, **MRMS**, **SPC**, **Places**, **Map & colors**
 
 On Linux, Windows and macOS, click the diagram beside **HOOKECHO** and choose any of the ten templates below. Try **Station console** for a station and product list beside the map. Drag the dividers to resize panels. Use the header magnifier to switch views or find a tool, product or layer. The palette opens **Map & colors**. The microphone opens **Voice commands**.
 
-The desktop app also keeps **Inset** and your saved layouts. From Inset, press **T** and open **Saved layouts** to switch back. Small windows combine panels in one shelf. Enlarge the window to restore the full arrangement.
+In the desktop app, **Full map** opens **Inset**. Use the layout button in the header to switch back. **My workspace** opens your own desk for editing. **My dock** opens a separate personal dock for viewing. Press **E** to edit it. **Radar controls** opens toolbar customization. You can still press **T** and choose **Saved layouts** for your named layouts. Small windows combine panels in one shelf. Enlarge the window to restore the full arrangement.
 
-In a browser, the layout icon at the top left shows a diagram of your current template. Hover to see its name. Click the icon to open **Radar layouts**. A check marks the active template. Choose a diagram to switch immediately, or use the arrow keys and press **Enter**. Press **Escape** to close without switching.
+In the desktop app and browser, the layout icon at the top left shows a diagram of your current template. Hover to see its name. Click the icon to open **Radar layouts**. A check marks the active template. Choose a diagram to switch immediately, or use the arrow keys and press **Enter**. Press **Escape** to close without switching.
 
-For screenshots, choose **Previews** in the picker or **Shortcuts → Radar templates** from the full map. Filter by **Everyday**, **Analysis** or **Monitoring**. The magnifier opens a larger Dallas replay screenshot. Use the arrow keys to compare previews. Click a card or **Use layout** to start with your current radar.
+For screenshots, choose **Previews** in the picker. In a browser, you can also choose **Shortcuts → Radar templates** from the full map. Filter by **Everyday**, **Analysis** or **Monitoring**. The magnifier opens a larger Dallas replay screenshot. Use the arrow keys to compare previews. Click a card or **Use layout** to start with your current radar.
 
 | Template | Best for |
 | --- | --- |

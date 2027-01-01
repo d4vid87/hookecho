@@ -21,6 +21,22 @@ pub(in crate::app::lean_chrome) fn browse(ctx: &Context, prefs: &ToolbarPrefs) {
 }
 
 impl HookEchoApp {
+    pub(in crate::app::lean_chrome) fn use_radar_layout(
+        &mut self,
+        ctx: &Context,
+        name: Option<String>,
+        factory: Factory,
+    ) {
+        super::super::layout::panels::reset_focus(ctx);
+        if Factory::NATIVE {
+            ctx.data_mut(|d| d.remove::<Factory>(Id::new(super::super::interfaces::desktop::LAST_TEMPLATE)));
+        }
+        self.settings.radar_layout.active = name;
+        self.settings.radar_layout.factory = factory;
+        self.settings_checked = None;
+        self.request_settings_save();
+    }
+
     fn edit_selected_layout(&mut self, ctx: &Context) {
         if let Some(template) = self.settings.radar_layout.template() {
             super::super::interfaces::desktop::start(self, ctx, template);
@@ -30,6 +46,10 @@ impl HookEchoApp {
     }
 
     pub(in crate::app::lean_chrome) fn edit_toolbar(&mut self, ctx: &Context, template: Option<&crate::settings::radar_layout::Template>) -> bool {
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+        if self.show_layout_picker(ctx) {
+            return true;
+        }
         if self.show_library(ctx) {
             return true;
         }
@@ -72,16 +92,7 @@ impl HookEchoApp {
                 #[cfg(target_arch = "wasm32")]
                 Choice::Templates => super::super::react::browse_templates(),
                 Choice::Edit => self.edit_selected_layout(ctx),
-                Choice::Use(name, factory) => {
-                    super::super::layout::panels::reset_focus(ctx);
-                    if Factory::NATIVE {
-                        ctx.data_mut(|d| d.remove::<Factory>(Id::new(super::super::interfaces::desktop::LAST_TEMPLATE)));
-                    }
-                    self.settings.radar_layout.active = name;
-                    self.settings.radar_layout.factory = factory;
-                    self.settings_checked = None;
-                    self.request_settings_save();
-                }
+                Choice::Use(name, factory) => self.use_radar_layout(ctx, name, factory),
                 Choice::Close => {}
                 Choice::Back => {
                     request(ctx);

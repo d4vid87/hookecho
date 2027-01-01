@@ -21,6 +21,8 @@ enum Page {
 }
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Exit {
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    Picker,
     Layouts,
     Full,
     Profile,
@@ -110,6 +112,7 @@ pub(in crate::app::lean_chrome) fn edit_shortcuts(ctx: &Context, t: &Template) -
     });
     true
 }
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
 pub(super) fn leave(ctx: &Context, t: &Template, exit: Exit) {
     update(ctx, t, |e| e.leave = Some(exit));
 }
@@ -259,6 +262,8 @@ impl HookEchoApp {
     }
     fn exit_dock(&mut self, ctx: &Context, exit: Exit) {
         match exit {
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+            Exit::Picker => super::picker::open(ctx),
             Exit::Layouts => toolbar::editor::browse(ctx, &self.settings.toolbar),
             Exit::Full => {
                 self.settings.radar_layout.factory = crate::settings::radar_layout::Factory::Inset;
